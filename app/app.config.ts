@@ -109,6 +109,43 @@ const APP_ICON_SIZES: [string, unknown] = [
   },
 ];
 
+/** One data type the app collects, for App Store Connect (docs/APP_PRIVACY_LABEL.md, M3). */
+const collected = (type: string, linked: boolean) => ({
+  NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+  NSPrivacyCollectedDataTypeLinked: linked,
+  NSPrivacyCollectedDataTypeTracking: false,
+  NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+});
+
+/**
+ * iOS privacy manifest (M1, legal baseline 2026-12-12). Required-reason APIs: only reasons the
+ * app's own dependencies declare in their PrivacyInfo.xcprivacy (React Native: UserDefaults
+ * CA92.1, file timestamp C617.1, system boot time 35F9.1; expo-file-system: disk space E174.1).
+ * Collected data: the App Store label answers in docs/APP_PRIVACY_LABEL.md. No tracking.
+ */
+export const IOS_PRIVACY_MANIFEST: NonNullable<NonNullable<ExpoConfig['ios']>['privacyManifests']> =
+  {
+    NSPrivacyTracking: false,
+    NSPrivacyAccessedAPITypes: [
+      ['UserDefaults', 'CA92.1'],
+      ['FileTimestamp', 'C617.1'],
+      ['SystemBootTime', '35F9.1'],
+      ['DiskSpace', 'E174.1'],
+    ].map(([category, reason]) => ({
+      NSPrivacyAccessedAPIType: `NSPrivacyAccessedAPICategory${category}`,
+      NSPrivacyAccessedAPITypeReasons: [reason!],
+    })),
+    NSPrivacyCollectedDataTypes: [
+      collected('EmailAddress', true),
+      collected('Name', true),
+      collected('UserID', true),
+      collected('PreciseLocation', true),
+      collected('OtherUserContent', true),
+      collected('PurchaseHistory', true),
+      collected('CrashData', false),
+    ],
+  };
+
 const config: ExpoConfig = {
   name: APP_NAME,
   slug: 'hunt-club-mesh',
@@ -126,6 +163,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     bundleIdentifier: APP_ID,
     associatedDomains: IOS_ASSOCIATED_DOMAINS,
+    privacyManifests: IOS_PRIVACY_MANIFEST,
     infoPlist: {
       // iOS system prompts: the same words as the in-app explanations (src/permissions/reasons.ts).
       NSLocationWhenInUseUsageDescription: PERMISSION_REASONS.location,

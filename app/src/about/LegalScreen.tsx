@@ -1,22 +1,22 @@
-import { LEGAL_DRAFT_NOTICE, type LegalDoc } from '@huntclub/shared';
-import { ArrowLeft, FilePen } from 'lucide-react-native';
+import { effectiveLine, type LegalDoc } from '@huntclub/shared';
+import { ArrowLeft } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
 import { Screen } from '../components/Screen';
 import { makeUiStyles, spacing, uiText } from '../theme';
-import { Badge, Button } from '../ui';
+import { Button } from '../ui';
 
 type Props = { doc: LegalDoc; onDone: () => void };
 
 /**
  * Privacy or Terms, from the shared copy (@huntclub/shared legal): the same words as the
- * web page. Bundled in the app, so it opens with no signal.
+ * web page, under the version and effective date. Bundled in the app, so it opens with no signal.
  */
 export function LegalScreen({ doc, onDone }: Props) {
   const styles = useStyles();
   return (
     <Screen title={doc.title} description={doc.intro}>
-      <Badge variant="warning" icon={FilePen} label={LEGAL_DRAFT_NOTICE} />
+      <Text style={styles.effective}>{effectiveLine(doc)}</Text>
       {doc.sections.map((section) => (
         <View key={section.heading} style={styles.section}>
           <Text accessibilityRole="header" style={styles.heading}>
@@ -38,4 +38,5 @@ const useStyles = makeUiStyles((ui) => ({
   section: { gap: spacing.sm, marginTop: spacing.sm },
   heading: { ...uiText('title'), color: ui.colors.foreground },
   body: { ...uiText('body'), color: ui.colors['muted-foreground'] },
+  effective: { ...uiText('label'), color: ui.colors['muted-foreground'] },
 }));

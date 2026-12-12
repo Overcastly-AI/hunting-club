@@ -5,7 +5,13 @@ import {
   THEME_PREFERENCES,
   THEME_STORAGE_KEY,
 } from '@huntclub/design';
-import { ADMIN_PATH, emailStandInName, LEGAL_PATHS, signInCopy } from '@huntclub/shared';
+import {
+  ADMIN_PATH,
+  emailStandInName,
+  LEGAL_DOCS,
+  LEGAL_PATHS,
+  signInCopy,
+} from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SESSION_EXPIRED } from '../App';
 import { BILLING_ALERT_LABELS } from '../billingStatus';
@@ -169,12 +175,11 @@ describe('the account menu', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(within(menu).getByText(SIGNED_IN.email)).toBeTruthy();
     expect(within(menu).getByRole('group', { name: THEME_LABEL })).toBeTruthy();
-    expect(within(menu).getByRole('menuitem', { name: 'Privacy' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.privacy,
-    );
-    expect(within(menu).getByRole('menuitem', { name: 'Terms' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.terms,
-    );
+    for (const [id, doc] of Object.entries(LEGAL_DOCS)) {
+      expect(within(menu).getByRole('menuitem', { name: doc.title }).getAttribute('href')).toBe(
+        LEGAL_PATHS[id as keyof typeof LEGAL_PATHS],
+      );
+    }
     expect(screen.getAllByRole('menuitem', { name: 'Sign out' })).toHaveLength(1);
     // Esc closes it and puts focus back on the button.
     fireEvent.keyDown(menu, { key: 'Escape' });

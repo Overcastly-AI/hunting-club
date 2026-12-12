@@ -1,14 +1,7 @@
-import { deviceTimeZone, localDay } from '@huntclub/shared';
+import { deviceTimeZone, formatLongDate, formatLongDay, localDay } from '@huntclub/shared';
 
-/** "August 1, 2027" from an ISO date. */
-export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-}
+/** "August 1, 2027" from an ISO date (the shared formatter, also used for legal dates). */
+export const formatDate = formatLongDate;
 
 /**
  * The admin's own time zone: harvest days and weeks are local calendar days. UTC where the
@@ -17,7 +10,7 @@ export function formatDate(iso: string): string {
 export const TIME_ZONE = deviceTimeZone() ?? 'UTC';
 
 /** "November 15, 2026" from a calendar day, YYYY-MM-DD (no time zone shift). */
-export const formatDay = (day: string) => formatDate(`${day}T00:00:00.000Z`);
+export const formatDay = formatLongDay;
 
 /** "November 15, 2026": the admin's local calendar day of an instant (a harvest's date). */
 export const formatLocalDay = (iso: string) => formatDay(localDay(iso, TIME_ZONE));

@@ -1,6 +1,13 @@
 import {
+  BILLING_AGREEMENT,
   CLUB_PRICING,
   DAY_MS,
+  LEGAL_DOCS,
+  LEGAL_PATHS,
+  REFUND_POLICY,
+  renewalDisclosure,
+  sentenceText,
+  TRIAL_ONCE,
   ENTITLEMENT_GRACE_DAYS,
   SUBSCRIPTION_STATUS_LABELS,
   type Subscription,
@@ -54,7 +61,13 @@ function expectNoTrialOffer() {
   expect(screen.getByRole('button', { name: CLUB_PRICING.noTrial.cta })).toBeTruthy();
   expect(screen.getByText(CLUB_PRICING.noTrial.terms)).toBeTruthy();
   expect(screen.getByText(CLUB_PRICING.intervals.year.paid)).toBeTruthy();
-  expect(screen.queryByText(/-day free trial|before day/i)).toBeNull();
+  // Only the refund terms (the owner's words, on every Billing state) name the trial, and they
+  // say beside it that it is once per club and per creating account.
+  const offer = screen.getByRole('region', { name: 'Subscribe the club' });
+  expect(within(offer).queryByText(/-day free trial|before day/i)).toBeNull();
+  const matches = screen.queryAllByText(/-day free trial|before day/i);
+  expect(matches.map((el) => el.textContent)).toEqual([REFUND_POLICY]);
+  expect(screen.getByText(TRIAL_ONCE)).toBeTruthy();
 }
 
 /** The status line under Status (none on a paid plan). */
@@ -345,5 +358,31 @@ describe("Billing's placeholder", () => {
     for (const c of BILLING_GRID.split(' ')) expect(grid!.classList).toContain(c);
     expect(grid!.querySelector(`[${STEADY_ATTRIBUTE}="plan"]`)).toBeTruthy();
     expect(grid!.querySelector(`[${STEADY_ATTRIBUTE}="invoices"]`)).toBeTruthy();
+  });
+});
+
+describe('Billing legal terms (M4)', () => {
+  it('shows the refund terms with Terms and Privacy Policy links on every state', async () => {
+    await billing({ status: 'active' });
+    const refunds = screen.getByRole('region', { name: 'Refunds' });
+    expect(within(refunds).getByText(REFUND_POLICY)).toBeTruthy();
+    for (const [id, doc] of Object.entries(LEGAL_DOCS)) {
+      expect(within(refunds).getByRole('link', { name: doc.title }).getAttribute('href')).toBe(
+        LEGAL_PATHS[id as keyof typeof LEGAL_PATHS],
+      );
+    }
+  });
+
+  it('discloses the price, renewal and how to cancel, and the agreement, next to the button', async () => {
+    await billing(null);
+    const offer = screen.getByRole('region', { name: 'Subscribe the club' });
+    expect(
+      within(offer).getByText(renewalDisclosure(CLUB_PRICING.defaultInterval, true)),
+    ).toBeTruthy();
+    const agreement = within(offer).getByText(
+      (_, el) => el?.textContent === sentenceText(BILLING_AGREEMENT),
+    );
+    expect(within(agreement).getByRole('link', { name: LEGAL_DOCS.terms.title })).toBeTruthy();
+    expect(within(agreement).getByRole('link', { name: LEGAL_DOCS.privacy.title })).toBeTruthy();
   });
 });

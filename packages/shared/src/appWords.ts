@@ -18,6 +18,10 @@ export const APP_LABELS = {
   fitProperty: 'Fit property',
   /** The map control that centres the map on you (the app's maps and the web admin's alike). */
   findMe: 'Find me',
+  /** The Club tab's last group: Privacy, Terms, crash reports and the error log. */
+  about: 'About',
+  /** The About group's switch for crash reports (named in the Privacy Policy). */
+  sendCrashReports: 'Send crash reports',
 } as const;
 
 /** What a screen says when something fails for a reason it cannot name (app and web alike). */
@@ -25,6 +29,9 @@ export const SOMETHING_WENT_WRONG = 'Something went wrong. Try again.';
 
 /** Where a member scans the Club QR code in the app: "Club tab → Scan a QR code". */
 export const CLUB_QR_SCAN_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABELS.scanQrCode}`;
+
+/** Where crash reports are turned off in the app: "Club tab → About → Send crash reports". */
+export const CRASH_REPORTS_SETTING_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABELS.about} → ${APP_LABELS.sendCrashReports}`;
 
 /** How a member's phone gets the club's map pack (said wherever an admin builds one). */
 export const CLUB_MAP_PACK_ON_PHONES = `Members' phones download it the next time they open the app with signal. It shows as ${APP_LABELS.clubMap} under ${APP_LABELS.layers} → ${APP_LABELS.savedOnThisPhone}.`;

@@ -85,6 +85,10 @@ describe('app.config.ts in plain Node', () => {
       )[1];
 
     expect(out.location).toBe(PERMISSION_REASONS.location);
+    // M2(c): said before the first location prompt, on iOS and Android alike.
+    expect(PERMISSION_REASONS.location).toContain(
+      'Your club admin chooses whether checked-in members share an exact spot or only their zone.',
+    );
     expect(options('react-native-ble-manager').bluetoothAlwaysPermission).toBe(
       PERMISSION_REASONS.bluetooth,
     );
@@ -102,6 +106,55 @@ describe('app.config.ts in plain Node', () => {
     expect(
       inPlainNode('m.default.ios.infoPlist.NSLocationTemporaryUsageDescriptionDictionary'),
     ).toEqual({ [PRECISE_LOCATION_PURPOSE_KEY]: PERMISSION_FIXES.precise.purpose });
+  }, 60_000);
+
+  it('declares the iOS privacy manifest: no tracking, true API reasons, the label data types', () => {
+    const manifest = inPlainNode('m.default.ios.privacyManifests') as {
+      NSPrivacyTracking: boolean;
+      NSPrivacyAccessedAPITypes: {
+        NSPrivacyAccessedAPIType: string;
+        NSPrivacyAccessedAPITypeReasons: string[];
+      }[];
+      NSPrivacyCollectedDataTypes: {
+        NSPrivacyCollectedDataType: string;
+        NSPrivacyCollectedDataTypeLinked: boolean;
+        NSPrivacyCollectedDataTypeTracking: boolean;
+      }[];
+    };
+    expect(manifest.NSPrivacyTracking).toBe(false);
+    expect(
+      Object.fromEntries(
+        manifest.NSPrivacyAccessedAPITypes.map((t) => [
+          t.NSPrivacyAccessedAPIType.replace('NSPrivacyAccessedAPICategory', ''),
+          t.NSPrivacyAccessedAPITypeReasons,
+        ]),
+      ),
+    ).toEqual({
+      UserDefaults: ['CA92.1'],
+      FileTimestamp: ['C617.1'],
+      SystemBootTime: ['35F9.1'],
+      DiskSpace: ['E174.1'],
+    });
+    // docs/APP_PRIVACY_LABEL.md: everything linked to the account but crash data; none tracks.
+    expect(
+      Object.fromEntries(
+        manifest.NSPrivacyCollectedDataTypes.map((t) => [
+          t.NSPrivacyCollectedDataType.replace('NSPrivacyCollectedDataType', ''),
+          t.NSPrivacyCollectedDataTypeLinked,
+        ]),
+      ),
+    ).toEqual({
+      EmailAddress: true,
+      Name: true,
+      UserID: true,
+      PreciseLocation: true,
+      OtherUserContent: true,
+      PurchaseHistory: true,
+      CrashData: false,
+    });
+    expect(
+      manifest.NSPrivacyCollectedDataTypes.every((t) => !t.NSPrivacyCollectedDataTypeTracking),
+    ).toBe(true);
   }, 60_000);
 
   it("keeps eas.json's Apple Team ID equal to the shared one the AASA file names", () => {

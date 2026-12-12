@@ -9,3 +9,16 @@ export function formatClockTime(date: Date): string {
   const minutes = String(date.getMinutes()).padStart(2, '0');
   return `${hours % 12 === 0 ? 12 : hours % 12}:${minutes} ${hours < 12 ? 'AM' : 'PM'}`;
 }
+
+/** "August 1, 2027" from an ISO instant, as a UTC calendar day (the web admin, legal dates). */
+export function formatLongDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** "November 15, 2026" from a calendar day, YYYY-MM-DD (no time zone shift). */
+export const formatLongDay = (day: string) => formatLongDate(`${day}T00:00:00.000Z`);

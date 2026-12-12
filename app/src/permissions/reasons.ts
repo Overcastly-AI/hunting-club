@@ -16,7 +16,7 @@ export const PERMISSION_REASONS = {
    * policy a check-in shares only the property and zone, unless the hunter shows their exact
    * location.
    */
-  location: `${APP_NAME} uses your phone’s location to put you on the map and center the map on you. Your party or club sees where you are only while you are checked in or while your Ask for a Hand is open. If your club shares zones only, a check-in shows just the property and zone you are in, unless you show your exact location.`,
+  location: `${APP_NAME} uses your phone’s location to put you on the map and center the map on you. Your party or club sees where you are only while you are checked in or while your Ask for a Hand is open. Your club admin chooses whether checked-in members share an exact spot or only their zone. If your club shares zones only, a check-in shows just the property and zone you are in, unless you show your exact location.`,
   /** NSBluetoothAlwaysUsageDescription. */
   bluetooth: `${APP_NAME} uses Bluetooth to find your radio and talk to it, so you can text and share your location with your party with no cell service. It does not use Bluetooth to find your location.`,
   /** NSCameraUsageDescription. */
