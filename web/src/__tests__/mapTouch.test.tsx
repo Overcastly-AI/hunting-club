@@ -4,7 +4,8 @@
 import { FOOTER_ROW, mapChrome, sizes } from '@huntclub/design';
 import { EDIT_PILL, polygonRings } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
+import { ClubMap } from '../map/ClubMap';
+import { DRAW_PADDING } from '../map/clubMapLayout';
 import { planBounds, VIEW_ZOOM } from '../map/plan';
 import { SAMPLE_LINES, SAMPLE_PLAN } from '../map/sampleProperty';
 import { TooltipProvider } from '@huntclub/ui/components/tooltip';

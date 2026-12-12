@@ -10,7 +10,9 @@ import {
   STAND_PICKER,
 } from '@huntclub/design';
 import { zoneLayers } from '@huntclub/shared/clubLayers';
-import { ClubMap, FIT_PADDING, PACK_UNREADABLE } from '../map/ClubMap';
+import { ClubMap } from '../map/ClubMap';
+import { FIT_PADDING } from '../map/clubMapLayout';
+import { PACK_UNREADABLE } from '../map/MapControls';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { haloText } from '../map/classes';

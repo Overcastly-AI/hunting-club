@@ -133,7 +133,7 @@ Coordinator log. Updated by the coordinating session; read this first when resum
 | Redesign Phase 2c: app Map tab | — | #148 | Closed by merge (3596f7d) |
 | Redesign Phase 2a: web My club map | — | #149 | Closed by merge (63b6b94) |
 
-Active (2026-12-12): account deletion (PR-3: DELETE /me, RevokeToken on web sign-out; SEC-005, SEC-008) and site S1+S3 (PR-5). Earlier (2026-12-10): none; #321–#324 (platform and mesh audit fixes, UI review fixes), #332 through #358 closed by merge. Next self-audit: TBD. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
+Active (2026-12-12, late): CQ item 2, the ClubMap.tsx split. #399–#408 closed by merge; #409 (B3 share links) open. Earlier (2026-12-10): none; #321–#324 (platform and mesh audit fixes, UI review fixes), #332 through #358 closed by merge. Next self-audit: TBD. More than 2 workers allowed when the owner asks (owner direction 2026-12-07). Remote branch `redesign-2b` is left in place (the proxy refused the delete).
 
 ## Decisions log
 
@@ -193,8 +193,9 @@ Active (2026-12-12): account deletion (PR-3: DELETE /me, RevokeToken on web sign
 Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 audit. Until Thu Dec 17, 3 PM CT every PR carries the UI Director's self-verify report (all JOBS.md jobs plus X01 at 1280 and 375, light and dark screenshots in docs/redesign/, axe).
 
 - **Done:** #391 root ESLint (CQ item 1), #392 H03 harvest upload, PR-1 rename + topo logo (#395), PR-2 legal (#394), PR-4 security (#397), PR-6 UI fixes (#396).
-- **In progress:** PR-3 account deletion + RevokeToken (Dec 15); PR-5 site S1+S3, Android line removed (Dec 18).
-- **Next:** PR-7 Design P0 functional bugs (sign-in blank screen, "Needs signal" badge, blank Features card); PR-8 operator admin auth + internal flag; PR-9 B2 analytics (Dec 18, at risk); PR-10 S2 hero (Dec 22); PR-11 B3 share links (Dec 23); PR-12 S4 /clubs (Dec 23, at risk).
+- **Done (since #398):** PR-3 (#399), PR-5 (#400), PR-7 (#401), PR-8 (#402), PR-14 A21 (#403), PR-9 B2 (#404), PR-13 A19 (#405), PR-12 S4 (#406), CQ A and D (#407), PR-23 A02 + PR-20 Send feedback (#408).
+- **In progress:** CQ item 2, ClubMap.tsx split. **Open:** PR-11 B3 share links (#409).
+- **Next:** CQ B, C, E; PR-10 S2 hero (needs Launch copy); PR-18 age check (deferred: native deps; due before March 2027).
 - **January (TestFlight ~Jan 15):** PR-13 A19 multi-club (up to 3), PR-14 A21 leave/delete club, PR-15 lifecycle events + club_active_day, PR-16 checkout and subscription data, PR-17 metrics, PR-18 age check, PR-19 server plan check, PR-20 Send feedback, PR-21 comp pilot, PR-22 A01 test, PR-23 A02 Start a club, PR-24 background location check, PR-25 B1 emails (after Request #17).
 - **Design (after the Dec 17 freeze):** PR-27 wordmark, Club tab identity, Check In bar; PR-28 tokens; PR-29 brand pass; PR-30 native feel (parity); PR-31 support signature; PR-32 store assets. PR-26 replaced by the approved topo logo.
 - **Launch tail:** PR-33 /radios + SEO set 1 (Jan 8), PR-34 /about + beta form (Jan 8), PR-35 overcastly.com cutover prep (Jan 15), PR-36 /compare + SEO set 2 (Jan 22).
@@ -208,8 +209,15 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - The alarm email (`config.alarmEmail`) is unset, so the #397 alarms notify nobody yet.
 - Lambda log groups keep 14 days; the Privacy ceiling is 90 (enforced by the cost guard).
 
+### Open and blocked (2026-12-12, late)
+
+- **Grok Bot** is out of tokens since ~02:50 UTC Dec 12: Request #17 (SES) on hold, no UAT.
+- **Owner checklist:** SEC-001 root MFA; yes/no on SEC-002/003/004/006/011/012/014; set the SSM `/hunt-club-mesh/<env>/operator-subs` value (#402; unset = nobody); alarm email subscription; Lambda concurrency limit check; PITR on, or reword Privacy; App Store Connect (US only, 13+, privacy label, Privacy URL); Stripe Terms URL; Google Play forms; Request #15: open the Club tab; O1 public-channel check-in; GPL.
+- **Waiting on others:** Legal: contact-message TTL, "no location history", the visit-counts paragraph (#404). UI Director: "Create club" vs "Start a club". Product: item 10 placement, Profit audit. Support: the "Sam" persona. CQ: test-relaxation acceptance.
+
 ### Log
 
+- 2026-12-12 **Merged since #398:** #399 at 1aa8ff5 (account deletion DELETE /me, SEC-005; sign-out RevokeToken covers SEC-008); #400 at 5013f23 (site S1+S3: Join the iPhone beta, club early access, pricing single render, no Android); #401 at bd67a9f (Design P0: Needs signal only offline, Features map-pack crop (P03), app sign-in guidance); #402 at cf8364a (operator access via SSM `/hunt-club-mesh/<env>/operator-subs`, unset = nobody, and contact messages (O01)); #403 at 562c5e6 (A21 leave or delete a club); #404 at a09de34 (B2 cookieless site visit counts (O02); IP rate keys now HMAC with a daily salt, site forms too); #405 at b846830 (A19 club switcher, create another club, 3 max); #406 at 4fd3a4f (S4 /clubs rebuild (P04)); #407 at 6c5a433 (code quality A, api `routes/`, and D, `queryClubCollection`); #408 at adc0211 (app A02 Create club entry and Send feedback (H09)). **Open:** #409 B3 share links.
 - 2026-12-12 **Merged:** #391 at 8790dc7 (root ESLint and the quality bar, docs/QUALITY_BAR.md); #392 at 95fbfb0 (harvests shared with the club upload to it, UI H03); #393 at c3e4511 (art direction doc); #394 at ac8d3e9 (Privacy Policy and Terms v1, checkout and sign-in consent); #395 at add4855 (rename to Overcastly, topo logo, job X01); #396 at aa75174 (UI Director items 2-4 and 6-10, plain-word radio region, A07/A06/A13 test gaps, UAT Minors); #397 at bfd4377 (Function URL alarms, npm audit and gitleaks in CI, 90-day log ceiling, CloudFront access logs). **In progress:** account deletion (PR-3, SEC-005/008), site S1+S3 (PR-5).
 - Launch B1: waitlist and contact (branch `launch-b1`). Beta list sign-up on /download (full) and in the footer (short, not on /download or /join), and a contact form on /contact, from one shared zod/mini schema (`@huntclub/shared/siteForms`) used by the site script and the new `SiteForms` Lambda (Function URL, CORS site origin, POST only). Items in the shared table under `WAITLIST#` (SHA-256 of the normalized email, so repeats collapse), `CONTACT#` and `FORM_SEND#` (rate limit, TTL); IAM PutItem/Query only, LeadingKeys limited to those prefixes. Honeypot, 5 sends per hour per IP, 8 KB body cap, 400 on bad input, logs route and status only, no SES. Follow-ups: after deploy, put the `SiteFormsUrl` output into `CLOUD_ENVIRONMENTS.dev.siteFormsUrl` and redeploy the site (until then the forms say they are not open yet and the smoke check prints a passing NOTE for the site forms, so Deploy dev stays green; the site is built before the Api stack deploys, so it cannot read the stack output on the first deploy); TTL on `expiresAt` is already on (AWS request #2, done 2026-11-26), and the rate-limit count also filters by time; read-only admin list left out (no operator-level Cognito auth exists; the GSI1 entries `SITE_FORMS#WAITLIST` / `SITE_FORMS#CONTACT` are ready for a Query); owner legal review of the new Privacy paragraph.
 - Done: radio name (#32, #37), zod locale shim (#34, −243 KB), a11y pass (#39), deploy-dev workflow (#40, waits on owner deploy-path decision).
@@ -710,6 +718,7 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-12 | Design (Dec 12) | P0 functional findings (DS-05, DS-06, DS-11): sign-in blank screen, "Needs signal" badge, blank Features card | Fixed: Needs signal only when offline, Features map-pack crop (P03), app sign-in guidance | #401 |
 | 2026-12-12 | UAT (23:37 Minors) | Minor, web: property and zone editors at phone sizes drew the refusal after Done below the visible sheet (390x844: message at y 959, sheet ends 787) (UAT-05) | Fixed: the refusal shows at the top of the editor; phone-size Playwright check | #396 |
 | 2026-12-12 | UAT (23:37 Minors) | Minor, web: Harvests custom season: the open date popover covered the range alert on phones (UAT-06) | Fixed, with a phone-size Playwright check | #396 |
 | 2026-12-12 | UI Director items 2-4 (12-11, re-flagged 00:57) | Roster vs Members naming; Billing out of "Account"; a 500 wiped the map; "Club admin" with no club; Harvests no-club and double states; vague error copy; empty-club stats; map focus ring; off-screen marker focus; Members scroll focus stop (UI-02) | Accepted. Members everywhere; map stays on a failed load; `loadFailedMessage`; "No club yet"; Club plan group; focus fixes. Missed the "next deploy" date (#389/#390 shipped first) | #396 |

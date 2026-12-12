@@ -49,7 +49,11 @@ import {
   type ReactNode,
 } from 'react';
 import { useToast, type ToastMessage } from '../components/Toasts';
-import { MapLayer, mapPoint, mapTarget, PropertyLine, TargetHit, type MapFrame } from './ClubMap';
+import { MapLayer } from './MapLayer';
+import { mapPoint } from './clubMapLayout';
+import { mapTarget, TargetHit } from './mapTargets';
+import { PropertyLine } from './mapShapes';
+import { type MapFrame } from './mapTypes';
 import { drawError, drawNote, drawPanel } from './classes';
 import { InSlot, useEditSlots } from './editSlots';
 import { EditPill } from './MapPill';
