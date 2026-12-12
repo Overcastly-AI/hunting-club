@@ -145,9 +145,12 @@ describe('resource policies', () => {
     ['admin', someoneElse, false],
     ['anonymous', self, false],
     ['service', someoneElse, true],
-  ] as const)('deleteAccount (only their own, whatever their role): %s on %o → %s', (caller, target, expected) => {
-    expect(can(CALLERS[caller]!, 'deleteAccount', target)).toBe(expected);
-  });
+  ] as const)(
+    'deleteAccount (only their own, whatever their role): %s on %o → %s',
+    (caller, target, expected) => {
+      expect(can(CALLERS[caller]!, 'deleteAccount', target)).toBe(expected);
+    },
+  );
 
   const harvest = (owner: string, shared: boolean) => ({ userId: owner, shared });
 
