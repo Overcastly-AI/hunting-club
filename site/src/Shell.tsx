@@ -273,7 +273,7 @@ function FooterSignUp() {
           Beta news by email
         </h2>
         <p className="text-muted-foreground">
-          We'll email you when the beta opens and when the app is in the stores.
+          We'll email you when the beta opens and when the app is in the App Store.
         </p>
       </div>
       <WaitlistForm variant="short" />

@@ -10,10 +10,13 @@ import {
   SAFETY_NOTE,
 } from '@huntclub/shared';
 import { ADMIN_PATH, SUPPORT_EMAIL, VIEWPORT_META } from '@huntclub/shared/app';
+import { CLOUD_ENVIRONMENTS } from '@huntclub/shared/cloud';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { filesMatching, sourceFiles, TOKEN_RULES } from '@huntclub/ui/testing/tokensOnly';
 import { renderJoin, renderNotFound, renderPage } from '../render';
 import { cspViolations } from '../csp';
+import { FORM_ENDPOINT_ATTR, FORM_KIND_ATTR } from '../forms/forms';
+import { SITE_FORMS_URL } from '../forms/SiteForms';
 import { FAQ, FAQ_PREVIEW } from '../faq';
 import { CONDITIONS, FEATURE_GROUPS } from '../features';
 import { HERO_AERIAL, SHOTS } from '../images';
@@ -48,6 +51,7 @@ import {
   SITE_ORIGIN,
   sitemapXml,
   START_A_CLUB,
+  SUPPORT_EMAIL_LINK,
   THEME_COLOR,
 } from '../routes';
 import { MENU_MEDIA, MESHTASTIC_ATTRIBUTION } from '../Shell';
@@ -301,8 +305,12 @@ describe('header and links', () => {
   const home = domOf(page('/'));
   const header = home.querySelector('header')!;
 
-  it('point only at registered pages, sections that exist, or the admin', () => {
-    const allowed = new Set<string>([...ROUTES.map((r) => r.path), ADMIN_PATH]);
+  it('point only at registered pages, sections that exist, the admin or the support email', () => {
+    const allowed = new Set<string>([
+      ...ROUTES.map((r) => r.path),
+      ADMIN_PATH,
+      SUPPORT_EMAIL_LINK.href,
+    ]);
     for (const link of [...NAV_LINKS, GET_THE_APP, SIGN_IN, START_A_CLUB, ...FOOTER_LINKS]) {
       expect(allowed.has(link.href)).toBe(true);
     }
@@ -474,7 +482,7 @@ describe('page content', () => {
   it('says plainly on Download what beta means and offers the beta list, with no store links', () => {
     const html = page(PAGE_PATHS.download);
     const download = textOf(html);
-    expect(download).toMatch(/is in beta\. It is not in the App Store or Google Play yet/);
+    expect(download).toMatch(/is in beta for iPhone\. It is not in the App Store yet/);
     expect(download).toContain('What beta means');
     for (const point of BETA_POINTS) expect(download).toContain(point);
     expect(download).not.toContain('Ask on the contact page');
@@ -509,14 +517,55 @@ describe('page content', () => {
     }
   });
 
-  it('gives Contact a message form, and the support email once there is one (none shown yet)', () => {
+  it('gives Contact a message form and the support email', () => {
     const contact = page(PAGE_PATHS.contact);
     expect(domOf(contact).querySelectorAll('main form[data-site-form="contact"]')).toHaveLength(1);
-    if (SUPPORT_EMAIL) expect(contact).toContain(`href="mailto:${SUPPORT_EMAIL}"`);
-    else {
-      expect(textOf(contact)).toMatch(/Send us a message/);
-      expect(contact).not.toContain('mailto:');
+    expect(textOf(contact)).toMatch(/send us a message below/);
+  });
+
+  it('links the one support email on Contact, on Download and in every footer', () => {
+    expect(SUPPORT_EMAIL_LINK).toEqual({
+      label: 'hello@overcastly.com',
+      href: 'mailto:hello@overcastly.com',
+    });
+    expect(SUPPORT_EMAIL_LINK.label).toBe(SUPPORT_EMAIL);
+    const mailto = `a[href="${SUPPORT_EMAIL_LINK.href}"]`;
+    for (const path of [PAGE_PATHS.contact, PAGE_PATHS.download]) {
+      expect(domOf(page(path)).querySelector(`main ${mailto}`)?.textContent).toBe(SUPPORT_EMAIL);
     }
+    for (const { html } of pages) {
+      expect(domOf(html).querySelector(`footer ${mailto}`)?.textContent).toBe(SUPPORT_EMAIL);
+    }
+    // One address only, and the old placeholder words are gone.
+    for (const { html } of allPages) {
+      for (const m of html.matchAll(/mailto:([^"?]+)/g)) expect(m[1]).toBe(SUPPORT_EMAIL);
+      expect(textOf(html)).not.toMatch(
+        /support email address is coming soon|ask on the contact page/i,
+      );
+    }
+  });
+
+  it('says iPhone only: no Android in any title, meta or structured data, one "Android later" line', () => {
+    for (const { html } of allPages) {
+      expect(html.slice(0, html.indexOf('<body'))).not.toMatch(/android|google play/i);
+    }
+    for (const route of ROUTES)
+      expect(`${route.title} ${route.description}`).not.toMatch(/android/i);
+    const mentions = allPages.flatMap(({ name, html }) =>
+      [...bodyText(html).matchAll(/[^.]*\bAndroid\b[^.]*\./gi)].map((m) => [name, m[0].trim()]),
+    );
+    expect(mentions).toEqual([[PAGE_PATHS.download, 'Android is coming later.']]);
+    expect(BETA_POINTS[0]).toMatch(/Android is coming later\.$/);
+  });
+
+  it('points every form at the dev site-forms Function URL', () => {
+    expect(SITE_FORMS_URL).toBe(CLOUD_ENVIRONMENTS.dev.siteFormsUrl);
+    expect(SITE_FORMS_URL).toMatch(/^https:\/\/[a-z0-9]+\.lambda-url\.us-east-1\.on\.aws$/);
+    const forms = allPages.flatMap(({ html }) => [
+      ...domOf(html).querySelectorAll(`form[${FORM_KIND_ATTR}]`),
+    ]);
+    expect(forms.length).toBeGreaterThan(0);
+    for (const form of forms) expect(form.getAttribute(FORM_ENDPOINT_ATTR)).toBe(SITE_FORMS_URL);
   });
 });
 

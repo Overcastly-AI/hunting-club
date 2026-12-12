@@ -26,7 +26,7 @@ export const SOFTWARE_APPLICATION = {
   '@type': 'SoftwareApplication',
   name: APP_NAME,
   description: APP_DESCRIPTION,
-  operatingSystem: 'iOS, Android',
+  operatingSystem: 'iOS',
   applicationCategory: 'SportsApplication',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
 } as const;

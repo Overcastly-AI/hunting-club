@@ -112,8 +112,5 @@ export const CHECKOUT_RETURN_PATHS = {
  */
 export const WEB_PAGE_PATHS = Object.values(CHECKOUT_RETURN_PATHS);
 
-/**
- * Support email, shown on the site's Contact page. OPEN DECISION (owner): no address yet,
- * so the page says one is coming; set it here and every page that shows it follows.
- */
-export const SUPPORT_EMAIL: string | undefined = undefined;
+/** Support email (owner decision, 2026-12-12): the site's Contact and Download pages and footer. */
+export const SUPPORT_EMAIL = 'hello@overcastly.com';
