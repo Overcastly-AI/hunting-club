@@ -77,12 +77,18 @@ describe('privacy policy', () => {
     );
   });
 
-  it('says harvests go over the mesh, never to the club service (no client uploads them)', () => {
+  it('says a harvest shared with the club is stored there, and how (app harvest/clubUpload.ts)', () => {
     expect(privacy).toContain(
       'Your live location, check-ins and messages are not sent to the club service.',
     );
-    expect(privacy).toContain('The app does not send harvests to the club service.');
-    expect(privacy).not.toMatch(/A harvest you choose to share with your club is stored there/);
+    expect(section(privacyPolicy, 'Harvests')).toContain(
+      'A harvest you choose to share with your club is stored there, with its spot (or only its zone under Zone only), species, sex, notes and time.',
+    );
+    expect(section(privacyPolicy, 'Harvests')).toMatch(/signed in to the club and its plan is on/);
+    expect(section(privacyPolicy, 'Club accounts')).toContain(
+      'the harvests you share with the club',
+    );
+    expect(privacy).not.toMatch(/does not send harvests/);
   });
 
   it('describes crash reports as the app sends them, under the real setting', () => {

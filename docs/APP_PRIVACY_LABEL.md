@@ -15,7 +15,7 @@ nothing is shared with data brokers or for advertising.
 | Contact Info | Email Address | Yes | App Functionality | Club sign-in (Amazon Cognito) |
 | Contact Info | Name | Yes | App Functionality | The display name and initials a member shows the club (synced since #389) |
 | Identifiers | User ID | Yes | App Functionality | The Cognito user ID on the member, harvest and club records |
-| Location | Precise Location | Yes | App Functionality | Shared harvests (the club API stores a harvest's spot); the weather request also sends the position rounded to 4 decimal places to the US National Weather Service |
+| Location | Precise Location | Yes | App Functionality | A harvest shared with the club is uploaded with its spot (pin and stand), or only its zone under Zone only (`app/src/harvest/clubUpload.ts`); the weather request also sends the position rounded to 4 decimal places to the US National Weather Service |
 | User Content | Other User Content | Yes | App Functionality | Club setup an admin makes (properties, zones, stands, notes) and shared harvests |
 | Purchases | Purchase History | Yes | App Functionality | The club's plan, status and paid-through date (Stripe, on the web; no in-app purchases) |
 | Diagnostics | Crash Data | No | App Functionality | Crash reports to Sentry, with no user, account or location (`app/src/crash`) |
@@ -26,9 +26,8 @@ financial info (Stripe collects card details on its own page), sensitive info.
 
 ## Notes
 
-- Precise Location is declared on purpose: today the app sends shared harvests over the radio mesh
-  only, not to the club service, but the club service stores a harvest's spot when one is sent,
-  and the forecast request sends a precise position to a third party.
+- Precise Location: a harvest a signed-in member shares with the club (plan on) is uploaded to the
+  club service with its spot, and the forecast request sends a precise position to a third party.
 - **Usage Data > Product Interaction** gets added when `club_active_day` (club usage counts) ships.
   It does not exist yet, so it is not declared.
 - Required-reason APIs in the manifest are the ones our dependencies declare in their own

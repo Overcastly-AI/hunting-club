@@ -68,7 +68,8 @@ const location: readonly LegalSection[] = [
     paragraphs: [
       'Harvests you log are private. You choose, one harvest at a time, whether to share it with your party or club.',
       `Under ${ZONE_ONLY}, a harvest you share sends only the zone, unless you use ${ADD_EXACT_SPOT} for that harvest or ${SHOW_EXACT_LOCATION} is on.`,
-      'A harvest you share goes over the radio mesh. The app does not send harvests to the club service.',
+      // app/src/harvest/clubUpload.ts (#392): signed in, the club's plan on, shared with the club.
+      'A harvest you choose to share with your club is stored there, with its spot (or only its zone under Zone only), species, sex, notes and time. This happens only when you are signed in to the club and its plan is on. A harvest you share with your party goes over the radio mesh only.',
     ],
   },
 ];
@@ -77,7 +78,7 @@ const leavesYourPhone: LegalSection = {
   heading: 'What leaves your phone',
   paragraphs: [
     'Over the radio mesh, to your party or club: your check-ins and check-outs, your location or zone while you are checked in, chat and direct messages, Ask for a Hand, overdue alerts, the harvests you choose to share, and the pins, lines and areas you send in a direct message. These go radio to radio and never pass through our servers.',
-    `To the club service, for club members only and only with signal: your email address to sign in, the name and initials you show your club, the club's setup when an admin changes it, and which version of the app you have, so the admin knows when ${ZONE_ONLY} can be used. Your live location, check-ins and messages are not sent to the club service.`,
+    `To the club service, for club members only and only with signal: your email address to sign in, the name and initials you show your club, the club's setup when an admin changes it, the harvests you share with the club, and which version of the app you have, so the admin knows when ${ZONE_ONLY} can be used. Your live location, check-ins and messages are not sent to the club service.`,
     'With signal, the app also asks for the weather forecast, map tiles and, when you search, places; see "Who else sees your data" below.',
   ],
 };
@@ -93,9 +94,9 @@ const account: readonly LegalSection[] = [
     heading: 'Club accounts',
     paragraphs: [
       'Club members sign in with an email address and a one-time code. There is no password.',
-      `For each club member we store: your email address and the user ID Amazon Cognito gives your account, to sign you in; the name and initials you show your club; your role and, for a guest, when the guest pass ends; which version of the app you have; and the number of your radio if an admin adds it. For an account that creates clubs, we also store how many it has created and which club used its free trial.`,
+      `For each club member we store: your email address and the user ID Amazon Cognito gives your account, to sign you in; the name and initials you show your club; your role and, for a guest, when the guest pass ends; which version of the app you have; the harvests you share with the club; and the number of your radio if an admin adds it. For an account that creates clubs, we also store how many it has created and which club used its free trial.`,
       `A club can have ${CLUB_GROUND}.`,
-      `Club data (the club, its members, properties, zones, stands, ${LOCATION_SHARING_TITLE.toLowerCase()} setting, invites, subscription and the club radio's encryption secret) is stored with ${AWS_HOSTED}. The club service checks your club role on every request.`,
+      `Club data (the club, its members, properties, zones, stands, ${LOCATION_SHARING_TITLE.toLowerCase()} setting, invites, subscription, the club radio's encryption secret and shared harvests) is stored with ${AWS_HOSTED}. The club service checks your club role on every request.`,
       'The app works in the field without the internet; the club service is never needed there.',
     ],
   },
