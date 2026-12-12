@@ -1,5 +1,6 @@
 import { defaultRandom } from '@huntclub/mesh';
 import { fakeIdToken } from '@huntclub/shared/testing';
+import { type CountedPath, utcDaySpan } from '@huntclub/shared/siteAnalytics';
 import {
   SAMPLE_CLUB_ID,
   SAMPLE_PROPERTY,
@@ -37,6 +38,8 @@ import {
   type CodeChallenge,
   type CognitoAuth,
   type ContactMessageRecord,
+  SITE_VISITS_REPORT,
+  type SiteVisitsReport,
   OPERATOR_PAGING,
   CognitoAuthError,
   emailCodeRules,
@@ -95,6 +98,8 @@ export interface FakeClubData {
   operator?: boolean;
   /** The site's contact messages, as the site-forms Lambda stored them (operators read them). */
   contactMessages?: ContactMessageRecord[];
+  /** The site's visit counts (POST /pageview stores them; operators read the report). */
+  siteVisits?: SiteVisitsReport;
 }
 
 const CLUB = SAMPLE_CLUB_ID;
@@ -628,7 +633,82 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
         ...(next < newest.length ? { next: String(next) } : {}),
       };
     },
+    // As the route: operators only; the last `days` days of the stored report, or none counted.
+    async getSiteVisits(days = SITE_VISITS_REPORT.defaultDays) {
+      if (!data.operator) throw new ClubApiRequestError('forbidden', 403);
+      const report = data.siteVisits ?? siteVisitsReport(new Date(), days, () => []);
+      const kept = report.days.slice(-days);
+      return { ...report, from: kept[0]!.day, days: kept };
+    },
   };
+}
+
+/**
+ * A visit-count report for the `days` UTC days ending on `at`'s day: each day's page views from
+ * `viewsOn` (most first), and `referrers` as given.
+ */
+export function siteVisitsReport(
+  at: Date,
+  days: number,
+  viewsOn: (day: number) => { path: CountedPath; views: number }[],
+  referrers: SiteVisitsReport['referrers'] = [],
+): SiteVisitsReport {
+  const span = utcDaySpan(at, days);
+  return {
+    from: span[0]!,
+    to: span[span.length - 1]!,
+    days: span.map((day, i) => ({
+      day,
+      paths: viewsOn(i)
+        .filter((p) => p.views > 0)
+        .sort((a, b) => b.views - a.views),
+    })),
+    referrers,
+  };
+}
+
+/** How often each page is opened in the samples (the home page most; /join a bare count). */
+const SAMPLE_PAGE_WEIGHTS: readonly [CountedPath, number][] = [
+  ['/', 22],
+  ['/features', 10],
+  ['/pricing', 8],
+  ['/download', 7],
+  ['/clubs', 5],
+  ['/faq', 3],
+  ['/join', 2],
+  ['/contact', 1],
+];
+
+/**
+ * A believable month of the site's visit counts ending on `at`'s day, for the Operator area: a
+ * steady climb toward the season, busier weekends, one quiet day with nothing counted (the third),
+ * and the sites hunters come from. Fixed numbers, so screenshots and tests repeat.
+ */
+export function sampleSiteVisits(at: Date, days: number = SITE_VISITS_REPORT.defaultDays) {
+  const span = utcDaySpan(at, days);
+  return siteVisitsReport(
+    at,
+    days,
+    (i) => {
+      if (i === 2) return [];
+      const weekend = [0, 6].includes(new Date(`${span[i]!}T00:00:00.000Z`).getUTCDay());
+      const climb = 0.6 + (0.8 * i) / days;
+      return SAMPLE_PAGE_WEIGHTS.map(([path, weight], n) => ({
+        path,
+        views: Math.round(
+          weight * climb * (weekend ? 1.5 : 1) * (0.7 + ((i * 7 + n * 5) % 7) / 10),
+        ),
+      }));
+    },
+    [
+      { host: 'www.google.com', views: 412 },
+      { host: 'www.facebook.com', views: 168 },
+      { host: 'meshtastic.org', views: 97 },
+      { host: 'www.reddit.com', views: 64 },
+      { host: 'forum.example.org', views: 23 },
+      { host: 'duckduckgo.com', views: 11 },
+    ],
+  );
 }
 
 /**

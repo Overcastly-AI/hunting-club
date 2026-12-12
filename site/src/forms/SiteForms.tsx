@@ -2,8 +2,6 @@
 // two sizes (the download page's, and the footer's short one), and the contact form. The
 // self-hosted script (./forms.ts) checks and sends them. Kit fields and tokens only; every
 // choice and the box are native inputs inside 48 px rows, so they work by touch with gloves on.
-import type { CloudEnvironment } from '@huntclub/shared/cloud';
-import { CLOUD_ENVIRONMENTS } from '@huntclub/shared/cloud';
 import {
   HONEYPOT_FIELD,
   RADIO_ANSWERS,
@@ -21,6 +19,7 @@ import { Textarea } from '@huntclub/ui/components/textarea';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import type { ReactNode } from 'react';
+import { SITE_FORMS_URL } from '../endpoints';
 import {
   FORM_DONE_ATTR,
   FORM_ENDPOINT_ATTR,
@@ -29,13 +28,6 @@ import {
   FORM_KIND_ATTR,
   FORM_STATUS_ATTR,
 } from './forms';
-
-/**
- * Where the forms send (the site is served from dev so far, like SITE_ORIGIN): the site-forms
- * Function URL listed in CLOUD_ENVIRONMENTS. An environment without one gets forms that say they
- * are not open yet.
- */
-export const SITE_FORMS_URL = (CLOUD_ENVIRONMENTS.dev as CloudEnvironment).siteFormsUrl ?? '';
 
 /** The download page's beta list form, or the footer's short one (email and the box). */
 export type WaitlistVariant = 'full' | 'short';

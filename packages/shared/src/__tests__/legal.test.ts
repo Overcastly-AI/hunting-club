@@ -23,12 +23,15 @@ import {
   sentenceText,
   termsOfUse,
   WEBSITE_FORMS_HEADING,
+  WEBSITE_VISITS_HEADING,
   type LegalDoc,
 } from '../legal';
 import { PROPERTIES_PER_CLUB_MAX } from '../limits';
 import { ADD_EXACT_SPOT, LOCATION_POLICY_LABELS, SHOW_EXACT_LOCATION } from '../locationPrivacy';
 import { checkoutSubmitMessage, CLUB_PRICING, REFUND_POLICY, renewalDisclosure } from '../pricing';
 import { signInCopy } from '../signInCopy';
+import { PAGE_VIEW_RATE_LIMIT, SITE_ANALYTICS_RETENTION_DAYS } from '../siteAnalytics';
+import { HOUR_MS } from '../time';
 
 const text = (doc: LegalDoc) =>
   [doc.intro, ...doc.sections.flatMap((s) => [s.heading, ...s.paragraphs])].join('\n');
@@ -174,6 +177,31 @@ describe('privacy policy', () => {
     expect(paragraph).toMatch(/one-way hash of your IP address for an hour/);
     expect(paragraph).toContain(`email ${SUPPORT_EMAIL}`);
     expect(paragraph).toMatch(/free hunters still have no account/);
+  });
+
+  it("says what the website's visit counts keep, and that Do Not Track and Global Privacy Control stop them (B2)", () => {
+    const visits = privacyPolicy.sections.find((s) => s.heading === WEBSITE_VISITS_HEADING)!;
+    expect(visits.paragraphs).toHaveLength(1);
+    const [paragraph] = visits.paragraphs;
+    expect(paragraph).toMatch(
+      /without cookies, without storing anything in your browser and without fingerprinting/,
+    );
+    expect(paragraph).toMatch(
+      /keeps only the page, the name of the website that linked to it .* and the day/,
+    );
+    expect(paragraph).toMatch(/no IP address, no browser or device details and no time of day/);
+    expect(paragraph).toMatch(/invite page, it keeps only that the page was opened/);
+    expect(paragraph).toContain(`kept for ${SITE_ANALYTICS_RETENTION_DAYS} days`);
+    expect(paragraph).toMatch(
+      /Do Not Track or Global Privacy Control signal, our website counts nothing/,
+    );
+    expect(paragraph).toMatch(/one-way hash of your IP address for an hour/);
+    expect(PAGE_VIEW_RATE_LIMIT.windowMs).toBe(HOUR_MS);
+    expect(paragraph).toMatch(/The app never sends any of this/);
+    // The GPC promise in Your rights is kept because the site honours Sec-GPC (siteAnalytics).
+    expect(section(privacyPolicy, 'Your rights')).toContain(
+      'we honor Global Privacy Control signals on our website',
+    );
   });
 
   it('never names usage counts (club_active_day is not built)', () => {

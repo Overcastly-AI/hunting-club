@@ -25,6 +25,7 @@ import type {
   BasemapId,
   BillingInterval,
   ContactMessagePage,
+  SiteVisitsReport,
   GeocodeResult,
 } from '@huntclub/shared';
 
@@ -134,4 +135,6 @@ export interface ClubApi {
   isOperator(): Promise<boolean>;
   /** Operators only: the site's contact messages, newest first; `cursor` is a page's `next`. */
   listContactMessages(cursor?: string): Promise<ContactMessagePage>;
+  /** Operators only: the site's visit counts for the last `days` UTC days, and top referrers. */
+  getSiteVisits(days?: number): Promise<SiteVisitsReport>;
 }

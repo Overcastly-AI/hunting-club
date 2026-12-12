@@ -83,6 +83,7 @@ const OPERATIONS = {
 
   getOperatorStatus: operator.getOperatorStatus,
   listContactMessages: operator.listContactMessages,
+  getSiteVisits: operator.getSiteVisits,
 
   deleteAccount: account.deleteAccount,
 };
@@ -152,3 +153,9 @@ export {
   type SiteFormStore,
   type WaitlistEntry,
 } from './siteForms';
+export {
+  createPageViewStore,
+  PAGE_VIEW_COUNT,
+  pageViewStoreForTable,
+  type PageViewStore,
+} from './siteAnalytics';

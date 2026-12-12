@@ -23,6 +23,7 @@ import {
   SHOW_EXACT_LOCATION,
 } from './locationPrivacy';
 import { CLUB_GROUND } from './properties';
+import { SITE_ANALYTICS_RETENTION_DAYS } from './siteAnalytics';
 
 /** Where club data is stored (the one cloud environment so far). */
 const CLUB_DATA_REGION = CLOUD_ENVIRONMENTS.dev.region;
@@ -32,6 +33,9 @@ const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
 
 /** The Privacy section on the website's beta list and contact forms (launch order B1). */
 export const WEBSITE_FORMS_HEADING = "The website's forms";
+
+/** The Privacy section on the website's visit counts (launch order B2). */
+export const WEBSITE_VISITS_HEADING = 'Website visit counts';
 
 /** Days within which we answer a request about your data (compliance lead, 2026-12-12). */
 const ANSWER_DAYS = 45;
@@ -143,6 +147,15 @@ const websiteForms: LegalSection = {
   ],
 };
 
+// packages/shared/src/siteAnalytics.ts (what the page-view script sends and what is kept) and the
+// site-forms Lambda's POST /pageview (DNT and Sec-GPC keep nothing; the rate limit's hashed IP).
+const websiteVisits: LegalSection = {
+  heading: WEBSITE_VISITS_HEADING,
+  paragraphs: [
+    `Our website counts visits itself, without cookies, without storing anything in your browser and without fingerprinting. For each page view it keeps only the page, the name of the website that linked to it (such as google.com, never the full address) and the day. It keeps no IP address, no browser or device details and no time of day, so a count can't be traced back to you. On the invite page, it keeps only that the page was opened. To limit abuse, each count keeps a one-way hash of your IP address for an hour. The counts are kept for ${SITE_ANALYTICS_RETENTION_DAYS} days. If your browser sends a Do Not Track or Global Privacy Control signal, our website counts nothing. The app never sends any of this.`,
+  ],
+};
+
 const yourRights: readonly LegalSection[] = [
   {
     heading: 'How long we keep data',
@@ -182,6 +195,7 @@ export const privacyPolicy: LegalDoc = {
     crashReports,
     providers,
     websiteForms,
+    websiteVisits,
     ...yourRights,
     {
       heading: 'Changes',

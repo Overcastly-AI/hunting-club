@@ -39,6 +39,17 @@ export const SITE_FORM_PREFIXES = {
   send: 'FORM_SEND#',
 } as const;
 
+/**
+ * Partition-key prefixes of the public site's visit counts (launch order B2): one partition per
+ * UTC day holding a counter per page and per linking site, and each caller's hourly page-view
+ * count for the rate limit (keyed by its IP's hash; expiring). The site-forms Lambda may only
+ * add to these (UpdateItem, `dynamodb:LeadingKeys`); the club API reads the days for operators.
+ */
+export const SITE_ANALYTICS_PREFIXES = {
+  day: 'PAGEVIEWS#',
+  rate: 'VIEW_RATE#',
+} as const;
+
 /** Every key attribute above is a string ('S' in DynamoDB and CDK's AttributeType). */
 export const KEY_ATTRIBUTE_TYPE = 'S';
 

@@ -25,7 +25,7 @@ export {
 } from './http';
 export { operatorSubsFromParameter, readOptionalParameter, readSecureParameter } from './secrets';
 export { createSiteForms, siteFormFailure, type SiteFormsDeps } from './siteForms';
-export { siteFormStoreForTable } from '@huntclub/club-data';
+export { pageViewStoreForTable, siteFormStoreForTable } from '@huntclub/club-data';
 export { createStripeWebhook, type StripeWebhookDeps, type ThinEvent } from './stripeWebhook';
 export { clubDataForTable } from '@huntclub/club-data';
 export {

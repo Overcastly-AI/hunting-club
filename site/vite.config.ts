@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
-/** `vite build --mode client`: the browser scripts (the header menu's, the forms' and /join's). */
+/** `vite build --mode client`: the browser scripts (the header menu's, the forms', the visit count's and /join's). */
 export const CLIENT_MODE = 'client';
 /** Entry of the /join page script; the prerender finds its built file in the manifest. */
 export const JOIN_SCRIPT_ENTRY = 'src/join/main.ts';
@@ -9,6 +9,8 @@ export const JOIN_SCRIPT_ENTRY = 'src/join/main.ts';
 export const MENU_SCRIPT_ENTRY = 'src/menu/main.ts';
 /** Entry of the site forms' script (the beta list and contact forms), on every page. */
 export const FORMS_SCRIPT_ENTRY = 'src/forms/main.ts';
+/** Entry of the visit count script (launch order B2), on every page and /join. */
+export const PAGE_VIEW_SCRIPT_ENTRY = 'src/analytics/main.ts';
 
 /**
  * Two builds. First `--mode client` bundles the menu and /join scripts into dist/assets (with a
@@ -26,7 +28,12 @@ export default defineConfig(({ mode }) => ({
           emptyOutDir: true,
           manifest: true,
           rollupOptions: {
-            input: { join: JOIN_SCRIPT_ENTRY, menu: MENU_SCRIPT_ENTRY, forms: FORMS_SCRIPT_ENTRY },
+            input: {
+              join: JOIN_SCRIPT_ENTRY,
+              menu: MENU_SCRIPT_ENTRY,
+              forms: FORMS_SCRIPT_ENTRY,
+              pageview: PAGE_VIEW_SCRIPT_ENTRY,
+            },
             output: { entryFileNames: 'assets/[name]-[hash].js' },
           },
         }

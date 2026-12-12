@@ -9,6 +9,7 @@ import {
   FORMS_SCRIPT_ENTRY,
   JOIN_SCRIPT_ENTRY,
   MENU_SCRIPT_ENTRY,
+  PAGE_VIEW_SCRIPT_ENTRY,
 } from '../../vite.config';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -18,6 +19,8 @@ const MAX_JOIN_SCRIPT_GZIP = 12_000;
 const MAX_MENU_SCRIPT_GZIP = 1_000;
 /** The forms' script is on most pages: the shared schema on zod/mini, no full zod. */
 const MAX_FORMS_SCRIPT_GZIP = 10_000;
+/** The visit count is on every page and /join: no zod, a couple of kilobytes. */
+const MAX_PAGE_VIEW_SCRIPT_GZIP = 2_500;
 
 async function clientChunks(): Promise<Rollup.OutputChunk[]> {
   const result = await build({
@@ -41,8 +44,14 @@ describe('client scripts', () => {
     chunks = await clientChunks();
   }, 60_000);
 
-  it('are three files: the header menu script, the forms script and the /join page script', () => {
-    expect(chunks.map((c) => c.name).sort()).toEqual(['forms', 'join', 'menu']);
+  it('are four scripts (the header menu, the forms, the visit count and /join) and the constants the forms and the count share', () => {
+    expect(chunks.map((c) => c.name).sort()).toEqual(['app', 'forms', 'join', 'menu', 'pageview']);
+    // The shared chunk is the app constants only (paths and domains), a few hundred bytes.
+    const shared = chunk('app');
+    expect(shared.isEntry).toBe(false);
+    expect(shared.moduleIds.every((id) => /\/packages\/shared\/src\/app\.ts$/.test(id))).toBe(true);
+    expect(gzipSync(shared.code).length).toBeLessThanOrEqual(MAX_MENU_SCRIPT_GZIP);
+    expect(chunk('pageview').facadeModuleId?.endsWith(PAGE_VIEW_SCRIPT_ENTRY)).toBe(true);
     expect(chunk('forms').facadeModuleId?.endsWith(FORMS_SCRIPT_ENTRY)).toBe(true);
     expect(chunk('join').facadeModuleId?.endsWith(JOIN_SCRIPT_ENTRY)).toBe(true);
     expect(chunk('menu').facadeModuleId?.endsWith(MENU_SCRIPT_ENTRY)).toBe(true);
@@ -70,5 +79,32 @@ describe('client scripts', () => {
     const menu = chunk('menu');
     expect(menu.moduleIds.filter((id) => !/\/src\/menu\//.test(id))).toEqual([]);
     expect(gzipSync(menu.code).length).toBeLessThanOrEqual(MAX_MENU_SCRIPT_GZIP);
+  });
+
+  it('keep the visit count tiny: no schema library, and nothing that reads or stores anything about the browser', () => {
+    const pageview = chunk('pageview');
+    const outside = pageview.moduleIds.filter(
+      (id) =>
+        !/\/site\/src\/(analytics\/|endpoints\.ts$)/.test(id) &&
+        !/\/packages\/shared\/src\/(app|cloud|siteAnalytics|time)\.ts$/.test(id),
+    );
+    expect(outside).toEqual([]);
+    expect(gzipSync(pageview.code).length).toBeLessThanOrEqual(MAX_PAGE_VIEW_SCRIPT_GZIP);
+    // No cookies, browser storage or fingerprinting: none of these is even named.
+    for (const word of [
+      'cookie',
+      'localStorage',
+      'sessionStorage',
+      'indexedDB',
+      'userAgent',
+      'screen',
+      'devicePixelRatio',
+      'getContext',
+      'plugins',
+      'hardwareConcurrency',
+      'languages',
+    ]) {
+      expect(pageview.code).not.toContain(word);
+    }
   });
 });
