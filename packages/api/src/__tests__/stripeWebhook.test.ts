@@ -5,6 +5,7 @@ import { ClubDataError, type ClubData, SERVICE } from '@huntclub/club-data';
 import type Stripe from 'stripe';
 import { connectStripe } from '../clients';
 import { createStripeWebhook } from '../stripeWebhook';
+import { loggedEvents, spiedLines } from '../testing/logs';
 import { urlEvent } from '../testing/requests';
 import {
   fakeStripeApi,
@@ -38,9 +39,8 @@ async function send(event: ReturnType<typeof webhookDelivery>) {
   const res = await webhook()(event);
   return { status: res.statusCode, body: JSON.parse(res.body) as Record<string, unknown> };
 }
-/** Every line the handler logged, parsed. */
-const logged = () =>
-  log.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+/** Every line the handler logged, parsed (each one JSON line with a time; the time dropped). */
+const logged = () => loggedEvents(spiedLines(log));
 
 beforeEach(() => {
   subscriptions = new Map([[SUB, testSubscription(SUB, CLUB)]]);
@@ -65,7 +65,7 @@ describe('before any work', () => {
     expect(verify).toHaveBeenCalledWith(expect.any(Buffer), '');
     expect(stripe.retrieveSubscription).not.toHaveBeenCalled();
     expect(applyStripeEvent).not.toHaveBeenCalled();
-    expect(logged()).toEqual([{ msg: 'stripe-webhook', outcome: 'bad_signature' }]);
+    expect(logged()).toEqual([{ level: 'info', msg: 'stripe-webhook', outcome: 'bad_signature' }]);
   });
 
   it('verifies the exact bytes Stripe signed, also when the Function URL base64-encodes them', async () => {

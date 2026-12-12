@@ -1,6 +1,6 @@
 import { ANONYMOUS, ClubDataError, type ClubData, keyHash } from '@huntclub/club-data';
 import { API_PATHS } from '@huntclub/shared';
-import { logLine } from '../http';
+import { log } from '../log';
 import type { Route } from '../router';
 import { type Ctx, route } from './context';
 
@@ -27,7 +27,7 @@ export function accountRoutes(data: ClubData): Route<Ctx>[] {
         const done = await data.deleteAccount(c.actor, userId);
         await users.deleteUser(userId);
         // Audit line: a one-way hash of the account id and counts, nothing else about the person.
-        logLine({ msg: 'account_deleted', user: keyHash(userId), ...done });
+        log.info('account_deleted', { user: keyHash(userId), ...done });
       },
     }),
   ];

@@ -24,6 +24,7 @@ import {
 } from '@huntclub/shared/siteForms';
 import type { FunctionUrlEvent } from '../http';
 import { createSiteForms } from '../siteForms';
+import { loggedEvents } from '../testing/logs';
 
 const NOW = new Date('2026-12-11T15:00:00.000Z');
 const IP = '203.0.113.9';
@@ -251,12 +252,12 @@ describe('site forms: logs', () => {
     );
     await send(post(SITE_FORM_PATHS.waitlist, { email: 'bad@', consent: true }));
     await send(signUp({ [HONEYPOT_FIELD]: 'spam' }));
-    expect(logs.map((l) => JSON.parse(l) as unknown)).toEqual([
-      { msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 200 },
-      { msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 200 },
-      { msg: 'site-forms', route: SITE_FORM_PATHS.contact, status: 200 },
-      { msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 400 },
-      { msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 200 },
+    expect(loggedEvents(logs)).toEqual([
+      { level: 'info', msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 200 },
+      { level: 'info', msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 200 },
+      { level: 'info', msg: 'site-forms', route: SITE_FORM_PATHS.contact, status: 200 },
+      { level: 'info', msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 400 },
+      { level: 'info', msg: 'site-forms', route: SITE_FORM_PATHS.waitlist, status: 200 },
     ]);
     const all = logs.join('\n');
     for (const secret of [EMAIL, 'bad@', 'Sam Hunter', MESSAGE, IP, 'spam']) {
@@ -361,9 +362,9 @@ describe('site forms: page views (POST /pageview)', () => {
     const { send } = setUp();
     expect((await send(post(PAGE_VIEW_PATH, '', IP, 'GET'))).status).toBe(405);
     await send(view({ path: '/pricing', ref: 'facebook.com' }));
-    expect(logs.map((l) => JSON.parse(l) as unknown)).toEqual([
-      { msg: 'site-forms', route: PAGE_VIEW_PATH, status: 405 },
-      { msg: 'site-forms', route: PAGE_VIEW_PATH, status: 204 },
+    expect(loggedEvents(logs)).toEqual([
+      { level: 'info', msg: 'site-forms', route: PAGE_VIEW_PATH, status: 405 },
+      { level: 'info', msg: 'site-forms', route: PAGE_VIEW_PATH, status: 204 },
     ]);
     const all = logs.join('\n');
     for (const secret of [IP, '/pricing', 'facebook.com']) expect(all).not.toContain(secret);

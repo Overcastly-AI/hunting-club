@@ -180,11 +180,15 @@ describe('tilejson-mirror entry', () => {
     });
   });
 
-  it('answers a delete without copying anything', async () => {
+  it('answers a delete without copying anything, logging one JSON line and never the URL', async () => {
     const spy = answers();
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const del = { ...deploy, RequestType: 'Delete', PhysicalResourceId: 'planet' };
     expect(await tileJsonMirror(del, context)).toEqual({ status: 'SUCCESS' });
     expect(spy).toHaveBeenCalledTimes(1);
     expect(answered(spy).Status).toBe('SUCCESS');
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
+    expect(lines).toEqual([expect.objectContaining({ msg: 'deploy copy', status: 'SUCCESS' })]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(deploy.ResponseURL);
   });
 });

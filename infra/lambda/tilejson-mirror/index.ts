@@ -6,6 +6,7 @@
 import {
   answerCustomResource,
   isCustomResourceEvent,
+  log,
   missingEnv,
   refreshTileJson,
   tileJsonUploader,
@@ -28,7 +29,7 @@ async function refresh(deadlineMs: number) {
     putObject: tileJsonUploader(env(API_ENV.tileBucket)),
     host: env(API_ENV.tileHost),
   });
-  console.log(`vector tiles: ${tiles}`);
+  log.info('vector tiles', { tiles });
   return { tiles };
 }
 
@@ -40,6 +41,6 @@ export const handler = async (event: unknown, context: { getRemainingTimeInMilli
     physicalResourceId: OPENFREEMAP_TILEJSON.key,
     send: (url, body) => fetch(url, { method: 'PUT', headers: { 'content-type': '' }, body }),
   });
-  console.log(`deploy copy: ${status}`);
+  log.info('deploy copy', { status });
   return { status };
 };

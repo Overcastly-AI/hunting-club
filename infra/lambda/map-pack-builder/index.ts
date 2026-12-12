@@ -5,6 +5,7 @@ import {
   buildMapPack,
   clubDataForTable,
   hostedExtracts,
+  log,
   mapPackFileStore,
   mapPackUploader,
   missingEnv,
@@ -32,10 +33,10 @@ export const handler = async (event: unknown) => {
     putObject: mapPackUploader(env(API_ENV.mapPackBucket)),
     // The pack's contours and public land, cut from the hosted archives on the tile host.
     extracts: hostedExtracts(),
-    warn: (message) => console.warn(message),
+    warn: (detail) => log.warn('map pack', { detail }),
   });
   // None: the pack was no longer building (deleted meanwhile; noted through warn).
   if (!pack) return { settled: false };
-  console.log(`map pack ${pack.id} for club ${pack.clubId}: ${pack.status}`);
+  log.info('map pack', { packId: pack.id, clubId: pack.clubId, status: pack.status });
   return { packId: pack.id };
 };
