@@ -64,6 +64,13 @@ A PR that breaks a MUST rule is not done. SHOULD rules need a one-line reason in
 ## 11. Dependencies (SHOULD)
 - Every import is declared in its own workspace package.json; no unused deps; one version of shared dev types (@types/node matches engines).
 - No new dependency without a reason in the PR (and SPEC.md per CLAUDE.md).
+- Dependencies note (2026-12-12):
+  - Checked by knip (`npm run knip`, root `knip.jsonc`, every workspace) in the CI checks job: unlisted imports, unused dependencies, unused files and exports fail the build. Every ignore in `knip.jsonc` carries its reason; add one only with a reason.
+  - A dependency goes where it is imported: `dependencies` for code that ships, `devDependencies` for tests, scripts, build tools and type-only imports. A transitive package is never imported without declaring it.
+  - Lambdas: the Node runtime provides the AWS SDK v3 and infra's bundler marks `@aws-sdk/*` external, so the API declares only the clients it imports (for types, tests and local runs) and they are never bundled.
+  - `@types/node` is `^22` in every workspace that uses Node APIs (engines `>=22`), one hoisted copy.
+  - Dependabot (`.github/dependabot.yml`): npm (every workspace, one root lockfile) and GitHub Actions, weekly; minor and patch updates come grouped, majors one PR each. Expo, React Native and React move only with an Expo SDK upgrade (`npx expo install --fix`).
+  - Lockfile: regenerate with the repo's npm (`npm install`), keep the `@unrs/resolver-binding-*` entries, and check `npm ci` from clean.
 
 ## 12. Docs (SHOULD)
 - README: what it is, workspace map (all workspaces), install, run, test, deploy. Each package has a short README (purpose, public API).

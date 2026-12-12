@@ -77,9 +77,16 @@ export const StripePricesSchema = z.record(
 export type StripePrices = z.infer<typeof StripePricesSchema>;
 /** A Stripe-hosted page to redirect to (Checkout, or the customer portal). */
 export const StripeRedirectSchema = z.object({ url: z.url({ protocol: /^https$/ }) });
+/**
+ * POST /clubs/{id}/checkout: the Stripe Checkout page.
+ * @alias StripeRedirectSchema
+ */
 export const CheckoutResponseSchema = StripeRedirectSchema;
 export type CheckoutResponse = z.infer<typeof CheckoutResponseSchema>;
-/** POST /clubs/{id}/billing-portal: Stripe's customer portal (change or cancel the plan). */
+/**
+ * POST /clubs/{id}/billing-portal: Stripe's customer portal (change or cancel the plan).
+ * @alias StripeRedirectSchema
+ */
 export const BillingPortalResponseSchema = StripeRedirectSchema;
 export type BillingPortalResponse = z.infer<typeof BillingPortalResponseSchema>;
 

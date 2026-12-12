@@ -68,7 +68,6 @@ const SUBSCRIPTION_EVENTS: Record<
   'v1.invoice.payment_failed': async (api, id) =>
     idOf((await api.retrieveInvoice(id)).parent?.subscription_details?.subscription),
 };
-export const HANDLED_EVENT_TYPES = Object.keys(SUBSCRIPTION_EVENTS);
 
 /** The subscription a thin event is about, or undefined for events we ignore. */
 export async function subscriptionIdForEvent(

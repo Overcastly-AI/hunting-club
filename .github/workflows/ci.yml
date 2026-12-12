@@ -38,6 +38,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Unused files, exports and dependencies, and imports a workspace does not declare (knip.jsonc).
+      - name: Knip
+        run: npm run knip
+
       - name: Test
         run: npm test
 
