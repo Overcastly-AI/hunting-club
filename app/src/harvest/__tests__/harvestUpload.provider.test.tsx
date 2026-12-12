@@ -16,7 +16,7 @@ import {
 } from '../../test-utils/fakeClubApi';
 import { HarvestProviders, harvestSetup } from '../../test-utils/harvestFixtures';
 import { insertHarvest, markClubUpload } from '../harvests';
-import { CLUB_UPLOAD_LABELS, HarvestList } from '../HarvestList';
+import { CLUB_UPLOAD_LABELS, HarvestList, sharedWithLabel } from '../HarvestList';
 import { LOG_A_HARVEST } from '../LogHarvestRow';
 import { SHARE_HARVEST } from '../ShareHarvestSheet';
 import { harvestsChanged } from '../useHarvests';
@@ -100,7 +100,7 @@ it('uploads a private harvest shared with the club later from My harvests', asyn
 it('never calls the club API for a party share', async () => {
   const { api, db } = await myHarvests();
   await logDeer('Party');
-  expect(await screen.findByText('Shared with party')).toBeTruthy();
+  expect(await screen.findByText(sharedWithLabel('party'))).toBeTruthy();
   expect(api.createHarvest).not.toHaveBeenCalled();
   expect(await loadOutbox(db, ['harvest'])).toEqual([]);
 });
@@ -108,7 +108,7 @@ it('never calls the club API for a party share', async () => {
 it('never calls the club API for a free hunter (signed out), even sharing with the club', async () => {
   const { api, db } = await myHarvests({ signedIn: false });
   await logDeer('Club');
-  expect(await screen.findByText('Shared with club')).toBeTruthy();
+  expect(await screen.findByText(sharedWithLabel('club'))).toBeTruthy();
   expect(api.createHarvest).not.toHaveBeenCalled();
   expect(api.listMyClubs).not.toHaveBeenCalled();
   expect(await loadOutbox(db, ['harvest'])).toEqual([]);

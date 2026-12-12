@@ -2,7 +2,8 @@ import { useContext, useState } from 'react';
 
 import { Lock, Share2, Users } from 'lucide-react-native';
 
-import { SHARE_LABELS, harvestSummary } from './form';
+import { SHARE_LABELS, harvestSummary, yourAudience } from './form';
+import type { Audience } from '../domain/audience';
 import { HarvestRadioContext } from './HarvestRadio';
 import { HarvestSheet } from './HarvestSheet';
 import type { ClubUpload, LocalHarvest } from './harvests';
@@ -21,25 +22,31 @@ export const NO_HARVESTS_YET =
 export const SHARE = 'Share';
 
 /**
+ * A shared harvest's row: "Shared with your party" or "Shared with your club", as the sheet says
+ * it went ("Saved and shared with your club."), over the radio or uploaded alike.
+ */
+export const sharedWithLabel = (target: Audience) => `Shared with ${yourAudience(target)}`;
+
+/**
  * Where a harvest shared with the club is on its way to the club (harvest/clubUpload.ts): the
  * web's Harvests page lists it once the club has it; one the club refused is not sent again.
  */
 export const CLUB_UPLOAD_LABELS: Record<ClubUpload, string> = {
   queued: 'Waiting for signal',
-  uploaded: 'Shared with the club',
+  uploaded: sharedWithLabel('club'),
   refused: 'Not saved by the club',
 };
 
 /**
- * Who sees a harvest, as saved when the radio sent it: "Private", "Shared with party" or "Shared
- * with club"; one going to the club too says where its upload is (CLUB_UPLOAD_LABELS).
+ * Who sees a harvest, as saved when the radio sent it: "Private", or who it was shared with
+ * (sharedWithLabel); one going to the club too says where its upload is (CLUB_UPLOAD_LABELS).
  */
 export const sharedLabel = (h: LocalHarvest) =>
   h.clubUpload
     ? CLUB_UPLOAD_LABELS[h.clubUpload]
     : h.sharedWith === 'none'
       ? SHARE_LABELS.none
-      : `Shared with ${SHARE_LABELS[h.sharedWith].toLowerCase()}`;
+      : sharedWithLabel(h.sharedWith);
 
 /**
  * My harvests (Club tab): the Log a harvest row, then a row per harvest with who sees it. A
