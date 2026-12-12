@@ -37,6 +37,6 @@ export async function callApi(
       headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {},
     }),
   );
-   
-  return { status: res.statusCode, body: res.body ? (JSON.parse(res.body)) : undefined };
+
+  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : undefined };
 }
