@@ -11,6 +11,7 @@ import {
   fieldProblems,
   SITE_FORM_COPY,
   SITE_FORM_PATHS,
+  SITE_FORM_PROBLEMS,
   SITE_FORM_SCHEMAS,
   type SiteFormKind,
   type SiteFormResponse,
@@ -75,6 +76,21 @@ function showProblems(form: HTMLFormElement, problems: Record<string, string>) {
   first?.focus();
 }
 
+/** The form's own words for a problem (SITE_FORM_PROBLEMS). */
+const KNOWN_PROBLEMS: readonly string[] = Object.values(SITE_FORM_PROBLEMS);
+
+/**
+ * The fields the Lambda refused, each with the form's own words for it: never the server's text,
+ * which is shown only when it is one of SITE_FORM_PROBLEMS (the same rules, from the one module).
+ */
+const ownWords = (problems: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(problems).map(([field, words]) => [
+      field,
+      KNOWN_PROBLEMS.includes(words) ? words : SITE_FORM_COPY.fieldRefused,
+    ]),
+  );
+
 /** Wires one form. Returns its submit handler (tests await it). */
 export function setUpForm(form: HTMLFormElement, fetch: FormFetch): () => Promise<void> {
   const kind = form.getAttribute(FORM_KIND_ATTR);
@@ -117,7 +133,7 @@ export function setUpForm(form: HTMLFormElement, fetch: FormFetch): () => Promis
       const answer = JSON.parse(await res.text()) as SiteFormResponse;
       const problems = 'error' in answer ? answer.error.fields : undefined;
       if (res.status === 400 && problems) {
-        showProblems(form, problems);
+        showProblems(form, ownWords(problems));
         return say('');
       }
       say(SITE_FORM_COPY.failed);

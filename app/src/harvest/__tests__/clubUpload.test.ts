@@ -133,7 +133,7 @@ it('stops at a refusal: the row says so, a note says why, and it is never sent a
   expect(note).toMatchObject({ kind: 'harvest', name: 'Deer', code: 'forbidden' });
   expect(refusalNotice(note!)).toEqual({
     title: 'Harvest “Deer” not saved',
-    body: `${refusalWords({ code: 'forbidden', message: '' }, 'harvest', true)} ${STILL_ON_PHONE}`,
+    body: `${refusalWords({ code: 'forbidden' }, 'harvest', true)} ${STILL_ON_PHONE}`,
   });
   // The harvest itself stays on the phone, shared over the radio as it was.
   expect((await listHarvests(db))[0]).toMatchObject({ id: deer.id, sharedWith: 'club' });

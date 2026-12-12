@@ -38,7 +38,7 @@ import {
   TooltipTrigger,
 } from '@huntclub/ui/components/tooltip';
 import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
-import { focusRing } from '@huntclub/ui/lib/styles';
+import { skipLinkClass } from '@huntclub/ui/components/button';
 import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronRight } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from 'react';
@@ -179,13 +179,7 @@ export function Shell(props: {
         <PortalTheme.Provider value={mapSurface}>
           <TooltipProvider>
             <SidebarProvider className="text-foreground" {...frame}>
-              <a
-                href="#main"
-                className={cn(
-                  'sr-only z-50 rounded-md bg-accent px-4 py-2 text-label text-foreground focus:not-sr-only focus:fixed focus:top-4 focus:left-4',
-                  focusRing,
-                )}
-              >
+              <a href="#main" className={skipLinkClass}>
                 Skip to content
               </a>
               <Sidebar variant="inset" collapsible="icon">
@@ -218,6 +212,7 @@ export function Shell(props: {
                     user={props.user}
                     me={me}
                     noClub={noClub}
+                    loading={club.status === 'loading'}
                     onSignOut={signOut}
                     onYourName={openYourName}
                     onDeleteAccount={openDeleteAccount}

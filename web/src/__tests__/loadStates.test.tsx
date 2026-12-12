@@ -5,6 +5,7 @@
 import { ClubApiRequestError, loadFailedMessage } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { EXPORT_CSV, EXPORT_UNAVAILABLE, REFRESH } from '../pages/Harvests';
+import { ACTIVE_INVITES } from '../pages/Roster';
 import { NO_SUN_YET } from '../club/myClubCopy';
 import { slot } from '../map/slots';
 import { go, renderSignedIn } from '../testing/app';
@@ -150,5 +151,28 @@ describe('keyboard', () => {
     expect(region.getAttribute('tabindex')).toBe('0');
     const panel = region.closest('[role="tabpanel"]')!;
     await waitFor(() => expect(panel.getAttribute('tabindex')).toBe('-1'));
+  });
+});
+
+describe('a section that loads on its own', () => {
+  it('holds the Active invites rows in their shape while they load, never a spinner', async () => {
+    const data = sampleData();
+    const client = fakeClubClient(data);
+    const listInvites = client.listInvites.bind(client);
+    const waiting: (() => void)[] = [];
+    vi.spyOn(client, 'listInvites').mockImplementation(
+      (id) => new Promise((resolve) => waiting.push(() => resolve(listInvites(id)))),
+    );
+    const shown = renderSignedIn(data, '#/roster', client);
+    await screen.findByRole('heading', { name: ACTIVE_INVITES.title }, { timeout: 5000 });
+    expect(screen.getByText(ACTIVE_INVITES.loading)).toBeTruthy();
+    await waitFor(() =>
+      expect(document.querySelectorAll('[aria-busy="true"] ul[aria-hidden] li')).toHaveLength(2),
+    );
+    expect(document.querySelector('[data-slot="spinner"]')).toBeNull();
+    vi.mocked(client.listInvites).mockImplementation(listInvites);
+    waiting.forEach((answer) => answer());
+    await shown;
+    expect(await screen.findByText(ACTIVE_INVITES.none)).toBeTruthy();
   });
 });

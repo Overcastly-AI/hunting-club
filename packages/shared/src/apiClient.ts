@@ -69,10 +69,8 @@ import {
   SITE_VISITS_REPORT,
   SiteVisitsReportSchema,
 } from './operator';
+import { errorText, NO_CONNECTION } from './errorCopy';
 import { DeadlinePassed, type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadline } from './http';
-
-/** What the app and the web admin say when a club API call failed with `network`. */
-export const NO_CONNECTION = 'No connection. Try again when you are online.';
 
 /**
  * Why something did not load, naming what (UI Director, 2026-12-11: say what failed and why,
@@ -82,12 +80,25 @@ export const NO_CONNECTION = 'No connection. Try again when you are online.';
 export function loadFailedMessage(what: string, error: unknown): string {
   if (error instanceof ClubApiRequestError) {
     if (error.code === 'network')
-      return `No connection, so ${what} couldn't load. Reconnect and try again.`;
+      return errorText(`No connection, so ${what} couldn't load.`, 'Reconnect and try again.');
     if (error.status >= 500 || error.code === 'bad_response')
-      return `The club service had a problem loading ${what}. Try again.`;
+      return errorText(`The club service had a problem loading ${what}.`);
   }
-  return `Couldn't load ${what}. Try again.`;
+  return errorText(`Couldn't load ${what}.`);
 }
+
+/**
+ * Why a change or request did not go through: no connection, else `failed`, the copy module's own
+ * words for it (an `errorText`: "Could not save your name. Try again."). Never the club service's
+ * own words.
+ */
+export function requestFailedMessage(failed: string, error: unknown): string {
+  return isNetworkError(error) ? NO_CONNECTION : failed;
+}
+
+/** The club service could not be reached (no connection, or no answer in time). */
+export const isNetworkError = (error: unknown): boolean =>
+  error instanceof ClubApiRequestError && error.code === 'network';
 
 /**
  * A failed API call: the server's error code, or `network` / `bad_response`. `clubs`: the clubs a

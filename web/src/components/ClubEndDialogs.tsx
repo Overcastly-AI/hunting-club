@@ -10,13 +10,12 @@ import {
   clubEndRefusalWords,
   DELETE_CLUB,
   LEAVE_CLUB,
-  NO_CONNECTION,
+  requestFailedMessage,
 } from '@huntclub/shared';
 import { CreditCard, DoorOpen, Trash2, Users } from 'lucide-react';
 import type { ClubApi } from '../api/types';
 import { DangerDialog, GoToPage, type DangerBlock, type DangerFailure } from './DangerDialog';
 import { WEB_PLACES } from './DeleteAccountDialog';
-import { isOffline } from './useAsync';
 
 /** What a rule that says no shows in place of the form: why, and the page to sort it out on. */
 function blockOf(refusal: ClubEndRefusal): DangerBlock {
@@ -43,7 +42,7 @@ const failureFor =
   (error: unknown): DangerFailure => {
     const refusal = clubEndRefusal(error);
     if (refusal) return { kind: 'blocked', block: blockOf(refusal) };
-    return { kind: 'failed', words: isOffline(error) ? NO_CONNECTION : failed };
+    return { kind: 'failed', words: requestFailedMessage(failed, error) };
   };
 
 interface ClubEndProps {

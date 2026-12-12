@@ -2,6 +2,7 @@ import { nodeId } from '@huntclub/mesh';
 import {
   ADMIN_PAGES,
   CLUB_QR_SCAN_PATH,
+  errorText,
   isLiveInvite,
   MEMBER_ROLE_LABELS,
   memberActionProblem,
@@ -40,6 +41,8 @@ import { ClubQrSheet, worksUntil, type ClubQr } from '../components/ClubQrSheet'
 import { EmptyState } from '../components/EmptyState';
 import { formError, formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
+import { Loading } from '../components/Loading';
+import { filledShape, LineShape } from '../components/shapes';
 import { Page } from '../components/Page';
 import { SearchInput } from '../components/SearchInput';
 import { useToast } from '../components/Toasts';
@@ -104,7 +107,8 @@ export const ACTIVE_INVITES = {
   title: 'Active invites',
   none: `None right now. ${INVITE_TITLE} makes one.`,
   show: 'Show QR code',
-  loadFailed: 'Could not load the invites.',
+  loading: 'Loading invites',
+  loadFailed: errorText("Couldn't load the invites."),
   /** Revoke an unused invite (A11): its QR code and link stop letting anyone join. */
   revoke: 'Revoke',
   revokeTitle: "Revoke this invite? Anyone holding the QR code can't join with it.",
@@ -126,9 +130,11 @@ export function Roster(props: { api: ClubApi }) {
   // Only admins invite: anyone else is never offered it (the club API would refuse them).
   const me = useMyMembership(members.status === 'ready' ? members.value : undefined);
   const admin = me?.role === 'admin';
-  // Invites are listed for admins only: anyone else's list is refused by the club API.
-  const invites = useAsync(
-    () => (admin ? props.api.listInvites() : Promise.resolve([])),
+  // Invites are listed for admins only: anyone else's list is refused by the club API. Before
+  // the role is known there is no list (null), never an empty one: the admin's own list then
+  // loads behind its shape, not behind "No active invites" (useAsync keeps the last value).
+  const invites = useAsync<readonly Invite[] | null>(
+    () => (admin ? props.api.listInvites() : Promise.resolve(null)),
     [props.api, admin],
     { keepLastOn: isOffline, what: 'the invites' },
   );
@@ -365,7 +371,7 @@ function inviteUses(invite: Invite): string {
  */
 function ActiveInvites(props: {
   api: ClubApi;
-  invites: AsyncResult<readonly Invite[]>;
+  invites: AsyncResult<readonly Invite[] | null>;
   onShow: (qr: ClubQr) => void;
 }) {
   const { invites } = props;
@@ -383,7 +389,7 @@ function ActiveInvites(props: {
       .finally(() => setBusy(null));
   };
   const live =
-    invites.status === 'ready'
+    invites.status === 'ready' && invites.value
       ? invites.value
           .filter((invite) => isLiveInvite(invite, now))
           .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt))
@@ -397,16 +403,13 @@ function ActiveInvites(props: {
       <h2 id="active-invites" className="m-0 text-title">
         {ACTIVE_INVITES.title}
       </h2>
-      {invites.status === 'loading' ? (
-        <p className={`${formNote} flex items-center gap-2`} role="status">
-          <Spinner className="size-4" />
-          Loading invites…
-        </p>
+      {invites.status === 'loading' || (invites.status === 'ready' && !invites.value) ? (
+        <Loading label={ACTIVE_INVITES.loading} shape={<InviteRowsShape />} />
       ) : invites.status !== 'ready' ? (
         <Alert variant="destructive" role="alert">
           <CircleAlert aria-hidden />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            {ACTIVE_INVITES.loadFailed}
+            {invites.status === 'error' ? invites.message : ACTIVE_INVITES.loadFailed}
             <Button variant="outline" size="sm" onClick={invites.reload}>
               Try again
             </Button>
@@ -415,22 +418,16 @@ function ActiveInvites(props: {
       ) : live.length === 0 ? (
         <p className={formNote}>{ACTIVE_INVITES.none}</p>
       ) : (
-        <ul
-          className="m-0 grid list-none divide-y divide-border p-0"
-          aria-label={ACTIVE_INVITES.title}
-        >
+        <ul className={INVITE_LIST} aria-label={ACTIVE_INVITES.title}>
           {live.map((invite) => (
-            <li
-              key={invite.id}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
-            >
+            <li key={invite.id} className={INVITE_ROW}>
               <span className="grid min-w-0">
                 <span className="font-medium">{MEMBER_ROLE_LABELS[invite.role]} invite</span>
                 <span className={`text-label ${muted}`}>
                   {worksUntil(invite.expiresAt)} {inviteUses(invite)}
                 </span>
               </span>
-              <span className="flex flex-wrap items-center gap-2">
+              <span className={INVITE_ACTIONS}>
                 <Button
                   variant="outline"
                   disabled={busy !== null}
@@ -463,9 +460,46 @@ function ActiveInvites(props: {
         api={props.api}
         invite={revoking}
         onClose={() => setRevoking(null)}
-        onRevoked={(id) => invites.change((list) => list.filter((i) => i.id !== id))}
+        onRevoked={(id) => invites.change((list) => list?.filter((i) => i.id !== id) ?? null)}
       />
     </section>
+  );
+}
+
+/** The active invites' list, a row of it, and the row's buttons (the rows and their shape). */
+const INVITE_LIST = 'm-0 grid list-none divide-y divide-border p-0';
+const INVITE_ROW = 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3';
+const INVITE_ACTIVE_ROWS = 2;
+const INVITE_ACTIONS = 'flex flex-wrap items-center gap-2';
+
+/**
+ * The active invites while they load: rows as the list draws them, their two lines at their own
+ * line heights and their buttons at their own size (unseen words), so nothing moves when they land.
+ */
+function InviteRowsShape() {
+  return (
+    <ul aria-hidden className={INVITE_LIST}>
+      {Array.from({ length: INVITE_ACTIVE_ROWS }, (_, i) => (
+        <li key={i} className={INVITE_ROW}>
+          <span className="grid min-w-0">
+            <LineShape className="w-32" />
+            <span className="text-label">
+              <LineShape className="w-56" />
+            </span>
+          </span>
+          <span className={INVITE_ACTIONS}>
+            {[ACTIVE_INVITES.show, ACTIVE_INVITES.revoke].map((label) => (
+              <Button key={label} asChild variant="outline" className={filledShape}>
+                <span>
+                  <QrIcon aria-hidden />
+                  {label}
+                </span>
+              </Button>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

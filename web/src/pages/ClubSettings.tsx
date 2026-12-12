@@ -1,38 +1,39 @@
 import {
   ADMIN_PAGES,
-  CLUB_NAME_MAX,
-  LORA_REGIONS,
-  loraRegion,
-  loraRegionLabel,
-  propertyRegion,
-  CLUB_SETTINGS,
   checkClubDetails,
-  clubDetailsDraft,
+  type Club,
+  CLUB_NAME_MAX,
+  CLUB_SETTINGS,
   ClubApiRequestError,
+  clubDetailsDraft,
+  type ClubDetailsDraft,
+  type ClubDetailsField,
   clubLocationPolicy,
+  DELETE_CLUB,
   formatAcres,
   isActiveMembership,
+  LEAVE_CLUB,
+  leaveClubBlock,
   LOCATION_POLICIES,
   LOCATION_POLICY_HINTS,
   LOCATION_POLICY_LABELS,
   LOCATION_POLICY_SET_BY_ADMIN,
   LOCATION_SHARING_TITLE,
-  membersBehindForZoneOnly,
-  NO_CONNECTION,
-  pluralize,
-  RESET_CLUB_KEY,
-  DELETE_CLUB,
-  LEAVE_CLUB,
-  leaveClubBlock,
-  planKeepsClub,
-  zoneOnlyWaitsFor,
-  ZONE_ONLY_WAITING_TITLE,
-  type Club,
-  type ClubDetailsDraft,
-  type ClubDetailsField,
   type LocationPolicy,
+  LORA_REGIONS,
+  loraRegion,
+  loraRegionLabel,
   type Member,
+  membersBehindForZoneOnly,
+  planKeepsClub,
+  pluralize,
+  propertyRegion,
+  requestFailedMessage,
+  RESET_CLUB_KEY,
   type Subscription,
+  ZONE_ONLY_REFUSED,
+  ZONE_ONLY_WAITING_TITLE,
+  zoneOnlyWaitsFor,
 } from '@huntclub/shared';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Button } from '@huntclub/ui/components/button';
@@ -296,7 +297,7 @@ function ClubDetailsCard(props: {
       props.onSaved(saved);
       toast({ tone: 'success', title: words.saved });
     } catch (e) {
-      setError(isOffline(e) ? NO_CONNECTION : words.failed);
+      setError(requestFailedMessage(words.failed, e));
     } finally {
       setBusy(false);
     }
@@ -460,8 +461,8 @@ function LocationSharing(props: {
       if (saved === 'zone') setAskReset(true);
     } catch (e) {
       // The club API's own refusal of Zone only (members' apps behind) is the same wait.
-      if (e instanceof ClubApiRequestError && e.code === 'conflict') setWaiting(e.message);
-      else setError(isOffline(e) ? NO_CONNECTION : 'Could not change location sharing. Try again.');
+      if (e instanceof ClubApiRequestError && e.code === 'conflict') setWaiting(ZONE_ONLY_REFUSED);
+      else setError(requestFailedMessage(CLUB_SETTINGS.locationSharing.failed, e));
     } finally {
       setBusy(false);
     }

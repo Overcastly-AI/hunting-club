@@ -9,7 +9,13 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAVICON_SVG, FAVICON_SVG_MARK, fontFaceCss, logoMarkSvg } from '@huntclub/design';
+import {
+  FAVICON_SVG,
+  FAVICON_SVG_MARK,
+  fontFaceCss,
+  fontFallbackCss,
+  logoMarkSvg,
+} from '@huntclub/design';
 import { ogImageSvg, OG_FONT_FILE, renderPng } from './og';
 import {
   FORMS_SCRIPT_ENTRY,
@@ -52,12 +58,14 @@ const clientScript = (entry: string) => {
 };
 
 /**
- * The one stylesheet: the font's @font-face, then the kit's compiled Tailwind CSS (src/ui.css,
+ * The one stylesheet: the font's @font-face and its metric-matched stand-in's (fontFallbackCss:
+ * the page's words wrap the same before Archivo arrives and after, so nothing moves when it does),
+ * then the kit's compiled Tailwind CSS (src/ui.css,
  * emitted by Vite), as one content-hashed file. Vite's own copy is removed.
  */
 function siteStylesheet(): string {
   const tailwind = join(DIST, uiCssUrl);
-  const css = `${fontFaceCss(fontUrl)}\n${readFileSync(tailwind, 'utf8')}`;
+  const css = `${fontFaceCss(fontUrl)}\n${fontFallbackCss()}\n${readFileSync(tailwind, 'utf8')}`;
   rmSync(tailwind);
   return hashedAsset('site', 'css', css);
 }

@@ -5,6 +5,7 @@
 //
 // zod/mini, not zod: this module is bundled into a small script on every site page.
 import * as z from 'zod/mini';
+import { errorText } from './errorCopy';
 import { HOUR_MS } from './time';
 import { US_STATES } from './usStates';
 
@@ -74,9 +75,11 @@ export const SITE_FORM_COPY = {
     "You're on the list. We'll email you when the beta opens and when the app is in the App Store.",
   contactDone: "Message sent. We'll reply to the email address you gave.",
   sending: 'Sending…',
-  rateLimited: 'Too many sends from this connection. Try again in an hour.',
-  failed: "Couldn't send. Check your connection and try again.",
-  notOpen: "The form isn't open yet. Try again soon.",
+  rateLimited: errorText('Too many sends from this connection.', 'Try again in an hour.'),
+  failed: errorText("Couldn't send.", 'Check your connection and try again.'),
+  notOpen: errorText("The form isn't open yet.", 'Try again soon.'),
+  /** A field the Lambda refused in words the form does not know. */
+  fieldRefused: errorText('This answer was not accepted.', 'Check it and send again.'),
 } as const;
 
 const choiceOf = <T extends Record<string, string>>(choices: T) =>

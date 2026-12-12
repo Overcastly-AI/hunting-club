@@ -92,6 +92,7 @@ import { Label } from '../components/label';
 import { NativeSelect, NativeSelectOption } from '../components/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover';
 import { RadioGroup, RadioGroupItem } from '../components/radio-group';
+import { Segmented } from '../components/segmented';
 import { Separator } from '../components/separator';
 import {
   Sheet,
@@ -514,6 +515,25 @@ function TabsDemo() {
   );
 }
 
+/** A layer's opacity, as the map's Layers panel picks it (Segmented). */
+const OPACITY_STEPS = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'full', label: 'Full' },
+] as const;
+
+function SegmentedDemo() {
+  const [value, setValue] = useState<(typeof OPACITY_STEPS)[number]['value']>('medium');
+  return (
+    <Segmented
+      aria-label="Public land opacity"
+      value={value}
+      options={OPACITY_STEPS}
+      onValueChange={setValue}
+    />
+  );
+}
+
 function Form() {
   return (
     <div className="grid max-w-md gap-6">
@@ -846,6 +866,7 @@ export const UI_KIT_SECTIONS: readonly KitSection[] = [
   { id: 'cards', title: 'Card', Demo: Cards },
   { id: 'tables', title: 'Table and DataTable', Demo: Tables },
   { id: 'tabs', title: 'Tabs', Demo: TabsDemo },
+  { id: 'segmented', title: 'Segmented', Demo: SegmentedDemo },
   { id: 'form', title: 'Field, Input, Select, Textarea, Switch, Checkbox, RadioGroup', Demo: Form },
   { id: 'alerts', title: 'Alert', Demo: Alerts },
   { id: 'identity', title: 'Avatar, Separator, Breadcrumb, Skeleton, Empty', Demo: Identity },

@@ -87,7 +87,11 @@ describe('a club that refuses the name', () => {
       new ClubApiRequestError('club_inactive', 403),
       'Club features are paused until the club renews.',
     ],
-    ['a name it will not take', new ClubApiRequestError('invalid', 400, 'Too long'), 'Too long'],
+    [
+      'a name it will not take',
+      new ClubApiRequestError('invalid', 400, 'Too long'),
+      "The club service didn't accept the name. Check it and try again.",
+    ],
   ])('%s: notes what and why, and never sends it again', async (_kind, error, why) => {
     const db = await memberPhone();
     await queueNameSync(db, JAKE, NOW);

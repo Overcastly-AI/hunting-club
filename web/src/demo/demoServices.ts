@@ -9,8 +9,8 @@ import {
   type Member,
 } from '@huntclub/shared';
 import { adminApi } from '../api/admin';
-import type { ClubApi } from '../api/types';
 import type { WebClubServices } from '../cloud';
+import { served } from './latency';
 import { samplePack } from '@huntclub/shared/sample';
 import {
   createMemoryClubApi,
@@ -36,6 +36,7 @@ export const DEMO_SCENARIOS = [
   'signedOut',
   'signUp',
   'loading',
+  'slow',
   'alone',
   'noLine',
   'smallZone',
@@ -211,8 +212,10 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
     case 'signedOut':
     case 'loading':
       break;
+    case 'slow':
     case 'operator':
-      // The product owner's account (also a club admin): the Operator area and its messages.
+      // The product owner's account (also a club admin): the Operator area and its messages
+      // (`slow` too, so every admin page is there to load slowly).
       data.operator = true;
       data.contactMessages = sampleContactMessages(now);
       data.siteVisits = sampleSiteVisits(new Date(now));
@@ -268,11 +271,6 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
   return data;
 }
 
-/** The club service never answering: every page stays in its loading state (`loading`). */
-function neverAnswers(api: ClubApi): ClubApi {
-  return new Proxy(api, { get: () => () => new Promise(() => undefined) });
-}
-
 /**
  * Signed out at first: `signedOut` signs in an existing account (the sign-in code); `signUp` signs
  * up a new one (the sign-up code), which has no club yet (job A01).
@@ -287,8 +285,5 @@ export function demoServices(scenario: DemoScenario, now = Date.now()): WebClubS
   const store = memoryTokenStore(signedOut ? null : fakeTokens());
   const session = new ClubSession(fakeCognitoAuth(signedOut), store);
   const api = adminApi(createMemoryClubApi(demoData(scenario, now)), session);
-  return {
-    session,
-    api: scenario === 'loading' ? neverAnswers(api) : api,
-  };
+  return { session, api: served(scenario, api) };
 }
