@@ -46,6 +46,22 @@ export const WEB_DOMAINS = {
   dev: 'huntclub-dev.jaycobjones.com',
 } as const;
 
+/** A host's https origin, `https://<host>`: the one place an origin is built from a host name. */
+export const httpsOrigin = (host: string) => `https://${host}`;
+
+/** An environment's web origin, `https://<domain>`: the public site, the admin and the join links. */
+export const webOrigin = (env: keyof typeof WEB_DOMAINS) => httpsOrigin(WEB_DOMAINS[env]);
+
+/**
+ * The environment the builds (app, web admin, public site) are for: dev until a production
+ * environment exists. Change it here to point every build at another one; cloud.ts checks it is
+ * also a CLOUD_ENVIRONMENTS entry.
+ */
+export const BUILD_ENVIRONMENT = 'dev' as const satisfies keyof typeof WEB_DOMAINS;
+
+/** The build environment's web origin (BUILD_ENVIRONMENT): where the public site is served. */
+export const BUILD_WEB_ORIGIN = webOrigin(BUILD_ENVIRONMENT);
+
 /**
  * Where the club admin (the web app) is served: its Vite base and the public site's
  * "Sign in" link. Its pages are hash routes under it, e.g. /app/#/roster.
@@ -77,7 +93,7 @@ export const adminPageHash = (path: AdminPagePath) => `#/${path}`;
  * from outside it (the app's Club tab).
  */
 export function adminUrl(env: keyof typeof WEB_DOMAINS, page?: AdminPagePath): string {
-  return `https://${WEB_DOMAINS[env]}${ADMIN_PATH}${page ? adminPageHash(page) : ''}`;
+  return `${webOrigin(env)}${ADMIN_PATH}${page ? adminPageHash(page) : ''}`;
 }
 
 /**
@@ -95,7 +111,7 @@ export const LEGAL_PATHS = { privacy: '/privacy', terms: '/terms' } as const;
  * stays live and linked until the owner approves overcastly.com). The one config value for their
  * absolute links (Stripe Checkout's agreement line); change it here to move them.
  */
-export const LEGAL_ORIGIN = `https://${WEB_DOMAINS.dev}`;
+export const LEGAL_ORIGIN = BUILD_WEB_ORIGIN;
 
 /** A legal document's absolute address: `https://<LEGAL_ORIGIN>/terms`. */
 export const legalUrl = (doc: keyof typeof LEGAL_PATHS) => `${LEGAL_ORIGIN}${LEGAL_PATHS[doc]}`;

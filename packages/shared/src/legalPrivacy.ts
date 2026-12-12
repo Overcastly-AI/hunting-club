@@ -5,7 +5,7 @@
 import { APP_NAME, SUPPORT_EMAIL } from './app';
 import { CRASH_REPORTS_SETTING_PATH, DELETE_ACCOUNT_APP_PATH } from './appWords';
 import { ACCOUNT_DELETION } from './accountDeletion';
-import { CLOUD_ENVIRONMENTS } from './cloud';
+import { BUILD_CLOUD } from './cloud';
 import {
   CONTACT_SECTION,
   FIRST_VERSION,
@@ -23,10 +23,11 @@ import {
   SHOW_EXACT_LOCATION,
 } from './locationPrivacy';
 import { CLUB_GROUND } from './properties';
+import { SHARE_REFS } from './shareLinks';
 import { SITE_ANALYTICS_RETENTION_DAYS } from './siteAnalytics';
 
 /** Where club data is stored (the one cloud environment so far). */
-const CLUB_DATA_REGION = CLOUD_ENVIRONMENTS.dev.region;
+const CLUB_DATA_REGION = BUILD_CLOUD.region;
 const AWS_HOSTED = `Amazon Web Services (AWS) in their ${CLUB_DATA_REGION} data centers`;
 
 const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
@@ -155,12 +156,18 @@ const websiteForms: LegalSection = {
   ],
 };
 
+/**
+ * What a shared link's tag keeps (launch order B3): which of the fixed tags it carried, never who
+ * shared it. "share, party or invite", from the one allow-list.
+ */
+const SHARE_TAG_WORDS = `whether the link you followed was shared from our app or our invite page (one of ${SHARE_REFS.length} fixed tags: ${SHARE_REFS.slice(0, -1).join(', ')} or ${SHARE_REFS[SHARE_REFS.length - 1]}; never who shared it)`;
+
 // packages/shared/src/siteAnalytics.ts (what the page-view script sends and what is kept) and the
 // site-forms Lambda's POST /pageview (DNT and Sec-GPC keep nothing; the rate limit's hashed IP).
 const websiteVisits: LegalSection = {
   heading: WEBSITE_VISITS_HEADING,
   paragraphs: [
-    `Our website counts visits itself, without cookies, without storing anything in your browser and without fingerprinting. For each page view it keeps only the page, the name of the website that linked to it (such as google.com, never the full address) and the day. It keeps no IP address, no browser or device details and no time of day, so a count can't be traced back to you. On the invite page, it keeps only that the page was opened. To limit abuse, each count keeps ${RATE_LIMIT_IP_WORDS}. The counts are kept for ${SITE_ANALYTICS_RETENTION_DAYS} days. If your browser sends a Do Not Track or Global Privacy Control signal, our website counts nothing. The app never sends any of this.`,
+    `Our website counts visits itself, without cookies, without storing anything in your browser and without fingerprinting. For each page view it keeps only the page, the name of the website that linked to it (such as google.com, never the full address), ${SHARE_TAG_WORDS} and the day. It keeps no IP address, no browser or device details and no time of day, so a count can't be traced back to you. On the invite page, it keeps only that the page was opened. To limit abuse, each count keeps ${RATE_LIMIT_IP_WORDS}. The counts are kept for ${SITE_ANALYTICS_RETENTION_DAYS} days. If your browser sends a Do Not Track or Global Privacy Control signal, our website counts nothing. The app never sends any of this.`,
   ],
 };
 

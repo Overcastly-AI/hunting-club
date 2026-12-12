@@ -3,6 +3,7 @@
 // Operator area. Who is an operator is decided by club-data's authz (isOperator), never here.
 import { z } from 'zod';
 import { timestampSchema } from './fields';
+import { SHARE_REFS } from './shareLinks';
 import { COUNTED_PATHS, PAGE_VIEW_LIMITS } from './siteAnalytics';
 import { SITE_FORM_LIMITS } from './siteForms';
 
@@ -67,7 +68,11 @@ export const SiteVisitsDaySchema = z.object({
 });
 export type SiteVisitsDay = z.infer<typeof SiteVisitsDaySchema>;
 
-/** The report: every day in the span, oldest first (none skipped), and the top linking sites. */
+/**
+ * The report: every day in the span, oldest first (none skipped), the top linking sites, and the
+ * views that came from a shared link over the span, for every source tag (SHARE_REFS order, zero
+ * included; launch order B3).
+ */
 export const SiteVisitsReportSchema = z.object({
   from: daySchema,
   to: daySchema,
@@ -75,5 +80,6 @@ export const SiteVisitsReportSchema = z.object({
   referrers: z.array(
     z.object({ host: z.string().min(1).max(PAGE_VIEW_LIMITS.hostMax), views: countSchema }),
   ),
+  shareLinks: z.array(z.object({ share: z.enum(SHARE_REFS), views: countSchema })),
 });
 export type SiteVisitsReport = z.infer<typeof SiteVisitsReportSchema>;

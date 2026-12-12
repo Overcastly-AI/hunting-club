@@ -24,6 +24,7 @@ import {
   tileHostName,
   type TileCache,
 } from '@huntclub/shared/tileHost';
+import { httpsOrigin } from '@huntclub/shared/app';
 import { API_ENV, tileBucketName, tileUploadRoleName, type EnvConfig } from '../../config';
 import { AccessLogBucket } from '../constructs/access-log-bucket';
 import { NodeLambda } from '../constructs/node-lambda';
@@ -200,7 +201,7 @@ export class TilesStack extends Stack {
       timeout: TILEJSON_TIMEOUT,
       environment: {
         [API_ENV.tileBucket]: this.bucket.bucketName,
-        [API_ENV.tileHost]: `https://${this.hostName}`,
+        [API_ENV.tileHost]: httpsOrigin(this.hostName),
       },
     });
     this.bucket.grantPut(tileJson.function, OPENFREEMAP_TILEJSON.key);
@@ -239,7 +240,7 @@ export class TilesStack extends Stack {
     for (const archive of HOSTED_ARCHIVES)
       this.bucket.grantReadWrite(uploader, `${archive.prefix}*`);
 
-    new CfnOutput(this, 'TileHost', { value: `https://${this.hostName}` });
+    new CfnOutput(this, 'TileHost', { value: httpsOrigin(this.hostName) });
     new CfnOutput(this, 'TileBucketName', { value: this.bucket.bucketName });
     new CfnOutput(this, 'TilesUploadRoleArn', { value: uploader.roleArn });
   }

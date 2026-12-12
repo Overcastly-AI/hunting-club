@@ -1,4 +1,4 @@
-import { ADMIN_PATH } from '@huntclub/shared/app';
+import { ADMIN_PATH, httpsOrigin } from '@huntclub/shared/app';
 import {
   ADMIN_PAGE_PATHS,
   JOIN_PAGE,
@@ -86,7 +86,7 @@ export function robotsTxt(config: Pick<EnvConfig, 'searchIndexing' | 'domainName
     ? [
         'Allow: /',
         ...NOINDEX_PATHS.map((p) => `Disallow: ${p}`),
-        `Sitemap: https://${config.domainName}/${SITEMAP_FILE}`,
+        `Sitemap: ${httpsOrigin(config.domainName)}/${SITEMAP_FILE}`,
       ]
     : ['Disallow: /'];
   return ['User-agent: *', ...lines, ''].join('\n');

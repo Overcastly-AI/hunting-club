@@ -1,5 +1,6 @@
 // The Operator area's words: a plain module, so the job tests (e2e/) read them without the page.
 import { ADMIN_PAGES } from '@huntclub/shared/app';
+import { SHARE_APP, type ShareRef } from '@huntclub/shared/shareLinks';
 
 /** The Operator area's words (the product owner's own views; read-only). */
 export const OPERATOR_COPY = {
@@ -26,6 +27,17 @@ export const OPERATOR_COPY = {
   referrersNote: 'By site name. Visits typed in or from a bookmark have no linking site.',
   site: 'Site',
   noReferrers: 'No visits from another site yet.',
+  shareLinks: 'Shared links opened',
+  shareLinksCaption: 'Views by where the link was shared',
+  shareLinksNote:
+    'Views of a page opened from a tagged link. Only these three tags are counted, never who shared it.',
+  sharedFrom: 'Shared from',
+  /** Each source tag (SHARE_REFS), said as where the link came from. */
+  shareSources: {
+    share: `${SHARE_APP.action} in the app`,
+    party: 'A party invite page',
+    invite: 'A club invite page',
+  } satisfies Record<ShareRef, string>,
   emptyVisitsTitle: 'No visits counted yet',
   emptyVisits: 'Each view of a page on the public site is counted here, by day.',
 } as const;

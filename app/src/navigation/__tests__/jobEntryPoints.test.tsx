@@ -4,6 +4,7 @@
 // hunter is the sample club's admin, the club synced, the stand-in radio. A job the app cannot do
 // yet is an `it.failing` naming why: it passes while the entry is missing, and fails (to be made
 // an ordinary case) once it is there.
+import { SHARE_APP } from '@huntclub/shared/shareLinks';
 import { ADMIN_PATH, adminPageHash, APP_NAME, FORMER_APP_NAME } from '@huntclub/shared/app';
 import {
   ACCOUNT_DELETION,
@@ -259,6 +260,9 @@ const APP_JOBS: AppJob[] = [
     entry: [titled(APP_LABELS.sendFeedback)],
     opens: { mail: feedbackMailUrl() },
   },
+  // Share Overcastly: About's row, which opens the phone's share sheet (about/shareApp.test.tsx
+  // walks the sheet on iOS and Android).
+  { id: 'H10', tab: 'party', entry: [titled(SHARE_APP.action)] },
 ];
 
 /** Jobs the app cannot do yet (from the Club tab): the entry the job needs, and why it is missing. */

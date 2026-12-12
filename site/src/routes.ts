@@ -15,12 +15,12 @@ import {
   JOIN_PATH,
   SITE_PAGE_PATHS,
   SUPPORT_EMAIL,
-  WEB_DOMAINS,
+  BUILD_WEB_ORIGIN,
   WEB_PAGE_PATHS,
 } from '@huntclub/shared/app';
 
-/** Where the site is served. Dev only so far; a production domain is added here. */
-export const SITE_ORIGIN = `https://${WEB_DOMAINS.dev}`;
+/** Where the site is served: the builds' environment's web origin (@huntclub/shared/app). */
+export const SITE_ORIGIN = BUILD_WEB_ORIGIN;
 
 export interface SiteRoute {
   /** Absolute path, no trailing slash except the home page. */
@@ -199,6 +199,9 @@ export const canonicalUrl = (path: string) => `${SITE_ORIGIN}${path}`;
  */
 export const OG_IMAGE = { dir: 'og', width: 1200, height: 630 } as const;
 
+/** The pages' language for previews (og:locale), as `<html lang="en">` says for the page. */
+export const OG_LOCALE = 'en_US';
+
 /** A page's Open Graph image: `/` → /og/home.png, `/clubs` → /og/clubs.png. */
 export const ogImagePath = (path: string) =>
   `/${OG_IMAGE.dir}/${path === '/' ? 'home' : path.slice(1).replace(/\//g, '-')}.png`;
@@ -280,3 +283,20 @@ export const JOIN_PAGE = {
   ogHeadline: `You're invited to hunt with ${APP_NAME}`,
   description: `Open your ${APP_NAME} invite on your phone to join a hunting party or club. The app sets up your radio and works with no cell service.`,
 } as const;
+
+/** One Open Graph card: the page it is for, and its words (src/og.ts draws it). */
+export interface OgCard {
+  readonly path: string;
+  readonly headline: string;
+  readonly subline: string;
+}
+
+/**
+ * Every Open Graph card the build renders (prerender.tsx): one per page, from its title and
+ * description, and the one generic /join card. Social previews never see an invite's fragment, so
+ * there is never a card per club or party, and no card ever carries a key.
+ */
+export const OG_CARDS: readonly OgCard[] = [
+  ...ROUTES.map((r) => ({ path: r.path, headline: ogHeadline(r.title), subline: r.description })),
+  { path: JOIN_PAGE.path, headline: JOIN_PAGE.ogHeadline, subline: JOIN_PAGE.description },
+];

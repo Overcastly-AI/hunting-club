@@ -13,13 +13,14 @@ function page(
   pathname: string,
   extra: {
     referrer?: string;
+    search?: string;
     navigator?: PageViewWindow['navigator'];
     doNotTrack?: string;
     host?: string;
   } = {},
 ): PageViewWindow {
   return {
-    location: { pathname, host: extra.host ?? HOST },
+    location: { pathname, search: extra.search ?? '', host: extra.host ?? HOST },
     document: { referrer: extra.referrer ?? '' },
     navigator: extra.navigator ?? {},
     ...(extra.doNotTrack === undefined ? {} : { doNotTrack: extra.doNotTrack }),
@@ -52,6 +53,20 @@ describe('the visit count script', () => {
           referrerPolicy: 'no-referrer',
         },
       },
+    ]);
+  });
+
+  it("sends a shared link's allow-listed tag with the view, and nothing else of the query (B3)", () => {
+    const { sent, fetch } = recorder();
+    sendPageView(page('/', { search: '?ref=share&fbclid=abc123' }), ENDPOINT, fetch);
+    sendPageView(page('/', { search: '?ref=friend-of-dale' }), ENDPOINT, fetch);
+    sendPageView(page('/download', { search: '?ref=invite' }), ENDPOINT, fetch);
+    sendPageView(page('/join', { search: '?ref=party' }), ENDPOINT, fetch);
+    expect(sent.map((s) => s.init.body)).toEqual([
+      JSON.stringify({ path: '/', share: 'share' }),
+      JSON.stringify({ path: '/' }),
+      JSON.stringify({ path: '/download', share: 'invite' }),
+      JSON.stringify({ path: '/join' }),
     ]);
   });
 

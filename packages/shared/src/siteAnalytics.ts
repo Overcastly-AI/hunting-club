@@ -3,15 +3,17 @@
 // to send, and what), the site-forms Lambda's `POST /pageview` (it checks again and keeps only
 // the allowed fields) and the store (club-data siteAnalytics.ts).
 //
-// What is kept: the page's path, the host of the site that linked to it, and the UTC day. Never
-// the IP address, the user agent, the query or fragment, or the time of day. /join (invite links
-// carry a radio secret in their fragment) is a bare count: its referrer is never sent or kept.
+// What is kept: the page's path, the host of the site that linked to it, the source tag of a shared
+// link when it is one of SHARE_REFS (./shareLinks: `?ref=share`), and the UTC day. Never the IP
+// address, the user agent, the rest of the query, the fragment, or the time of day. /join (invite
+// links carry a radio secret in their fragment) is a bare count: no referrer or tag is sent or kept.
 // Nothing is sent, or kept, when the browser asks not to be tracked (Do Not Track, or Global
 // Privacy Control). The app never sends any of this: free users never call our backend.
 //
 // No zod here: this module is bundled into the small script on every site page, which never
 // checks a view. The Lambda's check is ./siteAnalyticsSchema.ts (PageViewSchema).
 import { JOIN_PATH, SITE_PAGE_PATHS, WEB_DOMAINS } from './app';
+import { shareRefOf, type ShareRef } from './shareLinks';
 import type { PageView } from './siteAnalyticsSchema';
 import { DAY_MS, HOUR_MS } from './time';
 
@@ -30,7 +32,7 @@ export type CountedPath = (typeof COUNTED_PATHS)[number];
  */
 export const COUNTED_HOSTS: readonly string[] = Object.values(WEB_DOMAINS);
 
-/** Paths counted with nothing else: no referrer is sent or kept (their URLs hold invites). */
+/** Paths counted with nothing else: no referrer or tag is sent or kept (their URLs hold invites). */
 export const BARE_COUNT_PATHS: readonly CountedPath[] = [JOIN_PATH];
 
 export const PAGE_VIEW_LIMITS = {
@@ -65,22 +67,28 @@ export function utcDaySpan(at: Date, count: number): string[] {
   );
 }
 
-/** What is stored for one view: these three fields and nothing else (the allow-list). */
+/** What is stored for one view: these fields and nothing else (the allow-list). */
 export interface PageViewRecord {
   readonly day: string;
   readonly path: CountedPath;
+  /** The linking site's host. */
   readonly ref?: string;
+  /** The shared link's source tag (one of SHARE_REFS). */
+  readonly share?: ShareRef;
 }
 
 /**
  * The stored fields of a checked view, and only them: whatever else arrived is dropped, and a
- * bare-count path (/join) keeps no referrer even if one was sent.
+ * bare-count path (/join) keeps no referrer or tag even if one was sent.
  */
 export function pageViewRecord(view: PageView, at: Date): PageViewRecord {
   const record = { day: utcDay(at), path: view.path };
-  return view.ref === undefined || BARE_COUNT_PATHS.includes(view.path)
-    ? record
-    : { ...record, ref: view.ref };
+  if (BARE_COUNT_PATHS.includes(view.path)) return record;
+  return {
+    ...record,
+    ...(view.ref === undefined ? {} : { ref: view.ref }),
+    ...(view.share === undefined ? {} : { share: view.share }),
+  };
 }
 
 /** The browser's tracking signals, as `navigator` (and old Internet Explorer's `window`) has them. */
@@ -125,11 +133,11 @@ export function countedPath(pathname: string): CountedPath | undefined {
 
 /**
  * What the page-view script sends for this page, or nothing: when the browser refuses tracking,
- * the site is not on one of its own domains, or the page is not counted. Only the path and the
- * referrer's host, never the full URL.
+ * the site is not on one of its own domains, or the page is not counted. Only the path, the
+ * referrer's host and an allow-listed source tag from the query, never the full URL.
  */
 export function pageViewFor(
-  page: { pathname: string; host: string; referrer: string },
+  page: { pathname: string; search: string; host: string; referrer: string },
   signals: TrackingSignals,
 ): PageView | undefined {
   if (refusesTracking(signals)) return undefined;
@@ -138,5 +146,6 @@ export function pageViewFor(
   if (!path) return undefined;
   if (BARE_COUNT_PATHS.includes(path)) return { path };
   const ref = referrerHost(page.referrer, page.host);
-  return ref ? { path, ref } : { path };
+  const share = shareRefOf(page.search);
+  return { path, ...(ref ? { ref } : {}), ...(share ? { share } : {}) };
 }

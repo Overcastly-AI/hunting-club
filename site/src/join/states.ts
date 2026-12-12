@@ -1,3 +1,5 @@
+import type { ShareRef } from '@huntclub/shared/shareLinks';
+
 /**
  * The /join page's states. The page is prerendered with every state's content, and its
  * script (./main.ts) shows the one that matches the URL fragment: the copy lives in the
@@ -30,7 +32,21 @@ export const JOIN_HOOKS = {
   qr: 'data-join-qr',
   /** The H1: its words follow the state, "Join <club name>" when a club link names the club. */
   heading: 'data-join-heading',
+  /** A link on to the site (how to get the app): its source tag follows the state (JOIN_SHARE_REFS). */
+  site: 'data-join-site',
 } as const;
+
+/**
+ * The source tag the page's links on to the site carry in each state (launch order B3), so the
+ * visit count can tell visitors who came from a party link from those who came from a club
+ * invite. Only the tag: never anything from the invite itself.
+ */
+export const JOIN_SHARE_REFS: Record<JoinState, ShareRef> = {
+  generic: 'invite',
+  club: 'invite',
+  party: 'party',
+  invalid: 'invite',
+};
 
 /**
  * Shown before the script runs (and with no script). Once it runs, a page with no invite

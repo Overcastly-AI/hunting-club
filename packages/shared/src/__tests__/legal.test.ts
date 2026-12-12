@@ -31,6 +31,7 @@ import { PROPERTIES_PER_CLUB_MAX } from '../limits';
 import { ADD_EXACT_SPOT, LOCATION_POLICY_LABELS, SHOW_EXACT_LOCATION } from '../locationPrivacy';
 import { checkoutSubmitMessage, CLUB_PRICING, REFUND_POLICY, renewalDisclosure } from '../pricing';
 import { signInCopy } from '../signInCopy';
+import { SHARE_REFS } from '../shareLinks';
 import { PAGE_VIEW_RATE_LIMIT, SITE_ANALYTICS_RETENTION_DAYS } from '../siteAnalytics';
 import { HOUR_MS } from '../time';
 
@@ -189,6 +190,10 @@ describe('privacy policy', () => {
     );
     expect(paragraph).toMatch(
       /keeps only the page, the name of the website that linked to it .* and the day/,
+    );
+    // A shared link's tag (B3): only the fixed tags, never who shared it.
+    expect(paragraph).toContain(
+      `shared from our app or our invite page (one of 3 fixed tags: ${SHARE_REFS.join(', ').replace(/, (?=[^,]*$)/, ' or ')}; never who shared it)`,
     );
     expect(paragraph).toMatch(/no IP address, no browser or device details and no time of day/);
     expect(paragraph).toMatch(/invite page, it keeps only that the page was opened/);

@@ -1,6 +1,7 @@
 /**
  * The public site's visit counts (launch order B2) in the shared club table: per UTC day, a
- * counter per page and per linking site (SITE_ANALYTICS_PREFIXES), each item deleted by DynamoDB
+ * counter per page, per linking site and per shared link's source tag (launch order B3; only
+ * SHARE_REFS) (SITE_ANALYTICS_PREFIXES), each item deleted by DynamoDB
  * TTL SITE_ANALYTICS_RETENTION_DAYS after its day. A view is a number added to a counter, never
  * an item of its own: no IP, no user agent and no time of day is ever stored with it.
  *
@@ -38,7 +39,10 @@ export interface PageViewStore {
    * once the caller has PAGE_VIEW_RATE_LIMIT.max views in it.
    */
   takeRateSlot(caller: string): Promise<'ok' | 'limited'>;
-  /** Adds one to the day's counter for the page, and for the linking site when there is one. */
+  /**
+   * Adds one to the day's counter for the page, for the linking site when there is one, and for
+   * the shared link's source tag when there is one.
+   */
   countPageView(record: PageViewRecord): Promise<void>;
 }
 
@@ -91,6 +95,9 @@ export function createPageViewStore(
       await addOne(ctx, keys.pageViewPath(record.day, record.path), expiresAt);
       if (record.ref !== undefined) {
         await addOne(ctx, keys.pageViewRef(record.day, record.ref), expiresAt);
+      }
+      if (record.share !== undefined) {
+        await addOne(ctx, keys.pageViewShare(record.day, record.share), expiresAt);
       }
     },
   };

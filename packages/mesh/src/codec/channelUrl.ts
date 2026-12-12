@@ -12,6 +12,7 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import {
   CHANNEL_KEY_BYTES,
+  httpsOrigin,
   JOIN_PATH,
   LocationPolicySchema,
   WEB_DOMAINS,
@@ -197,7 +198,7 @@ export function encodeJoinUrl(
   if ((opts.form ?? 'app') === 'app') return `${JOIN_URL_PREFIX}?${encoded}`;
   const host = (opts.host ?? JOIN_WEB_HOSTS[0]!).toLowerCase();
   if (!JOIN_WEB_HOSTS.includes(host)) throw new ChannelUrlError('Unknown join link host');
-  return `https://${host}${JOIN_WEB_PATH}#${encoded}`;
+  return `${httpsOrigin(host)}${JOIN_WEB_PATH}#${encoded}`;
 }
 
 /**

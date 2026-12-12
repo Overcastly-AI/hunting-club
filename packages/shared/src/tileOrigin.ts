@@ -3,7 +3,7 @@
 
 import { fetchRangeReader, PmtilesMissingError } from '@huntclub/pmtiles/reader';
 
-import { WEB_DOMAINS } from './app';
+import { BUILD_ENVIRONMENT, httpsOrigin, WEB_DOMAINS } from './app';
 
 /** The tile host's name for an environment's web domain: `tiles.<domain>`. */
 export const tileHostName = (webDomain: string): string => `tiles.${webDomain}`;
@@ -13,7 +13,7 @@ export const tileHostName = (webDomain: string): string => `tiles.${webDomain}`;
  * (`MapStyleOptions.tileHost` null reads every mirrored tile straight from its upstream host
  * instead: the app's fallback).
  */
-export const TILE_HOST: string = `https://${tileHostName(WEB_DOMAINS.dev)}`;
+export const TILE_HOST: string = httpsOrigin(tileHostName(WEB_DOMAINS[BUILD_ENVIRONMENT]));
 
 /** Our own files on the tile host (the tile bucket): the pre-built contours, under this prefix. */
 export const CONTOURS_PREFIX = 'contours/';

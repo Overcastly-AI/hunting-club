@@ -8,6 +8,7 @@ import {
   SITE_ANALYTICS_RETENTION_MS,
   utcDay,
 } from '@huntclub/shared/siteAnalytics';
+import { SHARE_REFS } from '@huntclub/shared/shareLinks';
 import { ANONYMOUS } from '../index';
 import { keys } from '../items';
 import { createHmac } from 'node:crypto';
@@ -54,6 +55,29 @@ describe('page view store', () => {
     );
     expect(items).toHaveLength(3);
     // Every attribute of every item: the keys, the count and the TTL. No IP, agent or time.
+    for (const item of items) {
+      expect(Object.keys(item).sort()).toEqual(['PK', 'SK', TTL_ATTRIBUTE, 'views'].sort());
+    }
+  });
+
+  it("adds to a counter per shared link's tag (B3), the tag only, with the day's TTL", async () => {
+    const store = w.pageViews();
+    const day = today();
+    await store.countPageView({ day, path: '/', share: 'share' });
+    await store.countPageView({ day, path: '/', ref: 'm.facebook.com', share: 'share' });
+    await store.countPageView({ day, path: '/download', share: 'invite' });
+    const expiresAt = (Date.parse(`${day}T00:00:00.000Z`) + SITE_ANALYTICS_RETENTION_MS) / 1000;
+    const items = await dayItems(day);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        { PK: `PAGEVIEWS#${day}`, SK: 'PATH#/', views: 2, [TTL_ATTRIBUTE]: expiresAt },
+        { PK: `PAGEVIEWS#${day}`, SK: 'PATH#/download', views: 1, [TTL_ATTRIBUTE]: expiresAt },
+        { PK: `PAGEVIEWS#${day}`, SK: 'REF#m.facebook.com', views: 1, [TTL_ATTRIBUTE]: expiresAt },
+        { PK: `PAGEVIEWS#${day}`, SK: 'SHARE#share', views: 2, [TTL_ATTRIBUTE]: expiresAt },
+        { PK: `PAGEVIEWS#${day}`, SK: 'SHARE#invite', views: 1, [TTL_ATTRIBUTE]: expiresAt },
+      ]),
+    );
+    expect(items).toHaveLength(5);
     for (const item of items) {
       expect(Object.keys(item).sort()).toEqual(['PK', 'SK', TTL_ATTRIBUTE, 'views'].sort());
     }
@@ -113,6 +137,9 @@ describe('getSiteVisits', () => {
     await store.countPageView({ day: day0, path: '/pricing', ref: 'www.google.com' });
     await store.countPageView({ day: day0, path: '/pricing', ref: 'forum.example.org' });
     await store.countPageView({ day: day1, path: '/join' });
+    await store.countPageView({ day: day1, path: '/', share: 'share' });
+    await store.countPageView({ day: day0, path: '/download', share: 'party' });
+    await store.countPageView({ day: day0, path: '/', share: 'share' });
     await store.countPageView({ day: day1, path: '/clubs', ref: 'forum.example.org' });
     await store.countPageView({ day: day1, path: '/clubs', ref: 'forum.example.org' });
     // Outside a 2-day span: not reported.
@@ -131,20 +158,28 @@ describe('getSiteVisits', () => {
           day: day1,
           paths: [
             { path: '/clubs', views: 2 },
+            { path: '/', views: 1 },
             { path: '/join', views: 1 },
           ],
         },
         {
           day: day0,
           paths: [
+            { path: '/', views: 2 },
             { path: '/pricing', views: 2 },
-            { path: '/', views: 1 },
+            { path: '/download', views: 1 },
           ],
         },
       ],
       referrers: [
         { host: 'forum.example.org', views: 3 },
         { host: 'www.google.com', views: 2 },
+      ],
+      // Every tag, in allow-list order, zero included.
+      shareLinks: [
+        { share: 'share', views: 2 },
+        { share: 'party', views: 1 },
+        { share: 'invite', views: 0 },
       ],
     });
   });
@@ -155,6 +190,7 @@ describe('getSiteVisits', () => {
     expect(report.to).toBe(today());
     expect(report.days.every((d) => d.paths.length === 0)).toBe(true);
     expect(report.referrers).toEqual([]);
+    expect(report.shareLinks).toEqual(SHARE_REFS.map((share) => ({ share, views: 0 })));
   });
 
   it('keeps only the top referrers', async () => {

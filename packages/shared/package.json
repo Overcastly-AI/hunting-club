@@ -27,6 +27,7 @@
     "./siteForms": "./src/siteForms.ts",
     "./siteAnalytics": "./src/siteAnalytics.ts",
     "./siteAnalyticsSchema": "./src/siteAnalyticsSchema.ts",
+    "./shareLinks": "./src/shareLinks.ts",
     "./sample": "./src/sample.ts",
     "./signInCopy": "./src/signInCopy.ts",
     "./useCooldown": "./src/useCooldown.ts",

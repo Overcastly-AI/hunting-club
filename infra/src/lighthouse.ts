@@ -2,7 +2,7 @@
 // run by .github/workflows/lighthouse.yml after Deploy dev). Report only: scores never
 // fail the run. Every URL comes from the single sources (the env config, the site's
 // PAGE_PATHS, ADMIN_PATH); nothing here signs in.
-import { ADMIN_PATH } from '@huntclub/shared';
+import { ADMIN_PATH, httpsOrigin } from '@huntclub/shared';
 import { PAGE_PATHS } from '@huntclub/site/routes';
 import type { EnvConfig } from '../config';
 
@@ -48,7 +48,7 @@ export function lighthouseRuns(config: EnvConfig, outDir: string): LighthouseRun
     LIGHTHOUSE_FORM_FACTORS.map((formFactor) => ({
       slug: page.slug,
       name: page.name,
-      url: `https://${config.domainName}${page.path}`,
+      url: `${httpsOrigin(config.domainName)}${page.path}`,
       formFactor,
       outputPrefix: `${outDir}/${page.slug}-${formFactor}`,
     })),

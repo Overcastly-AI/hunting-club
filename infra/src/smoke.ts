@@ -5,7 +5,13 @@
 // Every URL comes from the single sources (CLOUD_ENVIRONMENTS, the env config); nothing
 // here writes, signs anyone up or sends email.
 import { FAVICON_ICO } from '@huntclub/design';
-import { ADMIN_PATH, API_PATHS, BUILD_VERSION_URL, WEB_PAGE_PATHS } from '@huntclub/shared';
+import {
+  ADMIN_PATH,
+  API_PATHS,
+  BUILD_VERSION_URL,
+  httpsOrigin,
+  WEB_PAGE_PATHS,
+} from '@huntclub/shared';
 import { cspViolations } from '@huntclub/site/csp';
 import {
   canonicalUrl,
@@ -92,7 +98,7 @@ export async function runSmoke(
   fetch: SmokeFetch,
   cloud: CloudEnvironment = cloudFor(config),
 ): Promise<SmokeResult[]> {
-  const site = `https://${config.domainName}`;
+  const site = httpsOrigin(config.domainName);
   const results: SmokeResult[] = [];
   const check = async (name: string, run: () => string | Promise<string>) => {
     try {
@@ -323,7 +329,7 @@ export async function runSmoke(
   }
 
   // Tile host: our copy of OpenFreeMap's TileJSON (the web basemap's vectors read it) ------
-  const tileHost = `https://${tileHostName(config.domainName)}`;
+  const tileHost = httpsOrigin(tileHostName(config.domainName));
   const tileJsonUrl = viaTileHost(OPENFREEMAP_TILEJSON.upstream, tileHost);
   await check(`tile host serves the vector TileJSON ${tileJsonUrl}`, async () => {
     const res = await fetch(tileJsonUrl, { headers: { origin: site } });

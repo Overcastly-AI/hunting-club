@@ -12,7 +12,7 @@ import {
   SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
 } from '@huntclub/club-data';
-import { APP_NAME } from '@huntclub/shared/app';
+import { APP_NAME, httpsOrigin } from '@huntclub/shared/app';
 import { MAP_PACK_BUILD, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import {
   API_ENV,
@@ -245,7 +245,7 @@ export class ApiStack extends Stack {
         [API_ENV.envName]: config.name,
         [API_ENV.tableName]: table.tableName,
         [API_ENV.mapPackBucket]: props.packBucket.bucketName,
-        [API_ENV.webOrigin]: `https://${config.domainName}`,
+        [API_ENV.webOrigin]: httpsOrigin(config.domainName),
       },
     });
     // No retries (a failed build is recorded on the pack; the admin can start another).
@@ -270,7 +270,7 @@ export class ApiStack extends Stack {
         [API_ENV.tableName]: table.tableName,
         [API_ENV.userPoolId]: userPool.userPoolId,
         [API_ENV.userPoolClientIds]: clientIds.join(','),
-        [API_ENV.webOrigin]: `https://${config.domainName}`,
+        [API_ENV.webOrigin]: httpsOrigin(config.domainName),
         [API_ENV.stripePrices]: stripePrices,
         [API_ENV.mapPackBuilder]: this.mapPackBuilder.function.functionName,
         [API_ENV.mapPackBucket]: props.packBucket.bucketName,
@@ -326,7 +326,7 @@ export class ApiStack extends Stack {
     this.clubApiUrl = this.clubApi.function.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
       cors: {
-        allowedOrigins: [`https://${config.domainName}`],
+        allowedOrigins: [httpsOrigin(config.domainName)],
         allowedMethods: [lambda.HttpMethod.ALL],
         allowedHeaders: ['authorization', 'content-type'],
       },
@@ -409,7 +409,7 @@ export class ApiStack extends Stack {
     this.siteFormsUrl = this.siteForms.function.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
       cors: {
-        allowedOrigins: [`https://${config.domainName}`],
+        allowedOrigins: [httpsOrigin(config.domainName)],
         allowedMethods: [lambda.HttpMethod.POST],
         allowedHeaders: ['content-type'],
       },
