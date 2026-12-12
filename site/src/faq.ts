@@ -67,7 +67,7 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'Which phones?',
-    a: 'iPhone and Android, with the same features on both.',
+    a: 'iPhone, for now. The app is not in the App Store yet.',
   },
   {
     q: 'Does it show when I can legally hunt?',

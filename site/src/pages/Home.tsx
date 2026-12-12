@@ -27,7 +27,7 @@ import { GET_THE_APP, HOME_SECTIONS, PAGE_PATHS } from '../routes';
 export const HERO_PROOF = [
   { icon: Users, text: `Free for parties of up to ${FREE_PARTY_MAX_MEMBERS}` },
   { icon: Radio, text: 'Stock Meshtastic radios' },
-  { icon: Smartphone, text: 'iPhone and Android' },
+  { icon: Smartphone, text: 'For iPhone' },
 ] as const;
 
 const minutes = (ms: number) => ms / MINUTE_MS;

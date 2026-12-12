@@ -64,7 +64,7 @@ export const COMPARISON: readonly { group: string; rows: readonly ComparisonRow[
 
 /** What a hunter needs besides the app. */
 export const NEEDS = [
-  'A phone: iPhone or Android.',
+  'A phone: an iPhone.',
   'A Meshtastic radio with GPS for each hunter, sold separately.',
 ] as const;
 

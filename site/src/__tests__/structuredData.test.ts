@@ -25,13 +25,13 @@ describe('structured data (JSON-LD)', () => {
     expect(dataIn(renderJoin(assets, '/assets/join.js'))).toEqual([]);
   });
 
-  it('says the app is free on iOS and Android, with no ratings, reviews or store link', () => {
+  it('says the app is free on iOS (iPhone only for now), with no ratings, reviews or store link', () => {
     const [org, site, app] = dataIn(renderPage(PAGE_PATHS.home, assets));
     expect(org).toMatchObject({ url: SITE_ORIGIN, logo: `${SITE_ORIGIN}/${SITE_LOGO.file}` });
     expect(site).toMatchObject({ url: SITE_ORIGIN });
     expect(app).toMatchObject({
       description: APP_DESCRIPTION,
-      operatingSystem: 'iOS, Android',
+      operatingSystem: 'iOS',
       applicationCategory: 'SportsApplication',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     });
