@@ -49,6 +49,8 @@ The site ships real app and admin captures (`site/scripts/images.py` -> `site/sr
 
 ## 3. The photos
 
+The visual design brief (palette sampled from the photos with contrast ratios, type, the topo O icon, photography rules, the image map) is published as a page for the owner and Design: https://claude.ai/artifact/3fo9ehR33RzuhJaatqFLJv (private until the owner shares it). Key contrast result: white text on the overcast sky is 2.13:1 and fails, so the light hero uses dark ink (#121416, 8.67:1) or a scrim.
+
 Delivered per ART_DIRECTION, one branch per asset, each folder with its own PROMPTS.md (prompt,
 model, Higgsfield job id, commercial-use terms):
 
@@ -58,6 +60,7 @@ model, Higgsfield job id, commercial-use terms):
 | `art/ART-3` | `site/public/media/art-3/` | Home hero: creek bottom at dawn, 2400x1400 and 1200x1600, each WebP and AVIF under 300 KB plus JPG; calm left (desktop) and top (mobile) for the headline. The sky is light: white text needs a scrim token, or use the light-section text tokens. Also `ridge-blue-hour` (21:9, too short for the spec). |
 | `art/ART-4` | `site/public/media/art-4/` | The 11 photos in the table below. |
 | `art/ART-5` | `site/public/media/art-5/` | Open Graph backgrounds 1200x630: `og-background-creek` (from the hero) and `og-background-ridge`; text space on the left. |
+| `art/ART-8` | `site/public/media/art-8/` | Hero fog loop from the ART-3 still (MAGI-2): 10 s ping-pong, 1600x900, no audio, MP4 945 KB and WebM 781 KB, poster. Muted, looped, never autoplayed under reduced motion, with a pause control. |
 
 Photos: 2048 px on the long edge, JPEG q86. Generated with Higgsfield (GPT Image 2.6) on
 2026-12-12. **They are stand-ins**: SITE_BRIEF asks for real photography. Ship them only once the
