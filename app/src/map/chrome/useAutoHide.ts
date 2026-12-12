@@ -1,8 +1,11 @@
-import { mapChrome } from '@huntclub/design';
+import { chromePinned, mapChrome } from '@huntclub/design';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated } from 'react-native';
 
 import { useReduceMotion } from '../../hooks/useReduceMotion';
+import { describeMeshStatus } from '../meshStatus';
+import type { MapData } from '../types';
+import { chromeFade } from './chromeFade';
 
 /** What the map's region events say about the move (MapLibre's ViewStateChangeEvent). */
 type MoveEvent = { nativeEvent: { userInteraction?: boolean } };
@@ -66,4 +69,24 @@ export function useAutoHide(pinned: boolean) {
   }, []);
 
   return { hidden, opacity, onMoveStart, onMoveEnd, show };
+}
+
+/**
+ * The Map tab's auto-hide: pinned during an alert, while the mesh is quiet, near an overdue time
+ * (`chromePinned`) and while the pill's card is open. `fade` is how the faded pieces draw; at full
+ * a bottom sheet covers the map with its own header, so the pill, stack and footer hide.
+ */
+export function useMapTabChrome(props: {
+  now: number;
+  overdueAt: number | undefined;
+  alertActive: boolean;
+  mesh: MapData['mesh'];
+  cardOpen: boolean;
+  sheetFull: boolean;
+}) {
+  const { now, overdueAt, alertActive, sheetFull } = props;
+  const meshQuiet = describeMeshStatus(props.mesh, now).tone === 'quiet';
+  const pinned = chromePinned({ now, overdueAt, alertActive, meshQuiet });
+  const chrome = useAutoHide(pinned || props.cardOpen);
+  return { ...chrome, fade: chromeFade(chrome.opacity, chrome.hidden || sheetFull, sheetFull) };
 }

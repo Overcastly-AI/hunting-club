@@ -4,6 +4,7 @@ import { Animated, View } from 'react-native';
 
 import { makeUiStyles, spacing } from '../../theme';
 import type { ChromeFade } from '../chrome/chromeFade';
+import type { MapScreenLayout } from '../useMapScreenLayout';
 import { COMPASS_INSET, MapCompass } from './MapCompass';
 import { controlCells, groupHeight, MapControls } from './MapControls';
 
@@ -12,17 +13,18 @@ const COMPASS_GAP = spacing.sm;
 
 type Props = {
   fade: ChromeFade;
-  top: number;
-  right: number;
-  /** A full sheet covers the map: the compass hides with the rest. */
-  sheetFull: boolean;
+  layout: MapScreenLayout;
   controls: ComponentProps<typeof MapControls>;
   compass: ComponentProps<typeof MapCompass>;
 };
 
 /** The Map tab's right edge: the icon group (Layers, Find me, Fit property), the compass under it. */
-export function MapSideChrome({ fade, top, right, sheetFull, controls, compass }: Props) {
+export function MapSideChrome({ fade, layout, controls, compass }: Props) {
   const styles = useStyles();
+  const { mapTop: top, insets } = layout;
+  const { right } = insets;
+  // A full sheet covers the map: the compass hides with the rest.
+  const sheetFull = layout.sheet.covers;
   // Fit property in the group puts the compass under one more cell.
   const fitOffered = Boolean(controls.onFitProperty);
   return (
