@@ -139,6 +139,8 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 | Class helpers | `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.3 | Owner-ordered; shadcn's variant and `cn()` helpers |
 | Tables | `@tanstack/react-table` 9.3.1 | Owner-ordered; shadcn DataTable (sorting, filtering) |
 | Crash reports | `@sentry/react-native` ~8.28.1 (Expo SDK 58's pin), through its Expo config plugin | Owner-approved 2026-12-05 after the TestFlight 0.1.0 (4) abort: names the native module behind an NSException. Crash reports only (no tracing, replay, sessions or PII), scrubbed in `app/src/crash/scrub.ts`, off without a DSN and behind Settings → About → Send crash reports. Free tier. Setup in docs/IOS_BUILD.md |
+| Cognito admin calls | `@aws-sdk/client-cognito-identity-provider` | Accepted 2026-12-12 (#399): the club API Lambda calls AdminDeleteUser when a user deletes their account |
+| Clipboard (app) | `expo-clipboard` | Accepted 2026-12-12 (#408): copy-address fallback for Send feedback when no mail app is set up |
 
 ## Clubs and subscriptions
 
