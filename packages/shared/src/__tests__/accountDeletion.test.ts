@@ -2,6 +2,7 @@
 // line for each club that still needs its admin.
 import {
   ACCOUNT_DELETION,
+  clubHoldsAdmin,
   DELETE_ACCOUNT_WORD,
   deleteAccountConfirmed,
   soleAdminLine,
@@ -27,6 +28,14 @@ it('sends a club with a live plan to Billing or the roster, and one with members
   expect(soleAdminLine({ ...CLUB, livePlan: false }, WEB)).toBe(
     'Oak Ridge: other members still hunt there. Make one of them an admin on Roster.',
   );
+});
+
+it('holds the admin only when nobody else runs a club that still bills or still has members', () => {
+  const none = { otherAdmins: 0, livePlan: false, othersStay: false };
+  expect(clubHoldsAdmin(none)).toBe(false);
+  expect(clubHoldsAdmin({ ...none, livePlan: true })).toBe(true);
+  expect(clubHoldsAdmin({ ...none, othersStay: true })).toBe(true);
+  expect(clubHoldsAdmin({ otherAdmins: 1, livePlan: true, othersStay: true })).toBe(false);
 });
 
 it('names the app, says the radio keeps working, offers email, and never sounds like an emergency', () => {

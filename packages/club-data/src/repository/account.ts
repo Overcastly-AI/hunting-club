@@ -18,6 +18,7 @@
  * club it had already left before is out of reach without a table scan (never done).
  */
 import {
+  clubHoldsAdmin,
   isActiveMembership,
   isEntitledStatus,
   type Member,
@@ -101,7 +102,8 @@ async function outcomeFor(ctx: Ctx, clubId: string, userId: string): Promise<Clu
   if (!clubItem || membership.role !== 'admin' || !isActiveMembership(membership, now)) {
     return leave;
   }
-  if (Number(clubItem[SEAT_ATTRS.admins] ?? 0) > 1) return leave;
+  const otherAdmins = Number(clubItem[SEAT_ATTRS.admins] ?? 0) - 1;
+  if (otherAdmins > 0) return leave;
   const [subscription, roster] = await Promise.all([
     getEntity(ctx, SubscriptionSchema, keys.subscription(clubId)),
     clubCollectionItems(ctx, clubId, 'member'),
@@ -110,7 +112,7 @@ async function outcomeFor(ctx: Ctx, clubId: string, userId: string): Promise<Clu
   const othersStay = roster
     .map((i) => fromItem(MemberSchema, i))
     .some((m) => m.userId !== userId && isActiveMembership(m, now));
-  if (!livePlan && !othersStay) return { kind: 'deleteClub', clubId };
+  if (!clubHoldsAdmin({ otherAdmins, livePlan, othersStay })) return { kind: 'deleteClub', clubId };
   return { kind: 'blocked', club: { id: clubId, name: String(clubItem.name), livePlan } };
 }
 

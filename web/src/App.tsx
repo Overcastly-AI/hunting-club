@@ -1,4 +1,4 @@
-import { ADMIN_PATH, type SignedInUser } from '@huntclub/shared';
+import { ACCOUNT_DELETION, ADMIN_PATH, type SignedInUser } from '@huntclub/shared';
 import { Suspense, useEffect, useState } from 'react';
 import { bundleBuildId, newerBuildIsLive } from './buildVersion';
 import type { WebClubServices } from './cloud';
@@ -28,13 +28,21 @@ export const SESSION_EXPIRED = 'Your session expired. Sign in again.';
 /**
  * - restoring: a refresh token was kept (browser storage); refreshing it first.
  * - signedOut: show sign-in (with `expired` only when a kept session had expired and was
- *   refused on load; a fresh visitor and a deliberate sign-out never see it).
+ *   refused on load; a fresh visitor and a deliberate sign-out never see it; `deleted` right
+ *   after Delete account, which says it is done).
  * - signedIn: `email` is undefined when the token does not say who it is.
  */
 type Auth =
   | { kind: 'restoring' }
-  | { kind: 'signedOut'; expired: boolean }
+  | { kind: 'signedOut'; expired: boolean; deleted?: boolean }
   | { kind: 'signedIn'; user: SignedInUser | undefined };
+
+/** What the sign-in screen says first: the account was just deleted, or a kept session expired. */
+function signInNotice(auth: Auth): string | undefined {
+  if (auth.kind !== 'signedOut') return undefined;
+  if (auth.deleted) return ACCOUNT_DELETION.done;
+  return auth.expired ? SESSION_EXPIRED : undefined;
+}
 
 export function App(props: WebClubServices) {
   const { session, api } = props;
@@ -111,7 +119,7 @@ export function App(props: WebClubServices) {
       <main id="main">
         <SignIn
           session={session}
-          notice={auth.kind === 'signedOut' && auth.expired ? SESSION_EXPIRED : undefined}
+          notice={signInNotice(auth)}
           onSignedIn={() => void session.user().then((user) => setAuth({ kind: 'signedIn', user }))}
         />
       </main>
@@ -121,10 +129,10 @@ export function App(props: WebClubServices) {
   // Back to /app/ with no hash (the next sign-in starts on the first page), then revoke the
   // refresh token and forget everything kept for this account (signOutAndForget). Never
   // "session expired": this was asked for.
-  const signOut = () => {
+  const signOut = (deleted = false) => {
     window.history.replaceState(null, '', ADMIN_PATH);
     setPath(HOME_PATH);
-    setAuth({ kind: 'signedOut', expired: false });
+    setAuth({ kind: 'signedOut', expired: false, deleted });
     void signOutAndForget(session, api);
   };
 
@@ -133,7 +141,15 @@ export function App(props: WebClubServices) {
     <ToastProvider>
       {/* Around the shell too: its club block reads the same account's cached data. */}
       <SignedInUserContext.Provider value={auth.user}>
-        <Shell api={api} user={auth.user} path={page ? page.path : null} onSignOut={signOut}>
+        <Shell
+          api={api}
+          user={auth.user}
+          path={page ? page.path : null}
+          onSignOut={() => signOut()}
+          // The account is gone: the same sign-out (its refresh token can no longer be revoked,
+          // which is no error), and the sign-in screen says it is done.
+          onAccountDeleted={() => signOut(true)}
+        >
           {/* Keyed by page: each page mounts fresh, and its heading takes focus. */}
           {/* A page's code loading: its own placeholder, header and all (a map page's edge to
               edge; another with no column around it takes one). */}

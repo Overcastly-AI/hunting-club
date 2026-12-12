@@ -50,6 +50,17 @@ export const ACCOUNT_DELETION = {
   byEmail: `You can also ask us by email at ${SUPPORT_EMAIL}.`,
 } as const;
 
+/**
+ * Whether a club keeps its admin's account from being deleted: nobody else runs it, and it would
+ * be left with a plan that still bills (`livePlan`) or with members and no admin (`othersStay`).
+ * Club-data's account.ts holds the club API to it.
+ */
+export const clubHoldsAdmin = (club: {
+  otherAdmins: number;
+  livePlan: boolean;
+  othersStay: boolean;
+}) => club.otherAdmins === 0 && (club.livePlan || club.othersStay);
+
 /** One club's line in the refusal: what to do about it, with this surface's place names. */
 export function soleAdminLine(club: SoleAdminClub, places: SoleAdminPlaces): string {
   return club.livePlan
