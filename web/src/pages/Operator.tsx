@@ -17,12 +17,11 @@ import { Page } from '../components/Page';
 import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
 import { formatLocalDay } from '../format';
+import { LOG_ENTRY } from '../shell/layout';
 import { NotFound } from './NotFound';
 import { OPERATOR_COPY } from './operatorCopy';
+import { PilotClubs } from './PilotClubs';
 import { SiteVisits } from './SiteVisits';
-
-/** Where a message's day and time sit beside it: a column on a wide screen, a line on a phone. */
-const ENTRY = 'grid gap-x-8 gap-y-1 py-5 sm:grid-cols-[8.5rem_minmax(0,1fr)]';
 
 /** A sender's address: opens a reply in the mail app; a 48 px target on touch. */
 const replyLink = cn(
@@ -32,7 +31,8 @@ const replyLink = cn(
 
 /**
  * The Operator area (operators only; GET /operator/me): the site's contact messages, read-only,
- * newest first, a page at a time, then the site's visit counts (SiteVisits). Anyone else who types its address gets Page not found, as for
+ * newest first, a page at a time, then the site's visit counts (SiteVisits) and the pilot clubs
+ * (PilotClubs). Anyone else who types its address gets Page not found, as for
  * any page they cannot see, and the club API refuses them the messages (403) whatever the page does.
  */
 export function Operator(props: { api: ClubApi }) {
@@ -50,6 +50,7 @@ export function Operator(props: { api: ClubApi }) {
             <>
               <ContactMessages api={props.api} first={first} />
               <SiteVisits api={props.api} />
+              <PilotClubs api={props.api} />
             </>
           ) : null
         }
@@ -134,7 +135,7 @@ function MessageEntry(props: { message: ContactMessageRecord }) {
   const { message } = props;
   const nameId = useId();
   return (
-    <li className={ENTRY}>
+    <li className={LOG_ENTRY}>
       <time
         dateTime={message.createdAt}
         className="flex gap-2 text-label text-muted-foreground tabular-nums sm:flex-col sm:gap-0"

@@ -13,6 +13,7 @@ import {
   type Subscription,
 } from '@huntclub/shared';
 import { render, screen, within } from '@testing-library/react';
+import { COMP_PLAN } from '../pages/billingCopy';
 import { formatDate } from '../format';
 import { continueLoadingRun, Loading } from '../components/Loading';
 import {
@@ -384,5 +385,37 @@ describe('Billing legal terms (M4)', () => {
     );
     expect(within(agreement).getByRole('link', { name: LEGAL_DOCS.terms.title })).toBeTruthy();
     expect(within(agreement).getByRole('link', { name: LEGAL_DOCS.privacy.title })).toBeTruthy();
+  });
+});
+
+describe('Billing on a pilot plan (complimentary)', () => {
+  const lastDay = iso(Date.now() + 60 * DAY_MS);
+  const comp = { source: 'comp', interval: undefined, stripeCustomerId: undefined } as const;
+
+  it('says Complimentary until its last day, with no price, card or Manage', async () => {
+    await billing({ ...comp, status: 'active', paidThrough: lastDay });
+    expect(await cells()).toEqual([
+      'StatusActive',
+      `PlanClub${COMP_PLAN.price}`,
+      `${COMP_PLAN.until}${formatDate(lastDay)}`,
+    ]);
+    expect(screen.getByText(COMP_PLAN.note)).toBeTruthy();
+    expect(manage()).toBeNull();
+    expect(cta()).toBeNull();
+    expect(screen.queryByText(new RegExp(CLUB_PRICING.intervals.year.amount))).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(MESH_STAYS_FREE)).toBeTruthy();
+  });
+
+  it('lapses like any plan once ended: club features need a subscription', async () => {
+    await billing(
+      { ...comp, status: 'canceled', paidThrough: iso(Date.now() - DAY_MS) },
+      { ...sampleData(), trialAvailable: false },
+    );
+    expect(bannerTitle(SUBSCRIPTION_STATUS_LABELS.canceled)).toBeTruthy();
+    expect((await cells())[2]).toBe(`Ends on${formatDate(iso(Date.now() - DAY_MS))}`);
+    // Never paid through Stripe: nothing to manage there, and subscribing is the way on.
+    expect(manage()).toBeNull();
+    expectNoTrialOffer();
   });
 });

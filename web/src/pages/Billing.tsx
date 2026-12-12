@@ -23,10 +23,11 @@ import {
   rememberedBillingShape,
   type BillingOffer,
 } from '../billingShape';
-import { billingAlert, clubStatus, planLabel, type PlanPrice } from '../billingStatus';
+import { billingAlert, clubStatus, onCompPlan, planLabel, type PlanPrice } from '../billingStatus';
 import { BusyButton } from '../components/BusyButton';
 import { ChoiceGroup } from '../components/ChoiceGroup';
 import { FactList } from '../components/FactList';
+import { COMP_PLAN } from './billingCopy';
 import { CheckoutConsent, RefundTerms } from './billingLegal';
 import { formError, formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
@@ -155,6 +156,7 @@ function dateLabel(sub: Subscription): string {
   if (sub.status === 'trialing') return 'Free trial ends';
   // A missed payment: the date has passed, so it never reads as a renewal still to come.
   if (billingAlert(sub) === 'pastDue') return 'Payment was due';
+  if (onCompPlan(sub)) return COMP_PLAN.until;
   return sub.cancelAtPeriodEnd || sub.status === 'canceled' ? 'Ends on' : RENEWS_ON;
 }
 
@@ -205,43 +207,58 @@ function PlanCard(props: {
 }) {
   const { subscription } = props;
   if (!subscription) return <NoSubscriptionNotice offer={offerOf(props.trial)} />;
-  const now = Date.now();
-  const { featuresUntil } = entitlementFor(subscription.clubId, subscription);
-  const status = clubStatus(subscription, now);
-  const plan = planLabel(subscription, props.plans);
+  const comp = onCompPlan(subscription);
   return (
     <PlanCardFrame
       facts={
         <FactList
           label={SUBSCRIPTION_STRIP}
           className={PLAN_FACTS}
-          facts={[
-            {
-              label: 'Status',
-              value: status ? (
-                <StatusBadge status={status} />
-              ) : (
-                SUBSCRIPTION_STATUS_LABELS[subscription.status]
-              ),
-              hint: statusLine(subscription, featuresUntil, now),
-            },
-            {
-              label: 'Plan',
-              value: <PlanValue name={plan.value} prices={<PlanPrices prices={plan.prices} />} />,
-            },
-            // While trialing, paidThrough is the trial's end.
-            {
-              label: dateLabel(subscription),
-              value: subscription.paidThrough
-                ? formatDate(subscription.paidThrough)
-                : 'Not paid yet',
-            },
-          ]}
+          facts={planFacts(subscription, props.plans, Date.now())}
         />
       }
-      footer={<ManageSubscription api={props.api} />}
+      footer={
+        // A pilot plan has no card or Stripe subscription to manage; one never paid has no portal.
+        comp ? (
+          <p className={formNote}>{COMP_PLAN.note}</p>
+        ) : subscription.stripeCustomerId ? (
+          <ManageSubscription api={props.api} />
+        ) : null
+      }
     />
   );
+}
+
+/** The plan card's facts: Status (and its line), the plan and its price, and the next date. */
+function planFacts(subscription: Subscription, plans: readonly Plan[], now: number) {
+  const { featuresUntil } = entitlementFor(subscription.clubId, subscription);
+  const status = clubStatus(subscription, now);
+  const plan = planLabel(subscription, plans);
+  return [
+    {
+      label: 'Status',
+      value: status ? (
+        <StatusBadge status={status} />
+      ) : (
+        SUBSCRIPTION_STATUS_LABELS[subscription.status]
+      ),
+      hint: statusLine(subscription, featuresUntil, now),
+    },
+    {
+      label: 'Plan',
+      value: (
+        <PlanValue
+          name={plan.value}
+          prices={onCompPlan(subscription) ? COMP_PLAN.price : <PlanPrices prices={plan.prices} />}
+        />
+      ),
+    },
+    // While trialing, paidThrough is the trial's end; on a pilot plan, its last day.
+    {
+      label: dateLabel(subscription),
+      value: subscription.paidThrough ? formatDate(subscription.paidThrough) : 'Not paid yet',
+    },
+  ];
 }
 
 /** "$100 / year" under the plan's name: the amount in tabular figures, its cycle muted. */

@@ -233,5 +233,7 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     isOperator: async () => (await client.getOperatorStatus()).operator,
     listContactMessages: (cursor) => client.listContactMessages(cursor),
     getSiteVisits: (days) => client.getSiteVisits(days),
+    listCompPlans: async () => (await client.listCompPlans()).plans,
+    grantCompPlan: (request) => client.grantCompPlan(request),
   };
 }

@@ -12,6 +12,7 @@ import {
   type PlanPut,
   PlanPutSchema,
   PlanSchema,
+  isCompPlan,
   isEntitledStatus,
   isTerminalStatus,
   type StripeEvent,
@@ -19,6 +20,8 @@ import {
   type StripePayment,
   StripeEventApplySchema,
   StripeEventSchema,
+  type StripeSubscription,
+  StripeSubscriptionSchema,
   type Subscription,
   SubscriptionSchema,
   timestampSchema,
@@ -35,6 +38,7 @@ import {
   queryAll,
   transact,
   TransactionFailed,
+  type TxItem,
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
@@ -225,19 +229,67 @@ export async function recordCheckoutStarted(
 export type ApplyStripeEventResult = 'applied' | 'other_subscription' | 'duplicate';
 
 /**
- * The club's billing item: the subscription the club follows, plus every Stripe
- * subscription ever synced for the club (a club can end up with two, e.g. Checkout
- * completed twice, or a new subscription after the old one ended).
+ * The club's billing item: the subscription the club follows (or its complimentary plan,
+ * compPlans.ts), plus every Stripe subscription ever synced for the club (a club can end up with
+ * two, e.g. Checkout completed twice, or a new subscription after the old one ended).
  */
 export const ClubBillingSchema = SubscriptionSchema.extend({
-  stripeSubscriptionIds: SubscriptionSchema.shape.stripeSubscriptionId.array().optional(),
+  stripeSubscriptionIds: StripeSubscriptionSchema.shape.stripeSubscriptionId.array().optional(),
+  /**
+   * When an operator first gave the club a complimentary plan: a pilot club (product order item
+   * 9), kept when a Stripe subscription follows, so "pilot to paid" can be counted for good.
+   */
+  compGrantedAt: timestampSchema.optional(),
 });
-type ClubBilling = z.infer<typeof ClubBillingSchema>;
+export type ClubBilling = z.infer<typeof ClubBillingSchema>;
 
 /** Every Stripe subscription id a club billing item refers to (older items list none). */
 export const knownSubscriptionIds = (billing: ClubBilling): string[] => [
-  ...new Set([billing.stripeSubscriptionId, ...(billing.stripeSubscriptionIds ?? [])]),
+  ...new Set(
+    [billing.stripeSubscriptionId, ...(billing.stripeSubscriptionIds ?? [])].filter(
+      (id) => id !== undefined,
+    ),
+  ),
 ];
+
+/** Counter on the club billing item, bumped by every write (optimistic locking). */
+const VERSION = 'billingVersion';
+
+/** The club's billing item as stored, and its version (0: none, or written before the counter). */
+export async function readClubBilling(
+  ctx: Ctx,
+  clubId: string,
+): Promise<{ billing: ClubBilling | undefined; version: number }> {
+  const item = await get(ctx, keys.subscription(clubId));
+  return {
+    billing: item && fromItem(ClubBillingSchema, item),
+    version: Number(item?.[VERSION] ?? 0),
+  };
+}
+
+/**
+ * The transaction item that writes the club's billing item as `next`, only if it is unchanged
+ * since it was read at `version` (none: only if there is still none), so two writers racing for
+ * one club (a Stripe event, a grant, the comp-plans sweep) can't lose a write.
+ */
+export function putClubBilling(
+  clubId: string,
+  next: ClubBilling,
+  read: { billing: ClubBilling | undefined; version: number },
+): TxItem {
+  return {
+    put: { ...keys.subscription(clubId), ...next, [VERSION]: read.version + 1 },
+    // Items written before the version counter have none (version 0).
+    condition: read.billing
+      ? `${VERSION} = :seen OR (attribute_not_exists(${VERSION}) AND :seen = :zero)`
+      : NOT_EXISTS,
+    ...(read.billing ? { values: { ':seen': read.version, ':zero': 0 } } : {}),
+  };
+}
+
+/** An operator's complimentary plan that has not ended (compPlans.ts): a Stripe event never ends it. */
+export const isOpenCompPlan = (billing: ClubBilling | undefined): billing is ClubBilling =>
+  billing !== undefined && isCompPlan(billing) && isEntitledStatus(billing.status);
 
 /** How far a subscription unlocks club features: paying or trialing, in grace, or not. */
 const strength = (s: Subscription) =>
@@ -251,9 +303,9 @@ const strength = (s: Subscription) =>
  */
 export function chooseClubSubscription(
   followedId: string | undefined,
-  changed: Subscription,
-  all: readonly Subscription[],
-): Subscription {
+  changed: StripeSubscription,
+  all: readonly StripeSubscription[],
+): StripeSubscription {
   const best = Math.max(...all.map(strength));
   if (best === 0) return changed;
   const followed = all.find((s) => s.stripeSubscriptionId === followedId);
@@ -272,8 +324,8 @@ export function chooseClubSubscription(
  * - payment_failed: each failed try at an invoice. subscription_canceled: status became canceled.
  */
 function lifecycleEvents(
-  previous: Subscription | undefined,
-  changed: Subscription,
+  previous: StripeSubscription | undefined,
+  changed: StripeSubscription,
   payment: StripePayment | undefined,
   now: string,
 ): ServiceEventInput[] {
@@ -322,14 +374,12 @@ function lifecycleEvents(
 }
 
 /** An item's key as one string (the events a transaction found already written). */
-const keyOf = (item: Item) => JSON.stringify([item[ATTR.PK], item[ATTR.SK]]);
+export const keyOf = (item: Item) => JSON.stringify([item[ATTR.PK], item[ATTR.SK]]);
 
-/** Retries when another event for the same club committed between our read and write. */
-const MAX_APPLY_ATTEMPTS = 5;
+/** Retries when another write for the same club committed between our read and write. */
+export const MAX_BILLING_ATTEMPTS = 5;
 /** The billing items in applyStripeEvent's transaction, before its events. */
 const BILLING_TX_ITEMS = 3;
-/** Counter on the club billing item, bumped by every write (optimistic locking). */
-const VERSION = 'billingVersion';
 
 /**
  * Service only (Stripe webhook). In ONE transaction (all commit or none): records the
@@ -345,6 +395,11 @@ const VERSION = 'billingVersion';
  * carrying an older state can't revive it. The club item is written only if it is
  * unchanged since we read it (version counter), so two events racing for one club
  * can't lose a write.
+ *
+ * A complimentary plan that has not ended (compPlans.ts) stays the club's plan unless the
+ * subscription the club would follow unlocks club features (a club that subscribed): a stale or
+ * unpaid Stripe subscription never ends a pilot club's plan. Either way the club's first grant
+ * (compGrantedAt) is kept.
  *
  * Every item it touches is in a billing partition (PARTITION_PREFIXES), because the
  * webhook's IAM policy allows nothing else (and only Get/Put/Update/ConditionCheck).
@@ -365,21 +420,22 @@ export async function applyStripeEvent(
   const recorded = new Set<string>();
   for (let attempt = 1; ; attempt++) {
     if (await get(ctx, keys.stripeEvent(eventId))) return 'duplicate';
-    const [billingItem, ownItem] = await Promise.all([
-      get(ctx, keys.subscription(fields.clubId)),
+    const [read, ownItem] = await Promise.all([
+      readClubBilling(ctx, fields.clubId),
       get(ctx, keys.stripeSubscription(fields.stripeSubscriptionId)),
     ]);
     // A Stripe subscription belongs to exactly one club.
     if (ownItem && ownItem.clubId !== fields.clubId) throw conflict();
-    const billing = billingItem && fromItem(ClubBillingSchema, billingItem);
-    const version = Number(billingItem?.[VERSION] ?? 0);
-    const stateOf = async (id: string, item?: Item): Promise<Subscription | undefined> => {
+    const { billing } = read;
+    const stateOf = async (id: string, item?: Item): Promise<StripeSubscription | undefined> => {
       const stored = item ?? (await get(ctx, keys.stripeSubscription(id)));
-      const parsed = stored && SubscriptionSchema.safeParse(stored);
+      const parsed = stored && StripeSubscriptionSchema.safeParse(stored);
       if (parsed?.success) return parsed.data;
       // Items synced before per-subscription state only hold the club id; the club
       // item still has the state of the subscription it follows.
-      return billing?.stripeSubscriptionId === id ? SubscriptionSchema.parse(billing) : undefined;
+      return billing?.stripeSubscriptionId === id
+        ? StripeSubscriptionSchema.parse(billing)
+        : undefined;
     };
 
     const now = ctx.nowIso();
@@ -387,7 +443,7 @@ export async function applyStripeEvent(
     const stale = previous && isTerminalStatus(previous.status) && !isTerminalStatus(fields.status);
     const firstPaidAt =
       previous?.firstPaidAt ?? (payment?.outcome === 'paid' ? payment.at : undefined);
-    const changed: Subscription = stale
+    const changed: StripeSubscription = stale
       ? previous
       : {
           ...fields,
@@ -408,13 +464,20 @@ export async function applyStripeEvent(
         .map((id) => stateOf(id)),
     );
     const all = [changed, ...others.filter((s) => s !== undefined)];
-    const followed = chooseClubSubscription(billing?.stripeSubscriptionId, changed, all);
-    const next: ClubBilling = {
-      ...followed,
-      createdAt: billing?.createdAt ?? now,
-      updatedAt: now,
-      stripeSubscriptionIds: [...new Set(ids)],
-    };
+    const chosen = chooseClubSubscription(billing?.stripeSubscriptionId, changed, all);
+    const keepComp = isOpenCompPlan(billing) && !isEntitledStatus(chosen.status);
+    const stripeSubscriptionIds = [...new Set(ids)];
+    const pilot = billing?.compGrantedAt ? { compGrantedAt: billing.compGrantedAt } : {};
+    const next: ClubBilling =
+      keepComp && billing
+        ? { ...billing, stripeSubscriptionIds, updatedAt: now }
+        : {
+            ...chosen,
+            ...pilot,
+            createdAt: billing?.createdAt ?? now,
+            updatedAt: now,
+            stripeSubscriptionIds,
+          };
     try {
       await transact(ctx, [
         { put: { ...keys.stripeEvent(eventId), eventId, processedAt: now }, condition: NOT_EXISTS },
@@ -423,14 +486,7 @@ export async function applyStripeEvent(
           condition: `${NOT_EXISTS} OR clubId = :clubId`,
           values: { ':clubId': fields.clubId },
         },
-        {
-          put: { ...keys.subscription(fields.clubId), ...next, [VERSION]: version + 1 },
-          // Items written before the version counter have none (version 0).
-          condition: billing
-            ? `${VERSION} = :seen OR (attribute_not_exists(${VERSION}) AND :seen = :zero)`
-            : NOT_EXISTS,
-          ...(billing ? { values: { ':seen': version, ':zero': 0 } } : {}),
-        },
+        putClubBilling(fields.clubId, next, read),
         ...eventRows.map((row) => ({ put: row, condition: NOT_EXISTS })),
       ]);
     } catch (e) {
@@ -441,10 +497,10 @@ export async function applyStripeEvent(
       eventRows.forEach((row, i) => {
         if (e.failed.has(BILLING_TX_ITEMS + i)) recorded.add(keyOf(row));
       });
-      if (attempt >= MAX_APPLY_ATTEMPTS) throw e;
+      if (attempt >= MAX_BILLING_ATTEMPTS) throw e;
       continue;
     }
-    return followed.stripeSubscriptionId === changed.stripeSubscriptionId
+    return next.stripeSubscriptionId === changed.stripeSubscriptionId
       ? 'applied'
       : 'other_subscription';
   }

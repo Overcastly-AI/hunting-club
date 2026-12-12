@@ -6,7 +6,7 @@ End-to-end job tests ([`docs/JOBS.md`](../docs/JOBS.md)) with Playwright in Chro
 
 | Path                                                     | What                                                                                       |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `web/`                                                   | Web admin jobs (`A01`–`A24`), operator jobs (`O01`, `O02`) and `X01` (no former name)      |
+| `web/`                                                   | Web admin jobs (`A01`–`A24`), operator jobs (`O01`–`O03`) and `X01` (no former name)       |
 | `site/`                                                  | Public site jobs (`P01`–`P05`) and `X01`                                                   |
 | `playwright.config.ts`                                   | One project per server and screen size                                                     |
 | `servers.ts`, `serve-web.ts`, `serve-site.ts`            | Start the web admin's and the site's own local servers over `web/dist-kit` and `site/dist` |

@@ -12,6 +12,9 @@ import { ADMIN_PAGES, SUPPORT_EMAIL } from './app';
  */
 export const FREE_PARTY_MAX_MEMBERS = 3;
 
+/** The one club plan's id (plan records, Stripe Price config, complimentary plans, fixtures). */
+export const CLUB_STANDARD_PLAN_ID = 'club_standard';
+
 export const BILLING_INTERVALS = ['year', 'month'] as const;
 export type BillingInterval = (typeof BILLING_INTERVALS)[number];
 

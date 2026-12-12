@@ -13,15 +13,16 @@
 import type { Subscription } from '@huntclub/shared';
 import { entitlementFor } from '@huntclub/shared/entitlement';
 import { isEntitledStatus } from '@huntclub/shared/enums';
-import { billingAlert } from './billingStatus';
+import { billingAlert, onCompPlan } from './billingStatus';
 import { fieldOf, rememberClubShape, rememberedClubShape, shapePartShown } from './clubShape';
 
 /**
  * What the plan column shows: the plan card (`paid`), with its status line under Status (the free
- * trial, `trial`; the grace period, `pastDue`), with the offer to subscribe under it (`lapsed`),
- * or no plan card, the offer alone (`none`).
+ * trial, `trial`; the grace period, `pastDue`), a pilot plan's card (`comp`: its last day and a
+ * note in place of Manage subscription), with the offer to subscribe under it (`lapsed`), or no
+ * plan card, the offer alone (`none`).
  */
-export const BILLING_PLANS = ['paid', 'trial', 'pastDue', 'lapsed', 'none'] as const;
+export const BILLING_PLANS = ['paid', 'trial', 'pastDue', 'comp', 'lapsed', 'none'] as const;
 export type BillingPlanShape = (typeof BILLING_PLANS)[number];
 
 /**
@@ -79,9 +80,11 @@ export function billingShapeOf(
       ? 'pastDue'
       : sub.status === 'trialing'
         ? 'trial'
-        : entitled
-          ? 'paid'
-          : 'lapsed';
+        : onCompPlan(sub)
+          ? 'comp'
+          : entitled
+            ? 'paid'
+            : 'lapsed';
   return { plan, notice: billingNotice(sub, now), offer: entitled ? null : offer };
 }
 
@@ -134,6 +137,7 @@ export const BILLING_SHAPE_PARTS = {
   invoices: { plan: BILLING_PLANS },
   plan: { plan: ['paid', 'lapsed'] },
   'plan-line': { plan: ['trial', 'pastDue'] },
+  'plan-comp': { plan: ['comp'] },
   'none-trial': { plan: ['none'], offer: ['trial'] },
   'none-paid': { plan: ['none'], offer: ['paid'] },
   'subscribe-trial': { offer: ['trial'] },

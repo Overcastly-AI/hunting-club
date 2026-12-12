@@ -43,7 +43,8 @@ export async function backfillClubBilling(
   clubId: string,
 ): Promise<BillingBackfillOutcome> {
   const billing = await deps.data.getSubscription(SERVICE, clubId);
-  if (!billing) return 'no_subscription';
+  // A complimentary plan (an operator's grant) has no Stripe subscription to backfill from.
+  if (!billing?.stripeSubscriptionId) return 'no_subscription';
   const sub = await deps.stripe.retrieveSubscription(billing.stripeSubscriptionId);
   const state = subscriptionState(sub, deps.prices);
   if (typeof state === 'string') return state;

@@ -2,6 +2,7 @@
 // sample property (sample.ts) with its people, harvests, map packs, plans and subscription, and
 // the other clubs its admin is in (job A19).
 import { DAY_MS } from '../time';
+import { CLUB_STANDARD_PLAN_ID } from '../pricing';
 import type { Harvest, Member, Property } from '../club';
 import { mapPackKey, polygonBounds } from '../maps';
 import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY, SAMPLE_RECORD_TIME, sampleClubRecords } from '../sample';
@@ -106,14 +107,14 @@ export function sampleData(): MemoryClubData {
       { ...packFields(2, 'usgs-imagery'), status: 'failed', reason: 'USGS did not answer' },
     ],
     plans: [
-      { id: 'club_standard', name: 'Club', active: true, ...timestamps },
+      { id: CLUB_STANDARD_PLAN_ID, name: 'Club', active: true, ...timestamps },
       { id: 'club_legacy', name: 'Old club plan', active: false, ...timestamps },
     ],
     subscription: {
       clubId: CLUB,
       stripeCustomerId: 'cus_sample',
       stripeSubscriptionId: 'sub_sample',
-      planId: 'club_standard',
+      planId: CLUB_STANDARD_PLAN_ID,
       status: 'active',
       paidThrough: '2027-08-01T00:00:00.000Z',
       ...timestamps,

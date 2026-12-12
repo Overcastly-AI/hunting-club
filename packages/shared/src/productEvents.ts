@@ -40,22 +40,21 @@ const COMMON = { ...SERVICE_COMMON, userHash: z.string().regex(USER_HASH_PATTERN
 const clubEvent = <const E extends string, S extends z.ZodRawShape>(event: E, extras: S) =>
   z.strictObject({ ...COMMON, clubId: idSchema, event: z.literal(event), ...extras });
 
-/**
- * A billing event the Stripe webhook records (the service: no account acted, so no userHash),
- * with the subscription's interval and its own allow-listed extras.
- */
-const billingEvent = <const E extends string, S extends z.ZodRawShape>(event: E, extras: S) =>
-  z.strictObject({
-    ...SERVICE_COMMON,
-    clubId: idSchema,
-    event: z.literal(event),
-    interval: billingIntervalSchema.optional(),
-    ...extras,
-  });
+/** An event the service records about a club (no account acted, so no userHash). */
+const serviceEvent = <const E extends string, S extends z.ZodRawShape>(event: E, extras: S) =>
+  z.strictObject({ ...SERVICE_COMMON, clubId: idSchema, event: z.literal(event), ...extras });
 
 /**
- * The service's events (product order item 4): the Stripe webhook's, from the club's subscription.
- * Each is one action (its Stripe subscription or invoice), whichever Stripe event reports it.
+ * A billing event the Stripe webhook records, with the subscription's interval and its own
+ * allow-listed extras.
+ */
+const billingEvent = <const E extends string, S extends z.ZodRawShape>(event: E, extras: S) =>
+  serviceEvent(event, { interval: billingIntervalSchema.optional(), ...extras });
+
+/**
+ * The service's events (product order items 4 and 9): the Stripe webhook's, from the club's
+ * subscription, and the comp-plans Lambda's. Each is one action (its Stripe subscription or
+ * invoice, or the grant's end), whichever Stripe event or sweep reports it.
  */
 export const SERVICE_EVENT_SCHEMAS = {
   /** The subscription began with the free trial. */
@@ -70,6 +69,14 @@ export const SERVICE_EVENT_SCHEMAS = {
   subscription_canceled: billingEvent('subscription_canceled', {
     reason: z.enum(STRIPE_CANCEL_REASONS).optional(),
   }),
+  /**
+   * An operator gave the club a complimentary plan, or moved its end (product order item 9):
+   * `until`, its paidThrough. A pilot club: counted as an active club, never as paid, a trial or
+   * revenue (no interval, no Stripe events). Recorded by the comp-plans Lambda, no account.
+   */
+  comp_granted: serviceEvent('comp_granted', { until: timestampSchema }),
+  /** The complimentary plan's last day passed (the comp-plans sweep): `until`, as granted. */
+  comp_ended: serviceEvent('comp_ended', { until: timestampSchema }),
 };
 export type ServiceEventName = keyof typeof SERVICE_EVENT_SCHEMAS;
 export const SERVICE_EVENT_NAMES = Object.keys(SERVICE_EVENT_SCHEMAS) as ServiceEventName[];

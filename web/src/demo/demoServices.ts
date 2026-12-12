@@ -4,6 +4,9 @@
 import {
   ClubSession,
   type CodeChallenge,
+  compPaidThrough,
+  compPlanDays,
+  compSubscription,
   DAY_MS,
   memoryTokenStore,
   type Member,
@@ -48,6 +51,8 @@ export const DEMO_SCENARIOS = [
   'memberFiveStands',
   'operator',
   'operatorEmpty',
+  'pilot',
+  'comp',
   'clubs',
   'clubLimit',
 ] as const;
@@ -57,6 +62,9 @@ export const isDemoScenario = (value: string | null): value is DemoScenario =>
   (DEMO_SCENARIOS as readonly (string | null)[]).includes(value);
 
 const iso = (at: number) => new Date(at).toISOString();
+
+/** The `comp` scenario's pilot plan ends this many days from today (its last day, UTC). */
+export const DEMO_COMP_DAYS = 60;
 
 /**
  * The `smallZone` scenario's extra zone: a food plot of about 2 acres (90 m on a side) in the
@@ -223,6 +231,21 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
     case 'operatorEmpty':
       data.operator = true;
       data.contactMessages = [];
+      break;
+    case 'pilot':
+      // The product owner, their club on no plan yet: Pilot clubs' form can give it one (job O03).
+      data.operator = true;
+      data.contactMessages = [];
+      data.subscription = null;
+      break;
+    case 'comp':
+      // A pilot club (product order item 9): the club plan free through a last day, no Stripe.
+      data.subscription = compSubscription(
+        data.club!.id,
+        compPaidThrough(compPlanDays(now + DEMO_COMP_DAYS * DAY_MS).min),
+        sub.createdAt,
+        sub.updatedAt,
+      );
       break;
     case 'clubs':
       // Job A19: two more clubs, one as a member and one the sample admin made; one more may be made.

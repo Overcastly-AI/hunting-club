@@ -6,6 +6,7 @@ import {
   LOCATION_POLICIES,
   MEMBER_ROLES,
   STAND_TYPES,
+  SUBSCRIPTION_SOURCES,
   SUBSCRIPTION_STATUSES,
   type InviteRole,
 } from './enums';
@@ -17,3 +18,4 @@ export const StandTypeSchema = z.enum(STAND_TYPES);
 export const LocationPolicySchema = z.enum(LOCATION_POLICIES);
 export const HarvestSexSchema = z.enum(HARVEST_SEXES);
 export const SubscriptionStatusSchema = z.enum(SUBSCRIPTION_STATUSES);
+export const SubscriptionSourceSchema = z.enum(SUBSCRIPTION_SOURCES);

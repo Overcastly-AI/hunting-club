@@ -27,9 +27,10 @@ export const QUERIES = {
   mapPacks: 'mapPacks',
   billing: 'billing',
   harvests: 'harvests',
-  /** The operator's (account-wide): the site's contact messages and visit counts. */
+  /** The operator's (account-wide): the site's contact messages, visit counts and pilot clubs. */
   contactMessages: 'contactMessages',
   siteVisits: 'siteVisits',
+  compPlans: 'compPlans',
 } as const;
 export type QueryName = (typeof QUERIES)[keyof typeof QUERIES];
 /** A cached query: its name, and after a colon what else it depends on. */

@@ -82,3 +82,9 @@ export const TAB_BAR_FRAME =
 
 /** The tab bar's row: its five tabs share the width, 56 tall. */
 export const TAB_BAR_ROW = 'm-0 grid h-tab-bar list-none grid-cols-5 p-0';
+
+/**
+ * A dated entry in the Operator area's logs (a contact message, a pilot club): its day in a
+ * column beside it on a wide screen, a line above it on a phone.
+ */
+export const LOG_ENTRY = 'grid gap-x-8 gap-y-1 py-5 sm:grid-cols-[8.5rem_minmax(0,1fr)]';

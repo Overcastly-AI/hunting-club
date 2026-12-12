@@ -1,8 +1,19 @@
 import { invalidateQueries, QUERIES, type QueryName } from '../components/queryCache';
 import type { ClubApi } from './types';
 
-const { club, shell, myClubs, clubDetails, members, invites, settingsDetails, places, mapPacks } =
-  QUERIES;
+const {
+  club,
+  shell,
+  myClubs,
+  clubDetails,
+  members,
+  invites,
+  settingsDetails,
+  places,
+  mapPacks,
+  billing,
+  compPlans,
+} = QUERIES;
 
 /** What the club and its name show in: the page, the shell's switcher and breadcrumb, My club. */
 const CLUB_NAME = [club, shell, myClubs, clubDetails] as const;
@@ -34,6 +45,8 @@ export const MUTATION_TOUCHES = {
   updateZone: [places, clubDetails],
   deleteZone: [places, clubDetails],
   requestMapPack: [mapPacks, clubDetails],
+  // The operator may grant their own club: every page that shows its plan loads again.
+  grantCompPlan: [compPlans, billing, settingsDetails, shell, clubDetails, mapPacks],
 } as const satisfies Partial<Record<keyof ClubApi, readonly QueryName[]>>;
 
 type Touching = keyof typeof MUTATION_TOUCHES;

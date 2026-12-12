@@ -3,7 +3,7 @@
 // and the web's tests use it through `@huntclub/shared/testing` and thin adapters of their own;
 // the web admin's dev-only demo serves it. Never in a production build.
 import type { ClubApiClient } from '../apiClient';
-import { accountCalls, type AccountContext, operatorCalls } from './account';
+import { accountCalls, type AccountContext, compPlanCalls, operatorCalls } from './account';
 import { billingCalls, clubCalls, secretCalls } from './club';
 import { type AnsweredCalls, type ClubContext, type SignEntitlement } from './context';
 import type { MemoryClubData } from './data';
@@ -27,7 +27,9 @@ type AccountCall =
   | 'redeemInvite'
   | 'getOperatorStatus'
   | 'listContactMessages'
-  | 'getSiteVisits';
+  | 'getSiteVisits'
+  | 'listCompPlans'
+  | 'grantCompPlan';
 
 /** Every call about one club, over that club's data. */
 const oneClubCalls = (
@@ -95,5 +97,10 @@ export function createMemoryClubApi(
       },
     ]),
   );
-  return answering({ ...routed, ...accountCalls(account), ...operatorCalls(account) });
+  return answering({
+    ...routed,
+    ...accountCalls(account),
+    ...operatorCalls(account),
+    ...compPlanCalls(account),
+  });
 }

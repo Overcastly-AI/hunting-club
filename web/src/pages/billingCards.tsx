@@ -37,6 +37,7 @@ import {
   type BillingOffer,
   type BillingShapePart,
 } from '../billingShape';
+import { COMP_PLAN } from './billingCopy';
 import { ChoiceGroupShape } from '../components/choiceFrame';
 import { EmptyState } from '../components/EmptyState';
 import { FactListShape } from '../components/FactList';
@@ -358,9 +359,10 @@ function ButtonShape(props: { icon: LucideIcon; variant?: 'outline'; children: s
 
 /**
  * The plan card while it loads: Status (with its line under it on a trial or a missed payment,
- * `line`), Plan and price, the next date and Manage subscription, each a placeholder of its size.
+ * `line`), Plan and price, the next date and Manage subscription (a pilot plan, `comp`: its last
+ * day and its note), each a placeholder of its size.
  */
-function PlanCardShape(props: { line: boolean }) {
+function PlanCardShape(props: { line: boolean; comp?: boolean }) {
   return (
     <PlanCardFrame
       shape
@@ -383,16 +385,20 @@ function PlanCardShape(props: { line: boolean }) {
               ),
             },
             {
-              label: <WordsShape>{RENEWS_ON}</WordsShape>,
+              label: <WordsShape>{props.comp ? COMP_PLAN.until : RENEWS_ON}</WordsShape>,
               value: <LineShape className="w-40" />,
             },
           ]}
         />
       }
       footer={
-        <ButtonShape icon={ManageIcon} variant="outline">
-          {MANAGE_SUBSCRIPTION}
-        </ButtonShape>
+        props.comp ? (
+          <LineShape className="w-full" />
+        ) : (
+          <ButtonShape icon={ManageIcon} variant="outline">
+            {MANAGE_SUBSCRIPTION}
+          </ButtonShape>
+        )
       }
     />
   );
@@ -447,6 +453,7 @@ export function BillingShape() {
         <>
           {part('plan', <PlanCardShape line={false} />)}
           {part('plan-line', <PlanCardShape line />)}
+          {part('plan-comp', <PlanCardShape line={false} comp />)}
           {BILLING_OFFERS.map((offer) =>
             part(`none-${offer}`, <NoSubscriptionNotice offer={offer} shape />),
           )}

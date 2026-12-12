@@ -20,6 +20,7 @@ import { hostedArchiveUrl, OPENFREEMAP_TILEJSON } from '@huntclub/shared/tileHos
 import { stripeApi, type StripeApi } from './billing';
 import { PACK_EXTRACT_IDS, PACK_EXTRACTS, type PackExtractId } from './mapPackBuilder';
 import type { UserDirectory } from './clubApi';
+import type { CompPlanInvoke } from './compPlans';
 import type { ThinEvent } from './stripeWebhook';
 
 /**
@@ -94,6 +95,27 @@ export function mapPackStarter(functionName: string): (build: MapPackBuild) => P
         Payload: Buffer.from(JSON.stringify(build)),
       }),
     );
+  };
+}
+
+/**
+ * Runs the comp-plans Lambda for an operator's grant and waits for its answer (a synchronous
+ * invoke; compPlans.ts compPlanGranter reads it). A failure of the Lambda itself throws.
+ */
+export function compPlansInvoker(
+  functionName: string,
+): (payload: CompPlanInvoke) => Promise<unknown> {
+  const lambda = new LambdaClient({});
+  return async (payload) => {
+    const out = await lambda.send(
+      new InvokeCommand({
+        FunctionName: functionName,
+        InvocationType: 'RequestResponse',
+        Payload: Buffer.from(JSON.stringify(payload)),
+      }),
+    );
+    if (out.FunctionError) throw new Error(`comp-plans failed: ${out.FunctionError}`);
+    return JSON.parse(Buffer.from(out.Payload ?? []).toString('utf8')) as unknown;
   };
 }
 

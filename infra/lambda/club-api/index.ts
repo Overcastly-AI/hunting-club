@@ -5,6 +5,8 @@ import {
   cognitoProfiles,
   cognitoUsers,
   cognitoVerifier,
+  compPlanGranter,
+  compPlansInvoker,
   connectStripe,
   createClubApi,
   errorResponse,
@@ -33,6 +35,7 @@ const REQUIRED_ENV = [
   API_ENV.stripePrices,
   API_ENV.mapPackBuilder,
   API_ENV.mapPackBucket,
+  API_ENV.compPlans,
   ...CLUB_API_SECRETS.map(secretParameterEnvVar),
 ];
 
@@ -70,6 +73,8 @@ const run = lazyHandler(() =>
         portalReturnUrl: `${webOrigin}${ADMIN_PATH}#/billing`,
       },
       startMapPackBuild: mapPackStarter(env(API_ENV.mapPackBuilder)),
+      // An operator's grant runs in the comp-plans Lambda, which may write billing items.
+      grantCompPlan: compPlanGranter(compPlansInvoker(env(API_ENV.compPlans))),
       // Read once per container; a failed read (no key yet) is tried again next time.
       entitlementSigner: () =>
         (signer ??= readSecureParameter(env(ENTITLEMENT_KEY_PARAM))

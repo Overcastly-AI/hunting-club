@@ -58,7 +58,7 @@ async function startCheckout(
     interval,
     source,
     // A club subscribing again stays one Stripe customer (one portal, one history).
-    ...(current ? { customerId: current.stripeCustomerId } : {}),
+    ...(current?.stripeCustomerId ? { customerId: current.stripeCustomerId } : {}),
   });
   await data.recordCheckoutStarted(c.actor, club.id, {
     sessionId: session.id,
@@ -102,9 +102,11 @@ export function billingRoutes(data: ClubData): Route<Ctx>[] {
           throw new ClubDataError('not_configured', 'payments are not set up yet');
         }
         const subscription = await data.getSubscription(c.actor, club.id);
-        if (!subscription) throw new ClubDataError('not_found', 'no subscription yet');
+        // A complimentary plan with no earlier Stripe plan has no Stripe customer: no portal.
+        const customerId = subscription?.stripeCustomerId;
+        if (!customerId) throw new ClubDataError('not_found', 'no Stripe subscription yet');
         const url = await createBillingPortal(await c.deps.stripe(), {
-          customerId: subscription.stripeCustomerId,
+          customerId,
           returnUrl: c.deps.checkout.portalReturnUrl,
         });
         return { url };

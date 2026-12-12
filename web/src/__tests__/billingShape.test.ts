@@ -8,6 +8,8 @@ import {
   rememberBillingShape,
   rememberedBillingShape,
 } from '../billingShape';
+import { subscriptionLabel } from '../billingStatus';
+import { COMP_PLAN } from '../pages/billingCopy';
 import { CLUB_SHAPE_CLUB, clubShapeKey } from '../clubShape';
 import { sampleData } from '../testing/fakeClubApi';
 
@@ -58,8 +60,26 @@ describe("Billing's shape", () => {
       { plan: 'lapsed', notice: 'lapsed', offer: 'paid' },
     ],
     ['with none yet', null, true, { plan: 'none', notice: null, offer: 'trial' }],
+    [
+      'on a pilot plan',
+      sub({ source: 'comp', paidThrough: iso(Date.now() + 30 * DAY_MS) }),
+      true,
+      { plan: 'comp', notice: null, offer: null },
+    ],
+    [
+      'past its pilot plan',
+      sub({ source: 'comp', status: 'canceled' }),
+      true,
+      { plan: 'lapsed', notice: 'lapsed', offer: 'trial' },
+    ],
   ] as const)('a club %s', (_, subscription, trial, shape) => {
     expect(billingShapeOf(subscription, trial)).toEqual(shape);
+  });
+
+  it('sums a pilot plan up as Complimentary while it runs, then by its status', () => {
+    expect(subscriptionLabel(sub({ source: 'comp' }))).toBe(COMP_PLAN.label);
+    expect(subscriptionLabel(sub({ source: 'comp', status: 'canceled' }))).toBe('Canceled');
+    expect(subscriptionLabel(sub({}))).toBe('Active');
   });
 
   it("draws a first visit as a kept paid plan's shape", () => {

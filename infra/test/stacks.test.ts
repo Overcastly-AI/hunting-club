@@ -24,6 +24,7 @@ import {
   API_ENV,
   CLUB_DATA_CONFIG,
   CLUB_API_SECRETS,
+  COMP_PLANS_SECRETS,
   MAP_PACK_BUILDER_SECRETS,
   type ConfigParameterKey,
   configParameterEnvVar,
@@ -427,7 +428,9 @@ describe('api stack', () => {
     Condition?: unknown;
   };
   /** Policy statements, optionally only those attached to one Lambda's role (by logical id). */
-  const statements = (lambda?: 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder' | 'SiteForms') =>
+  const statements = (
+    lambda?: 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder' | 'SiteForms' | 'CompPlans',
+  ) =>
     Object.values(t.findResources('AWS::IAM::Policy'))
       .filter((p) => !lambda || JSON.stringify(p.Properties.Roles).includes(lambda))
       .flatMap((p) => p.Properties.PolicyDocument.Statement as Statement[]);
@@ -455,6 +458,7 @@ describe('api stack', () => {
           [API_ENV.stripePrices]: JSON.stringify(dev.stripe.prices),
           [API_ENV.mapPackBuilder]: Match.anyValue(),
           [API_ENV.mapPackBucket]: { 'Fn::ImportValue': Match.stringLikeRegexp('SiteBucket') },
+          [API_ENV.compPlans]: Match.anyValue(),
           ...Object.fromEntries(
             CLUB_DATA_CONFIG.map((key) => [
               configParameterEnvVar(key),
@@ -500,17 +504,19 @@ describe('api stack', () => {
     t.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: variables } });
   });
 
-  type SecretReader = 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder';
+  type SecretReader = 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder' | 'CompPlans';
   const SECRETS_BY_LAMBDA: [lambda: SecretReader, keys: readonly SecretKey[]][] = [
     ['ClubApi', CLUB_API_SECRETS],
     ['StripeWebhook', STRIPE_WEBHOOK_SECRETS],
     ['MapPackBuilder', MAP_PACK_BUILDER_SECRETS],
+    ['CompPlans', COMP_PLANS_SECRETS],
   ];
   /** Plain (not secret) parameters each Lambda reads besides its secrets. */
   const CONFIG_BY_LAMBDA: Record<SecretReader, readonly ConfigParameterKey[]> = {
     ClubApi: CLUB_DATA_CONFIG,
     StripeWebhook: CLUB_DATA_CONFIG,
     MapPackBuilder: CLUB_DATA_CONFIG,
+    CompPlans: CLUB_DATA_CONFIG,
   };
 
   it.each(SECRETS_BY_LAMBDA)(
@@ -797,9 +803,9 @@ describe('api stack', () => {
 
   it('looks up street addresses in the club API Lambda itself: no new resource, room for the Census', () => {
     // The geocode route (web admin address search) is one more route on the same pay-per-use
-    // Function URL: still four Lambdas (with the site forms') and three URLs, no API Gateway,
-    // nothing always on.
-    t.resourceCountIs('AWS::Lambda::Function', 4);
+    // Function URL: still five Lambdas (with the site forms' and comp plans') and three URLs, no
+    // API Gateway, nothing always on.
+    t.resourceCountIs('AWS::Lambda::Function', 5);
     t.resourceCountIs('AWS::Lambda::Url', 3);
     const [, fn] = Object.entries(t.findResources('AWS::Lambda::Function')).find(([id]) =>
       id.startsWith('ClubApi'),
@@ -848,7 +854,9 @@ describe('api stack', () => {
         ),
       );
       expect(urlTargets).not.toContain(id);
-      t.resourceCountIs('AWS::Events::Rule', 0);
+      // The one schedule is the comp plans' (compPlans.test.ts), never the builder's.
+      const ruleTargets = JSON.stringify(t.findResources('AWS::Events::Rule'));
+      expect(ruleTargets).not.toContain(id);
       // The shared tile cap (MAP_PACK_LIMITS) assumes exactly this timeout.
       expect(fn.Properties.Timeout).toBe(MAP_PACK_BUILD.timeoutSeconds);
       // Never retried; no reserved concurrency (a table lock serializes builds).
@@ -911,7 +919,11 @@ describe('api stack', () => {
     });
 
     it('can be started only by the club API, which knows its name', () => {
-      const invokers = statements().filter((s) => actionsOf(s).includes('lambda:InvokeFunction'));
+      const invokers = statements().filter(
+        (s) =>
+          actionsOf(s).includes('lambda:InvokeFunction') &&
+          JSON.stringify(s.Resource).includes('MapPackBuilder'),
+      );
       expect(invokers).toHaveLength(1);
       expect(statements('ClubApi')).toContainEqual(invokers[0]);
       expect(JSON.stringify(invokers[0]!.Resource)).toContain('MapPackBuilder');

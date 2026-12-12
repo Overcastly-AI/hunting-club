@@ -13,7 +13,12 @@ import {
   type Actor,
   userActor,
 } from '@huntclub/club-data';
-import { type MapPackBuild, REQUEST_BODY_MAX_BYTES } from '@huntclub/shared';
+import {
+  type CompPlan,
+  type CompPlanGrant,
+  type MapPackBuild,
+  REQUEST_BODY_MAX_BYTES,
+} from '@huntclub/shared';
 import type { EntitlementSigner } from '@huntclub/shared/entitlement-signer';
 import type { TokenVerifier } from './auth';
 import type { CheckoutConfig, StripeApi } from './billing';
@@ -50,6 +55,11 @@ export interface ClubApiDeps {
    * not created yet), the entitlement goes unsigned and phones keep club features closed.
    */
   entitlementSigner?: () => Promise<EntitlementSigner>;
+  /**
+   * An operator's complimentary plan grant, run by the comp-plans Lambda (compPlans.ts: the club
+   * API may not write billing items) as that operator; absent: not_configured.
+   */
+  grantCompPlan?: (userId: string, request: CompPlanGrant) => Promise<CompPlan>;
   /** Starts the map-pack builder Lambda (async); absent until it is deployed. */
   startMapPackBuild?: (build: MapPackBuild) => Promise<void>;
   now?: () => Date;
