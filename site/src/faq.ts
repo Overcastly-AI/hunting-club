@@ -4,11 +4,13 @@
 import {
   CLUB_GROUND,
   CLUB_PRICING,
+  CLUBS_PER_USER_MAX,
   DEFAULT_LOCATION_POLICY,
   FREE_PARTY_MAX_MEMBERS,
   LOCATION_POLICY_LABELS,
   SAFETY_NOTE,
   SHOW_EXACT_LOCATION,
+  TRIAL_ONCE,
   ZONE_ONLY_CHECK_IN_NOTE,
 } from '@huntclub/shared';
 
@@ -54,6 +56,10 @@ export const FAQ: readonly FaqItem[] = [
     a: 'No. The club pays once for everyone. Members join free and sign in once with a code sent to their email.',
   },
   {
+    q: 'Can I run more than one club?',
+    a: `Yes. One account can create up to ${CLUBS_PER_USER_MAX} clubs, each with its own plan. ${TRIAL_ONCE}`,
+  },
+  {
     q: 'What data do you collect?',
     a: 'Free hunters have no account, and nothing about them is stored on our servers. Your location is shared only with your party or club, only while you are checked in, and there is no location history.',
   },
@@ -75,5 +81,29 @@ export const FAQ: readonly FaqItem[] = [
   },
 ];
 
+/** Questions from FAQ by their words, so a page's selection never drifts from the one list. */
+export function faqItems(questions: readonly string[]): FaqItem[] {
+  return questions.map((q) => {
+    const item = FAQ.find((f) => f.q === q);
+    if (!item) throw new Error(`No FAQ question "${q}" (site/src/faq.ts)`);
+    return item;
+  });
+}
+
 /** The questions the home page previews. */
-export const FAQ_PREVIEW = [0, 1, 4, 10].map((i) => FAQ[i]!);
+export const FAQ_PREVIEW = faqItems([
+  'Do I need cell service?',
+  'Do I need a radio?',
+  'Is it free?',
+  'Is it an emergency service?',
+]);
+
+/** The questions a club admin asks, on /clubs. */
+export const CLUB_FAQ = faqItems([
+  'Do members pay?',
+  'Can I run more than one club?',
+  'Do I need cell service?',
+  'Do I need a radio?',
+  'Can my club see exactly where I am?',
+  'Is it an emergency service?',
+]);
