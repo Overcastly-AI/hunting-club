@@ -1,18 +1,21 @@
+import type { SheetDetent } from '@huntclub/design';
 import { savedServicesDrawn, type LayerChoices, type OverlayId } from '@huntclub/shared';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
 
-import type { useCheckInState, useLocationSharing } from '../../checkin/CheckInRadio';
+import { useLocationSharing, type useCheckInState } from '../../checkin/CheckInRadio';
+import { clubPlaceNames } from '../../checkin/placement';
 import { CheckOutSheet } from '../../checkin/CheckOutSheet';
 import { CHECK_IN_ROUTE } from '../../checkin/routes';
 import type { PlanProperty } from '../../club/store';
 import { HarvestSheet } from '../../harvest/HarvestSheet';
 import { AskForHandSheet } from '../../safety/components/AskForHandSheet';
 import { HeardHelpSheet } from '../../safety/components/HeardHelpSheet';
-import { placeOf, zoneOnlyWords, type PlaceNames } from '../place';
+import { placeOf, zoneOnlyWords } from '../place';
 import type { Bounds } from '../tiles';
 import type { MapData } from '../types';
 import type { useMapPacks } from '../useMapPacks';
+import type { MapScreenLayout } from '../useMapScreenLayout';
 import { DownloadAreaSheet } from './DownloadAreaSheet';
 import { LayersSheet } from './LayersSheet';
 import { MapBottomSheet, type MapBottomSheetCommon } from './MapBottomSheet';
@@ -24,24 +27,61 @@ export type MapPanel =
 
 type CheckIn = ReturnType<typeof useCheckInState>;
 
-/** The Map tab's one bottom sheet: checked in (where, Check Out) or not (Check In). */
+/**
+ * The Map tab's one bottom sheet: checked in (where, Check Out) or not (Check In). Ask for a Hand
+ * and Log a harvest open their panels; a stand or a hunter in it shows on the map.
+ */
 export function MapScreenBottomSheet({
-  common,
-  current,
-  radio,
-  names,
-  sharing,
+  checkIn: { current, radio },
+  layout,
+  detent,
+  setDetent,
+  setPanel,
+  title,
+  reduceMotion,
+  nearestStand,
   groundProperties,
-  onCheckOut,
+  data,
+  onShowStand,
+  onShowHunter,
+  now,
 }: {
-  common: MapBottomSheetCommon;
-  current: CheckIn['current'];
-  radio: CheckIn['radio'];
-  names: PlaceNames;
-  sharing: ReturnType<typeof useLocationSharing>;
+  checkIn: CheckIn;
+  layout: MapScreenLayout;
+  detent: SheetDetent;
+  setDetent: (detent: SheetDetent) => void;
+  setPanel: (panel: MapPanel) => void;
+  title: string;
+  reduceMotion: boolean;
+  nearestStand: MapBottomSheetCommon['nearestStand'];
   groundProperties: readonly PlanProperty[] | undefined;
-  onCheckOut: () => void;
+  data: Pick<MapData, 'hunters' | 'zoneOnly'>;
+  onShowStand: MapBottomSheetCommon['onShowStand'];
+  onShowHunter: MapBottomSheetCommon['onShowHunter'];
+  now: number;
 }) {
+  const names = clubPlaceNames(radio?.club);
+  const sharing = useLocationSharing(radio);
+  const common: MapBottomSheetCommon = {
+    mapTop: layout.mapTop,
+    mapHeight: layout.mapHeight,
+    mapLeft: layout.insets.left,
+    mapWidth: layout.sheetMap.width,
+    title,
+    detent,
+    onDetent: setDetent,
+    ...layout.peek,
+    reduceMotion,
+    audience: radio?.audience ?? 'party',
+    onAskForHand: () => setPanel('askForHand'),
+    onLogHarvest: () => setPanel('harvest'),
+    nearestStand,
+    onShowStand,
+    hunters: data.hunters,
+    zoneOnly: data.zoneOnly ?? [],
+    onShowHunter,
+    now,
+  };
   return current && radio ? (
     <MapBottomSheet
       {...common}
@@ -58,7 +98,7 @@ export function MapScreenBottomSheet({
           }
         : {})}
       policyWidened={sharing?.policyWaiting ?? false}
-      onCheckOut={onCheckOut}
+      onCheckOut={() => setPanel('checkOut')}
       onChangeMode={() => router.navigate(CHECK_IN_ROUTE)}
     />
   ) : (
@@ -70,8 +110,6 @@ export function MapScreenBottomSheet({
   );
 }
 
-type Packs = ReturnType<typeof useMapPacks>;
-
 /** The Map tab's panels over the sheet: Which stand?, Layers and the rest, one at a time. */
 export function MapScreenPanels(props: {
   panel: MapPanel;
@@ -79,27 +117,24 @@ export function MapScreenPanels(props: {
   openStands: MapData['openStands'];
   /** Stands close together that a tap landed on: the picker asks which. */
   pickingStands: readonly string[] | null;
-  onPickStand: (id: string) => void;
-  onClosePicker: () => void;
+  pickStand: (id: string) => void;
+  closePicker: () => void;
   choices: LayerChoices;
   onChoicesChange: (choices: LayerChoices) => void;
   onShowLegend: (id: OverlayId) => void;
   hasZones: boolean;
-  packs: Packs['packs'];
+  /** The areas downloaded here (useMapPacks): Layers' Saved on this phone, and Download's start. */
+  mapPacks: ReturnType<typeof useMapPacks>;
   clubPacks: ComponentProps<typeof LayersSheet>['clubPacks'];
-  progress: Packs['progress'];
   onDownload: () => void;
-  onDelete: Packs['remove'];
-  onRetry: Packs['retry'];
   radio: CheckIn['radio'];
   me: ComponentProps<typeof HeardHelpSheet>['me'];
   onShowOnMap: ComponentProps<typeof HeardHelpSheet>['onShowOnMap'];
   downloadBounds: Bounds | null;
-  onStart: Packs['start'];
   /** Where closing Download this area goes back to (Layers, or the map). */
   downloadFrom: 'layers' | null;
 }) {
-  const { panel, setPanel, pickingStands, choices } = props;
+  const { panel, setPanel, pickingStands, choices, mapPacks } = props;
   const close = () => setPanel(null);
   return (
     <>
@@ -108,8 +143,8 @@ export function MapScreenPanels(props: {
           props.openStands.filter((stand) => stand.id === id),
         )}
         visible={pickingStands !== null}
-        onSelect={props.onPickStand}
-        onClose={props.onClosePicker}
+        onSelect={props.pickStand}
+        onClose={props.closePicker}
       />
       <LayersSheet
         visible={panel === 'layers' || panel === 'savedMaps'}
@@ -118,13 +153,13 @@ export function MapScreenPanels(props: {
         onChoicesChange={props.onChoicesChange}
         onShowLegend={props.onShowLegend}
         {...(props.hasZones ? {} : { hidden: ['areas'] as const })}
-        packs={props.packs}
+        packs={mapPacks.packs}
         clubPacks={props.clubPacks}
-        progress={props.progress}
+        progress={mapPacks.progress}
         saving={{
           onDownload: props.onDownload,
-          onDelete: (id) => void props.onDelete(id),
-          onRetry: props.onRetry,
+          onDelete: (id) => void mapPacks.remove(id),
+          onRetry: mapPacks.retry,
         }}
         onClose={close}
       />
@@ -141,7 +176,7 @@ export function MapScreenPanels(props: {
         visible={panel === 'download'}
         bounds={props.downloadBounds}
         overlays={savedServicesDrawn(choices)}
-        onStart={props.onStart}
+        onStart={mapPacks.start}
         onClose={() => setPanel(props.downloadFrom)}
       />
     </>

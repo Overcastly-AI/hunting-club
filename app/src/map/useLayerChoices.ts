@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { loadLayerChoices, saveLayerChoices } from '../db/mapLayers';
 import { useAppDatabase } from '../db/useAppDatabase';
+import { useLegendChoices } from './useLegendChoices';
 
 /**
  * The hunter's map layer choices, kept on this phone (db/mapLayers): the Map tab opens as it was
@@ -30,4 +31,20 @@ export function useLayerChoices(): [LayerChoices, (choices: LayerChoices) => voi
     setChoices(next);
   };
   return [choices, change];
+}
+
+/**
+ * The Map tab's layers and their legend chips. Requested layers (the dev-only screenshot mode)
+ * apply when they change, during render (no effect round trip); they are kept on the phone, as
+ * a hunter's are.
+ */
+export function useMapTabLayers(requested: LayerChoices | undefined) {
+  const [choices, setStoredChoices] = useLayerChoices();
+  const legends = useLegendChoices(choices, setStoredChoices);
+  const [applied, setApplied] = useState<LayerChoices>();
+  if (requested && requested !== applied) {
+    setApplied(requested);
+    legends.setChoices(requested);
+  }
+  return { choices, ...legends };
 }

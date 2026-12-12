@@ -1,199 +1,31 @@
-import {
-  EDIT_PADDING,
-  isShortWindow,
-  mapChrome,
-  sheetCovers,
-  sheetDetentHeights,
-  sheetLayout,
-  type MapInsets,
-  type SheetDetent,
-} from '@huntclub/design';
-import type { LatLon } from '@huntclub/mesh';
-import {
-  ZONE_NAME_LABEL,
-  asksToFindLand,
-  CLUB_MAP_LAYER_CHOICES,
-  FIND_YOUR_LAND,
-  placeSearchNear,
-  hideLegend,
-  keepHiddenLegends,
-  MAP_RESET_CAMERA,
-  mapLegends,
-  mapOpeningKey,
-  mapResetTarget,
-  openLegend,
-  overlayOpacity,
-  showLegend,
-  toggleLegend,
-  type LayerChoices,
-  type MapOpening,
-  type MapResetTarget,
-  type OverlayId,
-  type PlaceResult,
-  acresText,
-  checkZone,
-  checkProperty,
-  checkStand,
-  DRAW_SUBJECTS,
-  drawReducer,
-  drawTitle,
-  EDIT_PILL,
-  isPlaced,
-  newStand,
-  PLACE_NAME_MAX,
-  polygonBounds,
-  PROPERTY_ACRES,
-  PROPERTY_NAME_LABEL,
-  suggestedPropertyName,
-  zonesOfProperty,
-  snapDrawAction,
-  zoneSnapTargets,
-  suggestedZoneName,
-  saveError,
-  STAND_NOUN,
-  isStandNameProblem,
-  standDraft,
-  standDraftName,
-  standEditTitle,
-  standsShown,
-  startDrawing,
-  carryStand,
-  dropStand,
-  liftStand,
-  STAND_MOVE,
-  undoMove,
-  UNDO_WINDOW_MS,
-  type StandLift,
-  type StandMenuAction,
-  type StandMove,
-  type DrawAction,
-  type DrawState,
-  type Bounds,
-  type DrawSubject,
-  type StandDraft,
-  propertyNamePlaces,
-  propertyOfLabelId,
-} from '@huntclub/shared';
-import {
-  Camera,
-  Map,
-  type CameraRef,
-  type ViewStateChangeEvent,
-} from '@maplibre/maplibre-react-native';
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import {
-  Text,
-  useWindowDimensions,
-  View,
-  type LayoutChangeEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Camera, Map, type CameraRef } from '@maplibre/maplibre-react-native';
+import { useRef } from 'react';
+import { Text, View } from 'react-native';
 
-import {
-  MapGround,
-  MapStyleThemeProvider,
-  MapSurfaces,
-  useSurfaceThemes,
-} from '../../map/mapStyleTheme';
-import { useMapStyle } from '../../map/useMapStyle';
-import { clubPacksFor, propertyBounds } from '../../map/clubGround';
-import { ZoneNames, ZonesLayer } from '../../map/components/ZonesLayer';
-import { DetentSheet, useMeasuredPeek } from '../../map/components/DetentSheet';
-import { LayersSheet } from '../../map/components/LayersSheet';
-import { GROUP_WIDTH, MapControls } from '../../map/components/MapControls';
+import { DetentSheet } from '../../map/components/DetentSheet';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../../map/components/MapLayers';
-import { MapLegend } from '../../map/components/MapLegend';
-import { PlaceSearchPlate } from '../../map/components/PlaceSearchPlate';
-import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import { mapLabels, splitPropertyNames } from '../../map/mapLabels';
-import { flyToPlace, flyToPosition, initialViewOf, moveCameraTo } from '../../map/resetCamera';
-import { useSavedMaps } from '../../map/useMapPacks';
-import { useYourLocation } from '../../map/useYourLocation';
-import { YouMarker } from '../../map/components/YouMarker';
-import { useMapOpening } from '../../map/useMapOpening';
-import { FindMeControl } from '../../map/components/FindMeControl';
+import { MapStyleThemeProvider, MapSurfaces } from '../../map/mapStyleTheme';
+import { initialViewOf } from '../../map/resetCamera';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import { cameraViewOf, groundPoint, type CameraView } from '../../map/geo';
-import { makeUiStyles, spacing, uiText, uiThemes, useTextScale } from '../../theme';
-import { useClub, useClubMapPacks } from '../ClubProvider';
+import { makeUiStyles, spacing, uiText, uiThemes } from '../../theme';
+import { Button } from '../../ui';
+import { useClub } from '../ClubProvider';
 import { adminToolsOpen } from '../entitlement';
-import { RefusedEdits } from '../RefusedEdits';
-import type { ClubPlan, PlanZone, PlanProperty, PlanStand } from '../store';
 import { editCopy } from './copy';
-import { DeleteStep } from './panels/DeleteStep';
-import { menuPanel } from './panels/menuPanel';
-import { movePanel } from './panels/movePanel';
-import { restPanel } from './panels/restPanel';
-import { standPanel } from './panels/standPanel';
-import { Cross } from './Cross';
-import { CornerHandles, DrawnShape, ShapeHandle, StandHandle, StandMarker } from './EditLayers';
-import {
-  EditPill,
-  openMapCross,
-  PanelStatus,
-  PanelTools,
-  openMapPadding,
-  PILL_BOTTOM,
-  PillButton,
-  shapePanel,
-  type Panel,
-} from './ShapeTools';
-import type { MapFrame } from './useMapDrag';
-import { Button, TextField } from '../../ui';
+import { EditorChrome, EditorLayersSheet, EditorPill } from './EditorChrome';
+import { editorMode, type EditorOpening } from './editorState';
+import { EditorGround } from './EditorGround';
+import { editorPanel, subjectOf } from './panels/editorPanel';
+import { PanelStatus, PanelTools } from './ShapeTools';
+import { useEditorActions } from './useEditorActions';
+import { useEditorCamera } from './useEditorCamera';
+import { useEditorLayers } from './useEditorLayers';
+import { useEditorLayout } from './useEditorLayout';
+import { useClubPlan, usePlanFollows } from './useEditorPlan';
+import { useEditorState } from './useEditorState';
+import { useFindLand } from './useFindLand';
 
-/**
- * What the admin is changing: one property, one stand or one zone (new or saved). A property has
- * its name and its deeded acres (typed, or blank for its line's); a zone its name; a saved one
- * its Delete step (DeleteStep).
- */
-type Edit =
-  | { kind: 'property'; propertyId?: string; name: string; acres: string; draw: DrawState }
-  /** `deleting`: opened by its menu's Delete, at the confirm step. */
-  | { kind: 'stand'; draft: StandDraft; deleting?: boolean }
-  | { kind: 'zone'; zoneId?: string; name: string; draw: DrawState };
-
-/**
- * What the editor can open on, as an admin would reach it from the editor at rest: a property (a
- * saved one by its name, as a tap on its name opens it; else the first, or a new one when the
- * club has none, as Add property), a new stand (Add stand: placed at the cross or by a tap), a
- * saved area by its name (a tap on its name) or Search for a place (its control). The dev-only
- * screenshot mode opens each.
- */
-export type EditorOpening =
-  | { kind: 'property'; name?: string }
-  | { kind: 'stand' }
-  | { kind: 'zone'; name: string }
-  | { kind: 'search' };
-
-/** The editor's panels over the map at rest: Layers, or Search for a place. */
-type EditorPanel = 'layers' | 'search' | null;
-
-/**
- * The picker's rows the editor leaves out: it always draws the club's stands and zones (they are
- * what it edits), and it shows no hunters or wind.
- */
-const EDITOR_HIDDEN_LAYERS = ['stands', 'areas', 'hunters', 'scent'] as const;
-
-/**
- * Starts the zone editor: a new zone (with its suggested name, the next free "Zone N"), or a
- * saved one with its name and corners.
- */
-const zoneEdit = (zone: PlanZone | undefined, suggestedName: string): Edit => ({
-  kind: 'zone',
-  ...(zone ? { zoneId: zone.id } : {}),
-  name: zone?.name ?? suggestedName,
-  draw: startDrawing(zone?.boundary),
-});
-
-/** Starts the property editor: a new property (with its suggested name), or a saved one. */
-const propertyEdit = (property: PlanProperty | undefined, suggestedName: string): Edit => ({
-  kind: 'property',
-  ...(property ? { propertyId: property.id } : {}),
-  name: property?.name ?? suggestedName,
-  acres: acresText(property?.acreage),
-  draw: startDrawing(property?.boundary),
-});
+export type { EditorOpening } from './editorState';
 
 /**
  * The club map editor (club admins only; docs/DESIGN.md "Map chrome" 7: editing is its own
@@ -228,760 +60,119 @@ export function ClubMapEditor({
   opening?: EditorOpening | undefined;
 }) {
   const styles = useStyles();
-  const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
   const reduceMotion = useReduceMotion();
-  const {
-    clubs,
-    refusedEdits,
-    loadPlan,
-    saveProperty,
-    saveStand,
-    saveZone,
-    deleteProperty,
-    deleteStand,
-    deleteZone,
-  } = useClub();
-  const club = clubs.find((c) => c.id === clubId);
+  const club = useClub().clubs.find((c) => c.id === clubId);
   const canEdit = !!club && adminToolsOpen(club, now());
-  const clubPacks = useClubMapPacks();
-  const [plan, setPlan] = useState<ClubPlan | null>(null);
-  const [edit, setEdit] = useState<Edit | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<CameraView | null>(null);
-  const [size, setSize] = useState({ width: window.width, height: window.height });
-  const [detent, setDetent] = useState<SheetDetent>('peek');
+  const [state, dispatch] = useEditorState();
+  const { plan, setPlan, reloadPlan } = useClubPlan(clubId);
+  const layers = useEditorLayers(clubId);
+  const layout = useEditorLayout(state.detent);
+  const { basemapPacks, ownPacks } = layers;
   const cameraRef = useRef<CameraRef>(null);
-  // A stand picked up at rest (held, or its menu's Move).
-  const [lift, setLift] = useState<StandLift | null>(null);
-  // The stand whose menu is open (Move, Edit, Delete), and one put down until its save shows.
-  const [menuId, setMenuId] = useState<string | null>(null);
-  const [placing, setPlacing] = useState<{ id: string; at: LatLon } | null>(null);
-  // The last move, while Undo is offered (UNDO_WINDOW_MS).
-  const [undo, setUndo] = useState<StandMove | null>(null);
-  useEffect(() => {
-    if (!undo) return;
-    const timer = setTimeout(() => setUndo(null), UNDO_WINDOW_MS);
-    return () => clearTimeout(timer);
-  }, [undo]);
-  // Where the camera fits next (a saved area's editor opening): moved once it is asked for.
-  const [fit, setFit] = useState<{ bounds: Bounds; padding: MapInsets } | null>(null);
-  useEffect(() => {
-    if (fit) cameraRef.current?.fitBounds(fit.bounds, { padding: fit.padding });
-  }, [fit]);
-
-  const reloadPlan = useCallback(() => loadPlan(clubId).then(setPlan), [clubId, loadPlan]);
-
-  // The layers: the shared picker, opening on Hybrid (the photos with states, counties, towns and
-  // roads named) so an admin can find the land. They last while the editor is open.
-  const [choices, setStoredChoices] = useState<LayerChoices>(CLUB_MAP_LAYER_CHOICES);
-  const [hiddenLegends, setHiddenLegends] = useState<OverlayId[]>([]);
-  const [openLegends, setOpenLegends] = useState<OverlayId[]>([]);
-  const setChoices = (next: LayerChoices) => {
-    setStoredChoices(next);
-    setHiddenLegends((hidden) => keepHiddenLegends(hidden, next));
-    setOpenLegends((open) => keepHiddenLegends(open, next));
-  };
-  const legends = mapLegends(choices, hiddenLegends, openLegends);
-  const [overMap, setOverMap] = useState<EditorPanel>(null);
-  const ownPacks = clubPacks.filter((pack) => pack.clubId === clubId);
-  const basemapPacks = clubPacksFor(ownPacks, choices.basemap);
-  const textScale = useTextScale().scale;
-  const { style: mapStyle, onLight, theme: styleTheme } = useMapStyle(choices, basemapPacks);
-  /** The map's style: its marks and words draw in it, the surfaces over it in its theme. */
-  const drawnIn = { theme: styleTheme, basemap: choices.basemap };
-  const surfaces = useSurfaceThemes(drawnIn)!;
-  const frame: MapFrame | null = view ? { view, size } : null;
-  // The map below the status bar, and the sheet on it (sheetLayout, as the Map tab lays it out).
-  const short = isShortWindow(window.width, window.height);
-  const mapTop = insets.top;
-  const sheetMap = {
-    width: Math.max(0, size.width - insets.left - insets.right),
-    height: Math.max(0, size.height - mapTop - insets.bottom),
-  };
-  // From the sheet's heights as it draws them (a peek measured taller is never cut).
-  const measured = useMeasuredPeek();
-  const heights = sheetDetentHeights(sheetMap.height, 'editor', short, measured.measuredPeek);
-  const sheet = sheetLayout(sheetMap, detent, 'editor', short, heights[detent]);
-  const peekLayout = sheetLayout(sheetMap, 'peek', 'editor', short, heights.peek);
-  // The legend chips sit above the sheet's peek (or beside a side sheet), as on the Map tab.
-  const peekFooter = peekLayout.footer;
-  // The icon group and the search plate sit under the pill.
-  const chromeTop = mapTop + PILL_BOTTOM + spacing.sm;
-  // The open map (openMapPadding): the editor fits the property into it, the cross at its middle.
-  const safe = { top: mapTop, right: insets.right, bottom: insets.bottom, left: insets.left };
-  const cross = openMapCross(sheetMap, sheet, { top: mapTop, left: insets.left });
-  const atCross = frame ? groundPoint(cross, frame.view, frame.size) : null;
-
-  // Where the editor opens: the shared mapOpening (the club's ground; else you, when location is
-  // already allowed and the phone has a fix; else where the phone last was; else the zone saved
-  // here last; else the phone's region, where it asks the admin to find their land). Find me (the
-  // reset) goes to the shared mapResetTarget.
-  const { position: you, accuracy, locate } = useYourLocation({ watchIfAllowed: true });
-  const savedMaps = useSavedMaps();
-  const ground = plan
-    ? propertyBounds({
-        properties: plan.properties,
-        zones: plan.zones,
-        packs: basemapPacks.length ? basemapPacks : ownPacks,
-        stands: plan.stands.map((s) => ({ position: { lat: s.lat, lon: s.lon } })),
-      })
-    : undefined;
-  const target = mapResetTarget({ you, ground, savedMaps });
-  // It opens on the club's ground, as the web admin's club map does.
-  const opensOn = useMapOpening({ ground, you, savedMaps });
-  const fitPadding = () => openMapPadding(sheet, EDIT_PADDING, safe);
-  const stayPut = () =>
-    view &&
-    cameraRef.current?.easeTo({ center: [view.center.lon, view.center.lat], ...MAP_RESET_CAMERA });
-  const moveTo = (to: MapResetTarget | MapOpening, at?: { duration: number }) =>
-    moveCameraTo(cameraRef.current, to, fitPadding(), stayPut, at);
-  // A better place arriving (the fix, the saved areas) moves the map there, until the admin moves
-  // it by hand or opens an editor.
-  const movedByHand = useRef(false);
-  const targetKey = mapOpeningKey(opensOn);
-  const openOnTarget = useEffectEvent(() => {
-    if (!movedByHand.current && !edit && plan)
-      moveTo(opensOn, opensOn.kind === 'you' ? undefined : { duration: 0 });
+  const camera = useEditorCamera({
+    cameraRef,
+    plan,
+    editing: state.edit !== null,
+    layout,
+    packs: basemapPacks.length ? basemapPacks : ownPacks,
   });
-  useEffect(() => {
-    if (targetKey) openOnTarget();
-  }, [targetKey]);
-  // Find your land: asked while the editor knows nowhere to open, until closed or answered.
-  const [findLandClosed, setFindLandClosed] = useState(false);
-  const [locating, setLocating] = useState(false);
-  const [locationNote, setLocationNote] = useState<string | null>(null);
-  const searching =
-    !edit && (overMap === 'search' || (!!plan && asksToFindLand(opensOn) && !findLandClosed));
-  const closeSearch = () => {
-    setOverMap(null);
-    setFindLandClosed(true);
-    setLocationNote(null);
-  };
-  const resetMap = async () => {
-    moveTo(target);
-    if (target.kind === 'you') return;
-    const position = await locate();
-    if (position) flyToPosition(cameraRef.current, position);
-  };
-  const findMeFound = useCallback((at: LatLon) => flyToPosition(cameraRef.current, at), []);
-  const goToYou = async () => {
-    setLocating(true);
-    setLocationNote(null);
-    const position = await locate();
-    setLocating(false);
-    if (!position) return setLocationNote(FIND_YOUR_LAND.noLocation);
-    flyToPosition(cameraRef.current, position);
-    closeSearch();
-  };
-  const goToPlace = (result: PlaceResult) => {
-    flyToPlace(cameraRef.current, result, fitPadding());
-    closeSearch();
-  };
-
-  /**
-   * Every editor opens with the sheet at its peek: placing comes first, the cross keeps the map.
-   * A saved area's or property's editor fits its shape into the open map, so its corners spread
-   * out.
-   */
-  const begin = (next: Edit | null, fit?: { boundary: PlanZone['boundary'] }) => {
-    setEdit(next);
-    setMenuId(null);
-    setLift(null);
-    if (next) setOverMap(null);
-    if (next) setUndo(null);
-    setError(null);
-    setNameError(null);
-    if (next) setMessage(null);
-    setDetent('peek');
-    // The editor opens at its peek, so the zone fits the open map above (or beside) the peek.
-    if (fit)
-      setFit({
-        bounds: polygonBounds(fit.boundary),
-        padding: openMapPadding(peekLayout, EDIT_PADDING, safe),
-      });
-  };
-  // Starting to draw or place with only the region to go on (no ground, no fix, no last place):
-  // look for the admin once (explaining and asking the first time), so drawing starts near them,
-  // not a few states out (owner, 2026-12-08). A fix that comes in late moves the map only if the
-  // admin has not moved it by hand meanwhile.
-  const lookedForYou = useRef(false);
-  const lookForYouOnce = useEffectEvent(() => {
-    if (lookedForYou.current || !asksToFindLand(opensOn)) return;
-    lookedForYou.current = true;
-    void locate().then((at) => at && !movedByHand.current && findMeFound(at));
+  const findLand = useFindLand(state, dispatch, plan, camera, cameraRef);
+  const actions = useEditorActions({
+    clubId,
+    clubName: club?.name,
+    plan,
+    reloadPlan,
+    state,
+    dispatch,
+    camera,
   });
-  const editing = edit !== null;
-  useEffect(() => {
-    if (editing) lookForYouOnce();
-  }, [editing]);
-  const editZone = (zone: PlanZone) => begin(zoneEdit(zone, ''), zone);
-  const openZone = (id: string) => {
-    const zone = plan?.zones.find((a) => a.id === id);
-    if (zone) editZone(zone);
-  };
-  const editProperty = (property?: PlanProperty, loaded = plan) =>
-    begin(
-      propertyEdit(
-        property,
-        suggestedPropertyName(club?.name ?? '', loaded?.properties.length ?? 0),
-      ),
-      property,
-    );
-  const openProperty = (id: string) => {
-    const property = plan?.properties.find((p) => p.id === id);
-    if (property) editProperty(property);
-  };
-  const addStand = () => begin({ kind: 'stand', draft: newStand() });
-  /** Brings the fields and what to fix into view. */
-  const reveal = () => setDetent((d) => (d === 'peek' ? 'half' : d));
-  const fail = (message: string | null) => {
-    setError(message);
-    if (message) reveal();
-  };
-  /** A drawing step; a zone's added or moved corner snaps onto its neighbours and property line. */
-  const dispatch = (action: DrawAction) => {
-    setError(null);
-    const step =
-      edit?.kind === 'zone' && plan
-        ? snapDrawAction(action, zoneSnapTargets(plan.properties, plan.zones, edit.zoneId))
-        : action;
-    setEdit((e) => (e && e.kind !== 'stand' ? { ...e, draw: drawReducer(e.draw, step) } : e));
-  };
-  const placeStand = (to: LatLon) =>
-    setEdit((e) => (e?.kind === 'stand' ? { ...e, draft: { ...e.draft, ...to } } : e));
-
-  const finish = async (
-    noun: string,
-    save: () => Promise<void>,
-    said: (noun: string) => string = editCopy.saved,
-  ) => {
-    setBusy(true);
-    try {
-      // Saved on this phone; it goes to the club in the background (a refusal: refusedHere).
-      await save();
-      begin(null);
-      setMessage(said(noun));
-      await reloadPlan();
-    } catch (e) {
-      fail(saveError(e, noun));
-    } finally {
-      setBusy(false);
-    }
-  };
-  /**
-   * Saves a stand put down somewhere new (or back, by Undo) through the same queued stand edit as
-   * Done: on the phone at once, sent when there is signal. Undo is offered after a move.
-   */
-  const saveMove = async (move: StandMove, undoing: boolean) => {
-    const saved = plan?.stands.find((s) => s.id === move.id);
-    if (!saved) return;
-    setPlacing({ id: move.id, at: move.to });
-    setUndo(null);
-    setBusy(true);
-    try {
-      const fields = { name: saved.name, type: saved.type, ...move.to };
-      await saveStand(clubId, { standId: move.id, fields });
-      setMessage((undoing ? editCopy.undone : editCopy.moved)(move.name));
-      if (!undoing) setUndo(move);
-      await reloadPlan();
-    } catch (e) {
-      setMessage(null);
-      fail(saveError(e, STAND_NOUN));
-    } finally {
-      setPlacing(null);
-      setBusy(false);
-    }
-  };
-  /** A picked-up stand let go: moved (saved, with Undo), its menu, or still in hand (Move). */
-  const letGo = (held: StandLift | null, to: LatLon | null = null) => {
-    if (!held) return;
-    const drop = dropStand(to ? carryStand(held, to) : held);
-    setLift(drop.kind === 'still' ? drop.lift : null);
-    if (drop.kind === 'menu') openMenu(drop.id);
-    if (drop.kind === 'move') void saveMove(drop.move, false);
-  };
-  const carry = (to: LatLon) => setLift((held) => held && carryStand(held, to));
-  /** Puts a picked-up stand down at `to` (a tap on the map, Put at the cross). */
-  const putDown = (to: LatLon) => letGo(lift, to);
-  const openMenu = (id: string) => {
-    setMenuId(id);
-    setMessage(null);
-    setError(null);
-    setDetent('peek');
-  };
-  const onMenu = (action: StandMenuAction, saved: PlanStand) => {
-    setMenuId(null);
-    if (action === 'move') return setLift(liftStand(saved, 'move'));
-    begin({ kind: 'stand', draft: standDraft(saved), deleting: action === 'delete' });
-    // Edit's fields and Delete's confirm step are in the raised sheet.
-    setDetent('half');
-  };
-
-  const done = () => {
-    if (!edit) return;
-    if (edit.kind === 'property') {
-      // The shared property rules (its name, acres, line, the club's other properties and its
-      // zones), as the club API checks them: a property they refuse is never saved.
-      const { propertyId } = edit;
-      const checked = checkProperty(
-        edit,
-        plan?.properties.filter((p) => p.id !== propertyId) ?? [],
-        propertyId ? zonesOfProperty(plan?.zones ?? [], plan?.properties ?? [], propertyId) : [],
-      );
-      if (typeof checked === 'string') return fail(checked);
-      return void finish(DRAW_SUBJECTS.property.noun, () =>
-        saveProperty(clubId, { propertyId, fields: checked }),
-      );
-    }
-    if (edit.kind === 'zone') {
-      // The shared zone rules first (its name, then its shape): a zone they refuse is never saved.
-      const { zoneId } = edit;
-      const checked = checkZone(edit.name, edit.draw, {
-        properties: plan?.properties ?? [],
-        zones: plan?.zones ?? [],
-        editingId: zoneId,
-      });
-      if (typeof checked === 'string') return fail(checked);
-      return void finish(DRAW_SUBJECTS.zone.noun, () =>
-        saveZone(clubId, { zoneId, fields: checked }),
-      );
-    }
-    // The shared stand schema first: a stand it refuses is never saved.
-    const checked = checkStand(edit.draft);
-    const unnamed = isStandNameProblem(checked);
-    setNameError(unnamed ? checked : null);
-    if (typeof checked === 'string') {
-      fail(unnamed ? null : checked);
-      return reveal();
-    }
-    const fields = { name: checked.name, type: checked.type, lat: checked.lat, lon: checked.lon };
-    return void finish(STAND_NOUN, () => saveStand(clubId, { standId: edit.draft.id, fields }));
-  };
-
-  const onMapPress = (event: NativeSyntheticEvent<{ lngLat: [number, number] }>) => {
-    const [lon, lat] = event.nativeEvent.lngLat;
-    if (lift?.via === 'move') putDown({ lat, lon });
-    else if (menuId) setMenuId(null);
-    else if (edit?.kind === 'stand') placeStand({ lat, lon });
-    else if (edit)
-      dispatch(
-        edit.draw.closed ? { type: 'select', index: null } : { type: 'add', at: [lon, lat] },
-      );
-  };
-  const onRegionDidChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    setView(cameraViewOf(event.nativeEvent));
-  };
-  const onRegionWillChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    if (event.nativeEvent.userInteraction) movedByHand.current = true;
-  };
-
   // Once the plan is here, opens on what `opening` names, through the menu's own steps.
-  const openOn = useEffectEvent((on: EditorOpening, loaded: ClubPlan) => {
-    if (on.kind === 'property') {
-      const named = loaded.properties.find((p) => p.name === on.name);
-      editProperty(named ?? loaded.properties[0], loaded);
-    } else if (on.kind === 'stand') addStand();
-    else if (on.kind === 'search') setOverMap('search');
-    else {
-      const zone = loaded.zones.find((a) => a.name === on.name);
-      if (zone) editZone(zone);
-    }
+  usePlanFollows({
+    clubId,
+    canEdit,
+    opening,
+    setPlan,
+    reloadPlan,
+    dispatch,
+    onLoaded: (on, loaded) => {
+      if (on.kind === 'property') {
+        const named = loaded.properties.find((p) => p.name === on.name);
+        actions.editProperty(named ?? loaded.properties[0], loaded);
+      } else if (on.kind === 'stand') actions.addStand();
+      else if (on.kind === 'search') dispatch({ type: 'overMap', overMap: 'search' });
+      else {
+        const zone = loaded.zones.find((a) => a.name === on.name);
+        if (zone) actions.editZone(zone);
+      }
+    },
   });
-  useEffect(() => {
-    if (!canEdit) return;
-    void loadPlan(clubId).then((loaded) => {
-      setPlan(loaded);
-      if (opening) openOn(opening, loaded);
-    });
-  }, [canEdit, clubId, loadPlan, opening]);
-  // A sync in the background (an edit sent or refused, another phone's edit) reloads the clubs:
-  // the plan follows, so what still waits and what the club has show as they are now.
-  useEffect(() => {
-    if (canEdit) void reloadPlan();
-  }, [canEdit, clubs, reloadPlan]);
-  // A change the club refused after Done says so in its own note (RefusedEdits), raised into
-  // view, instead of what the change said.
-  const lastRefusal = Math.max(
-    0,
-    ...refusedEdits.filter((r) => r.clubId === clubId).map((r) => r.refusedAt),
-  );
-  const seenRefusal = useRef(lastRefusal);
-  useEffect(() => {
-    if (lastRefusal > seenRefusal.current) {
-      setMessage(null);
-      setUndo(null);
-      setDetent((d) => (d === 'peek' ? 'half' : d));
-    }
-    seenRefusal.current = lastRefusal;
-  }, [lastRefusal]);
 
   if (!canEdit) {
     return (
-      <View style={[styles.root, styles.refused, { paddingTop: insets.top + spacing.lg }]}>
+      <View style={[styles.root, styles.refused, { paddingTop: layout.insets.top + spacing.lg }]}>
         <Text style={styles.body}>{editCopy.adminsOnly}</Text>
         <Button variant="outline" label={editCopy.close} onPress={onClose} />
       </View>
     );
   }
 
-  const editingId = edit?.kind === 'stand' ? edit.draft.id : undefined;
-  // The stands as drawn: one in hand where it is carried, one put down where it went.
-  const stands = standsShown(plan?.stands ?? [], lift ?? placing);
-  const menuStand = menuId ? plan?.stands.find((s) => s.id === menuId) : undefined;
-  const moving = lift?.via === 'move' ? lift : null;
-  const editingZone = edit?.kind === 'zone' ? edit.zoneId : undefined;
-  const shownZones = plan?.zones.filter((a) => a.id !== editingZone) ?? [];
-  const editingProperty = edit?.kind === 'property' ? (edit.propertyId ?? '') : undefined;
-  const shownProperties = plan?.properties.filter((p) => p.id !== editingProperty) ?? [];
-  // The properties' and zones' names where they fit (the shared rule, as on the Map tab), clear
-  // of the stands and never under the sheet (`sheetCovers`). At rest each opens its property or
-  // zone; while editing they are names only.
-  const labels =
-    frame && plan
-      ? mapLabels(
-          plan.stands.map((s) => ({ id: s.id, name: s.name, type: s.type, position: s })),
-          [...shownZones, ...propertyNamePlaces(shownProperties)],
-          frame.view,
-          frame.size,
-          null,
-          sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop }),
-          [],
-          0,
-          textScale,
-        ).zones
-      : [];
-  const placedNames = splitPropertyNames(labels);
-  const zoneName = (id: string) => plan?.zones.find((a) => a.id === id)?.name ?? '';
-  const propertyName = (labelId: string) =>
-    plan?.properties.find((p) => p.id === propertyOfLabelId(labelId))?.name ?? '';
-  const subject: DrawSubject | null =
-    edit?.kind === 'property'
-      ? DRAW_SUBJECTS.property
-      : edit?.kind === 'zone'
-        ? DRAW_SUBJECTS.zone
-        : null;
-  const title = moving
-    ? STAND_MOVE.title(moving.name)
-    : menuStand
-      ? menuStand.name
-      : !edit
-        ? (club?.name ?? editCopy.title)
-        : edit.kind === 'stand'
-          ? standEditTitle(edit.draft)
-          : drawTitle(subject!);
-  const panel: Panel = moving
-    ? movePanel({ onPutAtCross: () => atCross && putDown(atCross), canPutAtCross: !!atCross })
-    : menuStand
-      ? menuPanel({ name: menuStand.name, onAction: (action) => onMenu(action, menuStand) })
-      : lift
-        ? { status: STAND_MOVE.lifted, actions: null, body: null }
-        : !edit
-          ? restPanel({
-              properties: plan?.properties ?? [],
-              zones: plan?.zones ?? [],
-              message,
-              ...(undo ? { onUndo: () => void saveMove(undoMove(undo), true) } : {}),
-              busy,
-              refused: <RefusedEdits clubId={clubId} />,
-              onMenu: () => setDetent((d) => (d === 'peek' ? 'half' : d)),
-              onProperty: openProperty,
-              onAddProperty: () => editProperty(),
-              onAddStand: addStand,
-              onAddZone: () => begin(zoneEdit(undefined, suggestedZoneName(plan?.zones ?? []))),
-              onZone: openZone,
-            })
-          : edit.kind !== 'stand'
-            ? shapePanel({
-                subject: subject!,
-                state: edit.draw,
-                dispatch,
-                atCross,
-                error,
-                fields:
-                  edit.kind === 'zone' ? (
-                    <TextField
-                      label={ZONE_NAME_LABEL}
-                      value={edit.name}
-                      maxLength={PLACE_NAME_MAX}
-                      onFocus={() => setDetent('full')}
-                      onChangeText={(name) => setEdit({ ...edit, name })}
-                    />
-                  ) : (
-                    <>
-                      <TextField
-                        label={PROPERTY_NAME_LABEL}
-                        value={edit.name}
-                        maxLength={PLACE_NAME_MAX}
-                        onFocus={() => setDetent('full')}
-                        onChangeText={(name) => setEdit({ ...edit, name })}
-                      />
-                      <TextField
-                        label={PROPERTY_ACRES.label}
-                        description={PROPERTY_ACRES.hint}
-                        value={edit.acres}
-                        keyboardType="decimal-pad"
-                        onFocus={() => setDetent('full')}
-                        onChangeText={(acres) => setEdit({ ...edit, acres })}
-                      />
-                    </>
-                  ),
-              })
-            : standPanel({
-                draft: edit.draft,
-                onChange: (draft) => setEdit({ kind: 'stand', draft }),
-                onPutAtCross: () => atCross && placeStand(atCross),
-                canPutAtCross: atCross !== null,
-                onNameFocus: () => setDetent('full'),
-                nameError,
-                error,
-              });
-  // A saved stand or zone: its Delete step leads the sheet, so at half it is in view above the
-  // how-to and the fields, never under them (the peek, and so the map's budget, is unchanged).
-  const deleting = !edit
-    ? null
-    : edit.kind === 'stand' && edit.draft.id
-      ? { id: edit.draft.id, noun: STAND_NOUN, name: edit.draft.name, remove: deleteStand }
-      : edit.kind === 'zone' && edit.zoneId
-        ? { id: edit.zoneId, noun: DRAW_SUBJECTS.zone.noun, name: edit.name, remove: deleteZone }
-        : edit.kind === 'property' && edit.propertyId
-          ? {
-              id: edit.propertyId,
-              noun: DRAW_SUBJECTS.property.noun,
-              name: edit.name,
-              remove: deleteProperty,
-            }
-          : null;
-  const body = deleting ? (
-    <>
-      <DeleteStep
-        key={deleting.id}
-        confirming={edit?.kind === 'stand' && !!edit.deleting}
-        noun={deleting.noun}
-        name={deleting.name}
-        busy={busy}
-        onDelete={() =>
-          void finish(deleting.noun, () => deleting.remove(clubId, deleting.id), editCopy.deleted)
-        }
-      />
-      {panel.body}
-    </>
-  ) : (
-    panel.body
-  );
-
+  const mode = editorMode(state, plan?.stands ?? []);
+  const { title, panel, body } = editorPanel({
+    clubId,
+    clubName: club?.name,
+    plan,
+    state,
+    dispatch,
+    actions,
+    atCross: camera.atCross,
+  });
+  const { insets, mapTop, sheetMap } = layout;
+  const shared = { state, dispatch, layout };
   return (
     <View
       // Its own fill (where a sliding sheet shows it) in the surfaces' theme, as they are.
-      style={[styles.root, { backgroundColor: uiThemes[surfaces.theme].colors.card }]}
+      style={[styles.root, { backgroundColor: uiThemes[layers.surfaces.theme].colors.card }]}
       testID="club-map-editor"
-      onLayout={(e: LayoutChangeEvent) => setSize(e.nativeEvent.layout)}
+      onLayout={layout.onLayout}
     >
       {/* Everything on and over the map draws in its style (its words, marks and cross). */}
-      <MapStyleThemeProvider value={drawnIn}>
+      <MapStyleThemeProvider value={layers.drawnIn}>
         {plan ? (
           <Map
             testID="map"
             style={styles.map}
-            mapStyle={mapStyle}
+            mapStyle={layers.mapStyle}
             {...MAP_CHROME_OFF}
             {...FLAT_NORTH_UP}
-            onRegionWillChange={onRegionWillChange}
-            onRegionDidChange={onRegionDidChange}
-            onPress={onMapPress}
+            onRegionWillChange={camera.onRegionWillChange}
+            onRegionDidChange={camera.onRegionDidChange}
+            onPress={actions.onMapPress}
           >
-            <Camera ref={cameraRef} initialViewState={initialViewOf(opensOn, fitPadding())} />
-            {/* The club's marks on the ground in the map style's theme (Red light's reds). */}
-            <MapGround>
-              <ZonesLayer
-                id="club-zones"
-                zones={shownZones}
-                onLight={onLight}
-                opacity={overlayOpacity(choices, 'areas')}
-              />
-              {shownProperties.length ? (
-                <PropertyLineLayer id="club-line" shapes={shownProperties.map((p) => p.boundary)} />
-              ) : null}
-              <ZoneNames
-                labels={placedNames.zones}
-                {...(edit
-                  ? {}
-                  : { onPress: openZone, spoken: (id) => editCopy.zoneName(zoneName(id)) })}
-              />
-              <ZoneNames
-                labels={placedNames.properties}
-                {...(edit
-                  ? {}
-                  : {
-                      onPress: (id) => openProperty(propertyOfLabelId(id) ?? ''),
-                      spoken: (id) => editCopy.propertyName(propertyName(id)),
-                    })}
-              />
-              {edit && edit.kind !== 'stand' ? (
-                <>
-                  <DrawnShape state={edit.draw} onLight={onLight} />
-                  <CornerHandles
-                    state={edit.draw}
-                    frame={frame}
-                    dispatch={dispatch}
-                    label={subject!.corners}
-                  />
-                  <ShapeHandle
-                    state={edit.draw}
-                    frame={frame}
-                    dispatch={dispatch}
-                    subject={subject!}
-                  />
-                </>
-              ) : null}
-              {stands
-                .filter((s) => s.id !== editingId)
-                .map((s: PlanStand) => (
-                  <StandMarker
-                    key={s.id}
-                    id={s.id}
-                    name={s.name}
-                    type={s.type}
-                    at={s}
-                    onPress={() =>
-                      edit ? undefined : begin({ kind: 'stand', draft: standDraft(s) })
-                    }
-                    // At rest only, and never while another stand is in hand or a save is on its way.
-                    hold={
-                      edit || busy || (lift && lift.id !== s.id)
-                        ? undefined
-                        : {
-                            lifted: lift?.id === s.id,
-                            frame,
-                            onLift: () => {
-                              setMenuId(null);
-                              setLift(liftStand(s, 'hold'));
-                            },
-                            onCarry: carry,
-                            onLetGo: (to) => letGo(lift, to),
-                            onMenu: () => openMenu(s.id),
-                          }
-                    }
-                  />
-                ))}
-              {edit?.kind === 'stand' && isPlaced(edit.draft) ? (
-                <StandHandle
-                  name={standDraftName(edit.draft)}
-                  type={edit.draft.type}
-                  at={edit.draft}
-                  frame={frame}
-                  onMove={placeStand}
-                />
-              ) : null}
-              {/* Where Find me found you (UI review 2026-12-08: the map moved with no dot). */}
-              {you ? <YouMarker position={you} accuracy={accuracy} /> : null}
-            </MapGround>
+            <Camera
+              ref={cameraRef}
+              initialViewState={initialViewOf(camera.opensOn, camera.fitPadding())}
+            />
+            <EditorGround
+              {...shared}
+              plan={plan}
+              actions={actions}
+              camera={camera}
+              layers={layers}
+              subject={subjectOf(state.edit)}
+            />
           </Map>
         ) : null}
 
         {/* Everything floating over the map in its style's surfaces' theme, as on the Map tab. */}
         <MapSurfaces>
-          {edit || moving ? <Cross at={cross} /> : null}
-
-          {/* At rest: Layers, Find me (the reset) and Search for a place, under the pill. Editing
-          hides them, as on the web, but keeps Find me: drawing near you starts there. */}
-          {edit || moving ? (
-            <FindMeControl
-              locate={locate}
-              onFound={findMeFound}
-              style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
-            />
-          ) : (
-            <View
-              testID="map-chrome-stack"
-              pointerEvents="box-none"
-              style={[styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }]}
-            >
-              <MapControls
-                onLayers={() => setOverMap('layers')}
-                onReset={() => void resetMap()}
-                onFitProperty={
-                  ground
-                    ? () => cameraRef.current?.fitBounds(ground, { padding: fitPadding() })
-                    : undefined
-                }
-                onSearch={() => setOverMap('search')}
-              />
-            </View>
-          )}
-
-          {searching ? (
-            <PlaceSearchPlate
-              mode={overMap === 'search' ? 'search' : 'findLand'}
-              near={placeSearchNear(
-                you,
-                view?.center,
-                overMap === 'search' ? 'search' : 'findLand',
-              )}
-              onPick={goToPlace}
-              onUseLocation={() => void goToYou()}
-              locating={locating}
-              locationNote={locationNote}
-              onClose={closeSearch}
-              style={{
-                top: chromeTop,
-                left: insets.left + sheet.pillShift + mapChrome.inset,
-                right: insets.right + 2 * mapChrome.inset + GROUP_WIDTH,
-              }}
-            />
-          ) : null}
-
-          {legends.length && !edit && !moving ? (
-            <View
-              testID="map-chrome-legend"
-              pointerEvents="box-none"
-              style={[
-                styles.legend,
-                {
-                  left: insets.left + mapChrome.inset + peekFooter.shift,
-                  bottom: insets.bottom + peekFooter.lift + mapChrome.inset,
-                },
-              ]}
-            >
-              <MapLegend
-                legends={legends}
-                onToggle={(id) => setOpenLegends((open) => toggleLegend(open, id))}
-                onHide={(id) => setHiddenLegends((hidden) => hideLegend(hidden, id))}
-              />
-            </View>
-          ) : null}
-
-          <EditPill
-            title={title}
-            style={{
-              top: mapTop + mapChrome.inset,
-              // Beside a side sheet that reaches it, as the Map tab's pill (sheetLayout).
-              left: insets.left + sheet.pillShift + mapChrome.inset,
-              right: insets.right + mapChrome.inset,
-            }}
-          >
-            {moving ? (
-              <PillButton label={EDIT_PILL.cancel} onPress={() => setLift(null)} disabled={busy} />
-            ) : menuStand ? (
-              <PillButton label={editCopy.close} onPress={() => setMenuId(null)} />
-            ) : edit ? (
-              <>
-                <PillButton label={EDIT_PILL.cancel} onPress={() => begin(null)} disabled={busy} />
-                <PillButton
-                  label={busy ? EDIT_PILL.saving : EDIT_PILL.done}
-                  onPress={done}
-                  disabled={busy}
-                  primary
-                />
-              </>
-            ) : (
-              <PillButton label={editCopy.close} onPress={onClose} />
-            )}
-          </EditPill>
-
+          <EditorChrome
+            {...shared}
+            camera={camera}
+            placing={state.edit !== null || mode === 'move'}
+            findLand={findLand}
+            legend={layers.legend}
+          />
+          <EditorPill {...shared} title={title} mode={mode} actions={actions} onClose={onClose} />
           <DetentSheet
             testID="edit-sheet"
             surface="editor"
@@ -990,9 +181,9 @@ export function ClubMapEditor({
             mapLeft={insets.left}
             mapWidth={sheetMap.width}
             title={title}
-            detent={detent}
-            onDetent={setDetent}
-            {...measured}
+            detent={state.detent}
+            onDetent={(detent) => dispatch({ type: 'detent', detent })}
+            {...layout.measured}
             reduceMotion={reduceMotion}
             status={<PanelStatus text={panel.status} />}
             statusSpoken={panel.status}
@@ -1000,22 +191,11 @@ export function ClubMapEditor({
           >
             {body}
           </DetentSheet>
-
-          <LayersSheet
-            visible={overMap === 'layers'}
-            choices={choices}
-            onChoicesChange={setChoices}
-            defaults={CLUB_MAP_LAYER_CHOICES}
-            onShowLegend={(id) => {
-              setHiddenLegends((hidden) => showLegend(hidden, id));
-              setOpenLegends((open) => openLegend(open, id));
-              setOverMap(null);
-            }}
-            hidden={EDITOR_HIDDEN_LAYERS}
-            packs={savedMaps}
-            clubPacks={basemapPacks}
-            progress={NO_PROGRESS}
-            onClose={() => setOverMap(null)}
+          <EditorLayersSheet
+            layers={layers}
+            savedMaps={camera.savedMaps}
+            visible={state.overMap === 'layers'}
+            onClose={() => dispatch({ type: 'overMap', overMap: null })}
           />
         </MapSurfaces>
       </MapStyleThemeProvider>
@@ -1023,14 +203,9 @@ export function ClubMapEditor({
   );
 }
 
-/** The editor starts no downloads: nothing is in progress. */
-const NO_PROGRESS: Record<string, number> = {};
-
 const useStyles = makeUiStyles((ui) => ({
   root: { flex: 1, overflow: 'hidden' },
   refused: { padding: spacing.lg, gap: spacing.md },
   map: { flex: 1 },
-  stack: { position: 'absolute' },
-  legend: { position: 'absolute' },
   body: { ...uiText('body'), color: ui.colors.foreground },
 }));
