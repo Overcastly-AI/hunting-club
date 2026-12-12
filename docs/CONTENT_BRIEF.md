@@ -54,7 +54,7 @@ model, Higgsfield job id, commercial-use terms):
 
 | Branch | Folder | Contents |
 |---|---|---|
-| `art/ART-1` | `design/brand/icon-concepts/` | 4 icon concepts, 1024 px PNG. Recommended: **break-overcast** (the sunrise slit reads at 29pt and says the name); alternative contour-o (most legible shape, flatter). Ridge-relay and canopy-mesh lose their mesh lines when small. Light, dark and tinted variants and the Android adaptive layers come after Design picks one. |
+| `art/ART-1` | `design/brand/icon-concepts/` | 4 icon concepts, 1024 px PNG. **Owner's pick (2026-12-12): contour-o** (topo rings forming an O, the orange dot as "you"; the most legible shape at 29pt). Design owns the final brand. Next: a clean vector version, then the light, dark and tinted variants and the Android adaptive layers. The other three are kept for reference. Ridge-relay and canopy-mesh lose their mesh lines when small. Light, dark and tinted variants and the Android adaptive layers come after Design picks one. |
 | `art/ART-3` | `site/public/media/art-3/` | Home hero: creek bottom at dawn, 2400x1400 and 1200x1600, each WebP and AVIF under 300 KB plus JPG; calm left (desktop) and top (mobile) for the headline. The sky is light: white text needs a scrim token, or use the light-section text tokens. Also `ridge-blue-hour` (21:9, too short for the spec). |
 | `art/ART-4` | `site/public/media/art-4/` | The 11 photos in the table below. |
 | `art/ART-5` | `site/public/media/art-5/` | Open Graph backgrounds 1200x630: `og-background-creek` (from the hero) and `og-background-ridge`; text space on the left. |
