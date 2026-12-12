@@ -3,6 +3,7 @@ import {
   CreditCard,
   Map as MapIcon,
   Settings,
+  ShieldUser,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ const StandsAndZones = lazy(() =>
 const Harvests = lazy(() => import('../pages/Harvests').then((m) => ({ default: m.Harvests })));
 const MapPacks = lazy(() => import('../pages/MapPacks').then((m) => ({ default: m.MapPacks })));
 const Billing = lazy(() => import('../pages/Billing').then((m) => ({ default: m.Billing })));
+const Operator = lazy(() => import('../pages/Operator').then((m) => ({ default: m.Operator })));
 
 export interface AdminPage {
   path: AdminPagePath;
@@ -48,6 +50,11 @@ export interface AdminPage {
   /** The map is the page: no content column or padding (the page lays itself out). */
   bleed?: boolean;
   /**
+   * Operators only (the product owner, never a club role): its own sidebar group and More sheet
+   * section, shown only once the club API says the account is one. Implies `inMore`.
+   */
+  operator?: boolean;
+  /**
    * Its placeholder while its code loads, in its own layout (UI review 2026-12-08: blank for
    * about 1.5 s): its header's place, then the shapes its Loadable shows while its data loads.
    */
@@ -57,7 +64,7 @@ export interface AdminPage {
 
 /**
  * Pages reachable once signed in, in navigation order (hash routes: no server rewrites): the
- * sidebar's Club group, then its Club plan group.
+ * sidebar's Club group, then its Club plan group, then (for operators only) the Operator group.
  * My club is the map, with Club settings (the gear) under it; Stands and zones wears the tree stand's icon (TreePine, as in the mockups);
  * Harvests is ClipboardList, never Crosshair.
  */
@@ -119,12 +126,24 @@ export const PAGES = [
     plan: true,
     render: (api: ClubApi) => <Billing api={api} />,
   },
+  {
+    path: 'operator',
+    skeleton: 'table',
+    label: ADMIN_PAGES.operator,
+    icon: ShieldUser,
+    inMore: true,
+    operator: true,
+    render: (api: ClubApi) => <Operator api={api} />,
+  },
 ] as const satisfies readonly AdminPage[];
 
 export type PagePath = (typeof PAGES)[number]['path'];
 
 /** The phone tab bar's pages, before its More (the rest sit in the More sheet). */
 export const TAB_PAGES = PAGES.filter((p) => !('inMore' in p));
+
+/** A page only operators see (`operator`). */
+export const isOperatorPage = (page: AdminPage | undefined): boolean => page?.operator === true;
 
 /** The map is the page (`bleed`): the shell gives it no content column. */
 export const bleeds = (page: AdminPage | undefined): boolean => page?.bleed === true;

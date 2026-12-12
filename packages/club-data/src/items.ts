@@ -2,6 +2,7 @@
  * Single-table item layout: how every entity is keyed. The README's access-pattern
  * table documents the same layout; change both together.
  */
+import type { SiteFormKind } from '@huntclub/shared/siteForms';
 import { GSIS, PARTITION_PREFIXES, SITE_FORM_PREFIXES, TABLE_KEYS, TTL_ATTRIBUTE } from './table';
 
 export type Key = Record<string, string>;
@@ -112,11 +113,15 @@ export const gsi1Keys = {
    * The site's beta list and contact messages, newest last, for a read-only admin list (a Query on
    * the index; never a Scan of the table).
    */
-  siteFormEntry: (kind: 'waitlist' | 'contact', createdAt: string, id: string) =>
-    gsi1(`SITE_FORMS#${kind.toUpperCase()}`, `${createdAt}#${id}`),
+  siteFormEntry: (kind: SiteFormKind, createdAt: string, id: string) =>
+    gsi1(siteFormsPartition(kind), `${createdAt}#${id}`),
+  siteFormsPartition: (kind: SiteFormKind) => siteFormsPartition(kind),
   plansPartition: () => PLANS_PARTITION,
 };
 const PLANS_PARTITION = 'PLANS';
+function siteFormsPartition(kind: SiteFormKind) {
+  return `SITE_FORMS#${kind.toUpperCase()}`;
+}
 function clubInvitesPartition(clubId: string) {
   return `${clubPk(clubId)}#INVITES`;
 }

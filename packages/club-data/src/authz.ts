@@ -13,6 +13,9 @@
  *   admins may remove shared ones (moderation).
  * - The service (trusted Lambdas) passes every rule, like Postgres' service_role.
  * - Anonymous callers may only list active plans.
+ * - Operators (the product owner, from an allow-list of Cognito subs: operators.ts) read the
+ *   operator views (the site's contact messages). Club admins are not operators, and operators
+ *   get no club rights from it.
  * - Anyone signed in may delete their own account, never another's (account.ts; whether a club
  *   still needs them as its admin is a data rule there).
  *
@@ -23,6 +26,7 @@
 import { isActiveMembership, type Member } from '@huntclub/shared';
 import type { Actor } from './actor';
 import { ClubDataError } from './errors';
+import type { OperatorSubs } from './operators';
 
 /** The caller plus their membership of the club in question (if any). */
 export interface Access {
@@ -141,4 +145,42 @@ export function authorize<P extends Policy>(
 export function requireUser(actor: Actor): string {
   if (actor.kind !== 'user') throw new ClubDataError('not_authenticated');
   return actor.userId;
+}
+
+/** What isOperator reads of a verified Cognito token: its subject. */
+export interface OperatorClaims {
+  readonly sub: string;
+}
+
+/**
+ * True when the verified token's `sub` is on the operator allow-list (operators.ts). No claims,
+ * an empty sub, or no list (missing or empty parameter): false.
+ */
+export async function isOperator(
+  claims: OperatorClaims | undefined,
+  operators: OperatorSubs,
+): Promise<boolean> {
+  if (!claims?.sub) return false;
+  return (await operators()).has(claims.sub);
+}
+
+/** The operator views: the service passes; anyone else must be an operator (else forbidden). */
+export async function authorizeOperator(actor: Actor, operators: OperatorSubs): Promise<void> {
+  if (actor.kind === 'service') return;
+  const userId = requireUser(actor);
+  if (!(await isOperator({ sub: userId }, operators))) throw new ClubDataError('forbidden');
+}
+
+/**
+ * An internal or test club, left out of product metrics: its subscription is Stripe test mode
+ * (`livemode` false), or an operator created it. A club synced before livemode was kept, with a
+ * creator who is not an operator, counts as real.
+ */
+export function isInternalClub(
+  club: { readonly createdBy?: string | undefined },
+  subscription: { readonly livemode?: boolean | undefined } | null | undefined,
+  operatorSubs: ReadonlySet<string>,
+): boolean {
+  if (subscription?.livemode === false) return true;
+  return club.createdBy !== undefined && operatorSubs.has(club.createdBy);
 }

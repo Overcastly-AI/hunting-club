@@ -133,6 +133,8 @@ export function subscriptionState(
     ...(paidThrough > 0 ? { paidThrough: new Date(paidThrough * 1000).toISOString() } : {}),
     // The portal cancels at period end with cancel_at (API 2025+) or the older flag.
     cancelAtPeriodEnd: sub.cancel_at_period_end === true || sub.cancel_at != null,
+    // A test-mode subscription marks the club internal (left out of metrics).
+    livemode: sub.livemode,
   };
 }
 

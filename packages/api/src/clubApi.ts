@@ -43,6 +43,7 @@ import {
   memberAccessUpdateSchemaAt,
   memberAddSchemaAt,
   MemberProfileUpdateSchema,
+  OPERATOR_PAGING,
   PropertyCreateSchema,
   PropertyUpdateSchema,
   RedeemInviteRequestSchema,
@@ -166,6 +167,9 @@ function collectionRoutes<Create extends z.ZodType, Update extends z.ZodType>(
     }),
   ];
 }
+
+/** Answers no browser or proxy may keep. */
+const NO_STORE = { 'cache-control': 'no-store' } as const;
 
 function routes(data: ClubData): Route<Ctx>[] {
   return [
@@ -476,6 +480,22 @@ function routes(data: ClubData): Route<Ctx>[] {
         });
         return { url };
       },
+    }),
+
+    // Operator (the product owner): read-only. club-data's authz decides (403 for anyone else);
+    // never cached anywhere, since the messages are people's names, addresses and words.
+    route({
+      method: 'GET',
+      path: API_PATHS.operatorMe,
+      headers: NO_STORE,
+      handle: (c) => data.getOperatorStatus(c.actor),
+    }),
+    route({
+      method: 'GET',
+      path: API_PATHS.operatorContactMessages,
+      headers: NO_STORE,
+      handle: (c) =>
+        data.listContactMessages(c.actor, c.query.get(OPERATOR_PAGING.cursorParam) ?? undefined),
     }),
   ];
 }

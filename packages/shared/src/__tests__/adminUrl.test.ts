@@ -15,6 +15,7 @@ describe('club admin links', () => {
       'harvests',
       'maps',
       'billing',
+      'operator',
     ]);
     expect(adminPageHash('billing')).toBe('#/billing');
   });

@@ -302,6 +302,11 @@ const subscriptionFields = {
   interval: billingIntervalSchema.optional(),
   /** Set to end at paidThrough instead of renewing (canceled in the portal). */
   cancelAtPeriodEnd: z.boolean().optional(),
+  /**
+   * Stripe's livemode: false for a test-mode subscription (an internal club, never counted in
+   * metrics: club-data isInternalClub). Absent on records synced before.
+   */
+  livemode: z.boolean().optional(),
 };
 
 export const SubscriptionSchema = z.object({ ...subscriptionFields, ...timestamps });

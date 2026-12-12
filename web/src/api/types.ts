@@ -24,6 +24,7 @@ import type {
   Subscription,
   BasemapId,
   BillingInterval,
+  ContactMessagePage,
   GeocodeResult,
 } from '@huntclub/shared';
 
@@ -129,4 +130,8 @@ export interface ClubApi {
   listPlans(): Promise<readonly Plan[]>;
   /** Starts Stripe Checkout (with the free trial if still available); resolves to the Stripe page to open. */
   startCheckout(planId: string, interval: BillingInterval): Promise<string>;
+  /** Whether the signed-in account is an operator (the product owner): the Operator area shows. */
+  isOperator(): Promise<boolean>;
+  /** Operators only: the site's contact messages, newest first; `cursor` is a page's `next`. */
+  listContactMessages(cursor?: string): Promise<ContactMessagePage>;
 }
