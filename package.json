@@ -16,6 +16,7 @@
     "lint": "npm run lint --workspaces --if-present && prettier --check .",
     "format": "prettier --write .",
     "test": "npm test --workspaces --if-present",
+    "knip": "knip",
     "test:coverage": "npm test --workspaces --if-present -- --coverage",
     "synth": "npm run build -w @huntclub/web && npm run build -w @huntclub/site && npm run synth -w @huntclub/infra",
     "smoke": "npm run smoke -w @huntclub/infra --",
@@ -23,10 +24,12 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "knip": "6.48.0",
     "prettier": "^3.10.1",
     "typescript-eslint": "^8.74.0"
   },

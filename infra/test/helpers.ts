@@ -30,5 +30,3 @@ export function synthTemplates(overrides: Partial<EnvConfig> = {}) {
     tiles: Template.fromStack(stacks.tiles),
   };
 }
-
-export type Templates = ReturnType<typeof synthTemplates>;

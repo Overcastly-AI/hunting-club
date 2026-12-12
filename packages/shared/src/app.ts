@@ -110,6 +110,7 @@ export const LEGAL_PATHS = { privacy: '/privacy', terms: '/terms' } as const;
  * Where the Privacy Policy and Terms are published (owner decision, 2026-12-12: the dev domain
  * stays live and linked until the owner approves overcastly.com). The one config value for their
  * absolute links (Stripe Checkout's agreement line); change it here to move them.
+ * @alias BUILD_WEB_ORIGIN
  */
 export const LEGAL_ORIGIN = BUILD_WEB_ORIGIN;
 

@@ -20,14 +20,14 @@
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1178.0",
     "@aws-sdk/lib-dynamodb": "^3.1178.0",
-    "@huntclub/shared": "*"
+    "@huntclub/shared": "*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/jest": "30.0.0",
     "@types/node": "^22.20.7",
     "jest": "~30.5.2",
     "ts-jest": "^29.4.15",
-    "typescript": "~6.0.3",
-    "esbuild": "0.28.2"
+    "typescript": "~6.0.3"
   }
 }

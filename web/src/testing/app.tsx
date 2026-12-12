@@ -23,6 +23,12 @@ export function openAt(hash: string) {
 /** What a page marks while it is still loading: its placeholder, or content loading again behind. */
 export const BUSY = '[aria-busy="true"]';
 
+/**
+ * Resolves once the page's heading shows. It takes focus when it mounts: wait for it before
+ * opening a menu, or the heading's focus closes the menu.
+ */
+export const pageShown = () => screen.findByRole('heading', { level: 1 });
+
 /** Resolves once nothing on the page is still loading (nothing is aria-busy). */
 export const settled = () => waitFor(() => expect(document.querySelector(BUSY)).toBeNull());
 
@@ -41,8 +47,7 @@ export async function renderSignedIn(
   const session = new ClubSession(auth, memoryTokenStore(fakeTokens()));
   const view = render(<App session={session} api={adminApi(client, session)} />);
   await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
-  // The page's heading takes focus when it mounts: wait for it, so a menu opened next stays open.
-  await screen.findByRole('heading', { level: 1 });
+  await pageShown();
   await settled();
   return { ...view, auth, session, client };
 }

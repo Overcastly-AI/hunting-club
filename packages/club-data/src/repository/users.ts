@@ -15,7 +15,6 @@ export const AccountSchema = z.object({
   trialClubId: idSchema.optional(),
   trialUsedAt: timestampSchema.optional(),
 });
-export type Account = z.infer<typeof AccountSchema>;
 
 /** createClub's transaction item: the new club counts against its creator's CLUBS_PER_USER_MAX. */
 export const countClubCreated = (userId: string): TxItem => ({
