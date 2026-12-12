@@ -1,21 +1,21 @@
-// Dev-only: the admin over the tests' in-memory club API, for screenshots and design review
-// (/app/?demo=<scenario>). Only the kit build and `vite dev` include it (Root.tsx); production
-// builds drop it. Signed in as the sample admin unless the scenario says otherwise.
+// Dev-only: the admin over the in-memory club API (the tests' too), for screenshots and design
+// review (/app/?demo=<scenario>). Only the kit build and `vite dev` include it (Root.tsx);
+// production builds drop it. Signed in as the sample admin unless the scenario says otherwise.
 import { ClubSession, DAY_MS, memoryTokenStore, type Member } from '@huntclub/shared';
 import { adminApi } from '../api/admin';
 import type { ClubApi } from '../api/types';
 import type { WebClubServices } from '../cloud';
 import { samplePack } from '@huntclub/shared/sample';
 import {
-  fakeClubClient,
+  createMemoryClubApi,
   fakeCognitoAuth,
   fakeTokens,
+  type MemoryClubData,
   otherClub,
-  sampleData,
   sampleContactMessages,
+  sampleData,
   sampleSiteVisits,
-} from '../testing/fakeClubApi';
-import type { MemoryClubData } from '@huntclub/shared/testing';
+} from '@huntclub/shared/memoryClub';
 
 export const DEMO_SCENARIOS = [
   'trial',
@@ -268,7 +268,7 @@ function neverAnswers(api: ClubApi): ClubApi {
 export function demoServices(scenario: DemoScenario, now = Date.now()): WebClubServices {
   const store = memoryTokenStore(scenario === 'signedOut' ? null : fakeTokens());
   const session = new ClubSession(fakeCognitoAuth(), store);
-  const api = adminApi(fakeClubClient(demoData(scenario, now)), session);
+  const api = adminApi(createMemoryClubApi(demoData(scenario, now)), session);
   return {
     session,
     api: scenario === 'loading' ? neverAnswers(api) : api,
