@@ -818,11 +818,7 @@ describe('the Expo dev client on screen', () => {
   const dump = (...nodes: string[]) => `<hierarchy rotation="0">${nodes.join('')}</hierarchy>`;
 
   it('finds its menu (the runtime version, Go home) and its Tools button', () => {
-    const menu = dump(
-      text(APP_NAME),
-      text('Runtime version: exposdk:58.0.0'),
-      text('Go home'),
-    );
+    const menu = dump(text(APP_NAME), text('Runtime version: exposdk:58.0.0'), text('Go home'));
     expect(devClientOnScreen(menu)).toEqual(['Runtime version: exposdk:58.0.0', 'Go home']);
     expect(devMenuOpen(menu)).toBe(true);
     const fab = dump(text('Oak Ridge Hunt Club'), desc('Tools'));

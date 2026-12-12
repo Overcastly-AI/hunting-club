@@ -260,9 +260,10 @@ describe('sign in', () => {
     await screen.findByLabelText(signInCopy.email);
     expect(screen.getByText(APP_NAME)).toBeTruthy();
     expect(screen.getByText(signInCopy.intro)).toBeTruthy();
-    expect(document.querySelector('[data-slot="brand"] img')?.getAttribute('src')).toMatch(
-      /^data:image\/svg\+xml,/,
-    );
+    // The bare mark beside the wordmark, its lines in the page's text color.
+    expect(
+      document.querySelector('[data-slot="brand"] [data-logo="mark"] svg')?.getAttribute('viewBox'),
+    ).toBeTruthy();
     // A hunter with no club gets the free app, which needs no account.
     expect(screen.getByText(signInCopy.freeApp)).toBeTruthy();
     expect(screen.getByRole('link', { name: GET_APP_LABEL }).getAttribute('href')).toBe(

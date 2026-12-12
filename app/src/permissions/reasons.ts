@@ -41,23 +41,19 @@ export const PERMISSION_FIXES = {
     /** How to put it right, in each phone's own Settings words. */
     deniedBody: {
       ios: `To use your radio, turn on Bluetooth for ${APP_NAME} in your iPhone’s Settings.`,
-      android:
-        `To use your radio, allow Nearby devices (on older phones, Location) for ${APP_NAME} in your phone’s Settings.`,
+      android: `To use your radio, allow Nearby devices (on older phones, Location) for ${APP_NAME} in your phone’s Settings.`,
     },
     /** iOS has not asked yet on this phone (a restored backup): the app explains, then asks. */
     neededTitle: 'Allow Bluetooth for your radio',
-    needed:
-      `${APP_NAME} needs Bluetooth to reach your radio. Texts and alerts wait until you allow it.`,
+    needed: `${APP_NAME} needs Bluetooth to reach your radio. Texts and alerts wait until you allow it.`,
     allow: 'Allow Bluetooth',
   },
   /** Notifications off, not asked, or iOS "Deliver Quietly": an alert can't wake a locked phone. */
   alerts: {
     title: 'Alerts won’t reach a locked phone',
-    denied:
-      `Notifications are off for ${APP_NAME}, so an Ask for a Hand or an overdue alert won’t show with the screen off. Allow them in Settings.`,
+    denied: `Notifications are off for ${APP_NAME}, so an Ask for a Hand or an overdue alert won’t show with the screen off. Allow them in Settings.`,
     ask: `${APP_NAME} can’t show notifications yet, so an Ask for a Hand or an overdue alert won’t show with the screen off.`,
-    quiet:
-      `${APP_NAME} alerts arrive quietly, with no sound and nothing on the Lock Screen, so an Ask for a Hand or an overdue alert can be missed.`,
+    quiet: `${APP_NAME} alerts arrive quietly, with no sound and nothing on the Lock Screen, so an Ask for a Hand or an overdue alert can be missed.`,
     allow: 'Allow alerts',
   },
   /**
@@ -66,21 +62,16 @@ export const PERMISSION_FIXES = {
    */
   precise: {
     /** iOS's own one-time prompt (Info.plist, PRECISE_LOCATION_PURPOSE_KEY). */
-    purpose:
-      `${APP_NAME} needs your exact location to pin your spot, so your party can find you there.`,
+    purpose: `${APP_NAME} needs your exact location to pin your spot, so your party can find you there.`,
     askTitle: 'Pin your exact spot?',
     deniedTitle: 'Precise location is off',
     ios: {
-      askBody:
-        `Precise Location is off for ${APP_NAME}, so your iPhone only knows roughly where you are, which can be a mile or more off. To pin your spot, allow your exact location when iOS asks.`,
-      deniedBody:
-        `To pin your spot, turn on Precise Location for ${APP_NAME} in your iPhone’s Settings (Location).`,
+      askBody: `Precise Location is off for ${APP_NAME}, so your iPhone only knows roughly where you are, which can be a mile or more off. To pin your spot, allow your exact location when iOS asks.`,
+      deniedBody: `To pin your spot, turn on Precise Location for ${APP_NAME} in your iPhone’s Settings (Location).`,
     },
     android: {
-      askBody:
-        `${APP_NAME} only has your approximate location, which can be a mile or more off. To pin your spot, choose Precise when your phone asks: Approximate won’t do.`,
-      deniedBody:
-        `To pin your spot, turn on Use precise location for ${APP_NAME} in your phone’s Settings (Permissions, Location).`,
+      askBody: `${APP_NAME} only has your approximate location, which can be a mile or more off. To pin your spot, choose Precise when your phone asks: Approximate won’t do.`,
+      deniedBody: `To pin your spot, turn on Use precise location for ${APP_NAME} in your phone’s Settings (Permissions, Location).`,
     },
   },
   /** Android 11 and older only find Bluetooth radios with the phone's Location switch on. */
@@ -103,11 +94,9 @@ export const PERMISSION_FIXES = {
     askTitle: 'Keep your radio link with the screen off?',
     why: `With the screen off, Android’s battery saving can close ${APP_NAME} and drop the link to your radio, so texts and alerts stop. Let ${APP_NAME} run in the background: it only keeps the Bluetooth link open, and your radio does the long-range work.`,
     deniedTitle: `Battery saving can still close ${APP_NAME}`,
-    deniedBody:
-      `In your phone’s Settings, open Battery for ${APP_NAME} and choose Unrestricted (on some phones, Don’t optimise).`,
+    deniedBody: `In your phone’s Settings, open Battery for ${APP_NAME} and choose Unrestricted (on some phones, Don’t optimise).`,
     warningTitle: 'Battery saving may cut your radio link',
-    warning:
-      `With the screen off, Android can close ${APP_NAME} to save battery, and texts and alerts stop until you open it.`,
+    warning: `With the screen off, Android can close ${APP_NAME} to save battery, and texts and alerts stop until you open it.`,
     allow: 'Allow in background',
   },
 } as const;

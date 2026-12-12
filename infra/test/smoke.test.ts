@@ -1,4 +1,10 @@
-import { ADMIN_PATH, API_PATHS, APP_NAME, BUILD_VERSION_URL, WEB_PAGE_PATHS } from '@huntclub/shared';
+import {
+  ADMIN_PATH,
+  API_PATHS,
+  APP_NAME,
+  BUILD_VERSION_URL,
+  WEB_PAGE_PATHS,
+} from '@huntclub/shared';
 import {
   JOIN_PAGE,
   NAV_LINKS,

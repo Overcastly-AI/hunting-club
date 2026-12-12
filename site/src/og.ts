@@ -1,6 +1,6 @@
 // Open Graph cards: a page's headline and description on the dark surface with the logo
 // mark, as SVG from the design tokens, rendered to PNG with resvg at build time (Node).
-import { colors, logoMarkSvg } from '@huntclub/design';
+import { colors, logoMarkSvg, logoVariantFor } from '@huntclub/design';
 import { APP_NAME } from '@huntclub/shared';
 import { svgToPng } from '@huntclub/design/png';
 import { OG_IMAGE } from './routes';
@@ -40,6 +40,9 @@ const textLines = (lines: string[], x: number, y: number, lineHeight: number) =>
     .map((line, i) => `<tspan x="${x}" y="${y + i * lineHeight}">${escapeXml(line)}</tspan>`)
     .join('');
 
+/** The logo on a card, px. */
+const OG_MARK_SIZE = 72;
+
 /** A card as SVG (colors from the tokens only). */
 export function ogImageSvg(card: { headline: string; subline: string }): string {
   const { width, height } = OG_IMAGE;
@@ -47,9 +50,9 @@ export function ogImageSvg(card: { headline: string; subline: string }): string 
   const subline = wrapText(card.subline, SUBLINE.maxChars, SUBLINE.maxLines);
   const headlineY = 260;
   const sublineY = headlineY + headline.length * HEADLINE.lineHeight + 24;
-  const mark = logoMarkSvg().replace(
+  const mark = logoMarkSvg({ variant: logoVariantFor(OG_MARK_SIZE) }).replace(
     '<svg ',
-    `<svg x="${PAD}" y="${PAD - 8}" width="72" height="72" `,
+    `<svg x="${PAD}" y="${PAD - 8}" width="${OG_MARK_SIZE}" height="${OG_MARK_SIZE}" `,
   );
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
