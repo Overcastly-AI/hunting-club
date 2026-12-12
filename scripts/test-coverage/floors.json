@@ -12,16 +12,44 @@
     "statements": 78
   },
   "packages/api": {
-    "lines": 55,
-    "branches": 48,
-    "functions": 35,
-    "statements": 54
+    "lines": 69,
+    "branches": 65,
+    "functions": 50,
+    "statements": 67,
+    "files": {
+      "src/billing.ts": {
+        "lines": 100,
+        "branches": 96,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/routes/billing.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/stripeWebhook.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      }
+    }
   },
   "packages/club-data": {
     "lines": 36,
     "branches": 12,
     "functions": 18,
-    "statements": 34
+    "statements": 34,
+    "files": {
+      "src/authz.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      }
+    }
   },
   "packages/core": {
     "lines": 94,
