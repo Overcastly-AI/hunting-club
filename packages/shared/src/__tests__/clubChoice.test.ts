@@ -1,6 +1,15 @@
 import type { MyClub } from '../api';
 import { ClubApiRequestError } from '../apiClient';
-import { chooseClub, clubsForAccount, isMyClub, isNoClubAccess } from '../clubChoice';
+import {
+  atClubLimit,
+  chooseClub,
+  clubsCreatedBy,
+  clubsForAccount,
+  isMyClub,
+  isNoClubAccess,
+  pickCurrent,
+} from '../clubChoice';
+import { CLUBS_PER_USER_MAX } from '../limits';
 
 const A = 'user-a';
 const B = 'user-b';
@@ -32,10 +41,39 @@ describe('chooseClub', () => {
     expect(chooseClub([], A, { userId: A, clubId: 'gone' })).toBeNull();
   });
 
-  it('only picks clubs that pass `eligible`', () => {
+  it('keeps a stored member club, and otherwise prefers the first club that passes `prefer`', () => {
     const mine = [club('m1', 'member'), club('a1')];
-    expect(chooseClub(mine, A, { userId: A, clubId: 'm1' }, isAdmin)?.clubId).toBe('a1');
-    expect(chooseClub([club('m1', 'member')], A, null, isAdmin)).toBeNull();
+    // Chosen in the club switcher: kept, whatever the role.
+    expect(chooseClub(mine, A, { userId: A, clubId: 'm1' }, isAdmin)?.clubId).toBe('m1');
+    expect(chooseClub(mine, A, null, isAdmin)?.clubId).toBe('a1');
+    // A member of clubs alone still has one to show.
+    expect(chooseClub([club('m1', 'member')], A, null, isAdmin)?.clubId).toBe('m1');
+  });
+});
+
+describe('pickCurrent', () => {
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const id = (item: { id: string }) => item.id;
+
+  it('keeps the one chosen while listed, else the preferred one, else the first', () => {
+    expect(pickCurrent(items, id, 'c')?.id).toBe('c');
+    expect(pickCurrent(items, id, 'gone', (i) => i.id === 'b')?.id).toBe('b');
+    expect(pickCurrent(items, id, null)?.id).toBe('a');
+    expect(pickCurrent([], id, 'a')).toBeUndefined();
+  });
+});
+
+describe('the club limit', () => {
+  const made = (createdBy?: string) => ({ createdBy });
+
+  it(`counts the clubs the account made, up to CLUBS_PER_USER_MAX (${CLUBS_PER_USER_MAX})`, () => {
+    const mine = [made(A), made(B), made()];
+    expect(clubsCreatedBy(mine, A)).toBe(1);
+    expect(clubsCreatedBy(mine, undefined)).toBe(0);
+    expect(atClubLimit(mine, A)).toBe(false);
+    const full = Array.from({ length: CLUBS_PER_USER_MAX }, () => made(A));
+    expect(atClubLimit(full, A)).toBe(true);
+    expect(atClubLimit(full, B)).toBe(false);
   });
 });
 

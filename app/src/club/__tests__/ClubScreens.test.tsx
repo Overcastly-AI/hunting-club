@@ -4,6 +4,7 @@ import {
   ACCOUNT_DELETION,
   CLUB_DETAILS_PROBLEMS,
   CLUB_SETTINGS,
+  CLUB_SWITCHER,
   ClubApiRequestError,
   LOCATION_POLICY_LABELS,
   LOCATION_POLICY_SET_BY_ADMIN,
@@ -147,6 +148,7 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
       `${boardCopy.title}. ${boardCopy.entryHint}`,
       `${RESET_CLUB_KEY.action}. ${RESET_CLUB_KEY.hint}`,
       clubCopy.section.sync,
+      CLUB_SWITCHER.createAnother,
       clubCopy.section.signOut,
       `${ACCOUNT_DELETION.action}. ${ACCOUNT_DELETION.hint}`,
     ]);
@@ -596,15 +598,18 @@ describe('two clubs with the same name (audit R8)', () => {
       ),
     );
 
-    // Joined last: B. Both are named alike; the rows sit under each club by id.
+    // Joined last: B, shown. Alike in the switcher, picked by id; showing A changes no channel.
     expect(await screen.findByText(clubCopy.section.onRadio)).toBeTruthy();
-    expect(screen.getAllByText(NAME)).toHaveLength(2);
+    expect(screen.getAllByText(NAME)).toHaveLength(3);
     expect(radioClubId()).toBe(CLUB_B);
     expect(screen.queryByText(clubCopy.section.clubCodeNeeded)).toBeNull();
 
+    await fireEvent.press(screen.getByLabelText(`${CLUB_SWITCHER.label}: ${NAME}`));
+    expect(await screen.findByText(clubCopy.section.useOnRadio)).toBeTruthy();
+    expect(radioClubId()).toBe(CLUB_B);
     await fireEvent.press(screen.getByText(clubCopy.section.useOnRadio));
     await waitFor(() => expect(radioClubId()).toBe(CLUB_A));
-    expect(screen.getAllByText(clubCopy.section.useOnRadio)).toHaveLength(1);
+    expect(await screen.findByText(clubCopy.section.onRadio)).toBeTruthy();
   });
 
   it('shows no radio rows with one club, but says when its Club QR code is still needed', async () => {

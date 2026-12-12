@@ -19,6 +19,9 @@ import {
   type SoleAdminClub,
   type ClubEndRefusal,
   clubEndRefusal,
+  type ClubCreateRequest,
+  createClubProblem,
+  NO_CONNECTION,
 } from '@huntclub/shared';
 import { newClubChannelKey, type ChannelSet, type RandomSource } from '@huntclub/mesh';
 import {
@@ -69,7 +72,11 @@ import {
   loadClubPlan,
   loadClubRadio,
   loadClubs,
+  loadCurrentClubId,
+  loadRadioClubId,
+  currentClubOf,
   markClubLeft,
+  saveCurrentClubId,
   saveHeardClubPolicy,
   saveRadioClubId,
   saveShowExact,
@@ -131,6 +138,23 @@ export type ClubState = {
   radioClub: RadioClub | null;
   /** Puts this club on the radio (Club tab, with more than one club). Works offline. */
   chooseRadioClub: (clubId: string) => Promise<void>;
+  /**
+   * The club the Club tab shows (the club switcher, job A19): the one chosen there while listed,
+   * else the club the radio hunts with, else the first; null with none. A club left or deleted
+   * falls back the same way.
+   */
+  currentClub: LocalClub | null;
+  /**
+   * Club switcher: shows this club on the Club tab, kept on this phone. Works offline, and never
+   * touches the radio (Hunt with this club does, the existing way).
+   */
+  showClub: (clubId: string) => Promise<void>;
+  /**
+   * Create another club (signed in, needs signal): the club service makes it with this account as
+   * its admin; then it is the club shown, a sync brings it to the phone, and the radio stays with
+   * its club. Refused in the form's words (no signal, the club limit, try again).
+   */
+  createClub: (request: ClubCreateRequest) => Promise<CreateClubOutcome>;
   /** Channels of a club hidden from the signed-in account: never put on the radio. */
   hiddenClubChannels: readonly ChannelSet[];
   /**
@@ -252,6 +276,10 @@ export type ClubState = {
    */
   deleteClub: (clubId: string) => Promise<ClubEndOutcome>;
 };
+
+/** The club was made (its id), or why not, in the create form's words (createClubProblem). */
+export type CreateClubOutcome =
+  { status: 'created'; clubId: string } | { status: 'problem'; words: string };
 
 /** Left or deleted; refused by a rule (clubEndRefusal); no signal; or another failure. */
 export type ClubEndOutcome =
@@ -375,6 +403,7 @@ export function ClubStateProvider({
     entitlementKeys,
   } = services;
   const [clubs, setClubs] = useState<LocalClub[]>([]);
+  const [currentClubId, setCurrentClubId] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const savedProfile = useProfile().profile; // undefined while loading
   const myProfile: MyProfile | null = savedProfile ?? null;
@@ -403,13 +432,15 @@ export function ClubStateProvider({
         session.user(),
         loadClubMapPacks(db),
         loadRefusedEdits(db),
-      ]).then(async ([loaded, isSignedIn, user, packs, refused]) => {
+        loadCurrentClubId(db),
+      ]).then(async ([loaded, isSignedIn, user, packs, refused, chosen]) => {
         // The radio and the paid features follow the clubs listed for this account.
         const visible = clubsForAccount(loaded, isSignedIn ? user?.userId : undefined);
         const nextRadio = await loadClubRadio(db, secrets, visible, renumbered);
         // The Map tab draws the ground of the club the radio hunts with.
         const nextGround = nextRadio.club ? await loadClubGround(db, nextRadio.club.clubId) : null;
         setClubs(visible);
+        setCurrentClubId(currentClubOf(visible, chosen, nextRadio.club?.clubId)?.id ?? null);
         setSignedIn(isSignedIn);
         setRadio(nextRadio);
         setGround(nextGround);
@@ -424,6 +455,14 @@ export function ClubStateProvider({
   const chooseRadioClub = useCallback(
     async (clubId: string) => {
       await saveRadioClubId(db, clubId);
+      await reload();
+    },
+    [db, reload],
+  );
+
+  const showClub = useCallback(
+    async (clubId: string) => {
+      await saveCurrentClubId(db, clubId);
       await reload();
     },
     [db, reload],
@@ -743,6 +782,25 @@ export function ClubStateProvider({
     [api, db, now, radioClubId, radioEntitlement, session, sync],
   );
 
+  const createClub = useCallback(
+    async (request: ClubCreateRequest): Promise<CreateClubOutcome> => {
+      if (!api || !(await session.isSignedIn())) return { status: 'problem', words: NO_CONNECTION };
+      let clubId: string;
+      try {
+        clubId = (await api.createClub(request)).id;
+      } catch (error) {
+        return { status: 'problem', words: createClubProblem(error) };
+      }
+      // The radio stays with its club: never moved to a new club that lists before it.
+      if (radioClubId && (await loadRadioClubId(db)) === null)
+        await saveRadioClubId(db, radioClubId);
+      await saveCurrentClubId(db, clubId);
+      await sync().catch(() => undefined);
+      return { status: 'created', clubId };
+    },
+    [api, db, radioClubId, session, sync],
+  );
+
   const loadPlan = useCallback((clubId: string) => loadClubPlan(db, clubId), [db]);
   const loadMembers = useCallback((clubId: string) => loadClubMembers(db, clubId), [db]);
 
@@ -788,6 +846,9 @@ export function ClubStateProvider({
       myProfile,
       radioClub: radio.club,
       chooseRadioClub,
+      currentClub: clubs.find((club) => club.id === currentClubId) ?? null,
+      showClub,
+      createClub,
       hiddenClubChannels: radio.hiddenClubChannels,
       cloudAvailable: api !== undefined,
       session,
@@ -835,6 +896,9 @@ export function ClubStateProvider({
       api,
       chooseRadioClub,
       clubs,
+      currentClubId,
+      showClub,
+      createClub,
       deleteZone,
       deleteProperty,
       deleteStand,

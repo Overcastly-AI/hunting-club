@@ -16,9 +16,7 @@ import {
   ADMIN_PAGES,
   CLUB_NAME_MAX,
   clockReadout,
-  ClubCreateRequestSchema,
   DISPLAY_NAME_MAX,
-  DISPLAY_NAME_PROBLEMS,
   DISPLAY_NAME_PURPOSE,
   INITIALS_HINT,
   INITIALS_MAX,
@@ -30,7 +28,6 @@ import {
   DRAW_SUBJECTS,
   EDIT_MENU,
   drawReducer,
-  INITIALS_PROBLEM,
   newStand,
   needsYou,
   nextTimeReadout,
@@ -55,11 +52,11 @@ import {
   liftStand,
   SUN,
   sunReadout,
-  ClubApiRequestError,
-  CLUBS_PER_USER_MAX,
-  CLUB_DETAILS_PROBLEMS,
   CLUB_SETTINGS,
-  textProblem,
+  CREATE_CLUB,
+  checkClubCreate,
+  createClubProblem,
+  type ClubCreateField,
   type Zone,
   type ZoneFinding,
   type Club,
@@ -77,7 +74,6 @@ import {
   type StandDraft,
   type StandLift,
   type Subscription,
-  NO_CONNECTION,
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
@@ -127,7 +123,7 @@ import type { ClubApi } from '../api/types';
 import { ConditionsStrip, Spoken } from '../components/ConditionsStrip';
 import { Loadable, StaleNotice } from '../components/Loadable';
 import { Page, usePageHeadingFocus } from '../components/Page';
-import { isLoading, isOffline, useAsync } from '../components/useAsync';
+import { isLoading, useAsync } from '../components/useAsync';
 import { useElementSize } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { StandStatus } from '../components/StandStatus';
@@ -200,7 +196,7 @@ export function MyClub(props: { api: ClubApi }) {
           <div className={PAGE_COLUMN}>
             <Page
               title={club ? CLUB_SETTINGS.createAnother : MY_CLUB_TITLE}
-              description="Start a club to share stands, zones and the club radio with your members."
+              description={CREATE_CLUB.description}
             >
               <CreateClub
                 api={props.api}
@@ -1600,14 +1596,6 @@ function ClubSummary({ details }: { details: ClubDetails }) {
   );
 }
 
-/** Inline errors, by the request schema's field path (the shared name rules' own words). */
-const CREATE_ERRORS = {
-  'club.name': CLUB_DETAILS_PROBLEMS.name,
-  'admin.displayName': DISPLAY_NAME_PROBLEMS.empty,
-  'admin.initials': INITIALS_PROBLEM,
-} as const;
-type CreateField = keyof typeof CREATE_ERRORS;
-
 /**
  * Said once a club is made: its next step on Billing, in Billing's words (startPlanStep). No free
  * trial is promised to an account that used its own (trialAvailable), nor before the answer comes.
@@ -1635,16 +1623,13 @@ function ClubCreated(props: { api: ClubApi }) {
   );
 }
 
-/** Create club refused: this account already created the most clubs one may (club_limit). */
-export const CLUB_LIMIT_REACHED = `You have already created ${CLUBS_PER_USER_MAX} clubs, the most one account can.`;
-
 function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () => void }) {
   const [name, setName] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [initials, setInitials] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState<Partial<Record<CreateField, string>>>({});
+  const [invalid, setInvalid] = useState<Partial<Record<ClubCreateField, string>>>({});
   const { ref: form, focusFirstInvalid } = useFirstInvalidFocus();
   /** A field changed: the last send's failure ("No connection") no longer stands (UI review 2026-12-09). */
   const edit = (set: (value: string) => void) => (value: string) => {
@@ -1656,40 +1641,21 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
     e.preventDefault();
     // A new try: the last one's failure goes, whatever this one finds.
     setError(null);
-    // The shared request schema is the one rule (it trims and normalizes, as parseMemberProfile
-    // does); the server checks the same.
-    const request = ClubCreateRequestSchema.safeParse({
-      club: { name },
-      admin: { displayName, initials },
-    });
-    if (!request.success) {
-      const fields: Partial<Record<CreateField, string>> = {};
-      for (const issue of request.error.issues) {
-        const field = issue.path.join('.') as CreateField;
-        if (!(field in CREATE_ERRORS)) continue;
-        // The name rules say which part they refuse (blank, too long, a character, a line break).
-        fields[field] ??=
-          field === 'admin.displayName'
-            ? issue.message
-            : textProblem([issue], CREATE_ERRORS[field]);
-      }
-      setInvalid(fields);
+    // The shared request rule (the server checks the same): it trims and normalizes, and says
+    // which part of a field it refuses.
+    const checked = checkClubCreate({ name, displayName, initials });
+    if (!checked.ok) {
+      setInvalid(checked.problems);
       focusFirstInvalid();
       return;
     }
     setInvalid({});
     setBusy(true);
     try {
-      await props.api.createClub(request.data);
+      await props.api.createClub(checked.request);
       props.onCreated();
     } catch (e) {
-      setError(
-        isOffline(e)
-          ? NO_CONNECTION
-          : e instanceof ClubApiRequestError && e.code === 'club_limit'
-            ? CLUB_LIMIT_REACHED
-            : 'Could not create the club. Try again.',
-      );
+      setError(createClubProblem(e));
     } finally {
       setBusy(false);
     }
@@ -1697,7 +1663,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
 
   return (
     <form ref={form} className={formColumn} onSubmit={(e) => void submit(e)} noValidate>
-      <LabelledField label="Club name" error={invalid['club.name']}>
+      <LabelledField label={CREATE_CLUB.clubName} error={invalid['club.name']}>
         {(a11y) => (
           <Input
             {...a11y}
@@ -1709,7 +1675,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
         )}
       </LabelledField>
       <LabelledField
-        label="Your name"
+        label={CREATE_CLUB.yourName}
         hint={DISPLAY_NAME_PURPOSE}
         error={invalid['admin.displayName']}
       >
@@ -1723,7 +1689,11 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
           />
         )}
       </LabelledField>
-      <LabelledField label="Your initials" hint={INITIALS_HINT} error={invalid['admin.initials']}>
+      <LabelledField
+        label={CREATE_CLUB.yourInitials}
+        hint={INITIALS_HINT}
+        error={invalid['admin.initials']}
+      >
         {(a11y) => (
           <Input
             {...a11y}
@@ -1735,12 +1705,12 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
         )}
       </LabelledField>
       <div className={formActions}>
-        <BusyButton type="submit" busy={busy} busyLabel="Creating club…">
-          Create club
+        <BusyButton type="submit" busy={busy} busyLabel={CREATE_CLUB.busy}>
+          {CREATE_CLUB.action}
         </BusyButton>
         {props.onCancel ? (
           <Button type="button" variant="ghost" onClick={props.onCancel}>
-            Cancel
+            {CREATE_CLUB.cancel}
           </Button>
         ) : null}
       </div>
@@ -1749,7 +1719,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
           {error}
         </p>
       ) : null}
-      <p className={formNote}>Next, start the club plan on the Billing page.</p>
+      <p className={formNote}>{CREATE_CLUB.next(`the ${ADMIN_PAGES.billing} page`)}</p>
     </form>
   );
 }

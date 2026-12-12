@@ -51,7 +51,7 @@ import { tableRows } from '../testing/tables';
 import { createInviteLink, openInvite } from '../testing/roster';
 import { SAMPLE_CAPTION } from '../pages/SignIn';
 import { REDIRECT_ERRORS, SUBSCRIPTION_STRIP } from '../pages/Billing';
-import { CLUB_LIMIT_REACHED } from '../pages/MyClub';
+import { CLUB_LIMIT_REACHED } from '@huntclub/shared';
 import { SEASON_AT_A_GLANCE } from '../pages/Harvests';
 import { DRAW_LINE_FIRST, PLAN_NEEDED, START_BUILD } from '../pages/MapPacks';
 import { buildButton, openBuildDialog, packCards, packList, startBuild } from '../testing/mapPacks';

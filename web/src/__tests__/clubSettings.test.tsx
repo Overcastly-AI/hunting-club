@@ -13,6 +13,7 @@ import {
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { slot } from '../map/slots';
+import { CLUB_ROW_LABEL } from '../shell/ClubRows';
 import { CLUB_LABEL, SWITCHER_MENU } from '../shell/ClubSwitcher';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
@@ -61,7 +62,7 @@ describe('Club settings: where to find it', () => {
     fireEvent.click(within(tabs).getByRole('button', { name: MORE_LABEL }));
     const sheet = await screen.findByRole('dialog', { name: MORE_LABEL });
     const rows = within(sheet).getAllByRole('link');
-    expect(rows[0]!.textContent).toContain(`${CLUB_LABEL}: `);
+    expect(rows[0]!.textContent).toContain(`${CLUB_ROW_LABEL}: `);
     expect(rows[0]!.textContent).toContain(sampleData().club!.name);
     expect(rows[1]!.textContent).toBe(CLUB_SETTINGS.title);
     expect(rows[1]!.getAttribute('href')).toBe(SETTINGS);
