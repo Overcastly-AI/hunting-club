@@ -32,23 +32,28 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: '@typescript-eslint/*'
         update-types: [version-update:semver-major]
-      # Expo, React Native and React move together on an Expo SDK upgrade (`npx expo install
-      # --fix`), and react/react-dom are pinned by the root overrides; never bump their majors alone.
+      # Expo SDK-managed packages: ignored for EVERY update type. Expo pins each one to the version
+      # its native code was built and tested against (expo/bundledNativeModules.json), and they move
+      # together only on an SDK upgrade with `npx expo install --fix`. A lone Dependabot bump (#424:
+      # react 19.3.1, react-native-svg) drifts from the SDK, fails
+      # `npx expo install --check` and can break the native build. react and react-dom are also
+      # pinned by the root "overrides". Patterns cover the expo-* modules and react-native-*
+      # libraries (react-native-ble-manager included: native, moved by hand with the SDK).
       - dependency-name: expo
-        update-types: [version-update:semver-major]
       - dependency-name: expo-*
-        update-types: [version-update:semver-major]
       - dependency-name: '@expo/*'
-        update-types: [version-update:semver-major]
       - dependency-name: jest-expo
-        update-types: [version-update:semver-major]
       - dependency-name: eslint-config-expo
-        update-types: [version-update:semver-major]
-      # react, react-dom and react-native are pinned for the Expo SDK and move only on an Expo
-      # upgrade: ignored for every update type.
       - dependency-name: react
       - dependency-name: react-dom
       - dependency-name: react-native
+      - dependency-name: react-native-*
+      - dependency-name: '@react-native/*'
+      # @sentry/react-native is NOT moved by `expo install --fix`: app/package.json
+      # "expo.install.exclude" keeps it at the version our native build is tested with (8.38, newer
+      # than SDK 58's advisory ~8.28.1; the downgrade swapped sentry-android 8.67 for 8.57 and
+      # missed the Gradle cache in #450). Bump it on purpose, with an Android and iOS build.
+      - dependency-name: '@sentry/react-native'
       # Their type packages follow the same pins: patches only.
       - dependency-name: '@types/react'
         update-types: [version-update:semver-major, version-update:semver-minor]
