@@ -129,8 +129,8 @@ it('the last admin cannot step down', async () => {
   );
 });
 
-it('the last admin cannot leave', async () => {
-  await expectCode(w.data.removeMember(w.as('newbie'), oak(), w.user('newbie')), 'last_admin');
+it('the last admin cannot leave while others are on the roster', async () => {
+  await expectCode(w.data.removeMember(w.as('newbie'), oak(), w.user('newbie')), 'sole_admin');
   expect(await names()).toContain('newbie');
 });
 

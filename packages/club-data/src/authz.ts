@@ -5,10 +5,10 @@
  * - Members, including guests whose pass hasn't expired, read their own club.
  * - Admins update the club, manage properties, stands, zones, invites and the roster, and read
  *   and write the club secret (radio key).
- * - Members edit only their own profile fields and may leave; only a member's own app reports
- *   its app level.
+ * - Members edit only their own profile fields and may leave (the club's only admin can't while
+ *   anyone else is on it: a data rule, members.ts); only a member's own app reports its app level.
  * - Subscriptions: admins read; only the service writes. Stripe events, plans,
- *   map-pack writes and club create/delete are service-only.
+ *   map-pack writes and club create are service-only. Admins delete their club.
  * - Harvests: the hunter's own always; the rest of the club only while shared;
  *   admins may remove shared ones (moderation).
  * - The service (trusted Lambdas) passes every rule, like Postgres' service_role.
@@ -62,7 +62,8 @@ export const POLICIES = {
   /** The club's location policy (Exact location or Zone only). */
   setLocationPolicy: activeAdmin,
   createClub: never,
-  deleteClub: never,
+  /** Delete club (whether its plan still bills is a data rule: clubs.ts deleteClub). */
+  deleteClub: activeAdmin,
 
   readClubSecret: activeAdmin,
   writeClubSecret: activeAdmin,

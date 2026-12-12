@@ -11,8 +11,10 @@ import {
   type ClubDetails,
   type ClubDetailsDraft,
   type ClubDetailsField,
+  DELETE_CLUB,
+  LEAVE_CLUB,
 } from '@huntclub/shared';
-import { Save } from 'lucide-react-native';
+import { DoorOpen, Save, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 
@@ -24,11 +26,13 @@ import {
   ListGroup,
   ListGroupBody,
   ListRow,
+  ListRowIcon,
   RadioGroup,
   RadioGroupItem,
   TextField,
 } from '../ui';
 import { useClub } from './ClubProvider';
+import { DeleteClubSheet, LeaveClubSheet } from './ClubEndSheets';
 import { LocationSharing } from './LocationSharing';
 import type { LocalClub } from './store';
 
@@ -37,8 +41,9 @@ const words = CLUB_SETTINGS.details;
 /**
  * Edit club (Club tab, a club admin's first row): the club's name, radio region and overdue
  * alert, saved together by the shared rules (checkClubDetails, as the web's Club settings), then
- * Location sharing, the Club tab's own control. A save works with no signal: it is kept on the
- * phone at once and queued in the club outbox, sent at the next sync (edits.ts). Admins only.
+ * Location sharing, the Club tab's own control, then the danger zone (Leave club, Delete club).
+ * A save works with no signal: it is kept on the phone at once and queued in the club outbox, sent
+ * at the next sync (edits.ts). A member's Club settings holds only Leave club.
  */
 export function ClubDetailsScreen({ clubId, onDone }: { clubId: string; onDone: () => void }) {
   const { clubs, saveClubDetails, loadPlan } = useClub();
@@ -54,7 +59,14 @@ export function ClubDetailsScreen({ clubId, onDone }: { clubId: string; onDone: 
       live = false;
     };
   }, [clubId, loadPlan]);
-  if (!club || club.role !== 'admin') return <Screen title={words.title} />;
+  if (!club?.role) return <Screen title={words.title} />;
+  // A member's Club settings: the one step that is theirs, Leave club.
+  if (club.role !== 'admin')
+    return (
+      <Screen title={CLUB_SETTINGS.title} description={club.name}>
+        <DangerZone club={club} admin={false} onEnded={onDone} />
+      </Screen>
+    );
   return (
     <ClubDetailsForm
       key={club.id}
@@ -64,7 +76,53 @@ export function ClubDetailsScreen({ clubId, onDone }: { clubId: string; onDone: 
         await saveClubDetails(club.id, details);
         onDone();
       }}
+      onEnded={onDone}
     />
+  );
+}
+
+/**
+ * The danger zone, last: Leave club (everyone) and Delete club (admins), rows that each open
+ * their confirm sheet (ClubEndSheets). Both need signal, and say so. Done, the screen closes.
+ */
+function DangerZone({
+  club,
+  admin,
+  onEnded,
+}: {
+  club: LocalClub;
+  admin: boolean;
+  onEnded: () => void;
+}) {
+  const [open, setOpen] = useState<'leave' | 'delete' | null>(null);
+  const close = () => setOpen(null);
+  return (
+    <>
+      <ListGroup title={CLUB_SETTINGS.dangerZone}>
+        <ListRow
+          key="leave"
+          leading={<ListRowIcon icon={DoorOpen} />}
+          title={LEAVE_CLUB.action}
+          detail={LEAVE_CLUB.hint}
+          accessibilityLabel={`${LEAVE_CLUB.action}. ${LEAVE_CLUB.hint}`}
+          onPress={() => setOpen('leave')}
+        />
+        {admin ? (
+          <ListRow
+            key="delete"
+            leading={<ListRowIcon icon={Trash2} />}
+            title={DELETE_CLUB.action}
+            detail={DELETE_CLUB.hint}
+            accessibilityLabel={`${DELETE_CLUB.action}. ${DELETE_CLUB.hint}`}
+            onPress={() => setOpen('delete')}
+          />
+        ) : null}
+      </ListGroup>
+      <LeaveClubSheet club={club} visible={open === 'leave'} onClose={close} onDone={onEnded} />
+      {admin ? (
+        <DeleteClubSheet club={club} visible={open === 'delete'} onClose={close} onDone={onEnded} />
+      ) : null}
+    </>
   );
 }
 
@@ -72,10 +130,13 @@ function ClubDetailsForm({
   club,
   near,
   onSave,
+  onEnded,
 }: {
   club: LocalClub;
   near: LoraRegion | null;
   onSave: (details: ClubDetails) => Promise<void>;
+  /** Left or deleted (the danger zone). */
+  onEnded: () => void;
 }) {
   const styles = useStyles();
   const [draft, setDraft] = useState<ClubDetailsDraft>(() =>
@@ -151,6 +212,7 @@ function ClubDetailsForm({
         </Alert>
       ) : null}
       <LocationSharing club={club} admin />
+      <DangerZone club={club} admin onEnded={onEnded} />
     </Screen>
   );
 }

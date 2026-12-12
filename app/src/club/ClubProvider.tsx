@@ -17,6 +17,8 @@ import {
   memberActionProblem,
   type PropertyFields,
   type SoleAdminClub,
+  type ClubEndRefusal,
+  clubEndRefusal,
 } from '@huntclub/shared';
 import { newClubChannelKey, type ChannelSet, type RandomSource } from '@huntclub/mesh';
 import {
@@ -238,7 +240,25 @@ export type ClubState = {
    * while the account is the only admin of a club that still needs one (the clubs to sort out).
    */
   deleteAccount: () => Promise<DeleteAccountOutcome>;
+  /**
+   * Leave club (needs signal): the club service takes the signed-in account off the club's roster.
+   * Then this phone ends the club as a sync does when taken off a roster (markClubLeft): its radio
+   * link stays, free. Refused for the club's only admin (leaveClubBlock).
+   */
+  leaveClub: (clubId: string) => Promise<ClubEndOutcome>;
+  /**
+   * Delete club (admins, needs signal): the club service deletes the club. Then this phone ends it
+   * as Leave club does and forgets the admin's radio key for it. Refused while its plan bills.
+   */
+  deleteClub: (clubId: string) => Promise<ClubEndOutcome>;
 };
+
+/** Left or deleted; refused by a rule (clubEndRefusal); no signal; or another failure. */
+export type ClubEndOutcome =
+  | { status: 'done' }
+  | { status: 'refused'; refusal: ClubEndRefusal }
+  | { status: 'offline' }
+  | { status: 'failed' };
 
 /** The account is deleted; refused (sole_admin, with the clubs); no signal; or another failure. */
 export type DeleteAccountOutcome =
@@ -659,6 +679,42 @@ export function ClubStateProvider({
     await reload();
     return { status: 'deleted' };
   }, [api, db, reload, secrets, session]);
+  /** Leave club or Delete club on the club service, then the club ended on this phone. */
+  const endClub = useCallback(
+    async (clubId: string, call: (client: ClubApiClient) => Promise<unknown>) => {
+      if (!api) return { status: 'offline' } as const;
+      try {
+        await call(api);
+      } catch (error) {
+        if (!(error instanceof ClubApiRequestError) || error.code === 'network')
+          return { status: 'offline' } as const;
+        const refusal = clubEndRefusal(error);
+        return refusal
+          ? ({ status: 'refused', refusal } as const)
+          : ({ status: 'failed' } as const);
+      }
+      await markClubLeft(db, clubId);
+      await updateAdminClubKeys(secrets, (keys) => {
+        delete keys[clubId];
+      });
+      await reload();
+      return { status: 'done' } as const;
+    },
+    [api, db, reload, secrets],
+  );
+  const leaveClub = useCallback(
+    async (clubId: string): Promise<ClubEndOutcome> => {
+      const userId = (await session.user())?.userId;
+      if (!userId) return { status: 'failed' };
+      return endClub(clubId, (client) => client.removeMember(clubId, userId));
+    },
+    [endClub, session],
+  );
+  const deleteClub = useCallback(
+    (clubId: string): Promise<ClubEndOutcome> =>
+      endClub(clubId, (client) => client.deleteClub(clubId)),
+    [endClub],
+  );
   const radioClubId = radio.club?.clubId;
   const locationPolicyHeard = useCallback(
     async (policy: LocationPolicy) => {
@@ -761,9 +817,13 @@ export function ClubStateProvider({
       renameMember,
       removeMember,
       deleteAccount,
+      leaveClub,
+      deleteClub,
     }),
     [
       deleteAccount,
+      leaveClub,
+      deleteClub,
       uploadHarvest,
       setMemberAccess,
       renameMember,

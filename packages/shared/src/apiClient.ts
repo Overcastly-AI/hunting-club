@@ -199,6 +199,11 @@ export function createClubApiClient(options: ClubApiClientOptions) {
     createClub: async (request: ClubCreateRequest) =>
       call('POST', API_PATHS.clubs, {}, ClubSchema, ClubCreateRequestSchema.parse(request)),
     getClub: (clubId: string) => call('GET', API_PATHS.club, club(clubId), ClubSchema),
+    /**
+     * Admin: deletes the club and everything the club service keeps for it (Delete club). Refused
+     * with `plan_active` while its plan still bills (cancel it on Billing first).
+     */
+    deleteClub: (clubId: string) => call('DELETE', API_PATHS.club, club(clubId), z.undefined()),
     /** Admin: changes the club's name, region or overdue grace. */
     updateClub: async (clubId: string, patch: ClubUpdate) =>
       call('PATCH', API_PATHS.club, club(clubId), ClubSchema, ClubUpdateSchema.parse(patch)),
@@ -225,7 +230,10 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         MemberSchema,
         MemberAccessUpdateSchema.parse(access),
       ),
-    /** Admin: takes someone off the roster (or a member leaves). Never the club's last admin. */
+    /**
+     * Admin: takes someone off the roster; or, with their own id, a member leaves (Leave club).
+     * The club's only admin can't leave: `sole_admin` while others are on it, `last_admin` alone.
+     */
     removeMember: (clubId: string, userId: string) =>
       call('DELETE', API_PATHS.member, { clubId, userId }, z.undefined()),
     /** Admin: the club's invites, used or not (Needs you counts the unused ones). */

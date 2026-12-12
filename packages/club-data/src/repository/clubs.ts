@@ -9,6 +9,8 @@ import {
   type Member,
   MemberSchema,
   membersBehindForZoneOnly,
+  planKeepsClub,
+  SubscriptionSchema,
   propertiesRenamedWithClub,
   userIdSchema,
   zoneOnlyWaitsFor,
@@ -304,8 +306,21 @@ async function clubItemKeys(
   return { owned, billing };
 }
 
-/** Service only: deletes the club and everything it owns (members, places, invites, pack files, …). */
+/**
+ * Deletes the club and everything it owns (members, places, invites, pack files, …): Delete club.
+ *
+ * - The service (provisioning, tests): in batches, its billing records too.
+ * - One of its admins (DELETE /clubs/{id}): refused with `plan_active` while its plan still bills
+ *   (planKeepsClub: canceled on Billing first; Stripe is never canceled here); then item by item,
+ *   as deleteClubItems, its billing records kept.
+ */
 export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promise<void> {
+  if (actor.kind !== 'service') {
+    await authorizeClub(ctx, actor, clubId, 'deleteClub');
+    const subscription = await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId));
+    if (planKeepsClub(subscription)) throw new ClubDataError('plan_active', PLAN_ACTIVE_REFUSAL);
+    return deleteClubItems(ctx, clubId, requireUser(actor));
+  }
   authorizeService(actor, 'deleteClub');
   const found = await clubItemKeys(ctx, clubId);
   if (!found) throw notFound();
@@ -317,19 +332,20 @@ export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promis
   await removeClubPackFiles(ctx, clubId);
 }
 
+/** What Delete club's refusal says (the clients show the shared words, clubEndRefusalWords). */
+export const PLAN_ACTIVE_REFUSAL = "the club's plan is still on: cancel it on Billing first";
+
 /**
- * A club goes with the account of its last member (account.ts): like deleteClub, but item by item
- * (the club API may delete items, never batch-write them) and its billing records stay (the club
- * API never writes billing partitions; they name no person, only Stripe's ids and the plan). The
- * caller's own membership goes last, so a delete that fails on its way finds the club again.
+ * A club deleted by one of its own people: by an admin (deleteClub), or with the account of its
+ * last member (account.ts). Item by item (the club API may delete items, never batch-write them),
+ * and its billing records stay (the club API never writes billing partitions; they name no person,
+ * only Stripe's ids and the plan). `userId`'s own membership goes last, so a delete that fails on
+ * its way leaves them able to send it again.
  */
-export async function deleteClubWithLastMember(
-  ctx: Ctx,
-  clubId: string,
-  userId: string,
-): Promise<void> {
+export async function deleteClubItems(ctx: Ctx, clubId: string, userId: string): Promise<void> {
   const found = await clubItemKeys(ctx, clubId);
-  if (!found) return;
+  // Its club item already gone (a delete that failed after it): only the membership is left.
+  if (!found) return removeIfExists(ctx, keys.inClub(clubId, 'member', userId));
   const membership = keys.inClub(clubId, 'member', userId)[ATTR.SK];
   const owned = found.owned.filter((k) => k[ATTR.SK] !== membership);
   await removeClubPackFiles(ctx, clubId);

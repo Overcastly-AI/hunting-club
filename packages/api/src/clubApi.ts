@@ -223,6 +223,17 @@ function routes(data: ClubData): Route<Ctx>[] {
       body: ClubUpdateSchema,
       handle: (c, p, patch) => data.updateClub(c.actor, p.clubId, patch),
     }),
+    // Delete club (admins): refused with plan_active while its plan still bills. Audit line: the
+    // club's id only (it names no person).
+    route({
+      method: 'DELETE',
+      path: API_PATHS.club,
+      status: 204,
+      handle: async (c, p) => {
+        await data.deleteClub(c.actor, p.clubId);
+        logLine({ msg: 'club_deleted', club: p.clubId });
+      },
+    }),
 
     // Roster
     route({
@@ -249,6 +260,7 @@ function routes(data: ClubData): Route<Ctx>[] {
       body: (c) => memberAccessUpdateSchemaAt(nowOf(c)),
       handle: (c, p, access) => data.setMemberAccess(c.actor, p.clubId, p.userId, access),
     }),
+    // An admin removes someone, or a member leaves (their own id: Leave club).
     route({
       method: 'DELETE',
       path: API_PATHS.member,
