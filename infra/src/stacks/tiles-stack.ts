@@ -25,6 +25,7 @@ import {
   type TileCache,
 } from '@huntclub/shared/tileHost';
 import { API_ENV, tileBucketName, tileUploadRoleName, type EnvConfig } from '../../config';
+import { AccessLogBucket } from '../constructs/access-log-bucket';
 import { NodeLambda } from '../constructs/node-lambda';
 
 export interface TilesStackProps extends StackProps {
@@ -161,6 +162,7 @@ export class TilesStack extends Stack {
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: `${this.hostName} map tiles (mirrors, contours and public land)`,
+      ...new AccessLogBucket(this, 'AccessLogs').distributionLogging,
       domainNames: [this.hostName],
       certificate,
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,

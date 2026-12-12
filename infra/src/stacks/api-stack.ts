@@ -11,6 +11,9 @@ import { MAP_PACK_BUILD, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import {
   API_ENV,
   CLUB_API_SECRETS,
+  PUBLIC_FUNCTIONS,
+  type PublicFunction,
+  reservedConcurrency,
   STRIPE_WEBHOOK_SECRETS,
   type SecretKey,
   secretParameterName,
@@ -18,6 +21,7 @@ import {
   userPoolClientIds,
   type EnvConfig,
 } from '../../config';
+import { FailureAlarms } from '../constructs/failure-alarms';
 import { NodeLambda } from '../constructs/node-lambda';
 
 export interface ApiStackProps extends StackProps {
@@ -153,6 +157,10 @@ export class ApiStack extends Stack {
   readonly stripeWebhookUrl: lambda.FunctionUrl;
   readonly siteForms: NodeLambda;
   readonly siteFormsUrl: lambda.FunctionUrl;
+  /** The public functions' failure alarms and their topic (config.alarmEmail subscribes). */
+  readonly alarms: FailureAlarms;
+  /** The Lambdas behind public Function URLs, by name. */
+  readonly publicFunctions: Readonly<Record<PublicFunction, NodeLambda>>;
 
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
@@ -167,6 +175,11 @@ export class ApiStack extends Stack {
     const clientIds = userPoolClientIds(config);
     // Checkout picks a price by plan and interval; the webhook maps a price back to its plan.
     const stripePrices = JSON.stringify(config.stripe.prices);
+
+    this.alarms = new FailureAlarms(this, 'Alarms', {
+      displayName: `Hunt Club Mesh ${config.name} alarms`,
+      email: config.alarmEmail,
+    });
 
     // ---- Map-pack builder (on demand: the club API invokes it asynchronously) -----------
     this.mapPackBuilder = new NodeLambda(this, 'MapPackBuilder', {
@@ -197,6 +210,7 @@ export class ApiStack extends Stack {
     // ---- Club API ----------------------------------------------------------------
     this.clubApi = new NodeLambda(this, 'ClubApi', {
       entry: 'club-api',
+      reservedConcurrentExecutions: reservedConcurrency(config, 'clubApi'),
       environment: {
         [API_ENV.envName]: config.name,
         [API_ENV.tableName]: table.tableName,
@@ -238,6 +252,7 @@ export class ApiStack extends Stack {
     // ---- Stripe webhook --------------------------------------------------------------
     this.stripeWebhook = new NodeLambda(this, 'StripeWebhook', {
       entry: 'stripe-webhook',
+      reservedConcurrentExecutions: reservedConcurrency(config, 'stripeWebhook'),
       environment: {
         [API_ENV.envName]: config.name,
         [API_ENV.tableName]: table.tableName,
@@ -268,6 +283,7 @@ export class ApiStack extends Stack {
     // ---- Site forms (launch order B1): the public site's beta list and contact form ------
     this.siteForms = new NodeLambda(this, 'SiteForms', {
       entry: 'site-forms',
+      reservedConcurrentExecutions: reservedConcurrency(config, 'siteForms'),
       environment: {
         [API_ENV.envName]: config.name,
         [API_ENV.tableName]: table.tableName,
@@ -294,6 +310,13 @@ export class ApiStack extends Stack {
         allowedHeaders: ['content-type'],
       },
     });
+
+    this.publicFunctions = {
+      clubApi: this.clubApi,
+      stripeWebhook: this.stripeWebhook,
+      siteForms: this.siteForms,
+    };
+    for (const name of PUBLIC_FUNCTIONS) this.alarms.watch(this.publicFunctions[name], name);
 
     new CfnOutput(this, 'ClubApiUrl', { value: this.clubApiUrl.url });
     new CfnOutput(this, 'SiteFormsUrl', { value: this.siteFormsUrl.url });

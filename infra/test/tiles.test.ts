@@ -114,7 +114,10 @@ describe('tile host', () => {
     // No S3 website endpoint (it would list nothing, but it would serve the bucket publicly).
     for (const bucket of Object.values(t.findResources('AWS::S3::Bucket')))
       expect(bucket.Properties.WebsiteConfiguration).toBeUndefined();
-    const policies = Object.values(t.findResources('AWS::S3::BucketPolicy'));
+    // The tile bucket's policy (the access log bucket has its own: TLS only, no allows).
+    const policies = Object.values(t.findResources('AWS::S3::BucketPolicy')).filter((p) =>
+      (p.Properties.Bucket as { Ref: string }).Ref.startsWith('TileBucket'),
+    );
     expect(policies).toHaveLength(1);
     type Statement = { Effect: string; Action: string | string[]; Principal?: unknown };
     const statements = (policies[0]!.Properties.PolicyDocument as { Statement: Statement[] })
