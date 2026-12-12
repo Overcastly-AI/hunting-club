@@ -10,7 +10,7 @@ import { LOCATION_POLICIES, MEMBER_ROLES, STAND_TYPES } from '@huntclub/shared';
 
 import { CHAT_ITEM_KINDS, SEND_STATES } from '../chat/model';
 import { AUDIENCES } from '../domain/audience';
-import { SHARE_TARGETS } from '../harvest/harvests';
+import { CLUB_UPLOADS, SHARE_TARGETS } from '../harvest/harvests';
 import { MAP_PACK_STATUSES } from '../map/mapPacks';
 import { OUTBOX_KINDS, RETIRED_OUTBOX_KINDS, SAVED_LINE_PREFIX } from '../club/outboxKinds';
 import type { Migration } from './types';
@@ -637,6 +637,16 @@ const clubMapPacksById = `
 ALTER TABLE club_map_packs DROP COLUMN local_uri;
 `;
 
+/**
+ * A member's harvest shared with the club reaches the club API too (harvest/clubUpload.ts): the
+ * outbox takes `harvest` uploads, and each harvest keeps where its upload is (`club_upload`: null
+ * when none, as for a free hunter or a party share; queued, uploaded, or refused by the club).
+ */
+const harvestUploads = `
+${outboxRebuild(OUTBOX_KINDS)}
+ALTER TABLE harvests ADD COLUMN club_upload TEXT CHECK (club_upload IN (${sqlList(CLUB_UPLOADS)}));
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -668,4 +678,5 @@ export const migrations: readonly Migration[] = [
   { version: 28, name: 'harvest zone when logged', sql: harvestWhere },
   { version: 29, name: 'club map packs by pack id', sql: clubMapPacksById },
   { version: 30, name: 'club details edits', sql: clubDetailsOutbox },
+  { version: 31, name: 'harvest uploads', sql: harvestUploads },
 ];

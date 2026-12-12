@@ -451,3 +451,44 @@ describe('migration 30: club details edits in the club outbox', () => {
     expect(() => insert('x', 'nope')).toThrow(/CHECK/);
   });
 });
+
+describe('migration 31: harvest uploads', () => {
+  it('keeps every edit and harvest, takes harvest uploads, and records where each upload is', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 30));
+    db.raw
+      .prepare(
+        `INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
+         VALUES ('stand:c:s', 'stand', 'c', '{}', 7)`,
+      )
+      .run();
+    db.raw
+      .prepare(
+        `INSERT INTO harvests (id, member_id, species, shared_with, harvested_at, updated_at)
+         VALUES ('h1', 'self', 'Deer', 'club', 1, 1)`,
+      )
+      .run();
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    db.raw
+      .prepare(
+        `INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
+         VALUES ('harvest:c:h1', 'harvest', 'c', '{}', 8)`,
+      )
+      .run();
+    const rows = db.raw.prepare('SELECT key, kind FROM pending_club_sync ORDER BY key').all();
+    expect(rows).toEqual([
+      { key: 'harvest:c:h1', kind: 'harvest' },
+      { key: 'stand:c:s', kind: 'stand' },
+    ]);
+    // A harvest shared before uploads has none (it went over the radio only).
+    expect(db.raw.prepare('SELECT club_upload FROM harvests').all()).toEqual([
+      { club_upload: null },
+    ]);
+    const setUpload = (value: string) =>
+      db.raw.prepare('UPDATE harvests SET club_upload = ?').run(value);
+    expect(() => setUpload('uploaded')).not.toThrow();
+    expect(() => setUpload('nope')).toThrow(/CHECK/);
+  });
+});

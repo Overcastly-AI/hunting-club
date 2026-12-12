@@ -2,7 +2,8 @@
  * Queued club changes the club API refused: an admin's map edits (edits.ts: no admin role any
  * more, a shape or stand it will not take, a club that lapsed, a place gone from the club, a
  * conflict) and the hunter's renamed name (nameSync.ts: a membership no longer active, a club
- * that lapsed). Sending again would be refused again, so the change is not retried, and a note
+ * that lapsed), and a harvest shared with the club (harvest/clubUpload.ts: a membership no longer
+ * active, a stand or zone gone from the club). Sending again would be refused again, so the change is not retried, and a note
  * here tells the hunter what did not save and why until they dismiss it (the Club tab and the
  * club map editor show it). Local only; never a channel key or message body.
  */
@@ -29,7 +30,14 @@ export const EDIT_NOUNS: Record<OutboxKind, string> = {
   zone: DRAW_SUBJECTS.zone.noun,
   club: 'club details',
   name: 'name',
+  harvest: 'harvest',
 };
+
+/**
+ * The hunter's own changes, which stay on this phone when refused (their name, their harvest):
+ * any active member may make them, so a refusal means the membership (refusalWords `own`).
+ */
+const OWN_KINDS: readonly OutboxKind[] = ['name', 'harvest'];
 
 export type RefusedEdit = {
   /** The outbox key it was queued under; a name's per club (nameRefusalKey). */
@@ -117,17 +125,22 @@ export const nameRefusalKey = (nameKey: string, clubId: string) => `${nameKey}:$
 /**
  * The note's words: what did not save ("Stand “Creek Ladder” not saved") and why, in the club
  * API's plain words (refusalWords, as the editors say a save error), then that a map edit was
- * not kept. A rename stays on this phone, so its note says only what and why.
+ * not kept. A rename stays on this phone, so its note says only what and why; a harvest says it
+ * is still in My harvests.
  */
 export function refusalNotice(refusal: RefusedEdit): { title: string; body: string } {
   const noun = EDIT_NOUNS[refusal.kind];
-  const own = refusal.kind === 'name';
+  const own = OWN_KINDS.includes(refusal.kind);
   const why = refusalWords(refusal, noun, own);
   return {
     title: refusedTitle(noun, refusal.name, refusal.deleted),
-    body: own ? why : `${why} ${NOT_KEPT}`,
+    body:
+      refusal.kind === 'harvest' ? `${why} ${STILL_ON_PHONE}` : own ? why : `${why} ${NOT_KEPT}`,
   };
 }
+
+/** A refused harvest upload: the harvest itself is still in My harvests. */
+export const STILL_ON_PHONE = 'It is still in My harvests on this phone.';
 
 /** The refused edit is discarded: the club map shows the club as it is. */
 export const NOT_KEPT = 'Your change was not kept.';
