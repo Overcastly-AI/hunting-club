@@ -46,6 +46,7 @@ import {
   APP_FEATURE_LEVEL,
   zoneOnlyWaitsFor,
   type LocationPolicy,
+  clubHoldsAdmin,
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
@@ -452,6 +453,23 @@ export function fakeClubApi(
         return Object.assign(found, MemberProfileUpdateSchema.parse(patch));
       },
     ),
+    /**
+     * Delete account: refused (sole_admin) while the account is the club's only admin, as its plan
+     * is on (getEntitlement); otherwise the account leaves the roster.
+     */
+    deleteMyAccount: jest.fn(async () => {
+      if (options.offline) throw new ClubApiRequestError('network', 0);
+      if (!joined) return undefined;
+      const otherAdmins = roster.filter((m) => m !== member && m.role === 'admin').length;
+      const holds = clubHoldsAdmin({ otherAdmins, livePlan: true, othersStay: roster.length > 1 });
+      if (member.role === 'admin' && holds)
+        throw new ClubApiRequestError('sole_admin', 409, 'sole_admin', [
+          { id: club.id, name: club.name, livePlan: true },
+        ]);
+      roster.splice(roster.indexOf(member), 1);
+      joined = false;
+      return undefined;
+    }),
     redeemInvite: jest.fn(async (req: RedeemInviteRequest) => {
       if (options.offline) throw new ClubApiRequestError('network', 0);
       if (options.redeemRefusal) throw new ClubApiRequestError(options.redeemRefusal, 403);

@@ -1,6 +1,7 @@
 // Club mode on the Club tab and the join screen, on an in-memory database and a
 // fake club API (no network, no native modules).
 import {
+  ACCOUNT_DELETION,
   CLUB_DETAILS_PROBLEMS,
   CLUB_SETTINGS,
   ClubApiRequestError,
@@ -115,7 +116,7 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
       return node.props.accessibilityLabel as string;
     });
 
-  it('never offers Sign in once signed in: Update club info and Sign out rows instead', async () => {
+  it('never offers Sign in once signed in: Update club info, Sign out and Delete account rows instead', async () => {
     const { db, wrap } = await setup({
       session: fakeSession(true),
       api: fakeClubApi({ admin: true, featuresUntil: '2027-09-01T00:00:00.000Z' }),
@@ -147,6 +148,7 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
       `${RESET_CLUB_KEY.action}. ${RESET_CLUB_KEY.hint}`,
       clubCopy.section.sync,
       clubCopy.section.signOut,
+      `${ACCOUNT_DELETION.action}. ${ACCOUNT_DELETION.hint}`,
     ]);
   });
 
