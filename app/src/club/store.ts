@@ -43,7 +43,6 @@ export {
   updateAdminClubKeys,
   type AdminClubKeys,
 } from './clubSecrets';
-export { saveClubSnapshot, type ClubSnapshot } from './clubSnapshot';
 
 /** A club as the Club tab shows it. */
 export type LocalClub = {
