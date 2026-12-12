@@ -1,5 +1,6 @@
 # Keeps dependencies current (docs/QUALITY_BAR.md §9, §11). Weekly, minor and patch updates grouped
-# into one PR per ecosystem; majors come one PR each so they can be read on their own.
+# into one PR per ecosystem; majors come one PR per package (across all directories) so they can be
+# read on their own.
 version: 2
 updates:
   # npm workspaces share the root package-lock.json; each workspace's package.json is listed so
@@ -26,7 +27,23 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+      # A major bump of one package arrives as ONE PR across every directory above (not one per
+      # workspace), so workspaces never sit on mismatched majors.
+      npm-major-by-dependency:
+        group-by: dependency-name
+        update-types: [major]
     ignore:
+      # TypeScript and ESLint majors are planned migrations tracked in docs/STATUS.md, not weekly bumps.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: '@eslint/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript-eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: '@typescript-eslint/*'
+        update-types: [version-update:semver-major]
       # Expo, React Native and React move together on an Expo SDK upgrade (`npx expo install
       # --fix`), and react/react-dom are pinned by the root overrides; never bump their majors alone.
       - dependency-name: expo
