@@ -32,7 +32,7 @@ import { type Ctx, get, queryAll, removeIfExists } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
 import { deleteClubItems } from './clubs';
-import { clubCollectionItems, fromItem, getEntity, getMember } from './common';
+import { queryClubCollection, fromItem, getEntity, getMember } from './common';
 import { clubInviteItems } from './invites';
 import { takeOffRoster } from './members';
 import { SEAT_ATTRS } from './seats';
@@ -106,7 +106,7 @@ async function outcomeFor(ctx: Ctx, clubId: string, userId: string): Promise<Clu
   if (otherAdmins > 0) return leave;
   const [subscription, roster] = await Promise.all([
     getEntity(ctx, SubscriptionSchema, keys.subscription(clubId)),
-    clubCollectionItems(ctx, clubId, 'member'),
+    queryClubCollection(ctx, clubId, 'member'),
   ]);
   const livePlan = subscription !== undefined && isEntitledStatus(subscription.status);
   const othersStay = roster
@@ -120,7 +120,7 @@ async function outcomeFor(ctx: Ctx, clubId: string, userId: string): Promise<Clu
 async function leaveClub(ctx: Ctx, membership: Member, clubExists: boolean): Promise<void> {
   const { clubId, userId } = membership;
   const [harvests, invites] = await Promise.all([
-    clubCollectionItems(ctx, clubId, 'harvest'),
+    queryClubCollection(ctx, clubId, 'harvest'),
     clubInviteItems(ctx, clubId),
   ]);
   const mine = [
