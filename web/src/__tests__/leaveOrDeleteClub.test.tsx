@@ -51,8 +51,10 @@ describe('the danger zone', () => {
     for (const hint of [LEAVE_CLUB.hint, DELETE_CLUB.hint])
       expect(within(danger()).getByText(hint)).toBeTruthy();
     // The kit's buttons: a 48 px hit area, at least 48 tall on touch.
-    for (const b of buttons)
-      expect(b.className).toMatch(/(^| )hit( |$).*touch:min-h-hit|touch:min-h-hit.*(^| )hit( |$)/);
+    for (const b of buttons) {
+      expect(b.classList).toContain('hit');
+      expect(b.classList).toContain('touch:min-h-hit');
+    }
   });
 
   it('gives a member Leave club alone', async () => {
