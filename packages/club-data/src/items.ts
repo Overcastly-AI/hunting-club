@@ -6,6 +6,7 @@ import type { SiteFormKind } from '@huntclub/shared/siteForms';
 import {
   GSIS,
   PARTITION_PREFIXES,
+  RATE_SALT_PREFIXES,
   SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
   TABLE_KEYS,
@@ -100,7 +101,7 @@ export const keys = {
     key(`${SITE_FORM_PREFIXES.waitlist}${emailHash}`, 'WAITLIST'),
   contactMessage: (messageId: string) =>
     key(`${SITE_FORM_PREFIXES.contact}${messageId}`, 'CONTACT'),
-  /** One send from a caller (its address hashed), counted for the rate limit; expires (TTL). */
+  /** One send from a caller (its IP keyed by rateKey.ts), counted for the rate limit; expires (TTL). */
   formSend: (addressHash: string, atIso: string, sendId: string) =>
     key(`${SITE_FORM_PREFIXES.send}${addressHash}`, `SEND#${atIso}#${sendId}`),
   formSendsPartition: (addressHash: string) => `${SITE_FORM_PREFIXES.send}${addressHash}`,
@@ -112,7 +113,9 @@ export const keys = {
   pageViewRef: (day: string, host: string) =>
     key(siteAnalyticsDay(day), `${PAGE_VIEW_SORT.ref}${host}`),
   siteAnalyticsDay: (day: string) => siteAnalyticsDay(day),
-  /** A caller's page views in one rate window (its address hashed); expires (TTL). */
+  /** The rate-limit salt of one UTC day (rateKey.ts); expires (TTL). */
+  rateSalt: (day: string) => key(`${RATE_SALT_PREFIXES.salt}${day}`, 'SALT'),
+  /** A caller's page views in one rate window (its IP keyed by rateKey.ts); expires (TTL). */
   pageViewRate: (addressHash: string, windowStartIso: string) =>
     key(`${SITE_ANALYTICS_PREFIXES.rate}${addressHash}`, `WINDOW#${windowStartIso}`),
 };

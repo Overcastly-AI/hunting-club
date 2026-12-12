@@ -6,7 +6,7 @@
  *   site's form script uses; anything wrong is a 400 that names the fields, never their values.
  * - A filled honeypot field (a bot) and an address already on the list get the same quiet 200
  *   as a new sign-up, so the answer never tells whether an address is listed.
- * - Rate limit per caller (its IP, hashed by the store): SITE_FORM_RATE_LIMIT sends per window
+ * - Rate limit per caller (its IP keyed by the store with the day's salt, club-data rateKey.ts): SITE_FORM_RATE_LIMIT sends per window
  *   across both forms, then 429.
  * - Logs carry the route and the status only: never an address, a name, a message or the IP.
  *

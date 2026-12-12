@@ -6,7 +6,12 @@ import { privacyPolicy } from './legalPrivacy';
 import { termsOfUse } from './legalTerms';
 
 export * from './legalParts';
-export { privacyPolicy, WEBSITE_FORMS_HEADING, WEBSITE_VISITS_HEADING } from './legalPrivacy';
+export {
+  privacyPolicy,
+  RATE_LIMIT_IP_WORDS,
+  WEBSITE_FORMS_HEADING,
+  WEBSITE_VISITS_HEADING,
+} from './legalPrivacy';
 export { termsOfUse } from './legalTerms';
 
 /** Privacy and Terms by id: the web paths (LEGAL_PATHS) and the app routes use these ids. */

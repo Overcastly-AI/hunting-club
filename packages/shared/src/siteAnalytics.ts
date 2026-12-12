@@ -41,7 +41,7 @@ export const PAGE_VIEW_LIMITS = {
 } as const;
 
 /**
- * Page views per caller (its IP, hashed and kept only for the window) in a fixed hourly window;
+ * Page views per caller (its IP keyed with the day's salt, kept only for the window) in a fixed hourly window;
  * more are answered 429 and not counted. More than a person reads, a wall for a script.
  */
 export const PAGE_VIEW_RATE_LIMIT = { max: 60, windowMs: HOUR_MS } as const;

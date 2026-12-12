@@ -22,6 +22,7 @@ import {
   sentenceMarkdown,
   sentenceText,
   termsOfUse,
+  RATE_LIMIT_IP_WORDS,
   WEBSITE_FORMS_HEADING,
   WEBSITE_VISITS_HEADING,
   type LegalDoc,
@@ -174,7 +175,7 @@ describe('privacy policy', () => {
     const [paragraph] = forms.paragraphs;
     expect(paragraph).toMatch(/beta list form on our website stores your email address/);
     expect(paragraph).toMatch(/contact form stores your name, email address and message/);
-    expect(paragraph).toMatch(/one-way hash of your IP address for an hour/);
+    expect(paragraph).toContain(`keeps ${RATE_LIMIT_IP_WORDS}.`);
     expect(paragraph).toContain(`email ${SUPPORT_EMAIL}`);
     expect(paragraph).toMatch(/free hunters still have no account/);
   });
@@ -195,8 +196,13 @@ describe('privacy policy', () => {
     expect(paragraph).toMatch(
       /Do Not Track or Global Privacy Control signal, our website counts nothing/,
     );
-    expect(paragraph).toMatch(/one-way hash of your IP address for an hour/);
+    expect(paragraph).toContain(`keeps ${RATE_LIMIT_IP_WORDS}.`);
     expect(PAGE_VIEW_RATE_LIMIT.windowMs).toBe(HOUR_MS);
+    // Never "one-way": a plain hash of an IP can be reversed; the rate limits key it by day.
+    expect(text(privacyPolicy)).not.toMatch(/one-way hash/);
+    expect(RATE_LIMIT_IP_WORDS).toBe(
+      'a keyed hash of your IP address, using a secret we delete every day, kept for an hour',
+    );
     expect(paragraph).toMatch(/The app never sends any of this/);
     // The GPC promise in Your rights is kept because the site honours Sec-GPC (siteAnalytics).
     expect(section(privacyPolicy, 'Your rights')).toContain(

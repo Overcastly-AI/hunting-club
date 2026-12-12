@@ -8,6 +8,7 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import {
   PARTITION_PREFIXES,
+  RATE_SALT_PREFIXES,
   SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
 } from '@huntclub/club-data';
@@ -180,6 +181,15 @@ export const SITE_FORM_LEADING_KEYS = Object.values(SITE_FORM_PREFIXES).map((p) 
  */
 export const SITE_ANALYTICS_TABLE_ACTIONS = ['dynamodb:UpdateItem'];
 
+/**
+ * Item actions on the daily rate-limit salt (club-data rateKey.ts): GetItem to read the day's,
+ * PutItem to make it if it is not there yet (conditional). No Query, Update, Delete or Scan.
+ */
+export const RATE_SALT_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:PutItem'];
+
+/** Partition keys of the rate-limit salts: only the site-forms Lambda reads or makes them. */
+export const RATE_SALT_LEADING_KEYS = Object.values(RATE_SALT_PREFIXES).map((p) => `${p}*`);
+
 /** Partition keys of the visit counts: the site-forms Lambda adds to them, nothing else. */
 export const SITE_ANALYTICS_LEADING_KEYS = Object.values(SITE_ANALYTICS_PREFIXES).map(
   (p) => `${p}*`,
@@ -301,6 +311,17 @@ export class ApiStack extends Stack {
         },
       }),
     );
+    // Nor may it read or write the rate-limit salts: a salt and a stored key would give back IPs.
+    this.clubApi.function.addToRolePolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: CLUB_API_TABLE_ACTIONS,
+        resources: [table.tableArn],
+        conditions: {
+          'ForAnyValue:StringLike': { 'dynamodb:LeadingKeys': RATE_SALT_LEADING_KEYS },
+        },
+      }),
+    );
     // Cognito can't authorize Function URLs directly: the handler verifies the JWT.
     this.clubApiUrl = this.clubApi.function.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
@@ -370,6 +391,16 @@ export class ApiStack extends Stack {
         resources: [table.tableArn],
         conditions: {
           'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': SITE_ANALYTICS_LEADING_KEYS },
+        },
+      }),
+    );
+    // The rate limits' daily salt (club-data rateKey.ts): read it, or make the day's.
+    this.siteForms.function.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: RATE_SALT_TABLE_ACTIONS,
+        resources: [table.tableArn],
+        conditions: {
+          'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': RATE_SALT_LEADING_KEYS },
         },
       }),
     );

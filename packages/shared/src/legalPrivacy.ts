@@ -34,6 +34,14 @@ const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
 /** The Privacy section on the website's beta list and contact forms (launch order B1). */
 export const WEBSITE_FORMS_HEADING = "The website's forms";
 
+/**
+ * What the website's rate limits keep about a visitor's IP (club-data rateKey.ts: an HMAC under a
+ * random salt made each UTC day and deleted by TTL; rate windows of an hour). The forms and the
+ * visit counts both say it, word for word.
+ */
+export const RATE_LIMIT_IP_WORDS =
+  'a keyed hash of your IP address, using a secret we delete every day, kept for an hour';
+
 /** The Privacy section on the website's visit counts (launch order B2). */
 export const WEBSITE_VISITS_HEADING = 'Website visit counts';
 
@@ -143,7 +151,7 @@ const providers: LegalSection = {
 const websiteForms: LegalSection = {
   heading: WEBSITE_FORMS_HEADING,
   paragraphs: [
-    `The beta list form on our website stores your email address, the answers you choose (whether you hunt or run a club, whether you own a Meshtastic radio, and your state) and that you asked for launch and beta emails. The contact form stores your name, email address and message. Both are kept with ${AWS_HOSTED}, only so we can email you about the launch and beta and answer your message; we never sell them or use them for ads. To limit abuse, each send keeps a one-way hash of your IP address for an hour. To come off the list, or to have what you sent deleted, email ${SUPPORT_EMAIL} or send us a message on the contact page. Using the app needs neither form, and free hunters still have no account.`,
+    `The beta list form on our website stores your email address, the answers you choose (whether you hunt or run a club, whether you own a Meshtastic radio, and your state) and that you asked for launch and beta emails. The contact form stores your name, email address and message. Both are kept with ${AWS_HOSTED}, only so we can email you about the launch and beta and answer your message; we never sell them or use them for ads. To limit abuse, each send keeps ${RATE_LIMIT_IP_WORDS}. To come off the list, or to have what you sent deleted, email ${SUPPORT_EMAIL} or send us a message on the contact page. Using the app needs neither form, and free hunters still have no account.`,
   ],
 };
 
@@ -152,7 +160,7 @@ const websiteForms: LegalSection = {
 const websiteVisits: LegalSection = {
   heading: WEBSITE_VISITS_HEADING,
   paragraphs: [
-    `Our website counts visits itself, without cookies, without storing anything in your browser and without fingerprinting. For each page view it keeps only the page, the name of the website that linked to it (such as google.com, never the full address) and the day. It keeps no IP address, no browser or device details and no time of day, so a count can't be traced back to you. On the invite page, it keeps only that the page was opened. To limit abuse, each count keeps a one-way hash of your IP address for an hour. The counts are kept for ${SITE_ANALYTICS_RETENTION_DAYS} days. If your browser sends a Do Not Track or Global Privacy Control signal, our website counts nothing. The app never sends any of this.`,
+    `Our website counts visits itself, without cookies, without storing anything in your browser and without fingerprinting. For each page view it keeps only the page, the name of the website that linked to it (such as google.com, never the full address) and the day. It keeps no IP address, no browser or device details and no time of day, so a count can't be traced back to you. On the invite page, it keeps only that the page was opened. To limit abuse, each count keeps ${RATE_LIMIT_IP_WORDS}. The counts are kept for ${SITE_ANALYTICS_RETENTION_DAYS} days. If your browser sends a Do Not Track or Global Privacy Control signal, our website counts nothing. The app never sends any of this.`,
   ],
 };
 

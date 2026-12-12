@@ -7,6 +7,7 @@ import { Match } from 'aws-cdk-lib/assertions';
 import {
   GSIS,
   PARTITION_PREFIXES,
+  RATE_SALT_PREFIXES,
   SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
   TABLE_KEYS,
@@ -38,6 +39,8 @@ import {
   CLUB_API_TABLE_ACTIONS,
   CLUB_API_USER_POOL_ACTIONS,
   MAP_PACK_BUILDER_TABLE_ACTIONS,
+  RATE_SALT_LEADING_KEYS,
+  RATE_SALT_TABLE_ACTIONS,
   SITE_ANALYTICS_LEADING_KEYS,
   SITE_ANALYTICS_TABLE_ACTIONS,
   SITE_FORM_LEADING_KEYS,
@@ -628,7 +631,7 @@ describe('api stack', () => {
 
     it('may only add (UpdateItem) to the visit-count partitions, and has no other table statement', () => {
       const all = tableStatements();
-      expect(all).toHaveLength(2);
+      expect(all).toHaveLength(3);
       const counts = all.find((s) =>
         JSON.stringify(s.Condition).includes(SITE_ANALYTICS_LEADING_KEYS[0]!),
       )!;
@@ -647,10 +650,27 @@ describe('api stack', () => {
         expect(SITE_FORM_LEADING_KEYS).not.toContain(key);
     });
 
+    it('may only read or make (GetItem, PutItem) the daily rate-limit salt', () => {
+      const salts = tableStatements().find((s) =>
+        JSON.stringify(s.Condition).includes(RATE_SALT_LEADING_KEYS[0]!),
+      )!;
+      expect(salts.Effect).toBe('Allow');
+      expect(actionsOf(salts).sort()).toEqual(['dynamodb:GetItem', 'dynamodb:PutItem']);
+      expect(RATE_SALT_TABLE_ACTIONS.sort()).toEqual(['dynamodb:GetItem', 'dynamodb:PutItem']);
+      expect(salts.Resource).toEqual(clubTableArn());
+      expect(salts.Condition).toEqual({
+        'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': RATE_SALT_LEADING_KEYS },
+      });
+      for (const key of RATE_SALT_LEADING_KEYS) {
+        expect([...SITE_FORM_LEADING_KEYS, ...SITE_ANALYTICS_LEADING_KEYS]).not.toContain(key);
+      }
+    });
+
     it('keeps its partitions apart from billing and club items', () => {
       for (const prefix of [
         ...Object.values(SITE_FORM_PREFIXES),
         ...Object.values(SITE_ANALYTICS_PREFIXES),
+        ...Object.values(RATE_SALT_PREFIXES),
       ]) {
         expect(BILLING_LEADING_KEYS.some((k) => prefix.startsWith(k.slice(0, -1)))).toBe(false);
         expect(prefix.startsWith('CLUB#')).toBe(false);
@@ -692,7 +712,7 @@ describe('api stack', () => {
     t.resourceCountIs('AWS::Cognito::UserPool', 0);
   });
 
-  /** The club API's conditioned table statements: its two Denies (billing, visit counts). */
+  /** The club API's conditioned table statements: its Denies (billing, visit counts, salts). */
   const clubApiDenies = () =>
     statements('ClubApi').filter(
       (s) => s.Condition !== undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
@@ -700,7 +720,8 @@ describe('api stack', () => {
 
   it('denies the club API every write to the visit counts (only the site-forms Lambda adds)', () => {
     const conditioned = clubApiDenies();
-    expect(conditioned).toHaveLength(2);
+    expect(conditioned).toHaveLength(3);
+    expect(conditioned.every((s) => s.Effect === 'Deny')).toBe(true);
     const deny = conditioned.find(
       (s) =>
         JSON.stringify(s.Condition) ===
@@ -711,6 +732,20 @@ describe('api stack', () => {
     expect(deny.Effect).toBe('Deny');
     expect(deny.Resource).toEqual(clubTableArn());
     expect(actionsOf(deny).sort()).toEqual([...CLUB_API_DENIED_BILLING_ACTIONS].sort());
+  });
+
+  it('denies the club API every action on the rate-limit salts (only the site-forms Lambda uses them)', () => {
+    const deny = clubApiDenies().find(
+      (s) =>
+        JSON.stringify(s.Condition) ===
+        JSON.stringify({
+          'ForAnyValue:StringLike': { 'dynamodb:LeadingKeys': RATE_SALT_LEADING_KEYS },
+        }),
+    )!;
+    expect(deny.Effect).toBe('Deny');
+    expect(deny.Resource).toEqual(clubTableArn());
+    expect(actionsOf(deny).sort()).toEqual([...CLUB_API_TABLE_ACTIONS].sort());
+    expect(RATE_SALT_LEADING_KEYS).toEqual(Object.values(RATE_SALT_PREFIXES).map((p) => `${p}*`));
   });
 
   it('denies the club API every write to billing partitions (only the webhook writes them)', () => {

@@ -10,7 +10,8 @@ import {
 } from '@huntclub/shared/siteAnalytics';
 import { ANONYMOUS } from '../index';
 import { keys } from '../items';
-import { keyHash } from '../siteForms';
+import { createHmac } from 'node:crypto';
+import { RATE_SALT_ATTRIBUTE } from '../rateKey';
 import { SITE_ANALYTICS_PREFIXES, TTL_ATTRIBUTE } from '../table';
 import { World, expectCode } from '../testing/world';
 
@@ -67,7 +68,7 @@ describe('page view store', () => {
     );
   });
 
-  it('limits a caller per hourly window, keyed by its hashed address, expiring with the window', async () => {
+  it("limits a caller per hourly window, keyed by its IP's HMAC under the day salt, expiring with the window", async () => {
     const store = w.pageViews();
     for (let i = 0; i < PAGE_VIEW_RATE_LIMIT.max; i++) {
       expect(await store.takeRateSlot(IP)).toBe('ok');
@@ -77,14 +78,19 @@ describe('page view store', () => {
 
     const at = w.clock.now().getTime();
     const start = at - (at % PAGE_VIEW_RATE_LIMIT.windowMs);
+    const { Item: saltItem } = await w.raw.send(
+      new GetCommand({ TableName: w.tableName, Key: keys.rateSalt(utcDay(w.clock.now())) }),
+    );
+    const salt = Buffer.from(String(saltItem![RATE_SALT_ATTRIBUTE]), 'base64');
+    const callerKey = createHmac('sha256', salt).update(IP).digest('hex');
     const { Item } = await w.raw.send(
       new GetCommand({
         TableName: w.tableName,
-        Key: keys.pageViewRate(keyHash(IP), new Date(start).toISOString()),
+        Key: keys.pageViewRate(callerKey, new Date(start).toISOString()),
       }),
     );
     expect(Item).toEqual({
-      PK: `${SITE_ANALYTICS_PREFIXES.rate}${keyHash(IP)}`,
+      PK: `${SITE_ANALYTICS_PREFIXES.rate}${callerKey}`,
       SK: `WINDOW#${new Date(start).toISOString()}`,
       views: PAGE_VIEW_RATE_LIMIT.max,
       [TTL_ATTRIBUTE]: (start + PAGE_VIEW_RATE_LIMIT.windowMs) / 1000,

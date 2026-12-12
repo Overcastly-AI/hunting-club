@@ -154,6 +154,13 @@ export {
   type WaitlistEntry,
 } from './siteForms';
 export {
+  createRateKeyer,
+  RATE_SALT_ATTRIBUTE,
+  RATE_SALT_BYTES,
+  RATE_SALT_TTL_MS,
+  type RateKeyer,
+} from './rateKey';
+export {
   createPageViewStore,
   PAGE_VIEW_COUNT,
   pageViewStoreForTable,

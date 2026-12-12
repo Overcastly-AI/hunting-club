@@ -5,7 +5,7 @@
  * an item of its own: no IP, no user agent and no time of day is ever stored with it.
  *
  * The rate limit counts a caller's views per fixed hourly window on an item keyed by its IP's
- * hash (keyHash, as the site forms do), which expires when the window ends.
+ * rate-limit key (rateKey.ts, as the site forms do), which expires when the window ends.
  *
  * UpdateItem only (an ADD, conditional for the rate limit): the site-forms Lambda's IAM allows
  * nothing else on these partitions. The operator's report reads them in repository/operator.ts.
@@ -26,7 +26,7 @@ import {
   update,
 } from './db';
 import { epochSeconds, type Key, keys } from './items';
-import { keyHash } from './siteForms';
+import { createRateKeyer } from './rateKey';
 import { TTL_ATTRIBUTE } from './table';
 
 /** The attribute holding a counter's number. */
@@ -59,9 +59,10 @@ const addOne = (ctx: Ctx, key: Key, expiresAt: number) =>
   );
 
 export function createPageViewStore(
-  options: Pick<ClubDataOptions, 'client' | 'tableName' | 'now'>,
+  options: Pick<ClubDataOptions, 'client' | 'tableName' | 'now' | 'newRateSalt'>,
 ): PageViewStore {
   const ctx = createCtx(options);
+  const rateKey = createRateKeyer(ctx, options.newRateSalt);
   return {
     async takeRateSlot(caller) {
       const { max, windowMs } = PAGE_VIEW_RATE_LIMIT;
@@ -70,7 +71,7 @@ export function createPageViewStore(
       try {
         await update(
           ctx,
-          keys.pageViewRate(keyHash(caller), new Date(start).toISOString()),
+          keys.pageViewRate(await rateKey(caller), new Date(start).toISOString()),
           'ADD #n :one SET #exp = :exp',
           {
             condition: 'attribute_not_exists(#n) OR #n < :max',
