@@ -32,7 +32,7 @@ async function startCheckout(
   data: ClubData,
   c: Ctx,
   clubId: string,
-  { planId, interval }: z.output<typeof CheckoutRequestSchema>,
+  { planId, interval, source }: z.output<typeof CheckoutRequestSchema>,
 ): Promise<{ url: string }> {
   const club = await data.getBillableClub(c.actor, clubId);
   // One live subscription per club: plan changes go through the portal instead.
@@ -49,17 +49,24 @@ async function startCheckout(
   const stripe = await c.deps.stripe();
   // Taken as this Checkout starts (not when Stripe reports it), so none gets past it.
   const trial = await data.claimTrial(c.actor, club.id);
-  const url = await createCheckout(stripe, {
+  const session = await createCheckout(stripe, {
     clubId: club.id,
     planId,
     priceId,
     config: c.deps.checkout,
     trial,
     interval,
+    source,
     // A club subscribing again stays one Stripe customer (one portal, one history).
     ...(current ? { customerId: current.stripeCustomerId } : {}),
   });
-  return { url };
+  await data.recordCheckoutStarted(c.actor, club.id, {
+    sessionId: session.id,
+    source,
+    interval,
+    livemode: session.livemode,
+  });
+  return { url: session.url };
 }
 
 /** Billing: the club's entitlement and subscription, Checkout and the Stripe portal. */

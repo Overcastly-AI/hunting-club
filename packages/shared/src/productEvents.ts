@@ -1,4 +1,4 @@
-// Product events (product order items 1, 2 and 5): one structured record per account and club
+// Product events (product order items 1 to 5): one structured record per account and club
 // lifecycle action and one per club active day, kept server-side and first-party in the shared
 // club table beside the site's visit counts (launch order B2), deleted by TTL after the same
 // retention. One source for the event names, each event's allow-list of fields (its strict schema)
@@ -6,8 +6,11 @@
 //
 // An event never holds an email, a name, a position, a key or a token: the club's id and a keyed
 // hash of the account's id (userHash, HMAC-SHA256 under a key the owner keeps in SSM) only. The
-// app never sends any of this: free users never call our backend.
+// billing events Stripe reports (SERVICE_EVENT_SCHEMAS) have no account at all: the club only.
+// The app never sends any of this: free users never call our backend.
 import { z } from 'zod';
+import { CHECKOUT_SOURCE_PATTERN } from './checkoutSource';
+import { billingIntervalSchema, STRIPE_CANCEL_REASONS } from './club';
 import { InviteRoleSchema } from './enums';
 import { idSchema, timestampSchema } from './fields';
 import { SITE_ANALYTICS_RETENTION_MS } from './siteAnalytics';
@@ -18,25 +21,65 @@ export const PRODUCT_EVENT_RETENTION_MS = SITE_ANALYTICS_RETENTION_MS;
 /** A userHash: HMAC-SHA256 of the account's Cognito sub, lower-case hex. */
 export const USER_HASH_PATTERN = /^[0-9a-f]{64}$/;
 
-/** Fields on every event. `livemode` only where the club has a Stripe subscription. */
-const COMMON = {
+/** Fields on every event, an account's or the service's. */
+const SERVICE_COMMON = {
   ts: timestampSchema,
-  userHash: z.string().regex(USER_HASH_PATTERN),
   /** An internal or test account or club (left out of metrics): isInternal... in club-data. */
   internal: z.boolean(),
-  /** Stripe's livemode of the club's subscription: false in test mode. */
+  /**
+   * Stripe's livemode, false in test mode: of the club's subscription where it has one, or of the
+   * event's own Checkout Session or subscription.
+   */
   livemode: z.boolean().optional(),
 };
+
+/** Fields on every account's event: the common ones and who acted. */
+const COMMON = { ...SERVICE_COMMON, userHash: z.string().regex(USER_HASH_PATTERN) };
 
 /** A club's event: the common fields, its club, its name and its own allow-listed extras. */
 const clubEvent = <const E extends string, S extends z.ZodRawShape>(event: E, extras: S) =>
   z.strictObject({ ...COMMON, clubId: idSchema, event: z.literal(event), ...extras });
 
 /**
+ * A billing event the Stripe webhook records (the service: no account acted, so no userHash),
+ * with the subscription's interval and its own allow-listed extras.
+ */
+const billingEvent = <const E extends string, S extends z.ZodRawShape>(event: E, extras: S) =>
+  z.strictObject({
+    ...SERVICE_COMMON,
+    clubId: idSchema,
+    event: z.literal(event),
+    interval: billingIntervalSchema.optional(),
+    ...extras,
+  });
+
+/**
+ * The service's events (product order item 4): the Stripe webhook's, from the club's subscription.
+ * Each is one action (its Stripe subscription or invoice), whichever Stripe event reports it.
+ */
+export const SERVICE_EVENT_SCHEMAS = {
+  /** The subscription began with the free trial. */
+  trial_started: billingEvent('trial_started', {}),
+  /** The subscription's first successful payment (once per subscription). */
+  subscription_activated: billingEvent('subscription_activated', {}),
+  /** A later period paid for. */
+  subscription_renewed: billingEvent('subscription_renewed', {}),
+  /** One failed try at an invoice (Stripe's attempt_count). */
+  payment_failed: billingEvent('payment_failed', { attempt: z.number().int().min(0) }),
+  /** The subscription ended (Stripe status canceled), with Stripe's reason if it gave one. */
+  subscription_canceled: billingEvent('subscription_canceled', {
+    reason: z.enum(STRIPE_CANCEL_REASONS).optional(),
+  }),
+};
+export type ServiceEventName = keyof typeof SERVICE_EVENT_SCHEMAS;
+export const SERVICE_EVENT_NAMES = Object.keys(SERVICE_EVENT_SCHEMAS) as ServiceEventName[];
+
+/**
  * Every event and its allow-list: a strict schema refuses any other field, so an email, a name or
  * a position can never be stored with one.
  */
 export const PRODUCT_EVENT_SCHEMAS = {
+  ...SERVICE_EVENT_SCHEMAS,
   /** The account's first authenticated club API request (dated when Cognito made the account). */
   account_created: z.strictObject({ ...COMMON, event: z.literal('account_created') }),
   club_created: clubEvent('club_created', {}),
@@ -51,6 +94,14 @@ export const PRODUCT_EVENT_SCHEMAS = {
   map_pack_built: clubEvent('map_pack_built', { sizeBytes: z.number().int().min(0) }),
   /** At most once per account, club and UTC day: any authenticated request about the club. */
   club_active_day: clubEvent('club_active_day', {}),
+  /**
+   * An admin started a Stripe Checkout (product order item 3): where from (the admin link's
+   * `src`, checkoutSource.ts), the interval chosen, and the session's livemode.
+   */
+  checkout_started: clubEvent('checkout_started', {
+    source: z.string().regex(CHECKOUT_SOURCE_PATTERN),
+    interval: billingIntervalSchema,
+  }),
 };
 
 export type ProductEventName = keyof typeof PRODUCT_EVENT_SCHEMAS;
@@ -59,7 +110,7 @@ export type ProductEvent<E extends ProductEventName = ProductEventName> = z.infe
   (typeof PRODUCT_EVENT_SCHEMAS)[E]
 >;
 
-/** The fields every event carries (`clubId` on every club event). */
+/** The fields every event carries (`clubId` on every club event, no userHash on the service's). */
 export const PRODUCT_EVENT_COMMON_FIELDS = [...Object.keys(COMMON), 'event', 'clubId'] as const;
 type CommonField = (typeof PRODUCT_EVENT_COMMON_FIELDS)[number];
 

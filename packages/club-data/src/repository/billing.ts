@@ -5,6 +5,7 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 import {
+  type BillingInterval,
   ClubSchema,
   type Entitlement,
   type Plan,
@@ -15,6 +16,7 @@ import {
   isTerminalStatus,
   type StripeEvent,
   type StripeEventApply,
+  type StripePayment,
   StripeEventApplySchema,
   StripeEventSchema,
   type Subscription,
@@ -37,6 +39,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
 import { PLACEHOLDER_PLANS } from '../plans';
+import { actingUser, emitEvent, type ServiceEventInput, serviceEventRows } from '../productEvents';
 import { clubEntitlement } from './openPlan';
 import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
 import { AccountSchema } from './users';
@@ -180,6 +183,39 @@ export async function claimTrial(ctx: Ctx, actor: Actor, clubId: string): Promis
   return true;
 }
 
+/** A Stripe Checkout the club API just made (checkout_started). */
+export interface CheckoutStarted {
+  /** Stripe's Checkout Session id: one event per session. */
+  sessionId: string;
+  /** Where it was started from, as checkoutSource keeps it. */
+  source: string;
+  interval: BillingInterval;
+  /** The session's livemode (false in test mode). */
+  livemode: boolean;
+}
+
+/**
+ * Admins, once Stripe made their Checkout (product order item 3): checkout_started, with its
+ * source, interval and livemode. Recording never fails the Checkout.
+ */
+export async function recordCheckoutStarted(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  input: CheckoutStarted,
+): Promise<void> {
+  await authorizeClub(ctx, actor, clubId, 'manageBilling');
+  await emitEvent(ctx, {
+    event: 'checkout_started',
+    userId: actingUser(actor),
+    clubId,
+    at: ctx.nowIso(),
+    scope: input.sessionId,
+    livemode: input.livemode,
+    extras: { source: input.source, interval: input.interval },
+  });
+}
+
 /**
  * - `applied`: the club follows this event's subscription, now at its latest state.
  * - `other_subscription`: recorded on its own subscription, but the club follows another
@@ -226,16 +262,82 @@ export function chooseClubSubscription(
   return all.filter((s) => strength(s) === best).reduce((a, b) => (paid(b) > paid(a) ? b : a));
 }
 
+/**
+ * The service's billing events one Stripe event makes (product order item 4), from what changed on
+ * the subscription's own item (`previous` to `changed`) and the payment it reports. Each is keyed
+ * by its subscription or invoice and dated by Stripe, so another Stripe event about the same
+ * action finds it already there.
+ * - trial_started: trialStartedAt first set. subscription_activated: firstPaidAt first set.
+ * - subscription_renewed: a paid renewal invoice once it had paid before.
+ * - payment_failed: each failed try at an invoice. subscription_canceled: status became canceled.
+ */
+function lifecycleEvents(
+  previous: Subscription | undefined,
+  changed: Subscription,
+  payment: StripePayment | undefined,
+  now: string,
+): ServiceEventInput[] {
+  const { clubId, livemode, interval, stripeSubscriptionId: subscription } = changed;
+  const base = { clubId, ...(livemode === undefined ? {} : { livemode }) };
+  const extras = interval === undefined ? {} : { interval };
+  const reason = changed.cancelReason;
+  const failed = payment?.outcome === 'failed' ? payment : undefined;
+  const renewed = payment?.outcome === 'paid' && payment.renewal && previous?.firstPaidAt;
+  const all: (Omit<ServiceEventInput, 'clubId' | 'livemode'> | false)[] = [
+    !previous?.trialStartedAt &&
+      !!changed.trialStartedAt && {
+        event: 'trial_started',
+        at: changed.trialStartedAt,
+        scope: subscription,
+        extras,
+      },
+    !previous?.firstPaidAt &&
+      !!changed.firstPaidAt && {
+        event: 'subscription_activated',
+        at: changed.firstPaidAt,
+        scope: subscription,
+        extras,
+      },
+    !!renewed && {
+      event: 'subscription_renewed',
+      at: payment.at,
+      scope: payment.invoiceId,
+      extras,
+    },
+    !!failed && {
+      event: 'payment_failed',
+      at: failed.at,
+      scope: `${failed.invoiceId}#${failed.attempt}`,
+      extras: { ...extras, attempt: failed.attempt },
+    },
+    changed.status === 'canceled' &&
+      previous?.status !== 'canceled' && {
+        event: 'subscription_canceled',
+        at: changed.canceledAt ?? now,
+        scope: subscription,
+        extras: { ...extras, ...(reason ? { reason } : {}) },
+      },
+  ];
+  return all.filter((e) => e !== false).map((e) => ({ ...base, ...e }));
+}
+
+/** An item's key as one string (the events a transaction found already written). */
+const keyOf = (item: Item) => JSON.stringify([item[ATTR.PK], item[ATTR.SK]]);
+
 /** Retries when another event for the same club committed between our read and write. */
 const MAX_APPLY_ATTEMPTS = 5;
+/** The billing items in applyStripeEvent's transaction, before its events. */
+const BILLING_TX_ITEMS = 3;
 /** Counter on the club billing item, bumped by every write (optimistic locking). */
 const VERSION = 'billingVersion';
 
 /**
  * Service only (Stripe webhook). In ONE transaction (all commit or none): records the
  * event id, stores the event's subscription state on that subscription's own item,
- * and points the club's billing item at the subscription it should follow
- * (chooseClubSubscription). A repeated event id changes nothing ('duplicate').
+ * points the club's billing item at the subscription it should follow
+ * (chooseClubSubscription), and writes the billing events it makes (lifecycleEvents). A
+ * repeated event id changes nothing ('duplicate'). firstPaidAt is set from the first paid
+ * payment and never moved; the other lifecycle fields follow Stripe.
  *
  * Order: the webhook re-fetches the subscription from Stripe for every event, so the
  * latest state wins whatever order events arrive in; and a subscription that reached
@@ -256,9 +358,11 @@ export async function applyStripeEvent(
   input: StripeEventApply,
 ): Promise<ApplyStripeEventResult> {
   authorizeService(actor, 'writeBilling');
-  const { eventId, ...fields } = validate(StripeEventApplySchema, input);
+  const { eventId, payment, ...fields } = validate(StripeEventApplySchema, input);
   const conflict = () =>
     new ClubDataError('conflict', 'Stripe subscription belongs to another club');
+  /** Billing events a cancelled attempt found already written (another Stripe event's). */
+  const recorded = new Set<string>();
   for (let attempt = 1; ; attempt++) {
     if (await get(ctx, keys.stripeEvent(eventId))) return 'duplicate';
     const [billingItem, ownItem] = await Promise.all([
@@ -281,9 +385,21 @@ export async function applyStripeEvent(
     const now = ctx.nowIso();
     const previous = await stateOf(fields.stripeSubscriptionId, ownItem);
     const stale = previous && isTerminalStatus(previous.status) && !isTerminalStatus(fields.status);
+    const firstPaidAt =
+      previous?.firstPaidAt ?? (payment?.outcome === 'paid' ? payment.at : undefined);
     const changed: Subscription = stale
       ? previous
-      : { ...fields, createdAt: previous?.createdAt ?? now, updatedAt: now };
+      : {
+          ...fields,
+          ...(firstPaidAt ? { firstPaidAt } : {}),
+          createdAt: previous?.createdAt ?? now,
+          updatedAt: now,
+        };
+    const eventRows = stale
+      ? []
+      : (await serviceEventRows(ctx, lifecycleEvents(previous, changed, payment, now))).filter(
+          (row) => !recorded.has(keyOf(row)),
+        );
 
     const ids = [...(billing ? knownSubscriptionIds(billing) : []), changed.stripeSubscriptionId];
     const others = await Promise.all(
@@ -315,11 +431,16 @@ export async function applyStripeEvent(
             : NOT_EXISTS,
           ...(billing ? { values: { ':seen': version, ':zero': 0 } } : {}),
         },
+        ...eventRows.map((row) => ({ put: row, condition: NOT_EXISTS })),
       ]);
     } catch (e) {
       if (!(e instanceof TransactionFailed)) throw e;
       if (e.failed.has(0)) return 'duplicate';
       if (e.failed.has(1)) throw conflict();
+      // An event already there is that same action, reported by another Stripe event.
+      eventRows.forEach((row, i) => {
+        if (e.failed.has(BILLING_TX_ITEMS + i)) recorded.add(keyOf(row));
+      });
       if (attempt >= MAX_APPLY_ATTEMPTS) throw e;
       continue;
     }

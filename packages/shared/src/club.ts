@@ -296,6 +296,13 @@ export function parseMemberProfile(input: MemberJoin): MemberJoin | null {
 
 // Subscriptions and Stripe events --------------------------------------------------
 
+/** Stripe's cancellation_details.reason values (an unknown one is left out). */
+export const STRIPE_CANCEL_REASONS = [
+  'cancellation_requested',
+  'payment_disputed',
+  'payment_failed',
+] as const;
+
 const subscriptionFields = {
   clubId: idSchema,
   stripeCustomerId: z.string().min(1).max(255),
@@ -312,15 +319,49 @@ const subscriptionFields = {
    * metrics: club-data isInternalClub). Absent on records synced before.
    */
   livemode: z.boolean().optional(),
+  // Lifecycle (product order item 4), from Stripe; only the webhook writes them. Absent on
+  // records synced before, until the backfill (infra/README.md) fills them.
+  /** When its free trial began (Stripe's trial_start). */
+  trialStartedAt: timestampSchema.optional(),
+  /** When its free trial ends or ended (Stripe's trial_end). */
+  trialEndsAt: timestampSchema.optional(),
+  /** When it was canceled (Stripe's canceled_at: asked for, or ended by Stripe). */
+  canceledAt: timestampSchema.optional(),
+  /** Stripe's cancellation_details.reason, where Stripe gives one. */
+  cancelReason: z.enum(STRIPE_CANCEL_REASONS).optional(),
 };
 
-export const SubscriptionSchema = z.object({ ...subscriptionFields, ...timestamps });
+export const SubscriptionSchema = z.object({
+  ...subscriptionFields,
+  /** Its first successful payment (an invoice paid with money): set once, never moved. */
+  firstPaidAt: timestampSchema.optional(),
+  ...timestamps,
+});
 export type Subscription = z.infer<typeof SubscriptionSchema>;
 
-/** One verified Stripe webhook event, reduced to the subscription it syncs. */
+/**
+ * The invoice a Stripe event is about (invoice.paid with money taken, invoice.payment_failed).
+ * `renewal`: Stripe billed it for a new period (billing_reason subscription_cycle).
+ */
+export const StripePaymentSchema = z.strictObject({
+  invoiceId: z.string().min(1).max(255),
+  outcome: z.enum(['paid', 'failed']),
+  /** When it was paid, or when the failed attempt was reported. */
+  at: timestampSchema,
+  renewal: z.boolean(),
+  /** Stripe's attempt_count: which try at the invoice this was. */
+  attempt: z.number().int().min(0),
+});
+export type StripePayment = z.infer<typeof StripePaymentSchema>;
+
+/**
+ * One verified Stripe webhook event, reduced to the subscription it syncs, and the payment it
+ * reports, if any (firstPaidAt comes from the first paid one, in club-data).
+ */
 export const StripeEventApplySchema = z.strictObject({
   eventId: stripeEventIdSchema,
   ...subscriptionFields,
+  payment: StripePaymentSchema.optional(),
 });
 export type StripeEventApply = z.input<typeof StripeEventApplySchema>;
 

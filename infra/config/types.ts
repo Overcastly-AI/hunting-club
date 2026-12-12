@@ -21,8 +21,15 @@ const SECRET_SLUGS: Record<SecretKey, string> = {
   eventUserKey: 'event-user-key',
 };
 
-/** Secrets the Stripe webhook Lambda may read (docs/research/stripe-and-auth.md §4). */
-export const STRIPE_WEBHOOK_SECRETS: readonly SecretKey[] = ['stripeWebhookSecret', 'stripeApiKey'];
+/**
+ * Secrets the Stripe webhook Lambda may read (docs/research/stripe-and-auth.md §4), and the
+ * product events' key: its billing events are recorded only where the key is set.
+ */
+export const STRIPE_WEBHOOK_SECRETS: readonly SecretKey[] = [
+  'stripeWebhookSecret',
+  'stripeApiKey',
+  'eventUserKey',
+];
 
 /**
  * Secrets the club API may read: the Stripe key, only for creating Checkout Sessions, the key
@@ -104,8 +111,9 @@ const CONFIG_PARAMETER_SLUGS: Record<ConfigParameterKey, string> = {
 };
 
 /**
- * Plain settings every Lambda with club data reads (the club API and the map-pack builder): the operator allow-list (an operator
- * is internal too, and so is a club one made) and the internal accounts.
+ * Plain settings every Lambda with club data reads (the club API, the map-pack builder and the
+ * Stripe webhook): the operator allow-list (an operator is internal too, and so is a club one
+ * made) and the internal accounts.
  */
 export const CLUB_DATA_CONFIG: readonly ConfigParameterKey[] = ['operatorSubs', 'internalAccounts'];
 

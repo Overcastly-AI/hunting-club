@@ -35,7 +35,8 @@ Select an environment with `-c env=<name>` (default `dev`).
 - Stripe secrets are SSM Parameter Store SecureString parameters (standard tier, default `aws/ssm` key; values never in the repo). Dev is set up in Stripe test mode: `/hunt-club-mesh/dev/stripe-api-key` and `/hunt-club-mesh/dev/stripe-webhook-secret` (both version 1), a thin-event destination `ed_test_61VskyCDYTGqt36U616TW1LTMvSQB7bvmBRFLjGXwFfE` pointing at `StripeWebhookUrl`, and the test Price ids in `config/dev.ts` (`stripe.prices`).
 - Entitlement signing key: `/hunt-club-mesh/<env>/entitlement-signing-key`, SSM SecureString holding an Ed25519 private key as PKCS#8 PEM (`openssl genpkey -algorithm ed25519`). The club API signs club entitlements with it; its public key (base64url, the JWK `x`) goes in `entitlementKeys` of that environment in `packages/shared/src/cloud.ts`, which phones trust. Until both exist, entitlements go unsigned and club features stay closed on phones.
 - Operator allow-list (optional): `/hunt-club-mesh/<env>/operator-subs`, a plain String or StringList (not a secret, but kept out of the repo) of the Cognito `sub`s whose accounts are operators (the product owner; club-data `isOperator`). See [Operator access](#operator-access).
-- Product events (optional; product order items 1, 2 and 5): see [Product events](#product-events). Until the key exists, no events are recorded.
+- Product events (optional; product order items 1 to 5): see [Product events](#product-events). Until the key exists, no events are recorded.
+- After the first deploy with the subscription lifecycle fields: run the [billing backfill](#billing-backfill) once for the clubs subscribed before it.
 - Universal links: the Apple Team ID (`APPLE_TEAM_ID` in `@huntclub/shared/app`) is set, so dev publishes `apple-app-site-association`. Android: add the signing SHA-256 fingerprints to `config/dev.ts`; until then no `assetlinks.json` is published.
 
 ## Operator access
@@ -61,6 +62,11 @@ aws ssm put-parameter --name /hunt-club-mesh/dev/operator-subs --type StringList
 
 Server-side, first-party lifecycle events (club-data `productEvents.ts`, schema `@huntclub/shared/productEvents`) in the shared club table: `EVENTS#<UTC day>` partitions, TTL 400 days. Each carries `ts`, `event`, `clubId`, `userHash` (HMAC-SHA256 of the account's Cognito sub), `internal`, `livemode` where the club has a Stripe subscription, and only its own allow-listed extras: never an email, name, position, key or token. Free users never call the backend, so they have none.
 
+Billing (product order items 3 and 4):
+
+- `checkout_started` (club API, the admin's): when Stripe has made the Checkout Session, with `source`, `interval` and the session's `livemode`. `source` is the web admin link's `?src=` (a site CTA id, `web_admin`, or `app`, which the app's links set), kept only when it is 1 to 40 of `a-z0-9_-`, else `direct` (`checkoutSource` in `@huntclub/shared`; the web and the club API use the same rule). The Checkout Session and its subscription carry `source` and `interval` in their Stripe metadata beside `club_id` and `plan_id`; never an email or a user id.
+- The Stripe webhook's events (no account, so no `userHash`; `internal` when the club is listed or the subscription is test mode): `trial_started`, `subscription_activated` (first payment with money taken), `subscription_renewed`, `payment_failed` (each try) and `subscription_canceled` (status canceled, with Stripe's `cancellation_details.reason`). They are written in the same transaction as the subscription and its processed Stripe event id, keyed by the subscription or invoice, so a replayed or second Stripe event about the same action adds nothing. The subscription items also keep `trialStartedAt`, `trialEndsAt`, `firstPaidAt`, `canceledAt` and `cancelReason`; only the webhook writes them. The webhook reads the key and the internal-accounts list like the club API, and may only `PutItem` in `EVENTS#` partitions besides its billing partitions.
+
 ```sh
 # The userHash key (required for any event; at least 32 characters). Never change it lightly:
 # a new key makes every account look new to the metrics (old rows can no longer be joined).
@@ -72,10 +78,25 @@ aws ssm put-parameter --name /hunt-club-mesh/dev/internal-accounts --type String
   --value <sub>,<club id> --overwrite
 ```
 
-- The club API records them (and, for `map_pack_built`, the map-pack builder, which may only `PutItem` in `EVENTS#` partitions). Both read the key (`EVENT_USER_KEY_PARAM`) and the lists (`INTERNAL_ACCOUNTS_PARAM`, `OPERATOR_SUBS_PARAM`); the club API also reads an account's email and creation date from the user pool (`AdminGetUser`) once, on its first request, for `account_created` and the `+uitest` check. The email is never stored or logged.
+- The club API records them (and, for `map_pack_built`, the map-pack builder, and for the billing events, the Stripe webhook, which may only `PutItem` in `EVENTS#` partitions). Both read the key (`EVENT_USER_KEY_PARAM`) and the lists (`INTERNAL_ACCOUNTS_PARAM`, `OPERATOR_SUBS_PARAM`); the club API also reads an account's email and creation date from the user pool (`AdminGetUser`) once, on its first request, for `account_created` and the `+uitest` check. The email is never stored or logged.
 - An account's email is checked against the list when the account is first seen; prefer listing subs, which apply to every later event at once.
 - Delete account (`DELETE /me`) deletes every row with the account's `userHash` (they are all on GSI1 under `EVENT_USER#<userHash>`), at once and again after its sign-in is deleted.
 - A failed recording never fails the request; it is logged as `product_event_unrecorded` with the error's name only.
+
+## Billing backfill
+
+Clubs that subscribed before the lifecycle fields have none of them (`trialStartedAt`, `firstPaidAt`, ...), so their next paid invoice would count as a first payment. Run the backfill once after the deploy, for each such club (in dev, the two test clubs), from **CloudShell** in the dev account (`us-east-1`; CloudShell's credentials are used):
+
+```sh
+git clone https://github.com/Overcastly-AI/hunting-club.git && cd hunting-club
+npm ci
+npm run backfill-billing -w @huntclub/infra -- --env dev --club <club id> --club <club id>
+```
+
+- For each club it reads the subscription the club follows, fetches it and its paid invoices from Stripe with `/hunt-club-mesh/<env>/stripe-api-key`, and applies it like a webhook event (club-data `applyStripeEvent`) under the event id `evt_backfill_<subscription id>`: the lifecycle fields are filled, and `trial_started`, `subscription_activated` (its first paid invoice, never a renewal) and `subscription_canceled` are recorded with Stripe's own times, if the event key is set.
+- Safe to run twice: a second run answers `duplicate` and changes nothing, and a webhook event about the same trial or payment never adds a second event.
+- It refuses a key that is not Stripe test mode (`sk_test_` / `rk_test_`). It prints `<club id>: <outcome>` per club (`applied`, `duplicate`, `no_subscription`, `not_ours`, `unknown_price`), never a key. It needs `ssm:GetParameter` (with decryption) on the environment's parameters and `GetItem`, `PutItem` and `TransactWriteItems` on the club table.
+- The club ids are the clubs' `clubId` on their `SUBSCRIPTION#<club>` items in the table; they are not kept in the repo.
 
 ## Deploying dev
 

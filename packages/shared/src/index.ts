@@ -1,4 +1,5 @@
 export * from './app';
+export * from './checkoutSource';
 export * from './appWords';
 export * from './enums';
 export * from './limits';

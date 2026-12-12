@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ProductEventName } from '@huntclub/shared/productEvents';
 import { SERVICE } from '../actor';
-import { POLYGON, World } from '../testing/world';
+import { expectCode, POLYGON, World } from '../testing/world';
 
 let w: World;
 
@@ -127,6 +127,37 @@ describe('map pack events', () => {
     await w.readyPack('Fresh', w.property('Home'));
     const events = (await w.eventsOn()).map((e) => e.event);
     expect(events).toEqual(['club_created']);
+  });
+});
+
+describe('checkout_started (product order item 3)', () => {
+  const started = {
+    sessionId: 'cs_test_1',
+    source: 'pricing_cta',
+    interval: 'month',
+    livemode: false,
+  } as const;
+
+  it('the admin’s, once per Checkout Session, with its source, interval and livemode', async () => {
+    const clubId = await w.provisionClub('Fresh', 'ada');
+    await w.data.recordCheckoutStarted(w.as('ada'), clubId, started);
+    await w.data.recordCheckoutStarted(w.as('ada'), clubId, started);
+    expect(await eventsOf('ada', 'checkout_started')).toEqual([
+      expect.objectContaining({
+        clubId,
+        source: 'pricing_cta',
+        interval: 'month',
+        livemode: false,
+        userHash: w.userHash('ada'),
+      }),
+    ]);
+  });
+
+  it('refuses anyone but the club’s admins', async () => {
+    const clubId = await w.provisionClub('Fresh', 'ada');
+    await w.addMember('Fresh', 'max');
+    await expectCode(w.data.recordCheckoutStarted(w.as('max'), clubId, started), 'forbidden');
+    expect(await eventsOf('max', 'checkout_started')).toEqual([]);
   });
 });
 

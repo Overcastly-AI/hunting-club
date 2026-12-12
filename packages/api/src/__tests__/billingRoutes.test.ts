@@ -21,7 +21,12 @@ import { createClubApi, type ClubApiDeps } from '../clubApi';
 import { UNIT_USER, unitDeps } from '../testing/deps';
 import { loggedEvents, spiedLines } from '../testing/logs';
 import { callApi } from '../testing/requests';
-import { fakeStripeApi, TEST_CHECKOUT_CONFIG, TEST_STRIPE_PRICES } from '../testing/stripe';
+import {
+  fakeStripeApi,
+  TEST_CHECKOUT_CONFIG,
+  TEST_CHECKOUT_SESSION,
+  TEST_STRIPE_PRICES,
+} from '../testing/stripe';
 
 const CLUB = '00000000-0000-4000-8000-000000000001';
 const NOW = new Date('2026-12-01T12:00:00.000Z');
@@ -48,6 +53,7 @@ let data: {
   claimTrial: jest.Mock<Promise<boolean>>;
   trialAvailable: jest.Mock;
   getEntitlement: jest.Mock<Promise<Entitlement>>;
+  recordCheckoutStarted: jest.Mock;
 };
 let stripe: ReturnType<typeof fakeStripeApi>;
 let stripeKeyRead: jest.Mock;
@@ -61,6 +67,7 @@ beforeEach(() => {
     claimTrial: jest.fn(async () => true),
     trialAvailable: jest.fn(async () => true),
     getEntitlement: jest.fn(async () => ({ clubId: CLUB })),
+    recordCheckoutStarted: jest.fn(async () => undefined),
   };
   stripe = fakeStripeApi();
   stripeKeyRead = jest.fn(async () => stripe);
@@ -127,6 +134,26 @@ describe('POST checkout', () => {
     const params = stripe.createCheckoutSession.mock.calls[0]![0];
     expect(params.customer).toBe('cus_old');
     expect(params.subscription_data).not.toHaveProperty('trial_period_days');
+  });
+});
+
+describe('POST checkout: where it was started from (product order item 3)', () => {
+  it.each([
+    ['pricing_cta', 'pricing_cta'],
+    [undefined, 'direct'],
+    ['x'.repeat(41), 'direct'],
+    ['Pricing CTA', 'direct'],
+    [42, 'direct'],
+  ])('tags it with source %p as %p: on Stripe, and on checkout_started', async (src, source) => {
+    await checkout({ planId: CLUB_STANDARD_PLAN_ID, interval: 'month', source: src });
+    const params = stripe.createCheckoutSession.mock.calls[0]![0];
+    expect(params.metadata).toMatchObject({ source, interval: 'month' });
+    expect(data.recordCheckoutStarted).toHaveBeenCalledWith(userActor(UNIT_USER), CLUB, {
+      sessionId: TEST_CHECKOUT_SESSION.id,
+      source,
+      interval: 'month',
+      livemode: false,
+    });
   });
 });
 

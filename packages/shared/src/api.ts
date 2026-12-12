@@ -17,6 +17,7 @@ import {
   boundsSchema,
   zoomRangeOrdered,
 } from './club';
+import { checkoutSource } from './checkoutSource';
 import { SubscriptionStatusSchema, isEntitledStatus } from './enums';
 import { DAY_MS } from './time';
 import {
@@ -67,6 +68,11 @@ export const CheckoutRequestSchema = z.strictObject({
   planId: planIdSchema,
   /** Yearly unless chosen otherwise (CLUB_PRICING.defaultInterval). */
   interval: billingIntervalSchema.default(CLUB_PRICING.defaultInterval),
+  /**
+   * Where it was started from (the admin link's `src`): kept as checkoutSource keeps it, so none,
+   * or a malformed one, is "direct", never a refusal.
+   */
+  source: z.string().optional().catch(undefined).transform(checkoutSource),
 });
 export type CheckoutRequest = z.input<typeof CheckoutRequestSchema>;
 

@@ -42,7 +42,7 @@ import {
   CLUB_API_TABLE_ACTIONS,
   CLUB_API_USER_POOL_ACTIONS,
   MAP_PACK_BUILDER_TABLE_ACTIONS,
-  PRODUCT_EVENT_BUILDER_ACTIONS,
+  PRODUCT_EVENT_DAY_ACTIONS,
   PRODUCT_EVENT_DAY_LEADING_KEYS,
   RATE_SALT_LEADING_KEYS,
   RATE_SALT_TABLE_ACTIONS,
@@ -494,6 +494,9 @@ describe('api stack', () => {
     for (const key of STRIPE_WEBHOOK_SECRETS) {
       variables[secretParameterEnvVar(key)] = secretParameterName(dev.name, key);
     }
+    for (const key of CLUB_DATA_CONFIG) {
+      variables[configParameterEnvVar(key)] = configParameterName(dev.name, key);
+    }
     t.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: variables } });
   });
 
@@ -506,7 +509,7 @@ describe('api stack', () => {
   /** Plain (not secret) parameters each Lambda reads besides its secrets. */
   const CONFIG_BY_LAMBDA: Record<SecretReader, readonly ConfigParameterKey[]> = {
     ClubApi: CLUB_DATA_CONFIG,
-    StripeWebhook: [],
+    StripeWebhook: CLUB_DATA_CONFIG,
     MapPackBuilder: CLUB_DATA_CONFIG,
   };
 
@@ -580,19 +583,28 @@ describe('api stack', () => {
     expect(CLUB_API_SECRETS).toContain('entitlementSigningKey');
   });
 
-  it('limits the webhook to billing partitions of the table', () => {
+  it('limits the webhook to billing partitions of the table, and PutItem of its billing events', () => {
     const conditioned = statements('StripeWebhook').filter(
       (s) => s.Condition !== undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
     );
-    expect(conditioned).toHaveLength(1);
-    expect(conditioned[0]?.Effect).toBe('Allow');
-    expect(conditioned[0]?.Condition).toEqual({
+    expect(conditioned).toHaveLength(2);
+    const leading = (s: (typeof conditioned)[number]) =>
+      JSON.stringify(s.Condition).includes(PRODUCT_EVENT_PREFIXES.day);
+    const [events, billing] = [conditioned.filter(leading), conditioned.filter((s) => !leading(s))];
+    expect(billing[0]?.Effect).toBe('Allow');
+    expect(billing[0]?.Condition).toEqual({
       'ForAllValues:StringLike': {
         'dynamodb:LeadingKeys': Object.values(PARTITION_PREFIXES).map((p) => `${p}*`),
       },
     });
-    expect(actionsOf(conditioned[0]!).every((a) => !/Scan|Query|Delete|Batch/.test(a))).toBe(true);
-    expect(conditioned[0]!.Resource).toEqual(clubTableArn());
+    expect(actionsOf(billing[0]!).every((a) => !/Scan|Query|Delete|Batch/.test(a))).toBe(true);
+    expect(billing[0]!.Resource).toEqual(clubTableArn());
+    expect(events[0]?.Effect).toBe('Allow');
+    expect(actionsOf(events[0]!)).toEqual(PRODUCT_EVENT_DAY_ACTIONS);
+    expect(events[0]?.Condition).toEqual({
+      'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': PRODUCT_EVENT_DAY_LEADING_KEYS },
+    });
+    expect(events[0]!.Resource).toEqual(clubTableArn());
     // Nothing else may touch the table unconditioned.
     expect(
       statements('StripeWebhook').filter(
@@ -888,8 +900,8 @@ describe('api stack', () => {
       expect(ddb).toHaveLength(2);
       const [events, packs] = [ddb.filter((s) => s.Condition), ddb.filter((s) => !s.Condition)];
       expect(actionsOf(packs[0]!).sort()).toEqual([...MAP_PACK_BUILDER_TABLE_ACTIONS].sort());
-      expect(actionsOf(events[0]!)).toEqual(PRODUCT_EVENT_BUILDER_ACTIONS);
-      expect(PRODUCT_EVENT_BUILDER_ACTIONS).toEqual(['dynamodb:PutItem']);
+      expect(actionsOf(events[0]!)).toEqual(PRODUCT_EVENT_DAY_ACTIONS);
+      expect(PRODUCT_EVENT_DAY_ACTIONS).toEqual(['dynamodb:PutItem']);
       expect(events[0]!.Condition).toEqual({
         'ForAllValues:StringLike': {
           'dynamodb:LeadingKeys': [`${PRODUCT_EVENT_PREFIXES.day}*`],

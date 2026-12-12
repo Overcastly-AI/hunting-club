@@ -1,5 +1,6 @@
 // App identity shared by the Expo app config, the web admin page and infra
 // (universal-link files). The single source: never retype these elsewhere.
+import { CHECKOUT_SOURCE_PARAM } from './checkoutSource';
 
 /** The product name, as people see it (app name, page titles, sign-in, site, store). */
 export const APP_NAME = 'Overcastly';
@@ -90,10 +91,16 @@ export const adminPageHash = (path: AdminPagePath) => `#/${path}`;
 
 /**
  * The club admin on an environment's web domain, opened on `page` (else its home), for a link
- * from outside it (the app's Club tab).
+ * from outside it (the app's Club tab). `source` tags a Checkout started from it (`?src=`,
+ * checkoutSource.ts).
  */
-export function adminUrl(env: keyof typeof WEB_DOMAINS, page?: AdminPagePath): string {
-  return `${webOrigin(env)}${ADMIN_PATH}${page ? adminPageHash(page) : ''}`;
+export function adminUrl(
+  env: keyof typeof WEB_DOMAINS,
+  page?: AdminPagePath,
+  source?: string,
+): string {
+  const query = source ? `?${CHECKOUT_SOURCE_PARAM}=${encodeURIComponent(source)}` : '';
+  return `${webOrigin(env)}${ADMIN_PATH}${query}${page ? adminPageHash(page) : ''}`;
 }
 
 /**
