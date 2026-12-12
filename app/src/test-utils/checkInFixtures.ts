@@ -82,6 +82,7 @@ export function checkInRadio(audience: 'club' | 'party'): CheckInRadio {
       on: () => () => undefined,
       checkIn: jest.fn(() => ({ result: new Promise(() => undefined) })),
       checkOut: jest.fn(() => ({ result: new Promise(() => undefined) })),
+      extend: jest.fn(() => ({ result: new Promise(() => undefined) })),
     },
     ...(audience === 'club'
       ? {

@@ -11,7 +11,7 @@ import {
   messageHunter,
   zoneTakenTitle,
 } from '@huntclub/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { hitHeight } from '../../test-utils/a11yAudit';
@@ -25,15 +25,16 @@ import {
   heardOccupancy,
   zonedRadio,
 } from '../../test-utils/checkInFixtures';
+import { renderCheckIn } from '../../test-utils/checkInScreen';
+import { activateSlide, slideNames } from '../../test-utils/slideGesture';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { sizes } from '../../theme';
 import { KEYBOARD_SCROLL_PROPS } from '../../ui';
-import { CheckInRadioContext, type CheckInRadio } from '../CheckInRadio';
+import type { CheckInRadio } from '../CheckInRadio';
 import type { HeardCheckIn } from '../placement';
 import { CHANGE_MODE } from '../modes';
 import {
   CHECKED_IN,
-  CheckInScreen,
   NOT_AT_A_STAND,
   PANEL_BOTTOM,
   WHERE_ARE_YOU_HUNTING,
@@ -59,11 +60,7 @@ beforeEach(() => {
 });
 
 async function show(radio: CheckInRadio) {
-  await render(
-    <CheckInRadioContext.Provider value={radio}>
-      <CheckInScreen />
-    </CheckInRadioContext.Provider>,
-  );
+  await renderCheckIn(radio);
   await screen.findByText(WHERE_ARE_YOU_HUNTING);
 }
 
@@ -206,11 +203,7 @@ describe('Check In fits a phone (UI review 2026-12-03)', () => {
 
   it('scrolls, and keeps Slide to check out clear of the bottom inset', async () => {
     const radio = checkedInRadio('club', { mode: CheckInMode.Moving });
-    await render(
-      <CheckInRadioContext.Provider value={radio}>
-        <CheckInScreen />
-      </CheckInRadioContext.Provider>,
-    );
+    await renderCheckIn(radio);
     expect(await screen.findByRole('button', { name: SLIDE_TO_CHECK_OUT })).toBeTruthy();
     expect(screen.getByTestId('check-in-scroll').type).toBe('RCTScrollView');
     // A spot's name field scrolls above the keyboard on iOS too (Android resizes on its own).
@@ -221,23 +214,8 @@ describe('Check In fits a phone (UI review 2026-12-03)', () => {
   });
 });
 
-/** Every slide control on the screen, by its spoken name. */
-const slides = () =>
-  screen
-    .queryAllByRole('button', { name: /^Slide to / })
-    .map((node) => node.props.accessibilityLabel as string);
-
-const activate = (name: string) =>
-  fireEvent(screen.getByRole('button', { name }), 'accessibilityAction', {
-    nativeEvent: { actionName: 'activate' },
-  });
-
 async function showCheckedIn(radio: CheckInRadio) {
-  await render(
-    <CheckInRadioContext.Provider value={radio}>
-      <CheckInScreen />
-    </CheckInRadioContext.Provider>,
-  );
+  await renderCheckIn(radio);
   await screen.findByText(CHECKED_IN);
 }
 
@@ -249,8 +227,8 @@ describe('Check In while checked in (UI review 2026-12-04): one slide at a time'
     expect(screen.queryByText('Club stand')).toBeNull();
     expect(screen.getByRole('radio', { name: /^At a stand/ })).toBeSelected();
     expect(await screen.findByRole('radio', { name: /^Oak Ridge/ })).toBeSelected();
-    expect(slides()).toEqual([SLIDE_TO_CHECK_OUT]);
-    await activate(SLIDE_TO_CHECK_OUT);
+    expect(slideNames()).toEqual([SLIDE_TO_CHECK_OUT]);
+    await activateSlide(SLIDE_TO_CHECK_OUT);
     expect(radio.checkIns.checkOut).toHaveBeenCalledTimes(1);
     expect(radio.checkIns.checkIn).not.toHaveBeenCalled();
   });
@@ -261,29 +239,29 @@ describe('Check In while checked in (UI review 2026-12-04): one slide at a time'
     // The map sheet's row opens this under the same words (one shared CHANGE_MODE).
     expect(screen.getByText(CHANGE_MODE)).toBeTruthy();
     await fireEvent.press(await screen.findByRole('radio', { name: /^Pond Box/ }));
-    expect(slides()).toEqual([slideLabel(true, 'Pond Box')]);
-    await activate(slideLabel(true, 'Pond Box'));
+    expect(slideNames()).toEqual([slideLabel(true, 'Pond Box')]);
+    await activateSlide(slideLabel(true, 'Pond Box'));
     expect(radio.checkIns.checkIn).toHaveBeenCalledWith(
       expect.objectContaining({ mode: CheckInMode.Stand, standId: 2 }),
     );
     expect(radio.checkIns.checkOut).not.toHaveBeenCalled();
     // Back on the stand you are at: Check out again.
     await fireEvent.press(screen.getByRole('radio', { name: /^Oak Ridge/ }));
-    expect(slides()).toEqual([SLIDE_TO_CHECK_OUT]);
+    expect(slideNames()).toEqual([SLIDE_TO_CHECK_OUT]);
   });
 
   it('keeps Check out while a new mode is not complete; Pick a stand is in the list header', async () => {
     const radio = checkedInRadio('club', { mode: CheckInMode.Moving });
     await showCheckedIn(radio);
-    expect(slides()).toEqual([SLIDE_TO_CHECK_OUT]);
+    expect(slideNames()).toEqual([SLIDE_TO_CHECK_OUT]);
     await fireEvent.press(screen.getByRole('radio', { name: /^At a stand/ }));
     await screen.findByText('0.2 mi');
-    expect(slides()).toEqual([SLIDE_TO_CHECK_OUT]);
+    expect(slideNames()).toEqual([SLIDE_TO_CHECK_OUT]);
     // The hint is beside the list's heading, once.
     expect(screen.getAllByText('Pick a stand')).toHaveLength(1);
     // Right here, once the phone knows where it is: a new check-in, so Change mode.
     await fireEvent.press(screen.getByRole('radio', { name: /^Right here/ }));
-    expect(slides()).toEqual([slideLabel(true, null)]);
+    expect(slideNames()).toEqual([slideLabel(true, null)]);
   });
 
   it('says Not at a stand on the move or at a spot, with where', async () => {
@@ -292,7 +270,7 @@ describe('Check In while checked in (UI review 2026-12-04): one slide at a time'
       screen.getByRole('header', { name: `${CHECKED_IN} ${NOT_AT_A_STAND} On the move` }),
     ).toBeTruthy();
     expect(screen.getByRole('radio', { name: /^On the move/ })).toBeSelected();
-    expect(slides()).toEqual([SLIDE_TO_CHECK_OUT]);
+    expect(slideNames()).toEqual([SLIDE_TO_CHECK_OUT]);
   });
 
   it('shows Pick a stand once before checking in, beside the list and not under the slide', async () => {
@@ -300,7 +278,7 @@ describe('Check In while checked in (UI review 2026-12-04): one slide at a time'
     await fireEvent.press(screen.getByRole('radio', { name: /^At a stand/ }));
     await screen.findByText('0.2 mi');
     expect(screen.getAllByText('Pick a stand')).toHaveLength(1);
-    expect(slides()).toEqual(['Slide to check in']);
+    expect(slideNames()).toEqual(['Slide to check in']);
     expect(screen.getByRole('button', { name: 'Slide to check in' })).toBeDisabled();
   });
 });
@@ -346,11 +324,7 @@ describe('an occupied zone under Zone only (owner rule 2026-12-08): taken, as a 
   async function showZoned(checkIns: readonly HeardCheckIn[] = [samZoneOnly]) {
     const { radio, hear } = zonedRadio(checkIns);
     const onMessage = jest.fn();
-    await render(
-      <CheckInRadioContext.Provider value={radio}>
-        <CheckInScreen onMessage={onMessage} />
-      </CheckInRadioContext.Provider>,
-    );
+    await renderCheckIn(radio, { onMessage });
     await screen.findByText(WHERE_ARE_YOU_HUNTING);
     return { radio, hear, onMessage };
   }
@@ -405,7 +379,7 @@ describe('an occupied zone under Zone only (owner rule 2026-12-08): taken, as a 
     await act(() => hear([samZoneOnly]));
     await fireEvent.press(screen.getByRole('radio', { name: /^On the move/ }));
     expect(screen.queryByText(zoneTakenTitle('Creek Bottom'))).toBeNull();
-    await activate('Slide to check in');
+    await activateSlide('Slide to check in');
     expect(radio.checkIns.checkIn).toHaveBeenCalledWith(
       expect.objectContaining({ mode: CheckInMode.Moving }),
     );
