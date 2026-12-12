@@ -4,9 +4,7 @@ import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import { Construct } from 'constructs';
 import { lambdaEntry } from '../paths';
-
-/** Log retention for every log group in the project (owner rule: 14 days). */
-export const LOG_RETENTION = logs.RetentionDays.TWO_WEEKS;
+import { LOG_RETENTION } from '../retention';
 
 /**
  * esbuild settings shared by every Lambda bundle (and by the bundle test).
@@ -30,11 +28,13 @@ export interface NodeLambdaProps {
   readonly environment?: Record<string, string>;
   readonly timeout?: Duration;
   readonly memorySize?: number;
+  /** Caps the function's concurrency (and reserves it from the account's pool); unset by default. */
+  readonly reservedConcurrentExecutions?: number;
 }
 
 /**
  * The one way this project defines a Lambda: Node 24 on arm64 (cheapest), bundled by
- * esbuild, with its own log group capped at 14 days. No provisioned concurrency.
+ * esbuild, with its own log group capped at LOG_RETENTION (14 days). No provisioned concurrency.
  */
 export class NodeLambda extends Construct {
   readonly function: NodejsFunction;
@@ -54,6 +54,7 @@ export class NodeLambda extends Construct {
       architecture: lambda.Architecture.ARM_64,
       memorySize: props.memorySize ?? 256,
       timeout: props.timeout ?? Duration.seconds(10),
+      reservedConcurrentExecutions: props.reservedConcurrentExecutions,
       logGroup: this.logGroup,
       environment: props.environment ?? {},
       bundling: {

@@ -12,7 +12,8 @@ import { JOIN_PATH } from '@huntclub/shared/app';
 import { MAP_PACK_OBJECT, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import { OG_IMAGE } from '@huntclub/site/routes';
 import type { EnvConfig } from '../../config';
-import { LOG_RETENTION } from '../constructs/node-lambda';
+import { AccessLogBucket } from '../constructs/access-log-bucket';
+import { LOG_RETENTION } from '../retention';
 import {
   ADMIN_PREFIX,
   NOINDEX_HEADER,
@@ -123,6 +124,7 @@ export class WebStack extends Stack {
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: `${config.domainName} public site and club admin`,
+      ...new AccessLogBucket(this, 'AccessLogs').distributionLogging,
       domainNames: [config.domainName],
       certificate: acm.Certificate.fromCertificateArn(this, 'Certificate', config.certificateArn),
       defaultRootObject: 'index.html',

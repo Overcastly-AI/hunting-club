@@ -1,9 +1,12 @@
 /**
  * Guards over synthesized CloudFormation, run by the tests:
- * - cost: only pay-per-use services (CLAUDE.md "No always-on compute"), bounded logs,
+ * - cost: only pay-per-use services (CLAUDE.md "No always-on compute"), logs bounded by the
+ *   retention ceiling (src/retention.ts),
  *   and secrets in SSM Parameter Store (free) rather than Secrets Manager;
  * - ownership: the club table and Cognito pool belong to the external data stack.
  */
+
+import { LOG_RETENTION_CEILING_DAYS } from '../src/retention';
 
 /** Resource types that bill by the hour whether or not anyone uses them. */
 export const FORBIDDEN_RESOURCE_TYPES: readonly string[] = [
@@ -79,6 +82,11 @@ export function findCostViolations(template: CfnTemplate): string[] {
     }
     if (resource.Type === 'AWS::Logs::LogGroup' && props.RetentionInDays === undefined) {
       violations.push(`${id}: log group without retention`);
+    } else if (
+      resource.Type === 'AWS::Logs::LogGroup' &&
+      Number(props.RetentionInDays) > LOG_RETENTION_CEILING_DAYS
+    ) {
+      violations.push(`${id}: log group keeps logs past ${LOG_RETENTION_CEILING_DAYS} days`);
     }
     // Owner cost rule: secrets live in SSM Parameter Store (free), never Secrets Manager.
     if (resource.Type.startsWith('AWS::SecretsManager::')) {
