@@ -31,15 +31,12 @@ import {
   type OverlayId,
   type PlaceResult,
   acresText,
-  canAddProperty,
   checkZone,
   checkProperty,
   checkStand,
-  DELETE_CONFIRM,
   DRAW_SUBJECTS,
   drawReducer,
   drawTitle,
-  EDIT_MENU,
   EDIT_PILL,
   isPlaced,
   newStand,
@@ -47,22 +44,14 @@ import {
   polygonBounds,
   PROPERTY_ACRES,
   PROPERTY_NAME_LABEL,
-  PROPERTY_PROBLEMS,
-  propertyLabel,
   suggestedPropertyName,
   zonesOfProperty,
   snapDrawAction,
   zoneSnapTargets,
   suggestedZoneName,
-  zoneFindings,
-  fixThisZoneNote,
-  PUT_AT_CROSS,
   saveError,
-  STAND_PLACE_STEP,
   STAND_NOUN,
   isStandNameProblem,
-  STAND_TYPE_LABELS,
-  STAND_TYPES,
   standDraft,
   standDraftName,
   standEditTitle,
@@ -71,7 +60,6 @@ import {
   carryStand,
   dropStand,
   liftStand,
-  STAND_MENU_ACTIONS,
   STAND_MOVE,
   undoMove,
   UNDO_WINDOW_MS,
@@ -83,7 +71,6 @@ import {
   type Bounds,
   type DrawSubject,
   type StandDraft,
-  type StandType,
   propertyNamePlaces,
   propertyOfLabelId,
 } from '@huntclub/shared';
@@ -93,17 +80,7 @@ import {
   type CameraRef,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import {
-  Crosshair,
-  Move,
-  Pencil,
-  Pentagon,
-  Plus,
-  Trash2,
-  TriangleAlert,
-  Undo2,
-} from 'lucide-react-native';
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Text,
   useWindowDimensions,
@@ -113,7 +90,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OptionButtons } from '../../components/OptionButtons';
 import {
   MapGround,
   MapStyleThemeProvider,
@@ -145,26 +121,26 @@ import { adminToolsOpen } from '../entitlement';
 import { RefusedEdits } from '../RefusedEdits';
 import type { ClubPlan, PlanZone, PlanProperty, PlanStand } from '../store';
 import { editCopy } from './copy';
+import { DeleteStep } from './panels/DeleteStep';
+import { menuPanel } from './panels/menuPanel';
+import { movePanel } from './panels/movePanel';
+import { restPanel } from './panels/restPanel';
+import { standPanel } from './panels/standPanel';
 import { Cross } from './Cross';
 import { CornerHandles, DrawnShape, ShapeHandle, StandHandle, StandMarker } from './EditLayers';
 import {
   EditPill,
-  ErrorText,
-  HowText,
-  LabelText,
   openMapCross,
   PanelStatus,
   PanelTools,
   openMapPadding,
   PILL_BOTTOM,
   PillButton,
-  ProblemText,
   shapePanel,
-  Tool,
   type Panel,
 } from './ShapeTools';
 import type { MapFrame } from './useMapDrag';
-import { Alert, Button, TextField } from '../../ui';
+import { Button, TextField } from '../../ui';
 
 /**
  * What the admin is changing: one property, one stand or one zone (new or saved). A property has
@@ -218,10 +194,6 @@ const propertyEdit = (property: PlanProperty | undefined, suggestedName: string)
   acres: acresText(property?.acreage),
   draw: startDrawing(property?.boundary),
 });
-
-const TYPE_OPTIONS = STAND_TYPES.map((type) => STAND_TYPE_LABELS[type]);
-const typeOf = (label: string) =>
-  STAND_TYPES.find((type) => STAND_TYPE_LABELS[type] === label) as StandType;
 
 /**
  * The club map editor (club admins only; docs/DESIGN.md "Map chrome" 7: editing is its own
@@ -1054,277 +1026,6 @@ export function ClubMapEditor({
 /** The editor starts no downloads: nothing is in progress. */
 const NO_PROGRESS: Record<string, number> = {};
 
-/**
- * At rest: the one Add menu (docs/DESIGN.md "Map chrome" 7, as the web's "+ Add"): its button in
- * the peek raises the sheet to the menu, Add stand, Add zone and Add property (until the club has
- * as many as it may); then the club's properties and zones, each opening in its editor; and what
- * the last change did.
- */
-function restPanel(props: {
-  properties: readonly PlanProperty[];
-  zones: readonly PlanZone[];
-  message: string | null;
-  /** The last stand moved, while Undo is offered (beside the message). */
-  onUndo?: () => void;
-  busy: boolean;
-  /** This club's refused edits (RefusedEdits), above what the last change did. */
-  refused: ReactNode;
-  onMenu: () => void;
-  onProperty: (id: string) => void;
-  onAddProperty: () => void;
-  onAddStand: () => void;
-  onAddZone: () => void;
-  onZone: (id: string) => void;
-}): Panel {
-  const findings = zoneFindings(props.properties, props.zones);
-  return {
-    status: props.message ?? editCopy.restHow,
-    actions: (
-      <>
-        {props.onUndo ? (
-          <Tool
-            icon={Undo2}
-            label={STAND_MOVE.undo}
-            onPress={props.onUndo}
-            disabled={props.busy}
-            words
-          />
-        ) : null}
-        <Button
-          variant="outline"
-          icon={Plus}
-          label={EDIT_MENU.open.label}
-          spoken={EDIT_MENU.open.name}
-          onPress={props.onMenu}
-        />
-      </>
-    ),
-    body: (
-      <>
-        {props.refused}
-        {props.message ? (
-          <Alert variant="success" live>
-            {props.message}
-          </Alert>
-        ) : null}
-        <Menu>
-          <MenuRow icon={Plus} label={EDIT_MENU.addStand} onPress={props.onAddStand} />
-          <MenuRow icon={Plus} label={EDIT_MENU.addZone} onPress={props.onAddZone} />
-          {canAddProperty(props.properties.length) ? (
-            <MenuRow icon={Pentagon} label={EDIT_MENU.addProperty} onPress={props.onAddProperty} />
-          ) : null}
-        </Menu>
-        {canAddProperty(props.properties.length) ? null : (
-          <HowText>{PROPERTY_PROBLEMS.tooMany()}</HowText>
-        )}
-        {props.properties.length ? (
-          <>
-            <LabelText text={editCopy.properties} />
-            {props.properties.map((property) => (
-              <MenuRow
-                key={property.id}
-                icon={Pencil}
-                label={propertyLabel(property)}
-                spoken={EDIT_MENU.edit}
-                onPress={() => props.onProperty(property.id)}
-              />
-            ))}
-          </>
-        ) : null}
-        {props.zones.length ? (
-          <>
-            <LabelText text={editCopy.zones} />
-            {props.zones.map((zone) => {
-              // A zone saved before the zone rule that breaks it: kept, flagged for the admin.
-              const found = findings.get(zone.id);
-              return (
-                <View key={zone.id}>
-                  <MenuRow
-                    icon={found ? TriangleAlert : Pencil}
-                    label={zone.name}
-                    spoken={EDIT_MENU.edit}
-                    onPress={() => props.onZone(zone.id)}
-                  />
-                  {found ? <ProblemText text={fixThisZoneNote(found)} /> : null}
-                </View>
-              );
-            })}
-          </>
-        ) : null}
-      </>
-    ),
-  };
-}
-
-/** A held stand's menu (STAND_MENU_ACTIONS), its name in the peek's line and the pill. */
-const MENU_ICONS: Record<StandMenuAction, typeof Plus> = {
-  move: Move,
-  edit: Pencil,
-  delete: Trash2,
-};
-
-function menuPanel(props: { name: string; onAction: (action: StandMenuAction) => void }): Panel {
-  return {
-    status: STAND_MOVE.menu(props.name),
-    actions: STAND_MENU_ACTIONS.map((action) => (
-      <Tool
-        key={action}
-        icon={MENU_ICONS[action]}
-        label={STAND_MOVE.actions[action]}
-        onPress={() => props.onAction(action)}
-        words
-      />
-    )),
-    body: null,
-  };
-}
-
-/** Moving a stand with its menu's Move: drag it, tap the map, or Put at the cross. */
-function movePanel(props: { onPutAtCross: () => void; canPutAtCross: boolean }): Panel {
-  return {
-    status: STAND_MOVE.step,
-    actions: (
-      <Tool
-        icon={Crosshair}
-        label={PUT_AT_CROSS}
-        disabled={!props.canPutAtCross}
-        onPress={props.onPutAtCross}
-        words
-      />
-    ),
-    body: <HowText>{STAND_MOVE.how}</HowText>,
-  };
-}
-
-/** Placing a stand: the next step and Put at the cross at the peek; its name and type above. */
-function standPanel(props: {
-  draft: StandDraft;
-  onChange: (draft: StandDraft) => void;
-  onPutAtCross: () => void;
-  canPutAtCross: boolean;
-  onNameFocus: () => void;
-  nameError: string | null;
-  error: string | null;
-}): Panel {
-  const { draft } = props;
-  const placed = isPlaced(draft);
-  return {
-    status: placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced,
-    actions: (
-      <Tool
-        icon={Crosshair}
-        label={PUT_AT_CROSS}
-        disabled={!props.canPutAtCross}
-        onPress={props.onPutAtCross}
-        words
-      />
-    ),
-    body: (
-      <>
-        <HowText>{placed ? editCopy.standHow.placed : editCopy.standHow.unplaced}</HowText>
-        <TextField
-          label={editCopy.standName}
-          value={draft.name}
-          maxLength={PLACE_NAME_MAX}
-          onFocus={props.onNameFocus}
-          onChangeText={(name) => props.onChange({ ...draft, name })}
-          {...(props.nameError ? { error: props.nameError } : {})}
-        />
-        <LabelText text={editCopy.standType} />
-        <OptionButtons
-          options={TYPE_OPTIONS}
-          selected={STAND_TYPE_LABELS[draft.type]}
-          onPress={(label) => props.onChange({ ...draft, type: typeOf(label) })}
-        />
-        <ErrorText error={props.error} />
-      </>
-    ),
-  };
-}
-
-/**
- * A saved stand's or zone's Delete: Delete stand (or zone), then a confirm step that names what
- * goes, Delete it or Keep it (DELETE_CONFIRM, the web's DeleteConfirm words).
- */
-function DeleteStep(props: {
-  noun: string;
-  name: string;
-  busy: boolean;
-  onDelete: () => void;
-  /** Opens at the confirm step (a stand's menu's Delete). */
-  confirming?: boolean;
-}) {
-  const styles = useStyles();
-  const [confirming, setConfirming] = useState(props.confirming ?? false);
-  const label = DELETE_CONFIRM.action(props.noun);
-  const disabled = props.busy ? { disabled: true } : {};
-  if (!confirming)
-    return (
-      <View style={styles.confirmActions}>
-        {/* Filled destructive is for the confirm step only (redesign spec 1.2). */}
-        <Button
-          variant="outline"
-          icon={Trash2}
-          label={label}
-          onPress={() => setConfirming(true)}
-          {...disabled}
-        />
-      </View>
-    );
-  return (
-    <View style={styles.confirm} accessibilityRole="alert">
-      <ProblemText text={DELETE_CONFIRM.question(props.noun, props.name)} />
-      <View style={styles.confirmActions}>
-        <Button
-          variant="destructive"
-          icon={Trash2}
-          label={label}
-          onPress={props.onDelete}
-          {...disabled}
-        />
-        <Button
-          variant="outline"
-          label={DELETE_CONFIRM.keep}
-          onPress={() => setConfirming(false)}
-          {...disabled}
-        />
-      </View>
-    </View>
-  );
-}
-
-/** The Add menu's rows, named as its button is. */
-function Menu({ children }: { children: ReactNode }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.menu} accessibilityRole="menu" accessibilityLabel={EDIT_MENU.open.name}>
-      {children}
-    </View>
-  );
-}
-
-/** One row of the resting sheet: a menu item or a saved area, a full-width 48 px button. */
-function MenuRow(props: {
-  icon: typeof Plus;
-  label: string;
-  /**
-   * Its spoken name when it is not the label alone, built from the label so the spoken name
-   * always holds what the row shows (WCAG 2.5.3, as on the web): "Edit North 40".
-   */
-  spoken?: (label: string) => string;
-  onPress: () => void;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      icon={props.icon}
-      label={props.label}
-      {...(props.spoken ? { spoken: props.spoken(props.label) } : {})}
-      onPress={props.onPress}
-    />
-  );
-}
-
 const useStyles = makeUiStyles((ui) => ({
   root: { flex: 1, overflow: 'hidden' },
   refused: { padding: spacing.lg, gap: spacing.md },
@@ -1332,7 +1033,4 @@ const useStyles = makeUiStyles((ui) => ({
   stack: { position: 'absolute' },
   legend: { position: 'absolute' },
   body: { ...uiText('body'), color: ui.colors.foreground },
-  menu: { gap: spacing.xs },
-  confirm: { gap: spacing.sm },
-  confirmActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 }));
