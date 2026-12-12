@@ -8,7 +8,7 @@
 // hash of the account's id (userHash, HMAC-SHA256 under a key the owner keeps in SSM) only. The
 // app never sends any of this: free users never call our backend.
 import { z } from 'zod';
-import { InviteRoleSchema } from './enums';
+import { InviteRoleSchema } from './enumSchemas';
 import { idSchema, timestampSchema } from './fields';
 import { SITE_ANALYTICS_RETENTION_MS } from './siteAnalytics';
 
