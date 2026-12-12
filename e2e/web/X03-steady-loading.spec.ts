@@ -4,29 +4,10 @@
 // page opened from the nav puts focus on its heading, ringed only for a keyboard user. Nothing to
 // click to watch a page load: the budget is 0 / 0 (the focus check's clicks are its own).
 import { ADMIN_PAGES, ADMIN_PATH, adminPageHash, type AdminPagePath } from '@huntclub/shared/app';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { DEMO_PARAM } from '../../web/src/kit/routes';
 import { expect, jobTitle, test } from '../fixtures';
-
-/** Layout shift a page may add as it lands (web.dev's good CLS is under 0.1). */
-const SHIFT_MAX = 0.02;
-
-/** Adds up the page's layout shifts from its first paint (none after input). */
-const watchShifts = (page: Page) =>
-  page.addInitScript(() => {
-    const total = { value: 0 };
-    (window as unknown as { shifts: typeof total }).shifts = total;
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries() as (PerformanceEntry & {
-        value: number;
-        hadRecentInput: boolean;
-      })[])
-        if (!entry.hadRecentInput) total.value += entry.value;
-    }).observe({ type: 'layout-shift', buffered: true });
-  });
-
-const shifted = (page: Page) =>
-  page.evaluate(() => (window as unknown as { shifts: { value: number } }).shifts.value);
+import { SHIFT_MAX, shifted, watchShifts } from '../layoutShift';
 
 const boxOf = async (target: Locator) => {
   const box = (await target.boundingBox())!;
