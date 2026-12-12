@@ -34,6 +34,10 @@ export const API_PATHS = {
   billingPortal: '/clubs/:clubId/billing-portal',
   /** A street address for the club's map, through the Census (geocode.ts; `?q=` the address). */
   geocode: '/clubs/:clubId/geocode',
+  /** Whether the caller is an operator (the product owner): the web's Operator area shows. */
+  operatorMe: '/operator/me',
+  /** Operators only: the site's contact messages, newest first (`?cursor=` the next page). */
+  operatorContactMessages: '/operator/contact-messages',
 } as const;
 
 export type ApiPath = (typeof API_PATHS)[keyof typeof API_PATHS];

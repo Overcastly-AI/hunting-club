@@ -23,7 +23,7 @@ export {
   type Handler,
   headerOf,
 } from './http';
-export { readSecureParameter } from './secrets';
+export { operatorSubsFromParameter, readOptionalParameter, readSecureParameter } from './secrets';
 export { createSiteForms, siteFormFailure, type SiteFormsDeps } from './siteForms';
 export { siteFormStoreForTable } from '@huntclub/club-data';
 export { createStripeWebhook, type StripeWebhookDeps, type ThinEvent } from './stripeWebhook';

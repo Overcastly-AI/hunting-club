@@ -12,6 +12,7 @@ import {
   fakeTokens,
   sampleData,
   type FakeClubData,
+  sampleContactMessages,
 } from '../testing/fakeClubApi';
 
 export const DEMO_SCENARIOS = [
@@ -35,6 +36,8 @@ export const DEMO_SCENARIOS = [
   'member',
   'memberOneStand',
   'memberFiveStands',
+  'operator',
+  'operatorEmpty',
 ] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
@@ -195,6 +198,15 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
       break;
     case 'signedOut':
     case 'loading':
+      break;
+    case 'operator':
+      // The product owner's account (also a club admin): the Operator area and its messages.
+      data.operator = true;
+      data.contactMessages = sampleContactMessages(now);
+      break;
+    case 'operatorEmpty':
+      data.operator = true;
+      data.contactMessages = [];
       break;
     case 'alone':
       // Only the signed-in admin: the roster's empty state.

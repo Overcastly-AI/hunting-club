@@ -13,6 +13,7 @@ import * as harvests from './repository/harvests';
 import * as invites from './repository/invites';
 import * as mapPacks from './repository/mapPacks';
 import * as members from './repository/members';
+import * as operator from './repository/operator';
 import * as places from './repository/places';
 import * as properties from './repository/properties';
 import * as zones from './repository/zones';
@@ -78,6 +79,9 @@ const OPERATIONS = {
   getStripeEvent: billing.getStripeEvent,
 
   seedPlans: billing.seedPlans,
+
+  getOperatorStatus: operator.getOperatorStatus,
+  listContactMessages: operator.listContactMessages,
 };
 
 type Operations = typeof OPERATIONS;
@@ -95,12 +99,12 @@ export function createClubData(options: ClubDataOptions): ClubData {
 }
 
 /**
- * Production: the club data layer on a real table, with the default AWS credentials, and the
- * map pack files' store where the Lambda deletes packs (the club API).
+ * Production: the club data layer on a real table, with the default AWS credentials, the map
+ * pack files' store where the Lambda deletes packs, and the operator allow-list (the club API).
  */
 export function clubDataForTable(
   tableName: string,
-  options: Pick<ClubDataOptions, 'packFiles'> = {},
+  options: Pick<ClubDataOptions, 'packFiles' | 'operators'> = {},
 ): ClubData {
   const client = DynamoDBDocumentClient.from(new DynamoDBClient({}), DOCUMENT_CLIENT_OPTIONS);
   return createClubData({ ...options, client, tableName });
@@ -108,7 +112,24 @@ export function clubDataForTable(
 
 export { seedDevClub, UAT_CLUB, type DevSeedInput, type DevSeedResult } from './seed/devClub';
 export { ANONYMOUS, SERVICE, userActor, type Actor } from './actor';
-export { POLICIES, can, isActiveMembership, type Access, type Policy } from './authz';
+export {
+  POLICIES,
+  can,
+  isActiveMembership,
+  isInternalClub,
+  isOperator,
+  type Access,
+  type OperatorClaims,
+  type Policy,
+} from './authz';
+export {
+  cachedOperatorSubs,
+  NO_OPERATORS,
+  OPERATOR_LIST_CACHE_MS,
+  parseOperatorSubs,
+  type OperatorListOptions,
+  type OperatorSubs,
+} from './operators';
 export { DOCUMENT_CLIENT_OPTIONS, type ClubDataOptions } from './db';
 export { ClubDataError, isClubDataError } from './errors';
 export { invalidMessage, validate } from './repository/common';

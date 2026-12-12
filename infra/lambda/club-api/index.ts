@@ -10,6 +10,7 @@ import {
   mapPackFileStore,
   mapPackStarter,
   missingEnv,
+  operatorSubsFromParameter,
   parseStripePrices,
   readSecureParameter,
   type FunctionUrlEvent,
@@ -42,8 +43,10 @@ const run = lazyHandler(() =>
     let signer: Promise<EntitlementSigner> | undefined;
     return createClubApi({
       // Deleting a pack, its property or its club removes its files under packs/.
+      // The operator allow-list is read from SSM on first use and cached per container.
       data: clubDataForTable(env(API_ENV.tableName), {
         packFiles: mapPackFileStore(env(API_ENV.mapPackBucket)),
+        operators: operatorSubsFromParameter(env(API_ENV.operatorSubsParam)),
       }),
       verifier: cognitoVerifier({
         userPoolId: env(API_ENV.userPoolId),

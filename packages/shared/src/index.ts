@@ -15,6 +15,7 @@ export * from './clubChoice';
 export * from './clubSettings';
 export * from './api';
 export * from './apiPaths';
+export * from './operator';
 export * from './apiClient';
 export * from './memberActions';
 export * from './cloud';

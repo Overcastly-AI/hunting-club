@@ -64,6 +64,8 @@ export const ADMIN_PAGES = {
   harvests: 'Harvests',
   maps: 'Map packs',
   billing: 'Billing',
+  /** Operators only (the product owner): shown once the club API says the account is one. */
+  operator: 'Operator',
 } as const;
 export type AdminPagePath = keyof typeof ADMIN_PAGES;
 

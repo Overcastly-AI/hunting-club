@@ -28,6 +28,7 @@ import {
   subscriptionState,
 } from '../billing';
 import { ERROR_STATUS } from '../errors';
+import { operatorSubsFromParameter } from '../secrets';
 import { geocodeAddress, type GeocodeFetch } from '../geocode';
 import { matchRoute, PARAM_SCHEMAS, type Route, routesFor, runRoute } from '../router';
 import { TEST_STRIPE_PRICES, testSubscriptionItem } from '../testing/stripe';
@@ -193,6 +194,11 @@ describe('subscriptionState', () => {
     expect(state({})).toMatchObject({ cancelAtPeriodEnd: false });
     expect(state({ cancel_at_period_end: true })).toMatchObject({ cancelAtPeriodEnd: true });
     expect(state({ cancel_at: 200 })).toMatchObject({ cancelAtPeriodEnd: true });
+  });
+
+  it("keeps Stripe's livemode, which marks a test-mode club internal", () => {
+    expect(state({ livemode: false })).toMatchObject({ livemode: false });
+    expect(state({ livemode: true })).toMatchObject({ livemode: true });
   });
 
   it('ignores subscriptions without our club metadata', () => {
@@ -437,4 +443,34 @@ describe('club API bodies are parsed at the boundary (never reaching club data)'
       expect(reached).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('operatorSubsFromParameter', () => {
+  const OWNER = '00000000-0000-4000-8000-0000000000aa';
+
+  it('is nobody when no parameter is named, without reading SSM', async () => {
+    const read = jest.fn(async () => OWNER);
+    expect((await operatorSubsFromParameter('', read)()).size).toBe(0);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reads the named parameter once and caches it', async () => {
+    const read = jest.fn(async () => `${OWNER},`);
+    const subs = operatorSubsFromParameter('/hunt-club-mesh/dev/operator-subs', read);
+    expect([...(await subs())]).toEqual([OWNER]);
+    await subs();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith('/hunt-club-mesh/dev/operator-subs');
+  });
+
+  it('fails closed on a read error, logging only its name', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const denied = Object.assign(new Error(`no access for ${OWNER}`), { name: 'AccessDenied' });
+    const subs = operatorSubsFromParameter('/p', async () => Promise.reject(denied));
+    expect((await subs()).size).toBe(0);
+    const logged = log.mock.calls.flat().join('\n');
+    expect(logged).toContain('AccessDenied');
+    expect(logged).not.toContain(OWNER);
+    log.mockRestore();
+  });
 });

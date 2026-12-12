@@ -167,5 +167,8 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     getTrialAvailable: async () =>
       (await withClub((id) => client.getSubscription(id))).trialAvailable ?? true,
     openBillingPortal: async () => (await changeClub((id) => client.openBillingPortal(id))).url,
+    // Not about a club: an operator may run none.
+    isOperator: async () => (await client.getOperatorStatus()).operator,
+    listContactMessages: (cursor) => client.listContactMessages(cursor),
   };
 }

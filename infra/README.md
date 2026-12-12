@@ -34,7 +34,25 @@ Select an environment with `-c env=<name>` (default `dev`).
 - Bootstrap the account once: `cdk bootstrap aws://054825383623/us-east-1`.
 - Stripe secrets are SSM Parameter Store SecureString parameters (standard tier, default `aws/ssm` key; values never in the repo). Dev is set up in Stripe test mode: `/hunt-club-mesh/dev/stripe-api-key` and `/hunt-club-mesh/dev/stripe-webhook-secret` (both version 1), a thin-event destination `ed_test_61VskyCDYTGqt36U616TW1LTMvSQB7bvmBRFLjGXwFfE` pointing at `StripeWebhookUrl`, and the test Price ids in `config/dev.ts` (`stripe.prices`).
 - Entitlement signing key: `/hunt-club-mesh/<env>/entitlement-signing-key`, SSM SecureString holding an Ed25519 private key as PKCS#8 PEM (`openssl genpkey -algorithm ed25519`). The club API signs club entitlements with it; its public key (base64url, the JWK `x`) goes in `entitlementKeys` of that environment in `packages/shared/src/cloud.ts`, which phones trust. Until both exist, entitlements go unsigned and club features stay closed on phones.
+- Operator allow-list (optional): `/hunt-club-mesh/<env>/operator-subs`, a plain String or StringList (not a secret, but kept out of the repo) of the Cognito `sub`s whose accounts are operators (the product owner; club-data `isOperator`). See [Operator access](#operator-access).
 - Universal links: the Apple Team ID (`APPLE_TEAM_ID` in `@huntclub/shared/app`) is set, so dev publishes `apple-app-site-association`. Android: add the signing SHA-256 fingerprints to `config/dev.ts`; until then no `assetlinks.json` is published.
+
+## Operator access
+
+An operator (the product owner) sees the web admin's Operator area (the site's contact messages, and later product metrics) and may call the club API's `/operator/*` routes; everyone else gets 403 there and never sees the area. This is not a Cognito group or attribute (the user pool belongs to `HuntClubMeshDataDev` and is not changed): the club API checks the caller's verified `sub` against an allow-list in SSM Parameter Store, which CDK never creates.
+
+```sh
+# The account's sub: the "sub" of its Cognito access token, or
+#   aws cognito-idp admin-get-user --user-pool-id <pool id> --username <email> --query 'UserAttributes[?Name==`sub`].Value' --output text
+aws ssm put-parameter --name /hunt-club-mesh/dev/operator-subs --type StringList \
+  --value 00000000-0000-4000-8000-000000000000 --overwrite
+# More than one operator: a comma list, e.g. --value <sub-1>,<sub-2>
+```
+
+- The club API Lambda may only `ssm:GetParameter` that one parameter (`CLUB_API_CONFIG` in `config/types.ts`; its name comes to the Lambda as `OPERATOR_SUBS_PARAM`).
+- Each Lambda container reads it at first use and keeps it for 5 minutes (`OPERATOR_LIST_CACHE_MS`), so a change takes up to 5 minutes. Missing or empty: nobody is an operator and nothing errors; a failed read (e.g. access denied) is logged by error name only and also means nobody, until the next read.
+- To remove an operator, put the list without their sub (or `aws ssm delete-parameter --name /hunt-club-mesh/dev/operator-subs` for nobody).
+- Clubs whose creator is an operator, and clubs on a Stripe test-mode subscription (`livemode` false, kept on the subscription from the webhook), count as internal and are left out of product metrics (`isInternalClub`).
 
 ## Deploying dev
 

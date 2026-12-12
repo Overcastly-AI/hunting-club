@@ -27,6 +27,7 @@ import { keys } from '../items';
 import type { PackFileStore } from '../packFiles';
 import { CLUB_STANDARD_PLAN_ID } from '../plans';
 import { createTableInput } from '../localTable';
+import { createSiteFormStore, type SiteFormStore } from '../siteForms';
 
 export const DYNAMODB_ENDPOINT = process.env.DYNAMODB_ENDPOINT ?? 'http://localhost:8000';
 
@@ -104,6 +105,8 @@ export class World {
   readonly packFiles = new MemoryPackFiles();
   readonly raw: DynamoDBDocumentClient;
   readonly data: ClubData;
+  /** The operator allow-list's subs (makeOperator adds one); empty: nobody is an operator. */
+  readonly operatorSubs = new Set<string>();
   private readonly users = new Map<string, string>();
   private readonly clubs = new Map<string, string>();
   private readonly properties = new Map<string, string>();
@@ -120,6 +123,23 @@ export class World {
       tableName,
       now: this.clock.now,
       packFiles: this.packFiles,
+      operators: () => Promise.resolve(this.operatorSubs),
+    });
+  }
+
+  /** Puts the test user on the operator allow-list. */
+  makeOperator(name: string): Actor {
+    this.operatorSubs.add(this.user(name));
+    return this.as(name);
+  }
+
+  /** The public site's form store on this world's table and clock (the site-forms Lambda's). */
+  siteForms(newId?: () => string): SiteFormStore {
+    return createSiteFormStore({
+      client: this.raw,
+      tableName: this.tableName,
+      now: this.clock.now,
+      ...(newId ? { newId } : {}),
     });
   }
 

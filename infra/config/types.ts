@@ -46,6 +46,8 @@ export const API_ENV = {
   /** The tile bucket (TileJSON copy, our archives) and the tile host's https origin. */
   tileBucket: 'TILE_BUCKET',
   tileHost: 'TILE_HOST',
+  /** Name of the operator allow-list's SSM parameter (configParameterName 'operatorSubs'). */
+  operatorSubsParam: 'OPERATOR_SUBS_PARAM',
 } as const;
 
 /**
@@ -62,9 +64,32 @@ export const tileBucketName = (config: Pick<EnvConfig, 'name' | 'account'>): str
 export const tileUploadRoleName = (config: Pick<EnvConfig, 'name'>): string =>
   `${PROJECT}-tiles-upload-${config.name}`;
 
-/** SSM parameter name for a secret: `/hunt-club-mesh/<env>/<name>` (owner decision 2026-11-26). */
+/** Every SSM parameter of an environment: `/hunt-club-mesh/<env>/<slug>` (owner decision 2026-11-26). */
+const parameterPath = (env: string, slug: string) => `/${PROJECT}/${env}/${slug}`;
+
+/** SSM parameter name for a secret: `/hunt-club-mesh/<env>/<name>`. */
 export function secretParameterName(env: string, key: SecretKey): string {
-  return `/${PROJECT}/${env}/${SECRET_SLUGS[key]}`;
+  return parameterPath(env, SECRET_SLUGS[key]);
+}
+
+/**
+ * Plain (not secret) settings a Lambda reads from SSM Parameter Store: String or StringList
+ * parameters created outside CDK (values stay out of the repo; infra/README.md says how).
+ * - operatorSubs: the Cognito subs of the operator (product owner) accounts, club-data
+ *   isOperator. Missing or empty: nobody is an operator.
+ */
+export type ConfigParameterKey = 'operatorSubs';
+
+const CONFIG_PARAMETER_SLUGS: Record<ConfigParameterKey, string> = {
+  operatorSubs: 'operator-subs',
+};
+
+/** Plain settings the club API reads (the operator allow-list). */
+export const CLUB_API_CONFIG: readonly ConfigParameterKey[] = ['operatorSubs'];
+
+/** SSM parameter name for a plain setting, e.g. `/hunt-club-mesh/dev/operator-subs`. */
+export function configParameterName(env: string, key: ConfigParameterKey): string {
+  return parameterPath(env, CONFIG_PARAMETER_SLUGS[key]);
 }
 
 /** The Lambdas behind public (authType NONE) Function URLs, api-stack.ts. */
