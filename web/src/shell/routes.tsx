@@ -1,4 +1,11 @@
-import { ClipboardList, CreditCard, Map as MapIcon, Users, type LucideIcon } from 'lucide-react';
+import {
+  ClipboardList,
+  CreditCard,
+  Map as MapIcon,
+  Settings,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { ADMIN_PAGES, adminPageHash, type AdminPagePath } from '@huntclub/shared/app';
 import { lazy, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
@@ -8,6 +15,9 @@ import { STAND_ICON_COMPONENTS } from '../components/standIcons';
 
 // Each admin page loads on first visit (the roster also pulls in the mesh codec and QR encoder).
 const MyClub = lazy(() => import('../pages/MyClub').then((m) => ({ default: m.MyClub })));
+const ClubSettings = lazy(() =>
+  import('../pages/ClubSettings').then((m) => ({ default: m.ClubSettings })),
+);
 const Roster = lazy(() => import('../pages/Roster').then((m) => ({ default: m.Roster })));
 const StandsAndZones = lazy(() =>
   import('../pages/StandsAndZones').then((m) => ({ default: m.StandsAndZones })),
@@ -25,6 +35,11 @@ export interface AdminPage {
   icon: LucideIcon;
   /** On phones the page sits in the More sheet, not in the tab bar. */
   inMore?: boolean;
+  /**
+   * In the More sheet, the row under the club's own (Club settings), not in its list of pages.
+   * Implies `inMore`.
+   */
+  clubRow?: boolean;
   /** In the sidebar's Account group (the rest are in its Club group). */
   account?: boolean;
   /** The map is the page: no content column or padding (the page lays itself out). */
@@ -40,7 +55,7 @@ export interface AdminPage {
 /**
  * Pages reachable once signed in, in navigation order (hash routes: no server rewrites): the
  * sidebar's Club group, then its Account group.
- * My club is the map; Stands and zones wears the tree stand's icon (TreePine, as in the mockups);
+ * My club is the map, with Club settings (the gear) under it; Stands and zones wears the tree stand's icon (TreePine, as in the mockups);
  * Harvests is ClipboardList, never Crosshair.
  */
 export const PAGES = [
@@ -51,6 +66,15 @@ export const PAGES = [
     icon: MapIcon,
     bleed: true,
     render: (api: ClubApi) => <MyClub api={api} />,
+  },
+  {
+    path: 'settings',
+    skeleton: 'settings',
+    label: ADMIN_PAGES.settings,
+    icon: Settings,
+    inMore: true,
+    clubRow: true,
+    render: (api: ClubApi) => <ClubSettings api={api} />,
   },
   {
     path: 'roster',

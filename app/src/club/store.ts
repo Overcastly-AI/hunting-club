@@ -48,6 +48,8 @@ export type LocalClub = {
   syncedAt: number | null;
   /** Overdue grace time the club admin set (minutes). */
   graceMinutes: number;
+  /** The club's LoRa region code (e.g. US), from its last sync; null before one. */
+  region: string | null;
   /** The club's location policy as this phone last learned it (sync, Club QR code, the mesh). */
   locationPolicy: LocationPolicy;
   /** Show my exact location, the hunter's own choice for this club under Zone only. */
@@ -272,6 +274,7 @@ type ClubRow = {
   pending_invite: string | null;
   synced_at: number | null;
   overdue_grace_minutes: number;
+  region: string | null;
   location_policy: LocationPolicy | null;
   show_exact_location: number;
 };
@@ -283,7 +286,7 @@ export async function loadClubs(
 ): Promise<LocalClub[]> {
   const rows = await db.getAllAsync<ClubRow>(
     `SELECT id, name, my_user_id, my_role, entitlement_token, pending_invite, synced_at,
-            overdue_grace_minutes, location_policy, show_exact_location
+            overdue_grace_minutes, region, location_policy, show_exact_location
      FROM groups WHERE kind = 'club' ORDER BY name, id`,
   );
   return rows.map((r) => ({
@@ -295,6 +298,7 @@ export async function loadClubs(
     pendingInvite: r.pending_invite !== null,
     syncedAt: r.synced_at,
     graceMinutes: r.overdue_grace_minutes,
+    region: r.region,
     locationPolicy: r.location_policy ?? DEFAULT_LOCATION_POLICY,
     showExact: r.show_exact_location === 1,
   }));

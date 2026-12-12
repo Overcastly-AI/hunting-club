@@ -17,7 +17,13 @@ import {
   sheetHandle,
 } from '../map/classes';
 import { useStoredMapStyle, useStoredSurfaceTheme } from '../map/basemap';
-import { PAGE_COLUMN, PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shell/layout';
+import {
+  PAGE_COLUMN,
+  PAGE_GUTTERS,
+  PLACES_GRID,
+  PLACES_MAP_PANE,
+  SETTINGS_COLUMN,
+} from '../shell/layout';
 
 /**
  * What the placeholder looks like, matching the page it stands in for: a page heading and
@@ -25,7 +31,7 @@ import { PAGE_COLUMN, PAGE_GUTTERS, PLACES_GRID, PLACES_MAP_PANE } from '../shel
  * (`stats`), My club's view (`club`: its map under the sheet's header row, or beside the side
  * panel), the club panel's Needs you rows (`panel`), Stands and zones' header and cards beside
  * its map (`places`) or its cards alone under the page's own header (`placesCards`), or Billing's
- * plan card beside its invoices (`billing`).
+ * plan card beside its invoices (`billing`), or Club settings' column of cards (`settings`).
  */
 export const LOADING_LAYOUTS = [
   'page',
@@ -36,6 +42,7 @@ export const LOADING_LAYOUTS = [
   'places',
   'placesCards',
   'billing',
+  'settings',
 ] as const;
 export type LoadingLayout = (typeof LOADING_LAYOUTS)[number];
 
@@ -205,6 +212,14 @@ function Shapes(props: { layout: LoadingLayout }) {
           </div>
           <TableShape />
         </>
+      );
+    case 'settings':
+      return (
+        <div data-shape="settings" className={SETTINGS_COLUMN}>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} data-shape="card" className="h-40 rounded-lg" />
+          ))}
+        </div>
       );
     case 'page':
       return (

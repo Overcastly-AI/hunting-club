@@ -1,7 +1,8 @@
 /**
- * A club admin's map edits in the app: adding, redrawing, renaming and deleting properties (and
- * typing a property's deeded acreage), adding, moving, renaming and deleting stands, and adding,
- * redrawing, renaming and deleting zones. Every edit works offline, as a rename does (nameSync.ts): it is saved on the phone at once (so
+ * A club admin's edits in the app: adding, redrawing, renaming and deleting properties (and
+ * typing a property's deeded acreage), adding, moving, renaming and deleting stands, adding,
+ * redrawing, renaming and deleting zones, and the club's own details (Edit club: its name, radio
+ * region and overdue grace; queueClubDetails). Every edit works offline, as a rename does (nameSync.ts): it is saved on the phone at once (so
  * the map shows it) and queued in the club outbox (outbox.ts), each newer edit of the same line
  * stand or zone replacing the one waiting. The club sync sends the queue through the shared club API
  * client before it downloads the club, and lays any edit still waiting back over what it
@@ -24,6 +25,7 @@ import {
   type PropertyFields,
   type ZoneCreate,
   type ClubApiClient,
+  type ClubDetails,
   type Polygon,
   type StandCreate,
   type StandType,
@@ -42,12 +44,13 @@ import {
 import type { OutboxKind } from './outboxKinds';
 import { isRefusal, recordRefusal, type EditKind, type RefusedEdit } from './refusals';
 
-/** The map edits in the outbox (the name has its own sender, nameSync.ts). */
+/** The admin's edits in the outbox (the name has its own sender, nameSync.ts). */
 const EDIT_KINDS = [
   'propertyLine',
   'property',
   'stand',
   'zone',
+  'club',
 ] as const satisfies readonly EditKind[];
 
 /** A stand's fields as the editor saves them (what the shared stand schema passed). */
@@ -60,6 +63,8 @@ export type ZoneFields = Pick<ZoneCreate, 'name' | 'boundary' | 'propertyId'>;
 
 /** The club's one line, as an app from before properties queued it (still sent if it waits). */
 type LineEdit = { boundary: Polygon };
+/** The club's own details, all three at once (checkClubDetails passed them). */
+type ClubDetailsEdit = { fields: ClubDetails };
 /** Not in the cloud yet: the club API creates it, under its id here (sendPlace). */
 type Pending = { create: boolean };
 /**
@@ -102,6 +107,8 @@ export function renumberingOf(
   return { stands: of('stand'), zones: of('zone') };
 }
 
+/** The club's details: one row per club, each edit replacing the one waiting. */
+const clubDetailsKey = (clubId: string) => `club:${clubId}`;
 const propertyKey = (clubId: string, propertyId: string) => `property:${clubId}:${propertyId}`;
 const standKey = (clubId: string, standId: string) => `stand:${clubId}:${standId}`;
 const zoneKey = (clubId: string, zoneId: string) => `zone:${clubId}:${zoneId}`;
@@ -133,6 +140,44 @@ async function queuePlace<E extends Pending>(
     await putInOutbox<E>(tx, { key, kind: place.kind, clubId: place.clubId, payload: edit }, now);
   });
   return { id, key };
+}
+
+/**
+ * Saves the club's details on the phone at once (the Club tab, the map and the radio's club show
+ * the new name) and queues them for the club, replacing any still waiting. Works offline; the
+ * club sync sends them (sendQueuedEdits). Returns the outbox key.
+ */
+export async function queueClubDetails(
+  db: SqlDatabase,
+  clubId: string,
+  fields: ClubDetails,
+  now: number,
+): Promise<string> {
+  const key = clubDetailsKey(clubId);
+  await db.withTransactionAsync(async (tx) => {
+    await applyClubDetails(tx, clubId, { fields }, now);
+    await putInOutbox<ClubDetailsEdit>(tx, { key, kind: 'club', clubId, payload: { fields } }, now);
+  });
+  return key;
+}
+
+/** The club's details on the phone. */
+async function applyClubDetails(
+  db: SqlStatements,
+  clubId: string,
+  edit: ClubDetailsEdit,
+  now: number,
+): Promise<void> {
+  const { name, region, overdueGraceMinutes } = edit.fields;
+  await db.runAsync(
+    `UPDATE groups SET name = ?, region = ?, overdue_grace_minutes = ?, updated_at = ?
+     WHERE id = ? AND kind = 'club'`,
+    name,
+    region,
+    overdueGraceMinutes,
+    now,
+    clubId,
+  );
 }
 
 /** Saves a stand on the phone and queues it (a new one with no `standId`: queuePlace). */
@@ -344,6 +389,10 @@ export async function sendQueuedEdits(
         // The club API saves it as the club's first property's line.
         await api.updateClub(clubId, { boundary: (entry.payload as LineEdit).boundary });
         await removeFromOutbox(db, entry);
+      } else if (entry.kind === 'club') {
+        // The club's own details: the club update path, as the web's Club settings sends them.
+        await api.updateClub(clubId, (entry.payload as ClubDetailsEdit).fields);
+        await removeFromOutbox(db, entry);
       } else if (entry.kind === 'property') {
         const ids = await sendProperty(db, api, clubId, entry as OutboxEntry<PropertyEdit>);
         if (ids) renumbered.push({ clubId, kind: 'property', ...ids });
@@ -402,7 +451,7 @@ function refusedEdit(
 ): Pick<RefusedEdit, 'key' | 'clubId' | 'kind' | 'deleted' | 'name'> {
   const base = { key: entry.key, clubId, kind: entry.kind as EditKind };
   if (entry.kind === 'propertyLine') return { ...base, deleted: false, name: null };
-  const edit = entry.payload as StandEdit | ZoneEdit | PropertyEdit;
+  const edit = entry.payload as StandEdit | ZoneEdit | PropertyEdit | ClubDetailsEdit;
   if ('fields' in edit) return { ...base, deleted: false, name: edit.fields.name };
   return { ...base, deleted: true, name: edit.name ?? null };
 }
@@ -516,6 +565,8 @@ export async function reapplyQueuedEdits(db: SqlDatabase, now: number): Promise<
   for (const entry of await loadOutbox(db, EDIT_KINDS)) {
     if (!entry.clubId) continue;
     if (entry.kind === 'propertyLine') await applyLine(db, entry.clubId, entry.payload as LineEdit);
+    else if (entry.kind === 'club')
+      await applyClubDetails(db, entry.clubId, entry.payload as ClubDetailsEdit, now);
     else if (entry.kind === 'property')
       await applyProperty(db, entry.clubId, entry.payload as PropertyEdit, now);
     else if (entry.kind === 'stand')

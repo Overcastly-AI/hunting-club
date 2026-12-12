@@ -9,6 +9,7 @@ describe('club admin links', () => {
   it('names every admin page and links each by its hash path', () => {
     expect(Object.keys(ADMIN_PAGES)).toEqual([
       'club',
+      'settings',
       'roster',
       'stands',
       'harvests',

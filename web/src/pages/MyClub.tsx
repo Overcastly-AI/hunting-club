@@ -52,24 +52,13 @@ import {
   standsShown,
   startDrawing,
   liftStand,
-  SUBSCRIPTION_STATUS_LABELS,
   SUN,
   sunReadout,
   ClubApiRequestError,
   CLUBS_PER_USER_MAX,
-  clubLocationPolicy,
-  isActiveMembership,
-  LOCATION_POLICIES,
-  LOCATION_POLICY_HINTS,
-  LOCATION_POLICY_LABELS,
-  LOCATION_POLICY_SET_BY_ADMIN,
-  LOCATION_SHARING_TITLE,
-  membersBehindForZoneOnly,
-  ZONE_ONLY_WAITING_TITLE,
-  RESET_CLUB_KEY,
+  CLUB_DETAILS_PROBLEMS,
+  CLUB_SETTINGS,
   textProblem,
-  zoneOnlyWaitsFor,
-  type LocationPolicy,
   type Zone,
   type ZoneFinding,
   type Club,
@@ -120,14 +109,12 @@ import {
   CircleCheck,
   Clock,
   CreditCard,
-  Crosshair,
   Info,
-  KeyRound,
-  MapPinned,
   Package,
   PenLine,
   Pentagon,
   Plus,
+  Settings,
   SquareDashed,
   Sunset,
   TriangleAlert,
@@ -153,6 +140,7 @@ import { ZoneFixNote } from '../components/ZoneFixNote';
 import { PAGE_COLUMN } from '../shell/layout';
 import { useShellMapSurface } from '../shell/mapSurface';
 import { formatWeekday } from '../format';
+import { subscriptionLabel } from '../billingStatus';
 import { useClubBasemap, useMapDrawing, useSurfaceTheme } from '../map/basemap';
 import { startPlanStep } from './Billing';
 import { ZoneFields } from '../map/ZoneFields';
@@ -170,7 +158,7 @@ import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
 import { MapSheet, type SheetReveal } from '../map/MapSheet';
 import { boundsCentre, planBounds } from '../map/plan';
-import { takeEditIntent } from '../map/editIntent';
+import { onEditIntent, peekEditIntent, takeEditIntent } from '../map/editIntent';
 import { DrawControls, DrawLayer } from '../map/PropertyLineEditor';
 import { StandFields, StandMarkerLayer } from '../map/StandEditor';
 import { MAP_SLOTS } from '../map/slots';
@@ -186,32 +174,65 @@ import { needsYourName, YourNamePrompt } from './YourName';
 export function MyClub(props: { api: ClubApi }) {
   const state = useAsync(() => props.api.getClub(), [props.api], { cache: 'club' });
   const [created, setCreated] = useState(false);
+  // The club switcher's Create another club: the create form over the club already run here.
+  const [another, setAnother] = useState(false);
   const reloadShell = useReloadShell();
+  useEffect(() => {
+    const take = () => {
+      if (peekEditIntent()?.kind !== 'newClub') return;
+      takeEditIntent();
+      setAnother(true);
+    };
+    take();
+    return onEditIntent(take);
+  }, []);
 
   return (
     <Loadable state={state} padded skeleton="club">
       {(club) =>
-        club ? (
+        club && !another ? (
           <ClubView api={props.api} club={club} created={created} />
         ) : (
           <div className={PAGE_COLUMN}>
             <Page
-              title="My club"
+              title={club ? CLUB_SETTINGS.createAnother : 'My club'}
               description="Start a club to share stands, zones and the club radio with your members."
             >
               <CreateClub
                 api={props.api}
                 onCreated={() => {
+                  setAnother(false);
                   setCreated(true);
                   state.reload();
                   reloadShell(); // the shell names the new club
                 }}
+                {...(club ? { onCancel: () => setAnother(false) } : {})}
               />
             </Page>
           </div>
         )
       }
     </Loadable>
+  );
+}
+
+/**
+ * The club panel's first row: the club's name, and for an admin the outline Edit club (gear),
+ * which opens Club settings (UI Director, 2026-12-11: the owner could not find them).
+ */
+function ClubHeader(props: { name: string; admin: boolean }) {
+  return (
+    <div className={cn(panelSection, 'flex items-center gap-2')}>
+      <p className="m-0 min-w-0 flex-1 truncate text-title">{props.name}</p>
+      {props.admin ? (
+        <Button asChild variant="outline">
+          <a href={pageHref('settings')}>
+            <Settings aria-hidden />
+            {CLUB_SETTINGS.open}
+          </a>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -520,15 +541,26 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     close();
     details.change(change);
   };
-  // Stands and zones' Add stand, Draw zone or Edit: that editor opens once the places load (an
-  // admin's only; anyone else's note is dropped).
+  // Stands and zones' Add stand, Draw zone or Edit, Club settings' Edit on the map and the club
+  // switcher's Edit property line: that editor opens once the places load (an admin's only;
+  // anyone else's note is dropped), also when asked while this page is open.
+  const [intents, setIntents] = useState(0);
+  useEffect(() => onEditIntent(() => setIntents((n) => n + 1)), []);
   useEffect(() => {
     if (details.status !== 'ready' || !me) return;
+    const asked = peekEditIntent();
+    // Create another club is My club's own (MyClub), never an editor.
+    if (!asked || asked.kind === 'newClub') return;
     const intent = takeEditIntent();
-    if (!intent || !canDraw) return;
+    if (!intent || intent.kind === 'newClub' || !canDraw) return;
     if (intent.kind === 'stand') startStand(stands.find((s) => s.id === intent.id) ?? null);
-    else startZone(zones.find((a) => a.id === intent.id) ?? null);
-  }, [details.status, me]);
+    else if (intent.kind === 'zone') startZone(zones.find((a) => a.id === intent.id) ?? null);
+    else
+      startProperty(
+        properties.find((p) => p.id === intent.id) ??
+          (intent.id === null ? (properties[0] ?? null) : null),
+      );
+  }, [details.status, me, intents]);
   /** Move: the stand in hand, put down by a drag, a click, Enter, Done or Put at the cross. */
   const putDown = (move: Extract<Edit, { kind: 'move' }>, to: [number, number] | null) => {
     if (moves.putDown(move.lift, to).kind === 'move') close();
@@ -778,6 +810,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
   const panel = (
     <>
       <div ref={setBodySlot} hidden={!edit} />
+      {edit ? null : <ClubHeader name={club.name} admin={canDraw} />}
       {props.created || (askName && me) ? (
         <div className={cn(panelSection, 'grid gap-4')}>
           {props.created ? <ClubCreated api={props.api} /> : null}
@@ -833,13 +866,6 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
                 : {})}
             />
             <ClubSummary details={value} />
-            <LocationSharing
-              api={props.api}
-              club={club}
-              members={value.members ?? []}
-              admin={canDraw}
-            />
-            {canDraw ? <ClubCodes api={props.api} /> : null}
             <MapKey drawing={drawing} />
           </>
         )}
@@ -1458,9 +1484,7 @@ function ClubSummary({ details }: { details: ClubDetails }) {
           {
             href: pageHref('billing'),
             label: 'Subscription',
-            value: details.subscription
-              ? SUBSCRIPTION_STATUS_LABELS[details.subscription.status]
-              : 'Not started',
+            value: subscriptionLabel(details.subscription),
           },
         ]
       : []),
@@ -1483,131 +1507,9 @@ function ClubSummary({ details }: { details: ClubDetails }) {
   );
 }
 
-const POLICY_ICONS: Record<LocationPolicy, LucideIcon> = { exact: Crosshair, zone: MapPinned };
-
-/**
- * Location sharing (Milestone 17): the club's policy, Exact location or Zone only. Admins pick it;
- * Zone only waits until every active member's app knows it (named here from the roster; the
- * club API refuses it too). Members read it. Hunters' own Show my exact location is on their phone.
- */
-function LocationSharing(props: {
-  api: ClubApi;
-  club: Club;
-  members: readonly Member[];
-  admin: boolean;
-}) {
-  const [policy, setPolicy] = useState(() => clubLocationPolicy(props.club));
-  const myUserId = useSignedInUser()?.userId;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Zone only waits for members' apps: not a failure, so said as information, never in red (UI
-  // review 2026-12-08), naming who needs to open the latest app.
-  const [waiting, setWaiting] = useState<string | null>(null);
-  // Just switched to Zone only: Reset club key is recommended, so codes from before stop working.
-  const [askReset, setAskReset] = useState(false);
-  const choose = async (next: LocationPolicy) => {
-    if (next === policy || busy) return;
-    setError(null);
-    setWaiting(null);
-    if (next === 'zone') {
-      const now = new Date();
-      const behind = membersBehindForZoneOnly(
-        props.members.filter((m) => isActiveMembership(m, now)),
-      );
-      if (behind.length > 0) {
-        // The admin reading this is "you", not their own name among the others.
-        const others = behind.filter((m) => m.userId !== myUserId);
-        setWaiting(
-          zoneOnlyWaitsFor(
-            others.map((m) => m.displayName),
-            others.length < behind.length,
-          ),
-        );
-        return;
-      }
-    }
-    setBusy(true);
-    try {
-      const saved = clubLocationPolicy(await props.api.updateClub({ locationPolicy: next }));
-      setPolicy(saved);
-      if (saved === 'zone') setAskReset(true);
-    } catch (e) {
-      // The club API's own refusal of Zone only (members' apps behind) is the same wait.
-      if (e instanceof ClubApiRequestError && e.code === 'conflict') setWaiting(e.message);
-      else setError(isOffline(e) ? NO_CONNECTION : 'Could not change location sharing. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <section className={cn(panelSection, 'grid gap-2')} aria-labelledby="location-sharing">
-      <SectionHead id="location-sharing" title={LOCATION_SHARING_TITLE} />
-      {props.admin ? (
-        <ChoiceGroup
-          label="What the club sees of a checked-in hunter"
-          value={policy}
-          onChange={(next) => void choose(next)}
-          choices={LOCATION_POLICIES.map((value) => ({
-            value,
-            label: LOCATION_POLICY_LABELS[value],
-            icon: POLICY_ICONS[value],
-            hint: LOCATION_POLICY_HINTS[value],
-          }))}
-        />
-      ) : (
-        <p className="m-0">
-          {LOCATION_POLICY_LABELS[policy]}.{' '}
-          <span className="text-muted-foreground">
-            {LOCATION_POLICY_HINTS[policy]} {LOCATION_POLICY_SET_BY_ADMIN}
-          </span>
-        </p>
-      )}
-      {waiting ? (
-        <Alert>
-          <Info aria-hidden />
-          <AlertTitle>{ZONE_ONLY_WAITING_TITLE}</AlertTitle>
-          <AlertDescription className="text-muted-foreground">{waiting}</AlertDescription>
-        </Alert>
-      ) : null}
-      {error ? (
-        <p className={formError} role="alert">
-          {error}
-        </p>
-      ) : null}
-      {props.admin ? (
-        <ResetClubKeyDialog
-          api={props.api}
-          ask="zoneOnly"
-          open={askReset}
-          onOpenChange={setAskReset}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-/**
- * Club QR codes (admins): Reset club key, so every code made before it stops working (members
- * scan the new one). Asked with what it means first (ResetClubKeyDialog).
- */
-function ClubCodes(props: { api: ClubApi }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className={cn(panelSection, 'grid gap-2')} aria-labelledby="club-codes">
-      <SectionHead id="club-codes" title={RESET_CLUB_KEY.section} />
-      <p className={formNote}>{RESET_CLUB_KEY.hint}</p>
-      <Button variant="outline" className="justify-self-start" onClick={() => setOpen(true)}>
-        <KeyRound aria-hidden />
-        {RESET_CLUB_KEY.action}
-      </Button>
-      <ResetClubKeyDialog api={props.api} ask="reset" open={open} onOpenChange={setOpen} />
-    </section>
-  );
-}
-
 /** Inline errors, by the request schema's field path (the shared name rules' own words). */
 const CREATE_ERRORS = {
-  'club.name': 'Enter the club name.',
+  'club.name': CLUB_DETAILS_PROBLEMS.name,
   'admin.displayName': DISPLAY_NAME_PROBLEMS.empty,
   'admin.initials': INITIALS_PROBLEM,
 } as const;
@@ -1641,7 +1543,7 @@ function ClubCreated(props: { api: ClubApi }) {
 /** Create club refused: this account already created the most clubs one may (club_limit). */
 export const CLUB_LIMIT_REACHED = `You have already created ${CLUBS_PER_USER_MAX} clubs, the most one account can.`;
 
-function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
+function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () => void }) {
   const [name, setName] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [initials, setInitials] = useState('');
@@ -1741,6 +1643,11 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void }) {
         <BusyButton type="submit" busy={busy} busyLabel="Creating club…">
           Create club
         </BusyButton>
+        {props.onCancel ? (
+          <Button type="button" variant="ghost" onClick={props.onCancel}>
+            Cancel
+          </Button>
+        ) : null}
       </div>
       {error ? (
         <p className={formError} role="alert">

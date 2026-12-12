@@ -100,6 +100,7 @@ describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
           'listRow',
           'sidebar',
           'sidebarRail',
+          'settingsColumn',
           'tabBar',
           'basemapThumbWidth',
           'basemapThumbHeight',

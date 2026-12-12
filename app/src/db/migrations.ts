@@ -397,17 +397,21 @@ DROP TABLE pending_name_sync;
 `;
 
 /**
- * The outbox takes a new kind of edit (club areas in version 15, properties in 25: club/edits.ts).
+ * The outbox takes a new kind of edit (club areas in version 15, properties in 25, the club's own
+ * details in 30: club/edits.ts).
  * SQLite cannot change a CHECK, so the table is rebuilt with the app's current kinds, keeping every
  * waiting edit as it was.
  */
-const outboxKindsRebuild = `
-${outboxTable('pending_club_sync_next')}
+const outboxRebuild = (kinds?: readonly string[]) => `
+${outboxTable('pending_club_sync_next', kinds)}
 INSERT INTO pending_club_sync_next (key, kind, club_id, payload, revision, queued_at)
   SELECT key, kind, club_id, payload, revision, queued_at FROM pending_club_sync;
 DROP TABLE pending_club_sync;
 ALTER TABLE pending_club_sync_next RENAME TO pending_club_sync;
 `;
+const outboxKindsRebuild = outboxRebuild();
+/** After the zones migration: the app's current kinds only (no retired `area`). */
+const clubDetailsOutbox = outboxRebuild(OUTBOX_KINDS);
 
 /** An `area` outbox kind or key (`area:<club>:<id>`) as the zone's (`zone:<club>:<id>`). */
 const zoneKind = `CASE kind WHEN 'area' THEN 'zone' ELSE kind END`;
@@ -663,4 +667,5 @@ export const migrations: readonly Migration[] = [
   { version: 27, name: 'location privacy', sql: locationPrivacy },
   { version: 28, name: 'harvest zone when logged', sql: harvestWhere },
   { version: 29, name: 'club map packs by pack id', sql: clubMapPacksById },
+  { version: 30, name: 'club details edits', sql: clubDetailsOutbox },
 ];

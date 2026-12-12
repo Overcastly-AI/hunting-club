@@ -35,6 +35,7 @@ import {
 import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import {
@@ -64,7 +65,9 @@ const GROUPS = [
   { label: 'Club', pages: PAGES.filter((p) => !('account' in p)) },
   { label: 'Account', pages: PAGES.filter((p) => 'account' in p) },
 ] as const;
-const IN_MORE = PAGES.filter((p) => 'inMore' in p);
+/** The More sheet's list of pages; Club settings is the row under the club's own (ClubRow). */
+const IN_MORE = PAGES.filter((p) => 'inMore' in p && !('clubRow' in p));
+const CLUB_ROWS = PAGES.filter((p) => 'clubRow' in p);
 
 /**
  * The signed-in admin's frame (redesign spec 6.1, 6.2). Beside the sidebar (SIDEBAR_MEDIA, the
@@ -173,6 +176,28 @@ export function Shell(props: {
                     <SheetTitle>{MORE_LABEL}</SheetTitle>
                   </SheetHeader>
                   <div className="grid gap-4 px-4 pb-4">
+                    {/* The club first, and under it its settings (UI Director, 2026-12-11): two
+                        taps from any page to the club's name field. */}
+                    <section aria-labelledby={`${moreSheet}-club`} className="grid gap-1">
+                      <h3
+                        id={`${moreSheet}-club`}
+                        className="m-0 text-section-head text-muted-foreground"
+                      >
+                        Club
+                      </h3>
+                      <ClubRow state={club} />
+                      {clubName
+                        ? CLUB_ROWS.map((page) => (
+                            <MoreLink
+                              key={page.path}
+                              page={page}
+                              current={page.path === props.path}
+                              chevron
+                              onClick={() => setMoreOpen(false)}
+                            />
+                          ))
+                        : null}
+                    </section>
                     <nav aria-label="More pages">
                       <ul className="m-0 grid list-none p-0">
                         {IN_MORE.map((page) => (
@@ -187,15 +212,6 @@ export function Shell(props: {
                         ))}
                       </ul>
                     </nav>
-                    <section aria-labelledby={`${moreSheet}-club`} className="grid gap-1">
-                      <h3
-                        id={`${moreSheet}-club`}
-                        className="m-0 text-section-head text-muted-foreground"
-                      >
-                        Club
-                      </h3>
-                      <ClubRow state={club} />
-                    </section>
                     <section aria-labelledby={`${moreSheet}-account`} className="grid gap-2">
                       <h3
                         id={`${moreSheet}-account`}
@@ -345,11 +361,15 @@ function TabBar(props: {
   );
 }
 
-/** A page in the More sheet: a 48 row with its icon and name, and Billing's Badge. */
+/**
+ * A page in the More sheet: a 48 row with its icon and name, and Billing's Badge; Club settings
+ * ends in a chevron (it opens the club's own settings, under the club's row).
+ */
 function MoreLink(props: {
   page: AdminPage;
   current: boolean;
   alert?: BillingAlert;
+  chevron?: boolean;
   onClick: () => void;
 }) {
   const { page, alert } = props;
@@ -367,6 +387,7 @@ function MoreLink(props: {
         {alert ? <AlertReason alert={alert} /> : null}
       </span>
       {alert ? <AlertBadge alert={alert} /> : null}
+      {props.chevron ? <ChevronRight aria-hidden /> : null}
     </a>
   );
 }

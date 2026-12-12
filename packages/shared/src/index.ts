@@ -12,6 +12,7 @@ export * from './names';
 export * from './harvestReport';
 export * from './club';
 export * from './clubChoice';
+export * from './clubSettings';
 export * from './api';
 export * from './apiPaths';
 export * from './apiClient';
