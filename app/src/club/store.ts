@@ -20,7 +20,6 @@ import { saveClubMembers } from './members';
 export {
   loadClubGround,
   loadClubPlan,
-  loadClubProperties,
   loadClubStands,
   loadClubZones,
   type ClubGround,
@@ -41,7 +40,6 @@ export {
   loadClubJoinLinks,
   saveClubJoinLink,
   updateAdminClubKeys,
-  type AdminClubKeys,
 } from './clubSecrets';
 
 /** A club as the Club tab shows it. */
