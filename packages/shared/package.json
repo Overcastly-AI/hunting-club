@@ -22,6 +22,7 @@
     "./clubLayers": "./src/clubLayers.ts",
     "./pricing": "./src/pricing.ts",
     "./testing": "./src/testing.ts",
+    "./memoryClub": "./src/memoryClub/index.ts",
     "./jobs": "./src/jobs.ts",
     "./schema-runtime": "./src/schemaRuntime.ts",
     "./siteForms": "./src/siteForms.ts",

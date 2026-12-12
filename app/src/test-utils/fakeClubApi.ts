@@ -1,56 +1,27 @@
 import { clubChannelSet, encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
 import { seededRandom } from '@huntclub/mesh/testing';
-import { refuseOverClubLimit, routeClubCalls } from '@huntclub/shared/testing';
+import { recordId } from '@huntclub/shared/memoryClub';
+import { createMemoryClubApi, type MemoryClubData } from '@huntclub/shared/testing';
 import {
   type Zone,
-  type ZoneCreate,
-  ZoneCreateSchema,
-  type ZoneUpdate,
-  ZoneUpdateSchema,
   BASEMAPS,
   ClubApiRequestError,
-  type ClubSecretPutRequest,
-  ClubSecretPutRequestSchema,
   type ClubApiClient,
-  type ClubCreateRequest,
-  ClubCreateRequestSchema,
+  DAY_MS,
+  ENTITLEMENT_GRACE_DAYS,
   type MapPack,
   mapPackKey,
   type Member,
-  type MemberProfileUpdate,
   type Polygon,
-  lastAdminBlock,
-  type MemberAccessUpdate,
-  MemberAccessUpdateSchema,
-  MemberProfileUpdateSchema,
   type Property,
-  type PropertyCreate,
-  PropertyCreateSchema,
-  type PropertyUpdate,
-  PropertyUpdateSchema,
-  type Stand,
   type StandCreate,
-  StandCreateSchema,
-  type StandUpdate,
-  StandUpdateSchema,
+  type Stand,
   type Club,
   type ClubSession,
-  isDerivedMeshId,
-  type ClubUpdate,
-  ClubUpdateSchema,
   type ClubApiError,
-  type Harvest,
-  type HarvestCreate,
-  harvestCreateSchemaAt,
-  type HarvestUpdate,
-  harvestUpdateSchemaAt,
   type RedeemInviteError,
-  type RedeemInviteRequest,
   APP_FEATURE_LEVEL,
-  zoneOnlyWaitsFor,
   type LocationPolicy,
-  clubHoldsAdmin,
-  leaveClubBlock,
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
@@ -115,7 +86,7 @@ export const partyJoinUrl = () =>
 
 export function stand(meshId: number, name: string): Stand {
   return {
-    id: `00000000-0000-4000-8000-${String(meshId).padStart(12, '0')}`,
+    id: recordId('', meshId),
     clubId: CLUB_ID,
     meshId,
     name,
@@ -139,7 +110,7 @@ export const FIELD_BLIND = {
 /** A club zone as the API lists it: `meshId` makes its id, `over` its name and shape. */
 export function zone(meshId: number, over: Pick<Zone, 'name' | 'boundary'>): Zone {
   return {
-    id: `00000000-0000-4000-8000-a${String(meshId).padStart(11, '0')}`,
+    id: recordId('a', meshId),
     clubId: CLUB_ID,
     meshId,
     active: true,
@@ -150,7 +121,7 @@ export function zone(meshId: number, over: Pick<Zone, 'name' | 'boundary'>): Zon
 }
 
 /** The id of the club's first property (`property(1, …)`), which map packs cover by default. */
-export const PROPERTY_ID = '00000000-0000-4000-8000-d00000000001';
+export const PROPERTY_ID = recordId('d', 1);
 
 /** A club property as the API lists it: `meshId` makes its id, `over` its name and line. */
 export function property(
@@ -158,7 +129,7 @@ export function property(
   over: Pick<Property, 'name' | 'boundary'> & Partial<Property>,
 ): Property {
   return {
-    id: `00000000-0000-4000-8000-d${String(meshId).padStart(11, '0')}`,
+    id: recordId('d', meshId),
     clubId: CLUB_ID,
     meshId,
     active: true,
@@ -188,74 +159,74 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
   } as MapPack;
 }
 
-/**
- * An in-memory club API with one club ("Oak Ridge"); every method is a jest mock. The phone's
- * account is a member, or with `admin` the club's admin, who may change its properties,
- * stands and zones and read its radio key (the shared schemas check what is sent, as the real
- * API does). The account is on the roster once it redeems an invite, or from the start with
- * `onRoster` (e.g. the admin who set the club up on the web).
- */
-export function fakeClubApi(
-  options: {
-    featuresUntil?: string;
-    offline?: boolean;
-    mapPacks?: () => MapPack[];
-    admin?: boolean;
-    /** The club's zones (none by default). */
-    zones?: Zone[];
-    /** The club's properties (none by default). */
-    properties?: Property[];
-    /** Shorthand for one property named after the club with this line (PROPERTY_ID). */
-    boundary?: Polygon;
-    /**
-     * The club's stands (Creek Stand and Ridge Ladder by default, none for another `clubId`; none
-     * for a club not yet set up).
-     */
-    stands?: Stand[];
-    /** Already on the club's roster (no invite needed). */
-    onRoster?: boolean;
-    /** The rest of the club's roster (rosterMember); just this phone's account by default. */
-    others?: Member[];
-    /** The club refuses the invite, as the club API does (an expired invite, the plan off, …). */
-    redeemRefusal?: RedeemInviteError;
-    /** The app level the club has for this account (this build's by default). */
-    appLevel?: number;
-    /** Members whose app is too old for Zone only: the club refuses it, as the club API does. */
-    zoneOnlyWaits?: number;
-    /** The club refuses a harvest upload with this code (e.g. forbidden: membership not active). */
-    harvestRefusal?: ClubApiError;
-    /** Another club than Oak Ridge (CLUB_ID): its id and name (fakeClubsApi). */
-    clubId?: string;
-    name?: string;
-    /** The account that made the club (none by default). */
-    createdBy?: string;
-  } = {},
-) {
+/** What fakeClubApi's club is like (each default as described). */
+export interface FakeClubOptions {
+  /** The club's plan is on until then (no plan by default). */
+  featuresUntil?: string;
+  /** Every call fails as with no signal. */
+  offline?: boolean;
+  /** The club's map packs as the club service lists them now (none by default). */
+  mapPacks?: () => MapPack[];
+  /** The phone's account is the club's admin (a member by default). */
+  admin?: boolean;
+  /** The club's zones (none by default). */
+  zones?: Zone[];
+  /** The club's properties (none by default). */
+  properties?: Property[];
+  /** Shorthand for one property named after the club with this line (PROPERTY_ID). */
+  boundary?: Polygon;
+  /**
+   * The club's stands (Creek Stand and Ridge Ladder by default, none for another `clubId`; none
+   * for a club not yet set up).
+   */
+  stands?: Stand[];
+  /** Already on the club's roster (no invite needed). */
+  onRoster?: boolean;
+  /** The rest of the club's roster (rosterMember); just this phone's account by default. */
+  others?: Member[];
+  /** The club refuses the invite, as the club API does (an expired invite, the plan off, …). */
+  redeemRefusal?: RedeemInviteError;
+  /** The app level the club has for this account (this build's by default). */
+  appLevel?: number;
+  /** Members whose app is too old for Zone only: the club refuses it, as the club API does. */
+  zoneOnlyWaits?: number;
+  /** The club refuses a harvest upload with this code (e.g. forbidden: membership not active). */
+  harvestRefusal?: ClubApiError;
+  /** Another club than Oak Ridge (CLUB_ID): its id and name (fakeClubsApi). */
+  clubId?: string;
+  name?: string;
+  /** The account that made the club (none by default). */
+  createdBy?: string;
+}
+
+/** A plan on until `featuresUntil` (its entitlement's), as Stripe last reported it. */
+const planUntil = (clubId: string, featuresUntil: string) => ({
+  clubId,
+  stripeCustomerId: 'cus_test',
+  stripeSubscriptionId: 'sub_test',
+  planId: 'club_standard',
+  status: 'active' as const,
+  paidThrough: new Date(Date.parse(featuresUntil) - ENTITLEMENT_GRACE_DAYS * DAY_MS).toISOString(),
+  createdAt: ISO,
+  updatedAt: ISO,
+});
+
+/** This phone's account (Max) on the club's roster: a member, or with `admin` its admin. */
+const phoneMember = (clubId: string, options: FakeClubOptions): Member => ({
+  clubId,
+  userId: USER_ID,
+  displayName: 'Max',
+  initials: 'MX',
+  role: options.admin ? 'admin' : 'member',
+  // This app already said it knows the location policy (sync reports it when behind).
+  appLevel: options.appLevel ?? APP_FEATURE_LEVEL,
+  createdAt: ISO,
+  updatedAt: ISO,
+});
+
+/** The club the options describe, as the in-memory club service keeps it. */
+function clubData(options: FakeClubOptions): MemoryClubData {
   const clubId = options.clubId ?? CLUB_ID;
-  const member: Member = {
-    clubId,
-    userId: USER_ID,
-    displayName: 'Max',
-    initials: 'MX',
-    role: options.admin ? 'admin' : 'member',
-    // This app already said it knows the location policy (sync reports it when behind).
-    appLevel: options.appLevel ?? APP_FEATURE_LEVEL,
-    createdAt: ISO,
-    updatedAt: ISO,
-  };
-  let joined = options.onRoster ?? false;
-  /** The club's roster as the club API holds it (the admin's member actions change it). */
-  const roster: Member[] = [member, ...(options.others ?? []).map((m) => ({ ...m }))];
-  const findMember = (userId: string) => {
-    const found = roster.find((m) => m.userId === userId);
-    if (!found) throw new ClubApiRequestError('not_found', 404);
-    return found;
-  };
-  const offline = <T>(value: () => T) =>
-    jest.fn(async () => {
-      if (options.offline) throw new ClubApiRequestError('network', 0);
-      return value();
-    });
   const club: Club = {
     id: clubId,
     name: options.name ?? 'Oak Ridge',
@@ -265,298 +236,79 @@ export function fakeClubApi(
     createdAt: ISO,
     updatedAt: ISO,
   };
-  const properties: Property[] = [
-    ...(options.boundary ? [property(1, { name: club.name, boundary: options.boundary })] : []),
-    ...(options.properties ?? []).map((p) => ({ ...p })),
-  ];
-  const findProperty = (id: string) => {
-    const found = properties.find((p) => p.id === id);
-    if (!found) throw new ClubApiRequestError('not_found', 404);
-    return found;
+  const others = (options.others ?? []).map((m) => ({ ...m }));
+  const { featuresUntil, zoneOnlyWaits, harvestRefusal, redeemRefusal } = options;
+  const data: MemoryClubData = {
+    club,
+    members: [phoneMember(clubId, options), ...others],
+    ...(options.onRoster ? {} : { awaitingInvite: true }),
+    invites: [],
+    plans: [],
+    harvests: [],
+    properties: [
+      ...(options.boundary ? [property(1, { name: club.name, boundary: options.boundary })] : []),
+      ...(options.properties ?? []).map((p) => ({ ...p })),
+    ],
+    // Another club (`clubId`) has none by default: the sample stands' ids are Oak Ridge's.
+    stands:
+      options.stands ?? (options.clubId ? [] : [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')]),
+    zones: (options.zones ?? []).map((a) => ({ ...a })),
+    subscription: featuresUntil ? planUntil(clubId, featuresUntil) : null,
+    mapPacks: [],
+    channelKey: CLUB_CHANNEL_KEY,
+    ...(zoneOnlyWaits ? { zoneOnlyWaits } : {}),
+    ...(harvestRefusal ? { harvestRefusal } : {}),
+    ...(redeemRefusal ? { redeemRefusal } : {}),
   };
-  // Another club (`clubId`) has none by default: the sample stands' ids are Oak Ridge's.
-  const stands: Stand[] =
-    options.stands ?? (options.clubId ? [] : [stand(1, 'Creek Stand'), stand(2, 'Ridge Ladder')]);
-  const zones: Zone[] = (options.zones ?? []).map((a) => ({ ...a }));
-  /** The harvests members shared with the club (createHarvest). */
-  const harvests: Harvest[] = [];
-  const findZone = (id: string) => {
-    const found = zones.find((a) => a.id === id);
-    if (!found) throw new ClubApiRequestError('not_found', 404);
-    return found;
-  };
-  /** Only the admin changes the map; anyone else is refused, as by the club API. */
-  const asAdmin = <A extends unknown[], T>(change: (...args: A) => T) =>
-    jest.fn(async (...args: A) => {
-      if (options.offline) throw new ClubApiRequestError('network', 0);
-      if (!options.admin) throw new ClubApiRequestError('forbidden', 403);
-      return change(...args);
-    });
-  /** Whether the club's plan still bills: its features are on (`featuresUntil`). */
-  const livePlan = () => options.featuresUntil !== undefined;
-  /** The club's radio key as the club API holds it (Reset club key changes it). */
-  const secret = { channelKey: CLUB_CHANNEL_KEY, keyVersion: 1 };
-  const api = {
-    listPlans: offline(() => []),
-    listMyClubs: offline(() => (joined ? [{ club, membership: member }] : [])),
-    createClub: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    getClub: offline(() => club),
-    // An app from before properties sends its one line here: it saves to the first property.
-    updateClub: asAdmin((_clubId: string, patch: ClubUpdate) => {
-      const { boundary, ...fields } = ClubUpdateSchema.parse(patch);
-      if (fields.locationPolicy === 'zone' && options.zoneOnlyWaits) {
-        throw new ClubApiRequestError('conflict', 409, zoneOnlyWaitsFor(options.zoneOnlyWaits));
-      }
-      if (boundary) {
-        const [first] = properties;
-        if (first) first.boundary = boundary;
-        else properties.push(property(1, { name: club.name, boundary }));
-      }
-      return Object.assign(club, fields);
-    }),
-    listProperties: offline(() => [...properties]),
-    createProperty: asAdmin((_clubId: string, create: PropertyCreate) => {
-      const { id, meshId: proposed, ...fields } = PropertyCreateSchema.parse(create);
-      return createdOnce(properties, id, () => ({
-        ...property(keptOrCounted(properties, proposed, 0), fields),
-        ...(id ? { id } : {}),
-      }));
-    }),
-    updateProperty: asAdmin((_clubId: string, id: string, patch: PropertyUpdate) => {
-      const { acreage, ...fields } = PropertyUpdateSchema.parse(patch);
-      const found = Object.assign(findProperty(id), fields);
-      if (acreage === null) delete found.acreage;
-      else if (acreage !== undefined) found.acreage = acreage;
-      return found;
-    }),
-    deleteProperty: asAdmin((_clubId: string, id: string) => {
-      properties.splice(properties.indexOf(findProperty(id)), 1);
-      return undefined;
-    }),
-    listMembers: offline(() => [...roster]),
-    /** A club admin's member actions, checked as the club API does (the club keeps one admin). */
-    setMemberAccess: asAdmin((_clubId: string, userId: string, access: MemberAccessUpdate) => {
-      const found = findMember(userId);
-      const next = MemberAccessUpdateSchema.parse(access);
-      if (lastAdminBlock(roster, found, { kind: 'role', role: next.role }))
-        throw new ClubApiRequestError('last_admin', 409);
-      delete found.expiresAt;
-      return Object.assign(found, next);
-    }),
-    /** An admin removes someone; or, with this account's own id, it leaves (leaveClubBlock). */
-    removeMember: jest.fn(async (_clubId: string, userId: string) => {
-      if (options.offline) throw new ClubApiRequestError('network', 0);
-      const found = findMember(userId);
-      if (userId === member.userId) {
-        const block = leaveClubBlock(roster, userId, new Date());
-        if (block === 'soleAdmin')
-          throw new ClubApiRequestError('sole_admin', 409, 'sole_admin', [
-            { id: club.id, name: club.name, livePlan: livePlan() },
-          ]);
-        if (block === 'alone') throw new ClubApiRequestError('last_admin', 409);
-        joined = false;
-      } else {
-        if (!options.admin) throw new ClubApiRequestError('forbidden', 403);
-        if (lastAdminBlock(roster, found, { kind: 'remove' }))
-          throw new ClubApiRequestError('last_admin', 409);
-      }
-      roster.splice(roster.indexOf(found), 1);
-      return undefined;
-    }),
-    /** Delete club: the admin's, refused while the plan is on (featuresUntil). */
-    deleteClub: asAdmin(() => {
-      if (livePlan()) throw new ClubApiRequestError('plan_active', 409);
-      roster.splice(0);
-      joined = false;
-      return undefined;
-    }),
-    listStands: offline(() => [...stands]),
-    listZones: offline(() => [...zones]),
-    // Admins place, move and rename stands, and add, redraw, rename and delete zones.
-    createStand: asAdmin((_clubId: string, create: StandCreate) => {
-      const { id, meshId: proposed, ...fields } = StandCreateSchema.parse(create);
-      return createdOnce(stands, id, () => ({
-        ...stand(keptOrCounted(stands, proposed, 0), ''),
-        ...fields,
-        ...(id ? { id } : {}),
-      }));
-    }),
-    updateStand: asAdmin((_clubId: string, id: string, patch: StandUpdate) => {
-      const found = stands.find((s) => s.id === id);
-      if (!found) throw new ClubApiRequestError('not_found', 404);
-      return Object.assign(found, StandUpdateSchema.parse(patch));
-    }),
-    deleteStand: asAdmin((_clubId: string, id: string) => {
-      const found = stands.findIndex((s) => s.id === id);
-      if (found < 0) throw new ClubApiRequestError('not_found', 404);
-      stands.splice(found, 1);
-      return undefined;
-    }),
-    createZone: asAdmin((_clubId: string, create: ZoneCreate) => {
-      const { id, meshId: proposed, ...fields } = ZoneCreateSchema.parse(create);
-      return createdOnce(zones, id, () => ({
-        ...zone(keptOrCounted(zones, proposed, 100), {
-          name: '',
-          boundary: { type: 'Polygon', coordinates: [] },
-        }),
-        ...fields,
-        ...(id ? { id } : {}),
-      }));
-    }),
-    updateZone: asAdmin((_clubId: string, id: string, patch: ZoneUpdate) =>
-      Object.assign(findZone(id), ZoneUpdateSchema.parse(patch)),
-    ),
-    deleteZone: asAdmin((_clubId: string, id: string) => {
-      zones.splice(zones.indexOf(findZone(id)), 1);
-      return undefined;
-    }),
-    listHarvests: offline(() => [...harvests]),
-    // Any member shares their own harvest, once under the phone's id (createdOnce), checked by
-    // the shared rule as the club API does.
-    createHarvest: jest.fn(async (clubId: string, create: HarvestCreate) => {
-      if (options.offline) throw new ClubApiRequestError('network', 0);
-      if (options.harvestRefusal) throw new ClubApiRequestError(options.harvestRefusal, 403);
-      const { id, ...fields } = harvestCreateSchemaAt(new Date()).parse(create);
-      return createdOnce(harvests, id, () => ({
-        id: id ?? `00000000-0000-4000-8000-e${String(harvests.length + 1).padStart(11, '0')}`,
-        clubId,
-        userId: USER_ID,
-        ...fields,
-        createdAt: ISO,
-        updatedAt: ISO,
-      }));
-    }),
-    updateHarvest: jest.fn(async (_clubId: string, id: string, patch: HarvestUpdate) => {
-      if (options.offline) throw new ClubApiRequestError('network', 0);
-      const found = harvests.find((h) => h.id === id);
-      if (!found) throw new ClubApiRequestError('not_found', 404);
-      return Object.assign(found, harvestUpdateSchemaAt(new Date()).parse(patch));
-    }),
-    listInvites: offline(() => []),
-    revokeInvite: asAdmin(() => {
-      throw new ClubApiRequestError('not_found', 404);
-    }),
-    createInvite: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    getEntitlement: offline(() =>
-      TEST_ENTITLEMENT.sign(
-        {
-          clubId,
-          status: 'active' as const,
-          ...(options.featuresUntil ? { featuresUntil: options.featuresUntil } : {}),
-        },
-        new Date(),
-      ),
-    ),
-    getSubscription: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    startCheckout: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    openBillingPortal: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    getClubSecret: asAdmin((clubId: string) => ({
-      clubId,
-      channelKey: secret.channelKey,
-      keyVersion: secret.keyVersion,
-      createdAt: ISO,
-      updatedAt: ISO,
-    })),
-    /** Reset club key: the new key from the admin's phone, checked as the club API does. */
-    resetClubKey: asAdmin((clubId: string, request: ClubSecretPutRequest) => {
-      secret.channelKey = ClubSecretPutRequestSchema.parse(request).channelKey;
-      secret.keyVersion += 1;
-      return { clubId, ...secret, createdAt: ISO, updatedAt: ISO };
-    }),
-    listMapPacks: offline(() => options.mapPacks?.() ?? []),
-    requestMapPack: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    // The app asks the Census itself (placeSearch.ts); only the web admin uses the geocode route.
-    geocodeAddress: offline(() => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    // Your own name (any member), or anyone's (an admin).
-    updateMemberProfile: jest.fn(
-      async (_clubId: string, userId: string, patch: MemberProfileUpdate) => {
-        if (options.offline) throw new ClubApiRequestError('network', 0);
-        if (userId !== member.userId && !options.admin)
-          throw new ClubApiRequestError('forbidden', 403);
-        const found = userId === member.userId ? member : findMember(userId);
-        return Object.assign(found, MemberProfileUpdateSchema.parse(patch));
-      },
-    ),
-    /**
-     * Delete account: refused (sole_admin) while the account is the club's only admin, as its plan
-     * is on (getEntitlement); otherwise the account leaves the roster.
-     */
-    deleteMyAccount: jest.fn(async () => {
-      if (options.offline) throw new ClubApiRequestError('network', 0);
-      if (!joined) return undefined;
-      const otherAdmins = roster.filter((m) => m !== member && m.role === 'admin').length;
-      const holds = clubHoldsAdmin({ otherAdmins, livePlan: true, othersStay: roster.length > 1 });
-      if (member.role === 'admin' && holds)
-        throw new ClubApiRequestError('sole_admin', 409, 'sole_admin', [
-          { id: club.id, name: club.name, livePlan: true },
-        ]);
-      roster.splice(roster.indexOf(member), 1);
-      joined = false;
-      return undefined;
-    }),
-    redeemInvite: jest.fn(async (req: RedeemInviteRequest) => {
-      if (options.offline) throw new ClubApiRequestError('network', 0);
-      if (options.redeemRefusal) throw new ClubApiRequestError(options.redeemRefusal, 403);
-      joined = true;
-      const { token: _token, ...profile } = req;
-      return { ...member, ...profile };
-    }),
-    // The app has no Operator area: no one here is an operator, and its views are refused.
-    getOperatorStatus: jest.fn(async () => ({ operator: false })),
-    listContactMessages: jest.fn(async () => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-    getSiteVisits: jest.fn(async () => {
-      throw new ClubApiRequestError('forbidden', 403);
-    }),
-  } satisfies ClubApiClient;
-  // The club it serves, for fakeClubsApi.
-  return Object.assign(api, { club });
+  // The club service builds packs between syncs: its list is the test's as it is now.
+  const packs = options.mapPacks;
+  if (packs) Object.defineProperty(data, 'mapPacks', { get: packs, enumerable: true });
+  return data;
 }
 
 /**
- * A new place saved once, as the club API does (club-data places.ts createOnce): a create sent
- * again with the phone's id returns the place as saved.
+ * The club API's calls as jest mocks. A test reads the club's records with no club id
+ * (`api.listStands()`: the fake's own club answers), so the list calls' arguments are optional.
  */
-function createdOnce<P extends { id: string }>(
-  places: P[],
-  id: string | undefined,
-  make: () => P,
-): P {
-  const saved = id === undefined ? undefined : places.find((p) => p.id === id);
-  if (saved) return saved;
-  const made = make();
-  places.push(made);
-  return made;
+type MockedClubApi = {
+  [K in keyof ClubApiClient]: K extends `list${string}`
+    ? ClubApiClient[K] extends (...args: infer A) => infer R
+      ? jest.MockedFunction<(...args: Partial<A>) => R>
+      : never
+    : jest.MockedFunction<ClubApiClient[K]>;
+};
+
+/** Each fake's club data and signal (read at each call: a test may take it away), for fakeClubsApi. */
+const fakes = new WeakMap<object, { data: MemoryClubData; isOffline: () => boolean }>();
+
+/** The in-memory club service over `data` as this phone's account, every call a jest mock. */
+function mockedClubApi(data: MemoryClubData, isOffline: () => boolean) {
+  const client = createMemoryClubApi(data, {
+    userId: USER_ID,
+    signEntitlement: TEST_ENTITLEMENT.sign,
+  });
+  const mocks = Object.fromEntries(
+    Object.entries(client).map(([name, call]) => [
+      name,
+      jest.fn(async (...args: unknown[]) => {
+        if (isOffline()) throw new ClubApiRequestError('network', 0);
+        return (call as (...args: unknown[]) => unknown)(...args);
+      }),
+    ]),
+  ) as unknown as MockedClubApi;
+  fakes.set(mocks, { data, isOffline });
+  return mocks;
 }
 
 /**
- * The mesh id the club API gives a new place (club-data places.ts, by the shared rule): the
- * derived id its phone proposed unless another place has it, else the next counted one (here
- * after the highest counted id, or `from`).
+ * The in-memory club service (createMemoryClubApi) with one club ("Oak Ridge"); every method is
+ * a jest mock. The phone's account is a member, or with `admin` the club's admin, who may change
+ * its properties, stands and zones and read its radio key. The account is on the roster once it
+ * redeems an invite, or from the start with `onRoster` (e.g. the admin who set the club up on
+ * the web).
  */
-function keptOrCounted(
-  places: readonly { meshId: number }[],
-  proposed: number | undefined,
-  from: number,
-): number {
-  if (proposed !== undefined && !places.some((p) => p.meshId === proposed)) return proposed;
-  const counted = places.map((p) => p.meshId).filter((id) => !isDerivedMeshId(id));
-  return Math.max(from, ...counted) + 1;
+export function fakeClubApi(options: FakeClubOptions = {}) {
+  return mockedClubApi(clubData(options), () => options.offline === true);
 }
 
 /**
@@ -565,26 +317,9 @@ function keptOrCounted(
  * them all, and Create club adds a club made by USER_ID, its admin, up to the club limit.
  */
 export function fakeClubsApi(...clubs: ReturnType<typeof fakeClubApi>[]) {
-  const first = clubs[0]!;
-  const forClub = (clubId: unknown) => clubs.find((c) => c.club.id === clubId) ?? first;
-  return {
-    ...routeClubCalls(first, forClub, () => clubs),
-    createClub: jest.fn(async (request: ClubCreateRequest) => {
-      refuseOverClubLimit(
-        clubs.map((c) => c.club),
-        USER_ID,
-      );
-      const added = fakeClubApi({
-        clubId: `00000000-0000-4000-8000-00000000c${String(clubs.length).padStart(3, '0')}`,
-        name: ClubCreateRequestSchema.parse(request).club.name,
-        createdBy: USER_ID,
-        admin: true,
-        onRoster: true,
-      });
-      clubs.push(added);
-      return added.club;
-    }),
-  } satisfies ClubApiClient;
+  const [first, ...rest] = clubs.map((club) => fakes.get(club)!);
+  first!.data.otherClubs = rest.map((club) => club.data);
+  return mockedClubApi(first!.data, first!.isOffline);
 }
 
 /** A session stub: signed in (as `userId`, USER_ID by default) or not, no network. */

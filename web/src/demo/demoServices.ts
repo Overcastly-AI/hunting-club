@@ -12,10 +12,10 @@ import {
   fakeTokens,
   otherClub,
   sampleData,
-  type FakeClubData,
   sampleContactMessages,
   sampleSiteVisits,
 } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 
 export const DEMO_SCENARIOS = [
   'trial',
@@ -82,7 +82,7 @@ const STAND_SCENARIOS: Partial<Record<DemoScenario, { member: boolean; stands: 1
   memberFiveStands: { member: true, stands: 5 },
 };
 
-function standsOf(data: FakeClubData, count: 1 | 3 | 5) {
+function standsOf(data: MemoryClubData, count: 1 | 3 | 5) {
   const [first] = data.stands;
   const more = ['Ridge Box Blind', 'Cedar Ladder'].map((name, i) => ({
     ...first!,
@@ -96,7 +96,7 @@ function standsOf(data: FakeClubData, count: 1 | 3 | 5) {
 }
 
 /** More of a club than the tests need: people with radios, a guest whose pass ends soon. */
-function demoData(scenario: DemoScenario, now: number): FakeClubData {
+function demoData(scenario: DemoScenario, now: number): MemoryClubData {
   const data = sampleData();
   // The admin's row as the pattern, without their radio.
   const { nodeId: _radio, ...first } = data.members[0]!;
