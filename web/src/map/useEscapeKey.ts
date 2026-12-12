@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useLatest } from '@huntclub/shared/useLatest';
+import { useEffect } from 'react';
 
 /**
  * Esc anywhere on the page calls `onEscape` while `active` (an open popover, picker, menu or
@@ -6,8 +7,7 @@ import { useEffect, useRef } from 'react';
  * `onEscape`, so a caller need not keep it stable.
  */
 export function useEscapeKey(active: boolean, onEscape: () => void) {
-  const latest = useRef(onEscape);
-  latest.current = onEscape;
+  const latest = useLatest(onEscape);
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
@@ -15,5 +15,5 @@ export function useEscapeKey(active: boolean, onEscape: () => void) {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [active]);
+  }, [active, latest]);
 }

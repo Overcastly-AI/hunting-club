@@ -1,8 +1,9 @@
 /**
  * The site's two forms (launch order B1): the beta list sign-up (on /download, and short in the
- * footer) and the contact message. The pages are static (SiteForms.tsx draws the markup); this
- * self-hosted script (./main.ts, on every page) checks a form with the same shared schema the
- * site-forms Lambda uses, sends it as JSON to the Lambda's Function URL, and shows what happened.
+ * footer) and the contact message. The pages are static (WaitlistForm.tsx and ContactForm.tsx
+ * draw the markup); this self-hosted script (./main.ts, on every page) checks a form with the same
+ * shared schema the site-forms Lambda uses, sends it as JSON to the Lambda's Function URL, and
+ * shows what happened.
  * Nothing is sent anywhere else, and nothing is logged.
  */
 import { BETA_ANCHOR } from '@huntclub/shared/app';

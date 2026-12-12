@@ -1,3 +1,4 @@
+import { useLatest } from '@huntclub/shared/useLatest';
 import { useEffect, useRef } from 'react';
 import { mapPoint, WHEEL_ZOOM_PER_PX } from './clubMapLayout';
 import {
@@ -24,8 +25,7 @@ export function useMapGestures(c: GestureContext, tilted: boolean) {
     pinched: useRef(false),
   };
   const surface = useRef<HTMLDivElement>(null);
-  const latest = useRef(c);
-  latest.current = c;
+  const latest = useLatest(c);
   useEffect(() => {
     const element = surface.current;
     if (!c.interactive || tilted || !element) return;
@@ -40,7 +40,7 @@ export function useMapGestures(c: GestureContext, tilted: boolean) {
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
-  }, [c.interactive, tilted]);
+  }, [c.interactive, tilted, latest]);
   return {
     surface,
     ground: { ...groundPointer(c, refs), onKeyDown: groundKeys(c) },

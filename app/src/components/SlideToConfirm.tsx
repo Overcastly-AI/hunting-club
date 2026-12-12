@@ -1,18 +1,12 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
-import { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  PanResponder,
-  Text,
-  View,
-  type AccessibilityActionEvent,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { useLatest } from '@huntclub/shared/useLatest';
+import { useRef, useState } from 'react';
+import { Animated, PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { ChevronRight } from 'lucide-react-native';
 
 import { ICON_SIZE, makeUiStyles, sizes, spacing, uiText, useUiTheme } from '../theme';
-import { DOUBLE_TAP_TO_CONFIRM } from './confirm';
+import { confirmA11yProps } from './confirm';
 import { clampSlide, slideConfirms } from './slide';
 
 type Props = {
@@ -43,13 +37,9 @@ export function SlideToConfirm({
   const [travel, setTravel] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
   // The pan responder is created once; it reads the latest props and track size from these refs.
-  const disabledRef = useRef(disabled);
-  const confirmRef = useRef(onConfirm);
+  const disabledRef = useLatest(disabled);
+  const confirmRef = useLatest(onConfirm);
   const travelRef = useRef(0);
-  useEffect(() => {
-    disabledRef.current = disabled;
-    confirmRef.current = onConfirm;
-  }, [disabled, onConfirm]);
 
   // eslint-disable-next-line react-hooks/refs -- the handlers read refs during gestures, never during render
   const [pan] = useState(() => {
@@ -82,20 +72,14 @@ export function SlideToConfirm({
     setTravel(t);
   };
 
-  const onAccessibilityAction = (e: AccessibilityActionEvent) => {
-    if (e.nativeEvent.actionName === 'activate' && !disabled) onConfirm();
-  };
-
   return (
     <View style={styles.wrap}>
       <View
         accessible
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityHint={disabled ? disabledReason : DOUBLE_TAP_TO_CONFIRM}
+        {...confirmA11yProps({ label, onConfirm, disabled, disabledReason })}
         accessibilityState={{ disabled: !!disabled }}
-        accessibilityActions={[{ name: 'activate', label }]}
-        onAccessibilityAction={onAccessibilityAction}
         onLayout={onLayout}
         style={[styles.track, disabled && styles.disabledTrack]}
       >

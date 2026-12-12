@@ -78,7 +78,7 @@ import {
   THEME_COLOR,
 } from '../routes';
 import { MESHTASTIC_ATTRIBUTION } from '../Footer';
-import { MENU_MEDIA } from '../Shell';
+import { MENU_MEDIA } from '../Header';
 import { MENU_SHEET_ID, MENU_TOGGLE_ATTR } from '../menu/menu';
 import { STRUCTURED_DATA } from '../structuredData';
 

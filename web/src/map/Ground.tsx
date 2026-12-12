@@ -1,4 +1,5 @@
 import { TILE_ZOOM_OFFSET, TILT, type MapStyle } from '@huntclub/shared';
+import { useLatest } from '@huntclub/shared/useLatest';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import {
   loadedGround,
@@ -105,10 +106,9 @@ export function Ground(props: GroundProps) {
     box: useRef<HTMLDivElement>(null),
     map: useRef<GroundMap | null>(null),
     drawn: useRef<MapStyle | null>(null),
-    latest: useRef(props),
+    latest: useLatest(props),
   };
   const { map, drawn, latest } = refs;
-  latest.current = props;
   useGroundMount(refs);
   useEffect(() => {
     if (!map.current || drawn.current === props.style) return;

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useLatest } from '@huntclub/shared/useLatest';
+import { useEffect } from 'react';
 
 /**
  * Checking again for work the cloud does in the background (a map pack being built, up to
@@ -15,13 +16,6 @@ export const POLL = {
 /** The wait before check number `attempt` (from 0): doubling from the first, up to the cap. */
 export const pollDelay = (attempt: number) =>
   Math.min(POLL.firstMs * 2 ** Math.min(attempt, 30), POLL.maxMs);
-
-/** The latest `fn`, for timers and listeners set up once. */
-function useLatest<T>(fn: T) {
-  const latest = useRef(fn);
-  latest.current = fn;
-  return latest;
-}
 
 /**
  * Calls `refresh` on the `pollDelay` schedule while `active`, starting over each time it turns

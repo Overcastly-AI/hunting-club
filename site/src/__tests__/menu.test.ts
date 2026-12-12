@@ -5,7 +5,7 @@ import '@huntclub/ui/testing/setup';
 import { assets } from './fixtures';
 import { MENU_CLOSE_SELECTOR, MENU_SHEET_ID, MENU_TOGGLE_ATTR, setUpMenu } from '../menu/menu';
 import { renderPage } from '../render';
-import { MENU_MEDIA } from '../Shell';
+import { MENU_MEDIA } from '../Header';
 
 const html = renderPage('/', assets);
 
