@@ -7,6 +7,7 @@ import { ADMIN_TITLE } from '../title';
 import { browserTokenStore } from '../tokenStore';
 import { fakeIdToken } from '@huntclub/shared/testing';
 import { fakeClubClient, fakeCognitoAuth, SIGNED_IN, sampleData } from '../testing/fakeClubApi';
+import { pageShown } from '../testing/app';
 import { openAccountMenu, signIn, signOutFromMenu } from '../testing/shell';
 
 const KEY = SECURE_KEYS.webClubRefreshToken;
@@ -151,6 +152,7 @@ describe('the web session across reloads', () => {
     auth.revoke = vi.fn(async () => undefined);
     window.location.hash = '';
     load(storage, auth);
+    await pageShown();
     await signOutFromMenu();
     await screen.findByRole('heading', { level: 1, name: signInCopy.title });
     // Asked for, so never "session expired".

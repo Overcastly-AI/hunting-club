@@ -19,8 +19,12 @@ afterEach(() => {
 // loaded before each file's tests as a page that has opened a map before has it, so a map (and
 // the club's stands and names on it) draws as it renders.
 vi.mock('../map/maplibre', () => import('../testing/fakeGround'));
+// Each page's lazy code too: loaded on its first render, a page's code compiles inside that
+// test's wait for its heading, which a loaded runner (a full or coverage run) pushes past
+// Testing Library's 1 s. Imported here, not at the top, so a file's own vi.mock still applies.
 beforeAll(async () => {
-  await loadGround();
+  const { loadPages } = await import('../shell/routes');
+  await Promise.all([loadGround(), loadPages()]);
 });
 
 // Layers asks the real tile host whether our hosted archives are up; no test reaches it
