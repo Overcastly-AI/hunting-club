@@ -1,5 +1,5 @@
 import { THEME_ATTRIBUTE, type ThemeName } from '@huntclub/design';
-import type { SignedInUser } from '@huntclub/shared';
+import { DISPLAY_NAME_PURPOSE, MEMBER_ACTIONS, type SignedInUser } from '@huntclub/shared';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -45,6 +45,8 @@ import {
   type BillingAlert,
 } from '../billingStatus';
 import { STATUSES, StatusBadge } from '../components/StatusBadge';
+import { useToast } from '../components/Toasts';
+import { NameDialog, YOUR_NAME } from '../pages/YourName';
 import { AccountMenu, AccountPanel } from './Account';
 import { ClubRow, ClubSwitcher } from './ClubSwitcher';
 import { listRow } from './listRow';
@@ -92,6 +94,9 @@ export function Shell(props: {
 }) {
   const club = useShellClub(props.api);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Your name (the account menu, the More sheet): the first-run name form in a Dialog.
+  const [nameOpen, setNameOpen] = useState(false);
+  const toast = useToast();
   // The map page's surfaces' theme, while one shows (`useShellMapSurface`), for the shell round it.
   const [mapSurface, setMapSurface] = useState<ThemeName | null>(null);
   const frame: Record<string, string> = mapSurface ? { [THEME_ATTRIBUTE]: mapSurface } : {};
@@ -110,6 +115,10 @@ export function Shell(props: {
   const signOut = () => {
     setMoreOpen(false);
     props.onSignOut();
+  };
+  const openYourName = () => {
+    setMoreOpen(false);
+    setNameOpen(true);
   };
 
   return (
@@ -153,7 +162,12 @@ export function Shell(props: {
                   </nav>
                 </SidebarContent>
                 <SidebarFooter>
-                  <AccountMenu user={props.user} me={me} onSignOut={signOut} />
+                  <AccountMenu
+                    user={props.user}
+                    me={me}
+                    onSignOut={signOut}
+                    onYourName={openYourName}
+                  />
                 </SidebarFooter>
               </Sidebar>
               <SidebarInset id="main" className={SHELL_INSET}>
@@ -219,11 +233,28 @@ export function Shell(props: {
                       >
                         Account
                       </h3>
-                      <AccountPanel user={props.user} me={me} onSignOut={signOut} />
+                      <AccountPanel
+                        user={props.user}
+                        me={me}
+                        onSignOut={signOut}
+                        onYourName={openYourName}
+                      />
                     </section>
                   </div>
                 </SheetContent>
               </Sheet>
+              <NameDialog
+                open={nameOpen}
+                onOpenChange={setNameOpen}
+                title={YOUR_NAME.title}
+                description={DISPLAY_NAME_PURPOSE}
+                initial={me ? { displayName: me.displayName, initials: me.initials } : undefined}
+                onSave={async (profile) => {
+                  await props.api.updateMyProfile(profile);
+                  club.reload(); // the account menu shows the new name
+                  toast({ tone: 'success', title: MEMBER_ACTIONS.nameSaved });
+                }}
+              />
             </SidebarProvider>
           </TooltipProvider>
         </PortalTheme.Provider>

@@ -15,6 +15,7 @@ import type {
   MapPackRequestResponse,
   Plan,
   Member,
+  MemberAccessUpdate,
   MemberProfileUpdate,
   Property,
   PropertyCreate,
@@ -70,6 +71,12 @@ export interface ClubApi {
   listMembers(): Promise<readonly Member[]>;
   /** The signed-in person's own name and initials in the club (any member may change theirs). */
   updateMyProfile(patch: MemberProfileUpdate): Promise<Member>;
+  /** Admins: anyone's name and initials (the account menu follows when it is their own). */
+  updateMemberProfile(userId: string, patch: MemberProfileUpdate): Promise<Member>;
+  /** Admins: a member's role and guest pass end (the club keeps one admin: `last_admin`). */
+  setMemberAccess(userId: string, access: MemberAccessUpdate): Promise<Member>;
+  /** Admins: takes someone off the roster; invites made before now can't bring them back. */
+  removeMember(userId: string): Promise<void>;
   /**
    * The signed-in person's own membership of the club (name, initials), from GET /me/clubs,
    * which the club lookup already loads: no extra call. Null when they have no club.
@@ -78,6 +85,8 @@ export interface ClubApi {
   /** The club's invites, used or not (for Needs you on My club). */
   listInvites(): Promise<readonly Invite[]>;
   createInvite(request: InviteCreate): Promise<Invite>;
+  /** Admins: revokes an unused invite; its QR code no longer lets anyone join. */
+  revokeInvite(inviteId: string): Promise<void>;
   /** The club radio channel an invite QR carries (from the club secret). */
   getClubChannelSet(): Promise<ChannelSet>;
   /**

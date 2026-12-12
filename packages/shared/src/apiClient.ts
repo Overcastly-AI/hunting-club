@@ -44,6 +44,8 @@ import {
   MapPackSchema,
   type MemberProfileUpdate,
   MemberProfileUpdateSchema,
+  type MemberAccessUpdate,
+  MemberAccessUpdateSchema,
   MemberSchema,
   PlanSchema,
   type StandCreate,
@@ -171,6 +173,21 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         MemberSchema,
         MemberProfileUpdateSchema.parse(patch),
       ),
+    /**
+     * Admin: a member's role and guest pass end. The club keeps one admin (refused `last_admin`).
+     * The club API holds the pass to a year from its own clock.
+     */
+    setMemberAccess: async (clubId: string, userId: string, access: MemberAccessUpdate) =>
+      call(
+        'PUT',
+        API_PATHS.memberAccess,
+        { clubId, userId },
+        MemberSchema,
+        MemberAccessUpdateSchema.parse(access),
+      ),
+    /** Admin: takes someone off the roster (or a member leaves). Never the club's last admin. */
+    removeMember: (clubId: string, userId: string) =>
+      call('DELETE', API_PATHS.member, { clubId, userId }, z.undefined()),
     /** Admin: the club's invites, used or not (Needs you counts the unused ones). */
     listInvites: (clubId: string) =>
       call('GET', API_PATHS.invites, club(clubId), z.array(InviteSchema)),
@@ -182,6 +199,9 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         InviteSchema,
         InviteCreateSchema.parse(request),
       ),
+    /** Admin: revokes an invite; its QR code and link no longer let anyone join. */
+    revokeInvite: (clubId: string, inviteId: string) =>
+      call('DELETE', API_PATHS.invite, { clubId, inviteId }, z.undefined()),
     listProperties: (clubId: string) =>
       call('GET', API_PATHS.properties, club(clubId), z.array(PropertySchema)),
     /** Admin: adds a property (its line checked by the shared rule first). */
