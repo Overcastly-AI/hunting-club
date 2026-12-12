@@ -70,12 +70,12 @@ export type ClubStateInputs = {
   radioEntitlement: ClubEntitlement | null;
 };
 
-export function useClubState(inputs: ClubStateInputs): ClubState {
-  const { context, data, clubSync, now, random, myProfile, radioEntitlement } = inputs;
-  const { api, db, session, reload } = context;
-  const { clubs, currentClubId, signedIn, radio, refusedEdits } = data;
-  const { sync, inviteRefusals, mapSentAt, markMapSent, setInviteRefusals } = clubSync;
-  const radioClubId = radio.club?.clubId;
+/** Every action ClubState offers, as one object that changes when one of them does. */
+function useClubActions(inputs: ClubStateInputs) {
+  const { context, clubSync, now, random, data, radioEntitlement } = inputs;
+  const { db, reload } = context;
+  const { sync, markMapSent, setInviteRefusals } = clubSync;
+  const radioClubId = data.radio.club?.clubId;
   const mapChangedElsewhere = useMapChangedElsewhere(clubSync);
   const members = useMemberCalls(context);
   const ends = useClubEndCalls(context);
@@ -83,6 +83,18 @@ export function useClubState(inputs: ClubStateInputs): ClubState {
   const choices = useClubChoices(context, radioClubId);
   const edits = useClubEdits(db, now, reload, sync);
   const local = useClubLocal(context, now, radioClubId, radioEntitlement, setInviteRefusals);
+  return useMemo(
+    () => ({ mapChangedElsewhere, ...members, ...ends, ...admin, ...choices, ...edits, ...local }),
+    [mapChangedElsewhere, members, ends, admin, choices, edits, local],
+  );
+}
+
+export function useClubState(inputs: ClubStateInputs): ClubState {
+  const { context, data, clubSync, myProfile } = inputs;
+  const { api, session, reload } = context;
+  const { clubs, currentClubId, signedIn, radio, refusedEdits } = data;
+  const { sync, inviteRefusals, mapSentAt } = clubSync;
+  const actions = useClubActions(inputs);
   return useMemo<ClubState>(
     () => ({
       clubs,
@@ -98,15 +110,22 @@ export function useClubState(inputs: ClubStateInputs): ClubState {
       refusedEdits,
       inviteRefusals,
       mapSentAt,
-      mapChangedElsewhere,
-      ...members,
-      ...ends,
-      ...admin,
-      ...choices,
-      ...edits,
-      ...local,
+      ...actions,
     }),
-    // prettier-ignore
-    [admin, api, choices, clubs, currentClubId, edits, ends, inviteRefusals, local, mapChangedElsewhere, mapSentAt, members, myProfile, radio, refusedEdits, reload, session, signedIn, sync],
+    [
+      actions,
+      api,
+      clubs,
+      currentClubId,
+      inviteRefusals,
+      mapSentAt,
+      myProfile,
+      radio,
+      refusedEdits,
+      reload,
+      session,
+      signedIn,
+      sync,
+    ],
   );
 }
