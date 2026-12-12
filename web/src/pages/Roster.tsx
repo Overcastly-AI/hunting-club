@@ -7,6 +7,7 @@ import {
   INVITE_DAYS,
   isLiveInvite,
   MEMBER_ROLE_LABELS,
+  memberActionProblem,
   pluralize,
   type Club,
   type Invite,
@@ -15,6 +16,14 @@ import {
   NO_CONNECTION,
 } from '@huntclub/shared';
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@huntclub/ui/components/alert-dialog';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
@@ -40,11 +49,13 @@ import {
   Maximize,
   QrCode as QrIcon,
   Search,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import type { ChannelSet } from '@huntclub/mesh';
 import { useMemo, useState } from 'react';
 import type { ClubApi } from '../api/types';
+import { BusyButton } from '../components/BusyButton';
 import { CLUB_QR_SHEET, ClubQrSheet, worksUntil, type ClubQr } from '../components/ClubQrSheet';
 import { CopyButton } from '../components/CopyButton';
 import { EmptyState } from '../components/EmptyState';
@@ -54,11 +65,20 @@ import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { QrCode } from '../components/QrCode';
 import { SearchInput } from '../components/SearchInput';
+import { useToast } from '../components/Toasts';
 import { isLoading, isOffline, useAsync, type AsyncResult } from '../components/useAsync';
 import { formatDate } from '../format';
 import { InitialsAvatar } from '../shell/InitialsAvatar';
 import { pageHref } from '../shell/routes';
+import { useReloadShell } from '../shell/shellClub';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
+import {
+  MemberActions,
+  MemberMenu,
+  MemberRowButton,
+  type MemberAction,
+  type OpenMemberAction,
+} from './rosterActions';
 
 /** How long a new member invite can stay valid, in days (the shared choices; the first is offered). */
 type InviteDays = (typeof INVITE_DAYS)[number];
@@ -148,6 +168,12 @@ export const ACTIVE_INVITES = {
   none: `None right now. ${INVITE_TITLE} makes one.`,
   show: 'Show QR code',
   loadFailed: 'Could not load the invites.',
+  /** Revoke an unused invite (A11): its QR code and link stop letting anyone join. */
+  revoke: 'Revoke',
+  revokeTitle: "Revoke this invite? Anyone holding the QR code can't join with it.",
+  keep: 'Keep invite',
+  revoking: 'Revoking…',
+  revoked: 'Invite revoked',
 } as const;
 
 /**
@@ -174,7 +200,18 @@ export function Roster(props: { api: ClubApi }) {
   // (never by an effect, which could run twice and leave unused invites behind).
   const [invite, setInvite] = useState<InviteState>({ kind: 'idle' });
   const [days, setDays] = useState<InviteDays>(INVITE_DAYS[0]);
+  // A member's sheet or action dialog, opened from their row (admins only).
+  const [action, setAction] = useState<MemberAction | null>(null);
+  const reloadShell = useReloadShell();
   const ready = members.status === 'ready';
+  const memberChanged = (userId: string, member: Member | null) => {
+    members.change((list) =>
+      member
+        ? list.map((m) => (m.userId === userId ? member : m))
+        : list.filter((m) => m.userId !== userId),
+    );
+    if (userId === me?.userId) reloadShell(); // the account menu follows your own name and role
+  };
   const makeInvite = () => {
     setInvite({ kind: 'busy' });
     void createInviteLink(props.api, days).then((made) => {
@@ -210,7 +247,19 @@ export function Roster(props: { api: ClubApi }) {
         {(list) => (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
             {me && !admin ? <p className={formNote}>{ONLY_ADMINS_INVITE}</p> : null}
-            <Members list={list} />
+            <Members list={list} onOpen={admin ? setAction : null} />
+            {admin ? (
+              <MemberActions
+                api={props.api}
+                roster={list}
+                me={me?.userId}
+                noRadio={NO_RADIO}
+                action={action}
+                onOpen={setAction}
+                onClose={() => setAction(null)}
+                onChanged={memberChanged}
+              />
+            ) : null}
             {admin ? <ActiveInvites api={props.api} invites={invites} onShow={setShown} /> : null}
           </div>
         )}
@@ -236,7 +285,8 @@ const FILTERS: readonly { value: Filter; label: string }[] = [
   { value: 'guest', label: 'Guests' },
 ];
 
-function Members(props: { list: readonly Member[] }) {
+/** The roster's table; an admin's rows open the member's sheet and carry their actions menu. */
+function Members(props: { list: readonly Member[]; onOpen: OpenMemberAction | null }) {
   const me = useSignedInUser()?.userId;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -244,7 +294,7 @@ function Members(props: { list: readonly Member[] }) {
     f === 'all' ? props.list.length : props.list.filter((m) => m.role === f).length;
   const rows = props.list.filter((m) => filter === 'all' || m.role === filter);
   // Kept across renders: a new cell component each render would remount every row.
-  const columns = useMemo(() => memberColumns(me), [me]);
+  const columns = useMemo(() => memberColumns(me, props.onOpen), [me, props.onOpen]);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -274,6 +324,8 @@ function Members(props: { list: readonly Member[] }) {
                 columns={columns}
                 data={rows}
                 getRowId={(m) => m.userId}
+                // An admin's row is one button (its name's, stretched), so it is the row's frame.
+                {...(props.onOpen ? { rowProps: () => ({ className: 'relative' }) } : {})}
                 filterColumn="name"
                 filterValue={query.trim()}
                 initialSorting={[{ id: 'name', desc: false }]}
@@ -304,7 +356,19 @@ function Members(props: { list: readonly Member[] }) {
 
 const muted = 'text-muted-foreground';
 
-function memberColumns(me: string | undefined): DataTableColumn<Member>[] {
+function memberColumns(
+  me: string | undefined,
+  onOpen: OpenMemberAction | null,
+): DataTableColumn<Member>[] {
+  const who = (m: Member) => (
+    <>
+      <InitialsAvatar name={m.displayName} initials={m.initials} />
+      <span className="grid min-w-0">
+        <span className="truncate font-medium">{m.displayName}</span>
+        {m.userId === me ? <span className={`text-small ${muted}`}>You</span> : null}
+      </span>
+    </>
+  );
   return [
     {
       id: 'name',
@@ -312,15 +376,14 @@ function memberColumns(me: string | undefined): DataTableColumn<Member>[] {
       header: 'Member',
       filterFn: 'includesString',
       meta: { stack: 'title' },
-      cell: ({ row: { original: m } }) => (
-        <span className="flex min-w-0 items-center gap-3">
-          <InitialsAvatar name={m.displayName} initials={m.initials} />
-          <span className="grid min-w-0">
-            <span className="truncate font-medium">{m.displayName}</span>
-            {m.userId === me ? <span className={`text-small ${muted}`}>You</span> : null}
-          </span>
-        </span>
-      ),
+      cell: ({ row: { original: m } }) =>
+        onOpen ? (
+          <MemberRowButton member={m} onOpen={onOpen}>
+            {who(m)}
+          </MemberRowButton>
+        ) : (
+          <span className="flex min-w-0 items-center gap-3">{who(m)}</span>
+        ),
     },
     {
       accessorKey: 'role',
@@ -346,6 +409,17 @@ function memberColumns(me: string | undefined): DataTableColumn<Member>[] {
         <span className={`tabular-nums ${muted}`}>{formatDate(m.createdAt)}</span>
       ),
     },
+    ...(onOpen
+      ? [
+          {
+            id: 'actions',
+            header: () => <span className="sr-only">Actions</span>,
+            enableSorting: false,
+            meta: { stack: 'end', fit: true },
+            cell: ({ row: { original: m } }) => <MemberMenu member={m} onOpen={onOpen} />,
+          } satisfies DataTableColumn<Member>,
+        ]
+      : []),
   ];
 }
 
@@ -416,6 +490,8 @@ function ActiveInvites(props: {
   const [now] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // The invite whose Revoke asks to confirm.
+  const [revoking, setRevoking] = useState<Invite | null>(null);
   const show = (invite: Invite) => {
     setBusy(invite.id);
     setFailed(null);
@@ -472,15 +548,26 @@ function ActiveInvites(props: {
                   {worksUntil(invite.expiresAt)} {inviteUses(invite)}
                 </span>
               </span>
-              <Button
-                variant="outline"
-                disabled={busy !== null}
-                aria-label={`${ACTIVE_INVITES.show}, ${MEMBER_ROLE_LABELS[invite.role].toLowerCase()} invite until ${formatDate(invite.expiresAt)}`}
-                onClick={() => show(invite)}
-              >
-                {busy === invite.id ? <Spinner className="size-4" /> : <QrIcon aria-hidden />}
-                {ACTIVE_INVITES.show}
-              </Button>
+              <span className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  disabled={busy !== null}
+                  aria-label={`${ACTIVE_INVITES.show}, ${inviteName(invite)}`}
+                  onClick={() => show(invite)}
+                >
+                  {busy === invite.id ? <Spinner className="size-4" /> : <QrIcon aria-hidden />}
+                  {ACTIVE_INVITES.show}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="border-destructive text-destructive"
+                  aria-label={`${ACTIVE_INVITES.revoke}, ${inviteName(invite)}`}
+                  onClick={() => setRevoking(invite)}
+                >
+                  <Trash2 aria-hidden />
+                  {ACTIVE_INVITES.revoke}
+                </Button>
+              </span>
             </li>
           ))}
         </ul>
@@ -490,7 +577,81 @@ function ActiveInvites(props: {
           {failed}
         </p>
       ) : null}
+      <RevokeInviteDialog
+        api={props.api}
+        invite={revoking}
+        onClose={() => setRevoking(null)}
+        onRevoked={(id) => invites.change((list) => list.filter((i) => i.id !== id))}
+      />
     </section>
+  );
+}
+
+/** An invite as its buttons name it: "member invite until Dec 19, 2026". */
+const inviteName = (invite: Invite) =>
+  `${MEMBER_ROLE_LABELS[invite.role].toLowerCase()} invite until ${formatDate(invite.expiresAt)}`;
+
+/** Revoke (A11): a decision, then the invite is gone from the club and from Active invites. */
+function RevokeInviteDialog(props: {
+  api: ClubApi;
+  invite: Invite | null;
+  onClose: () => void;
+  onRevoked: (inviteId: string) => void;
+}) {
+  const { invite } = props;
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const close = () => {
+    if (busy) return;
+    setFailed(null);
+    props.onClose();
+  };
+  const revoke = async () => {
+    if (!invite) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      await props.api.revokeInvite(invite.id);
+      props.onRevoked(invite.id);
+      toast({ tone: 'success', title: ACTIVE_INVITES.revoked });
+      setBusy(false);
+      props.onClose();
+    } catch (error) {
+      setBusy(false);
+      setFailed(memberActionProblem(error));
+    }
+  };
+  return (
+    <AlertDialog open={invite !== null} onOpenChange={(open) => (open ? undefined : close())}>
+      <AlertDialogContent className="max-w-[480px]">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{ACTIVE_INVITES.revokeTitle}</AlertDialogTitle>
+        </AlertDialogHeader>
+        {invite ? (
+          <p className={formNote}>
+            {worksUntil(invite.expiresAt)} {inviteUses(invite)}
+          </p>
+        ) : null}
+        {failed ? (
+          <p className={formError} role="alert">
+            {failed}
+          </p>
+        ) : null}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{ACTIVE_INVITES.keep}</AlertDialogCancel>
+          <BusyButton
+            variant="destructive"
+            busy={busy}
+            busyLabel={ACTIVE_INVITES.revoking}
+            icon={<Trash2 aria-hidden />}
+            onClick={() => void revoke()}
+          >
+            {ACTIVE_INVITES.revoke}
+          </BusyButton>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

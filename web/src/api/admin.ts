@@ -6,6 +6,7 @@ import {
   type ClubChoice,
   type ClubSession,
   type Member,
+  type MemberProfileUpdate,
   type MyClub,
 } from '@huntclub/shared';
 import { NoClubAccessError, NoClubError, type ClubApi } from './types';
@@ -82,6 +83,13 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
   };
   /** A change (property, stand, zone, invite, map pack, Checkout, billing portal): never retried on another club. */
   const changeClub = <T>(call: (clubId: string) => Promise<T>) => withClub(call, false);
+  /** A member as the club service saved them: kept when it is the signed-in person (the account menu). */
+  const remember = async (member: Member) => {
+    if (member.userId === (await currentUser())) memberships.set(member.clubId, member);
+    return member;
+  };
+  const renameMember = async (userId: string, patch: MemberProfileUpdate) =>
+    remember(await changeClub((id) => client.updateMemberProfile(id, userId, patch)));
 
   return {
     async getClub() {
@@ -107,10 +115,12 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
       const userId = await currentUser();
       // Only reachable signed in; without a session there is no one to rename.
       if (!userId) throw new ClubApiRequestError('forbidden', 403);
-      const member = await changeClub((id) => client.updateMemberProfile(id, userId, patch));
-      memberships.set(member.clubId, member);
-      return member;
+      return renameMember(userId, patch);
     },
+    updateMemberProfile: (userId, patch) => renameMember(userId, patch),
+    setMemberAccess: async (userId, access) =>
+      remember(await changeClub((id) => client.setMemberAccess(id, userId, access))),
+    removeMember: (userId) => changeClub((id) => client.removeMember(id, userId)),
     async getMyMembership() {
       const id = await myClubId();
       if (!id) return null;
@@ -119,6 +129,7 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
       return memberships.get(id) ?? null;
     },
     createInvite: (request) => changeClub((id) => client.createInvite(id, request)),
+    revokeInvite: (inviteId) => changeClub((id) => client.revokeInvite(id, inviteId)),
     async getClubChannelSet() {
       // The key never leaves this function except inside the invite link; never log it.
       const [secret, { clubChannelSet }] = await Promise.all([

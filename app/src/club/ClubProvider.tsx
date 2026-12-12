@@ -11,7 +11,9 @@ import {
   type ClubDetails,
   type ClubSession,
   type LocationPolicy,
+  type MemberAccessUpdate,
   type MemberJoin,
+  memberActionProblem,
   type PropertyFields,
 } from '@huntclub/shared';
 import { newClubChannelKey, type ChannelSet, type RandomSource } from '@huntclub/mesh';
@@ -203,14 +205,29 @@ export type ClubState = {
    * working. Never logs the key.
    */
   resetClubKey(clubId: string): Promise<ResetKeyOutcome>;
+  /**
+   * A club admin's member actions (needs signal): a member's role and guest pass, their name, or
+   * taking them off the roster. Says why when the club refused (the club keeps one admin) or that
+   * it could not reach the club; a saved change syncs, so the roster here follows.
+   */
+  setMemberAccess(
+    clubId: string,
+    userId: string,
+    access: MemberAccessUpdate,
+  ): Promise<ClubCallOutcome>;
+  renameMember(clubId: string, userId: string, profile: MemberJoin): Promise<ClubCallOutcome>;
+  removeMember(clubId: string, userId: string): Promise<ClubCallOutcome>;
 };
 
 /** The club took the new key, or could not be reached or refused it (say so, try again). */
 export type ResetKeyOutcome = 'reset' | 'failed';
 
-/** The club took the new policy, refused it (with the club's reason), or could not be reached. */
-export type PolicyOutcome =
+/** The club took a change that needs signal, refused it (with the club's reason), or could not be reached. */
+export type ClubCallOutcome =
   { status: 'saved' } | { status: 'refused'; reason: string } | { status: 'offline' };
+
+/** The club took the new policy, refused it (with the club's reason), or could not be reached. */
+export type PolicyOutcome = ClubCallOutcome;
 
 const ClubContext = createContext<ClubState | null>(null);
 
@@ -557,6 +574,37 @@ export function ClubStateProvider({
     },
     [api, random, sync],
   );
+  /** A member action on the club service: refused in the shared words, or offline; then a sync. */
+  const memberCall = useCallback(
+    async (call: (client: ClubApiClient) => Promise<unknown>): Promise<ClubCallOutcome> => {
+      if (!api) return { status: 'offline' };
+      try {
+        await call(api);
+      } catch (error) {
+        if (error instanceof ClubApiRequestError && error.code !== 'network')
+          return { status: 'refused', reason: memberActionProblem(error) };
+        return { status: 'offline' };
+      }
+      // The roster on this phone (and the Members screen) follows the change.
+      await sync().catch(() => undefined);
+      return { status: 'saved' };
+    },
+    [api, sync],
+  );
+  const setMemberAccess = useCallback(
+    (clubId: string, userId: string, access: MemberAccessUpdate) =>
+      memberCall((client) => client.setMemberAccess(clubId, userId, access)),
+    [memberCall],
+  );
+  const renameMember = useCallback(
+    (clubId: string, userId: string, profile: MemberJoin) =>
+      memberCall((client) => client.updateMemberProfile(clubId, userId, profile)),
+    [memberCall],
+  );
+  const removeMember = useCallback(
+    (clubId: string, userId: string) => memberCall((client) => client.removeMember(clubId, userId)),
+    [memberCall],
+  );
   const radioClubId = radio.club?.clubId;
   const locationPolicyHeard = useCallback(
     async (policy: LocationPolicy) => {
@@ -636,8 +684,14 @@ export function ClubStateProvider({
       setLocationPolicy,
       locationPolicyHeard,
       resetClubKey,
+      setMemberAccess,
+      renameMember,
+      removeMember,
     }),
     [
+      setMemberAccess,
+      renameMember,
+      removeMember,
       setShowExact,
       setLocationPolicy,
       locationPolicyHeard,

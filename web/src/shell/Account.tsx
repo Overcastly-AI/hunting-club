@@ -16,8 +16,16 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@huntclub/ui/components/sidebar';
-import { ChevronsUpDown, FileText, LogOut, Shield, type LucideIcon } from 'lucide-react';
+import {
+  ChevronsUpDown,
+  FileText,
+  LogOut,
+  Shield,
+  UserRoundPen,
+  type LucideIcon,
+} from 'lucide-react';
 import { ChoiceGroup } from '../components/ChoiceGroup';
+import { YOUR_NAME } from '../pages/YourName';
 import { THEME_OPTIONS, useThemePreference } from '../theme/useThemePreference';
 import { ADMIN_TITLE } from '../title';
 import { InitialsAvatar } from './InitialsAvatar';
@@ -38,6 +46,8 @@ export interface AccountProps {
   user: SignedInUser | undefined;
   me: Pick<Member, 'displayName' | 'initials'> | null;
   onSignOut: () => void;
+  /** Opens Your name (the first-run name form, in a Dialog); only with a club membership. */
+  onYourName?: (() => void) | undefined;
 }
 
 /**
@@ -86,8 +96,8 @@ function Who(props: Pick<AccountProps, 'user' | 'me'> & { second: 'role' | 'emai
 /**
  * The sidebar's footer (redesign spec 6.1): the account row (48 tall, round 32 avatar, name
  * 14/600, "Club admin" 13 muted) opening the account menu: who is signed in, Theme (System /
- * Dark / Light), Privacy, Terms and Sign out. Sign out lives only here and in the phone's More
- * sheet.
+ * Dark / Light), Your name, Privacy, Terms and Sign out. Sign out lives only here and in the
+ * phone's More sheet.
  */
 export function AccountMenu(props: AccountProps) {
   const { state } = useSidebar();
@@ -112,6 +122,15 @@ export function AccountMenu(props: AccountProps) {
               <Who user={props.user} me={props.me} second="email" />
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
+            {props.me && props.onYourName ? (
+              <>
+                <DropdownMenuItem onSelect={props.onYourName}>
+                  <UserRoundPen aria-hidden />
+                  {YOUR_NAME.title}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             <DropdownMenuLabel>{THEME_LABEL}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               aria-label={THEME_LABEL}
@@ -147,8 +166,8 @@ export function AccountMenu(props: AccountProps) {
 }
 
 /**
- * The account in the phone's More sheet: who is signed in, the same Theme choice (rows 48 tall),
- * Privacy, Terms and Sign out.
+ * The account in the phone's More sheet: who is signed in, Your name, the same Theme choice (rows
+ * 48 tall), Privacy, Terms and Sign out.
  */
 export function AccountPanel(props: AccountProps) {
   return (
@@ -157,6 +176,12 @@ export function AccountPanel(props: AccountProps) {
         <p className="m-0 flex items-center gap-3">
           <Who user={props.user} me={props.me} second="email" />
         </p>
+      ) : null}
+      {props.me && props.onYourName ? (
+        <button type="button" className={listRow} onClick={props.onYourName}>
+          <UserRoundPen aria-hidden />
+          {YOUR_NAME.title}
+        </button>
       ) : null}
       <ThemeChoice />
       <ul className="m-0 grid list-none gap-0 border-t border-border p-0 pt-2">

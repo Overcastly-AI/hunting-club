@@ -257,11 +257,11 @@ describe('loading', () => {
     async (path) => {
       rememberPaidClub();
       const client = fakeClubClient(sampleData());
+      // Every call by its name (one type for them all: the client's own union is too wide).
+      const calls = client as unknown as Record<string, () => Promise<never>>;
       for (const [name, value] of Object.entries(client))
         if (typeof value === 'function')
-          vi.spyOn(client, name as keyof typeof client).mockImplementation(
-            () => new Promise<never>(() => undefined),
-          );
+          vi.spyOn(calls, name).mockImplementation(() => new Promise<never>(() => undefined));
       const seen: HTMLElement[] = [];
       const outside: string[] = [];
       const check = () => {
