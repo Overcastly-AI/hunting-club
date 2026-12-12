@@ -46,14 +46,8 @@ interface PlacesAdmin {
   onZone: (zone: Zone) => void;
 }
 
-/**
- * Stands and zones: one header row (the title, then for an admin the ghost "+ Add" menu: Add
- * stand, Add zone and Add property), what the club holds, then a row per property, stand and
- * zone (its icon, name, Closed when it is, and a chevron). A property opens in the property
- * editor for an admin, and for a member picks it on the map (Fit fits it alone; again shows them
- * all); a stand opens its details; a zone opens in the zone editor for an admin.
- */
-export function Places(props: {
+/** What Stands and zones shows, and what a row does when it opens. */
+interface PlacesProps {
   facts: string;
   stands: readonly Stand[];
   zones: readonly Zone[];
@@ -64,13 +58,70 @@ export function Places(props: {
   editing: boolean;
   onStand: (stand: Stand) => void;
   admin?: PlacesAdmin;
-}) {
+}
+
+/** A row per property, stand and zone. */
+function PlaceRows(props: PlacesProps) {
   const { admin } = props;
-  const note = 'm-0 text-small text-muted-foreground';
   // Zones saved before the zone rule that break it: kept, flagged for the admin to fix.
   const fixes = admin
     ? zoneFindings(props.properties, props.zones)
     : new Map<string, ZoneFinding>();
+  return (
+    <ul className="m-0 mt-1 -mx-2 grid list-none p-0" aria-label="Stands and zones">
+      {props.properties.map((property) => {
+        const picked = property.id === props.selectedPropertyId;
+        return (
+          <PlaceRow
+            key={property.id}
+            icon={Pentagon}
+            name={propertyLabel(property)}
+            spoken={admin ? EDIT_MENU.edit : picked ? PROPERTY_PICK.picked : PROPERTY_PICK.pick}
+            {...(admin ? {} : { pressed: picked })}
+            onOpen={
+              admin
+                ? () => admin.onProperty(property)
+                : () => props.onSelectProperty(picked ? null : property.id)
+            }
+            disabled={props.editing}
+          />
+        );
+      })}
+      {props.stands.map((stand) => (
+        <PlaceRow
+          key={stand.id}
+          icon={standIcon(stand.type)}
+          name={stand.name}
+          closed={!stand.active}
+          onOpen={() => props.onStand(stand)}
+          disabled={props.editing}
+        />
+      ))}
+      {props.zones.map((zone) => (
+        <PlaceRow
+          key={zone.id}
+          icon={SquareDashed}
+          name={zone.name}
+          fix={admin ? fixes.get(zone.id) : undefined}
+          spoken={EDIT_MENU.edit}
+          onOpen={admin ? () => admin.onZone(zone) : undefined}
+          disabled={props.editing}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Stands and zones: one header row (the title, then for an admin the ghost "+ Add" menu: Add
+ * stand, Add zone and Add property), what the club holds, then a row per property, stand and
+ * zone (its icon, name, Closed when it is, and a chevron). A property opens in the property
+ * editor for an admin, and for a member picks it on the map (Fit fits it alone; again shows them
+ * all); a stand opens its details; a zone opens in the zone editor for an admin.
+ */
+export function Places(props: PlacesProps) {
+  const { admin } = props;
+  const note = 'm-0 text-small text-muted-foreground';
   return (
     <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="places">
       <SectionHead
@@ -84,47 +135,7 @@ export function Places(props: {
         <p className={note}>{PROPERTY_PROBLEMS.tooMany()}</p>
       ) : null}
       {props.stands.length || props.zones.length || props.properties.length ? (
-        <ul className="m-0 mt-1 -mx-2 grid list-none p-0" aria-label="Stands and zones">
-          {props.properties.map((property) => {
-            const picked = property.id === props.selectedPropertyId;
-            return (
-              <PlaceRow
-                key={property.id}
-                icon={Pentagon}
-                name={propertyLabel(property)}
-                spoken={admin ? EDIT_MENU.edit : picked ? PROPERTY_PICK.picked : PROPERTY_PICK.pick}
-                {...(admin ? {} : { pressed: picked })}
-                onOpen={
-                  admin
-                    ? () => admin.onProperty(property)
-                    : () => props.onSelectProperty(picked ? null : property.id)
-                }
-                disabled={props.editing}
-              />
-            );
-          })}
-          {props.stands.map((stand) => (
-            <PlaceRow
-              key={stand.id}
-              icon={standIcon(stand.type)}
-              name={stand.name}
-              closed={!stand.active}
-              onOpen={() => props.onStand(stand)}
-              disabled={props.editing}
-            />
-          ))}
-          {props.zones.map((zone) => (
-            <PlaceRow
-              key={zone.id}
-              icon={SquareDashed}
-              name={zone.name}
-              fix={admin ? fixes.get(zone.id) : undefined}
-              spoken={EDIT_MENU.edit}
-              onOpen={admin ? () => admin.onZone(zone) : undefined}
-              disabled={props.editing}
-            />
-          ))}
-        </ul>
+        <PlaceRows {...props} />
       ) : null}
     </section>
   );

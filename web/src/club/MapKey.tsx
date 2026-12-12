@@ -8,13 +8,8 @@ import { PropertyLine, ZoneShape } from '../map/mapShapes';
 import { StandMarker } from '../map/StandMarker';
 import { listRow } from '../shell/listRow';
 
-/**
- * The map key: what each mark on the map means, folded away under one row so the panel keeps
- * its room. The marks are the map's own (PropertyLine, ZoneShape, StandMarker), drawn as the map
- * draws them: on its style's ground, in its theme and picture (Red light's reds), so they match.
- */
-export function MapKey(props: { drawing: ReturnType<typeof useMapDrawing> }) {
-  const { drawing } = props;
+/** Each mark the map key shows, drawn as the map draws it (its style's ground, theme, picture). */
+function mapKeyRows(drawing: ReturnType<typeof useMapDrawing>) {
   const swatch = (children: ReactNode) => (
     <svg
       {...{ [THEME_ATTRIBUTE]: drawing.theme, [MAP_STYLE_ATTRIBUTE]: drawing.style }}
@@ -43,6 +38,16 @@ export function MapKey(props: { drawing: ReturnType<typeof useMapDrawing> }) {
     { key: 'stand', mark: marker(false), label: 'Stand' },
     { key: 'selected', mark: marker(true), label: 'Stand you opened' },
   ];
+  return rows;
+}
+
+/**
+ * The map key: what each mark on the map means, folded away under one row so the panel keeps
+ * its room. The marks are the map's own (PropertyLine, ZoneShape, StandMarker), drawn as the map
+ * draws them: on its style's ground, in its theme and picture (Red light's reds), so they match.
+ */
+export function MapKey(props: { drawing: ReturnType<typeof useMapDrawing> }) {
+  const rows = mapKeyRows(props.drawing);
   return (
     <details className={cn(panelSection, 'group/key py-2')}>
       <summary

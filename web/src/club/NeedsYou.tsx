@@ -47,14 +47,92 @@ const NEEDS_YOU_TILE: Record<NeedsYouKind, { icon: LucideIcon; tone: string }> =
   invitesNotUsed: { icon: UserPlus, tone: 'bg-secondary text-muted-foreground' },
 };
 
-/** The admin's to-dos (the shared needsYou rules), each with the way to deal with it. */
-export function NeedsYou(props: {
-  items: readonly NeedsYouItem[];
+/** Nothing needs the admin. */
+function NeedsYouEmpty() {
+  return (
+    <Empty className="p-4">
+      <EmptyHeader>
+        <EmptyMedia>
+          <CircleCheck aria-hidden />
+        </EmptyMedia>
+        <EmptyTitle role="heading" aria-level={3}>
+          {NEEDS_YOU_EMPTY.title}
+        </EmptyTitle>
+        <EmptyDescription>{NEEDS_YOU_EMPTY.line}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+/** How the admin and NeedsYou's rows deal with a to-do drawn on this map: Draw. */
+interface DrawTodo {
   onDraw?: (() => void) | undefined;
-  drawing?: boolean;
-  /** The heading, focused when the peek's Badge opens the list. */
-  headingRef?: Ref<HTMLHeadingElement>;
-}) {
+  drawing?: boolean | undefined;
+}
+
+/** Where a to-do is dealt with: its page of the admin, Draw on this map, or in the app. */
+function NeedsYouAct(props: DrawTodo & { item: NeedsYouItem; titleId: string }) {
+  const { item, titleId } = props;
+  const page = ACTION_PAGES[item.action];
+  const label = page ? PAGES.find((p) => p.path === page)!.label : null;
+  if (page && label)
+    return (
+      <Button asChild variant="outline" size="sm">
+        <a href={pageHref(page)} aria-describedby={titleId}>
+          {label}
+        </a>
+      </Button>
+    );
+  if (item.action === 'drawPropertyLine' && props.onDraw)
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={props.onDraw}
+        disabled={props.drawing}
+        aria-describedby={titleId}
+      >
+        {props.drawing ? 'Drawing' : 'Draw'}
+      </Button>
+    );
+  return <span className="text-small whitespace-nowrap text-muted-foreground">In the app</span>;
+}
+
+/** One to-do: its tile, title and detail, and the way to deal with it. */
+function NeedsYouRow(props: DrawTodo & { item: NeedsYouItem }) {
+  const { item } = props;
+  const titleId = `needs-${item.id}`;
+  const tile = NEEDS_YOU_TILE[item.kind];
+  return (
+    <li className="flex items-center gap-3 py-2.5">
+      <span
+        aria-hidden
+        className={cn(
+          'grid size-7 shrink-0 place-items-center rounded-md [&_svg]:size-4',
+          tile.tone,
+        )}
+      >
+        <tile.icon />
+      </span>
+      <div data-slot={MAP_SLOTS.needsYouText} className="min-w-0 flex-1">
+        <p id={titleId} className="m-0 text-body font-medium">
+          {item.title}
+        </p>
+        {item.detail ? <p className="m-0 text-small text-muted-foreground">{item.detail}</p> : null}
+      </div>
+      <NeedsYouAct {...props} titleId={titleId} />
+    </li>
+  );
+}
+
+/** The admin's to-dos (the shared needsYou rules), each with the way to deal with it. */
+export function NeedsYou(
+  props: DrawTodo & {
+    items: readonly NeedsYouItem[];
+    /** The heading, focused when the peek's Badge opens the list. */
+    headingRef?: Ref<HTMLHeadingElement>;
+  },
+) {
   return (
     <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="needs-you">
       <SectionHead
@@ -64,67 +142,12 @@ export function NeedsYou(props: {
         headingRef={props.headingRef}
       />
       {props.items.length === 0 ? (
-        <Empty className="p-4">
-          <EmptyHeader>
-            <EmptyMedia>
-              <CircleCheck aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle role="heading" aria-level={3}>
-              {NEEDS_YOU_EMPTY.title}
-            </EmptyTitle>
-            <EmptyDescription>{NEEDS_YOU_EMPTY.line}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <NeedsYouEmpty />
       ) : (
         <ul className="m-0 grid list-none divide-y divide-border p-0">
-          {props.items.map((item) => {
-            const page = ACTION_PAGES[item.action];
-            const label = page ? PAGES.find((p) => p.path === page)!.label : null;
-            const titleId = `needs-${item.id}`;
-            const tile = NEEDS_YOU_TILE[item.kind];
-            return (
-              <li key={item.id} className="flex items-center gap-3 py-2.5">
-                <span
-                  aria-hidden
-                  className={cn(
-                    'grid size-7 shrink-0 place-items-center rounded-md [&_svg]:size-4',
-                    tile.tone,
-                  )}
-                >
-                  <tile.icon />
-                </span>
-                <div data-slot={MAP_SLOTS.needsYouText} className="min-w-0 flex-1">
-                  <p id={titleId} className="m-0 text-body font-medium">
-                    {item.title}
-                  </p>
-                  {item.detail ? (
-                    <p className="m-0 text-small text-muted-foreground">{item.detail}</p>
-                  ) : null}
-                </div>
-                {page && label ? (
-                  <Button asChild variant="outline" size="sm">
-                    <a href={pageHref(page)} aria-describedby={titleId}>
-                      {label}
-                    </a>
-                  </Button>
-                ) : item.action === 'drawPropertyLine' && props.onDraw ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={props.onDraw}
-                    disabled={props.drawing}
-                    aria-describedby={titleId}
-                  >
-                    {props.drawing ? 'Drawing' : 'Draw'}
-                  </Button>
-                ) : (
-                  <span className="text-small whitespace-nowrap text-muted-foreground">
-                    In the app
-                  </span>
-                )}
-              </li>
-            );
-          })}
+          {props.items.map((item) => (
+            <NeedsYouRow key={item.id} item={item} onDraw={props.onDraw} drawing={props.drawing} />
+          ))}
         </ul>
       )}
     </section>
