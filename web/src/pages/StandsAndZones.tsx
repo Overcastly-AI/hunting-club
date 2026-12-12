@@ -279,12 +279,17 @@ function placePoint(
   return zone ? ringsLabelPoint(polygonRings(zone.boundary)) : null;
 }
 
-/** One place's row: its name selects it, pointing at the row lights it up on the map. */
+/**
+ * One place's row: its name opens it in its editor for an admin (UI Director A06: a row opens the
+ * edit, not just a selection), else selects it; pointing at the row lights it up on the map.
+ */
 interface PlaceRow {
   hot: boolean;
   selected: boolean;
   nameRef: (el: HTMLButtonElement | null) => void;
   select: () => void;
+  /** An admin's: opens the place in its editor on My club's map. */
+  edit: (() => void) | null;
   hover: (on: boolean) => void;
 }
 
@@ -342,6 +347,7 @@ function Lists(
         else names.current.delete(`${kind}:${id}`);
       },
       select: () => dispatch({ type: 'select', ref, from: 'list' }),
+      edit: admin ? () => editOnMyClub({ kind, id }) : null,
       hover: (on) => dispatch({ type: 'hover', ref: on ? ref : null, from: 'list' }),
     };
   };
@@ -462,8 +468,11 @@ function Lists(
 
 const muted = (text: string) => <span className="text-muted-foreground">{text}</span>;
 
+/** An admin's row name says what it does: "Edit Big Oak Ladder". */
+const EDIT_PLACE = 'Edit';
+
 /**
- * A row's name: a button that selects the place (the map centres on a stand or fits a zone, and
+ * A row's name: a button that opens the place in its editor (an admin), or selects the place (the map centres on a stand or fits a zone, and
  * the row stays in view), stretched over its row so the whole row takes the click.
  */
 function PlaceName(props: { place: PlaceRow; mark: ReactNode; name: string }) {
@@ -472,8 +481,9 @@ function PlaceName(props: { place: PlaceRow; mark: ReactNode; name: string }) {
     <button
       ref={place.nameRef}
       type="button"
-      aria-pressed={place.selected}
-      onClick={place.select}
+      {...(place.edit
+        ? { 'aria-label': `${EDIT_PLACE} ${props.name}`, onClick: place.edit }
+        : { 'aria-pressed': place.selected, onClick: place.select })}
       onFocus={() => place.hover(true)}
       onBlur={() => place.hover(false)}
       className={cn(

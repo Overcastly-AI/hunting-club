@@ -8,6 +8,7 @@
 import { mapChrome } from '@huntclub/design';
 import {
   canClose,
+  closedForDone,
   canMoveShape,
   closesShape,
   cornerLabel,
@@ -39,7 +40,14 @@ import { Button } from '@huntclub/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
 import { cn } from '@huntclub/ui/lib/utils';
 import { CircleMinus, Eraser, Move, Pentagon, Plus, Undo2, type LucideIcon } from 'lucide-react';
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { useToast, type ToastMessage } from '../components/Toasts';
 import { MapLayer, mapPoint, mapTarget, PropertyLine, TargetHit, type MapFrame } from './ClubMap';
 import { drawError, drawNote, drawPanel } from './classes';
@@ -361,14 +369,15 @@ export function DrawControls(props: {
   frame: MapFrame;
   state: DrawState;
   dispatch: Dispatch;
-  onSave: (boundary: Polygon) => Promise<void>;
+  /** Saves the shape as Done left it (`draw`: closed by Done when it was open). */
+  onSave: (boundary: Polygon, draw: DrawState) => Promise<void>;
   onCancel: () => void;
   /** What is drawn (default: the property line). */
   subject?: DrawSubject;
   /** More fields for what is drawn (a zone's name, its delete), with the how-to. */
   fields?: ReactNode;
-  /** A check of those fields before the shape's own: what to fix, or null. */
-  validate?: () => string | null;
+  /** A check of those fields (and the shape as Done leaves it) first: what to fix, or null. */
+  validate?: (draw: DrawState) => string | null;
 }) {
   const { state, dispatch } = props;
   const slots = useEditSlots();
@@ -377,6 +386,11 @@ export function DrawControls(props: {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const [error, setErrorState] = useState<string | null>(null);
+  // A refusal comes into view in the sheet or panel however far it was scrolled.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   const setError = (message: string | null) => {
     setErrorState(message);
     if (message) slots.reveal();
@@ -389,13 +403,17 @@ export function DrawControls(props: {
   };
   const save = async () => {
     // The fields, then the shared rule: a shape it refuses is never sent.
-    const invalid = props.validate?.();
+    // Done closes a shape of three or more corners itself (closedForDone): no Close shape step.
+    const draw = closedForDone(state);
+    if (draw !== state) dispatch({ type: 'close' });
+    const invalid = props.validate?.(draw);
     if (invalid) return setError(invalid);
-    if (problem) return setError(stillNeeded(problem));
+    const left = drawProblem(draw, subject.rule);
+    if (left) return setError(stillNeeded(left));
     setBusy(true);
     setErrorState(null);
     try {
-      await props.onSave(drawnPolygon(state));
+      await props.onSave(drawnPolygon(draw), draw);
       toast(savedToast(subject.noun));
     } catch (e) {
       setError(saveError(e, subject.noun));
@@ -470,6 +488,13 @@ export function DrawControls(props: {
       </InSlot>
       <InSlot slot="body">
         <div data-slot={MAP_SLOTS.drawPanel} className={drawPanel}>
+          {/* Why Done was refused, first: the sheet rises to the editor's top, so on a phone the
+              words are on screen, never under Delete below the sheet's edge (UAT 2026-12-11). */}
+          {error ? (
+            <p ref={errorRef} className={drawError} role="alert">
+              {error}
+            </p>
+          ) : null}
           <p className="m-0 text-body">
             {state.closed
               ? `Drag a corner to move it, or select it and use the arrow keys. ${MOVE_SHAPE_HOW} Done saves the shape.`
@@ -490,11 +515,6 @@ export function DrawControls(props: {
           {/* What is still needed, unless the error below already says it: each once. */}
           {state.closed && problem && error !== stillNeeded(problem) ? (
             <p className={drawNote}>{stillNeeded(problem)}</p>
-          ) : null}
-          {error ? (
-            <p className={drawError} role="alert">
-              {error}
-            </p>
           ) : null}
         </div>
       </InSlot>

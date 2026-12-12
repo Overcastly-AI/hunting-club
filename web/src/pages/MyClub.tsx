@@ -727,9 +727,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean; problem?:
       const property = edit;
       // The shared property rules (its name, acres, line, the club's other properties and its
       // zones), as the club API checks them: a property they refuse is never sent.
-      const check = () =>
+      const check = (draw = property.draw) =>
         checkProperty(
-          property,
+          { ...property, draw },
           properties.filter((p) => p.id !== property.property?.id),
           property.property ? zonesOfProperty(zones, properties, property.property.id) : [],
         );
@@ -746,8 +746,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean; problem?:
             state={edit.draw}
             dispatch={dispatch}
             subject={DRAW_SUBJECTS.property}
-            validate={() => {
-              const checked = check();
+            validate={(draw) => {
+              const checked = check(draw);
               return typeof checked === 'string' ? checked : null;
             }}
             fields={
@@ -776,8 +776,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean; problem?:
                 error={property.error}
               />
             }
-            onSave={async () => {
-              const checked = check();
+            onSave={async (_line, draw) => {
+              const checked = check(draw);
               if (typeof checked === 'string') throw new Error(checked);
               const saved = property.property
                 ? await props.api.updateProperty(property.property.id, propertyUpdateOf(checked))
@@ -792,8 +792,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean; problem?:
     const zone = edit;
     // The shared zone rules (its name, shape, and the zone rule among the club's properties and
     // other zones), as the club API checks them: a zone they refuse is never sent.
-    const check = () =>
-      checkZone(zone.name, zone.draw, { properties, zones, editingId: zone.zone?.id });
+    const check = (draw = zone.draw) =>
+      checkZone(zone.name, draw, { properties, zones, editingId: zone.zone?.id });
     return (
       <>
         <DrawLayer
@@ -807,8 +807,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean; problem?:
           state={edit.draw}
           dispatch={dispatch}
           subject={DRAW_SUBJECTS.zone}
-          validate={() => {
-            const checked = check();
+          validate={(draw) => {
+            const checked = check(draw);
             return typeof checked === 'string' ? checked : null;
           }}
           fields={
@@ -828,8 +828,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean; problem?:
               error={zone.error}
             />
           }
-          onSave={async () => {
-            const fields = check();
+          onSave={async (_line, draw) => {
+            const fields = check(draw);
             if (typeof fields === 'string') throw new Error(fields);
             const savedZone = zone.zone
               ? await props.api.updateZone(zone.zone.id, fields)

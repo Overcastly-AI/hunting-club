@@ -1,6 +1,7 @@
 // The shape editor's state, shared by the web admin and the app (moved here from the web's tests).
 import {
   canClose,
+  closedForDone,
   canMoveShape,
   closesShape,
   cornerLabel,
@@ -229,5 +230,19 @@ describe('moving the whole shape', () => {
     expect(shapeHandleLabel(DRAW_SUBJECTS.zone)).toBe(
       'Move the whole zone: drag it, or use the arrow keys',
     );
+  });
+});
+
+describe('Done on an open shape (UI Director, A07)', () => {
+  it('closes three or more corners itself, and leaves fewer (or a closed shape) as they are', () => {
+    const open = drawn(...SQUARE.slice(0, 3));
+    const done = closedForDone(open);
+    expect(done.closed).toBe(true);
+    expect(done.corners).toEqual(open.corners);
+    expect(drawProblem(done)).toBeNull();
+    const two = drawn(...SQUARE.slice(0, 2));
+    expect(closedForDone(two)).toBe(two);
+    const closed = closedSquare();
+    expect(closedForDone(closed)).toBe(closed);
   });
 });
