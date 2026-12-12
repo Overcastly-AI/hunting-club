@@ -16,7 +16,7 @@ import { SAVING } from '../map/MapPill';
 import { renderSignedIn } from '../testing/app';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { liveGround } from '../testing/fakeGround';
-import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import {
   ADD_MENU,
   addToMap,
@@ -414,7 +414,7 @@ describe('the Stands and zones list (admins)', () => {
 describe('a member on My club', () => {
   it('cannot add or edit stands or zones', async () => {
     const data = sampleData();
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data);
     const stand: Stand = data.stands[0]!;

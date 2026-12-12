@@ -4,7 +4,7 @@
 import { DELETE_CONFIRM, PUT_AT_CROSS, STAND_HOLD_MS, STAND_MOVE } from '@huntclub/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderSignedIn } from '../testing/app';
-import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import {
   crossAt,
   expectAt,
@@ -209,7 +209,7 @@ describe('members', () => {
   it('get nothing new: a hold picks nothing up and a right-click opens no menu', async () => {
     const data = sampleData();
     // The signed-in person is a member; the club's admin is someone else.
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     const { spy } = await myClub(data);
     const [x, y] = hold();

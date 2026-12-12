@@ -17,7 +17,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ACTIVE_INVITES } from '../pages/Roster';
 import { YOUR_NAME } from '../pages/YourName';
 import { renderSignedIn } from '../testing/app';
-import { fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import { accountButton, openAccountMenu, pressMenuTrigger } from '../testing/shell';
 import { MORE_LABEL } from '../shell/tabBar';
 import { TAB_BAR_LABEL } from '../shell/Shell';
@@ -213,7 +213,7 @@ describe('Roster member actions (A09, A10)', () => {
 
   it('gives a member who is not an admin no actions menu', async () => {
     const data = sampleData();
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data, '#/roster');
     await screen.findByRole('table', { name: 'Club members' });

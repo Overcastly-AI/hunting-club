@@ -1,5 +1,10 @@
 import {
+  ADMIN_PAGES,
   CLUB_NAME_MAX,
+  LORA_REGIONS,
+  loraRegion,
+  loraRegionLabel,
+  propertyRegion,
   CLUB_SETTINGS,
   checkClubDetails,
   clubDetailsDraft,
@@ -35,9 +40,11 @@ import {
   CardTitle,
 } from '@huntclub/ui/components/card';
 import { Input } from '@huntclub/ui/components/input';
+import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
 import { cn } from '@huntclub/ui/lib/utils';
 import {
   ChevronRight,
+  CreditCard,
   Crosshair,
   Info,
   KeyRound,
@@ -45,6 +52,7 @@ import {
   PenLine,
   QrCode,
   Sunset,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
@@ -58,6 +66,7 @@ import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
 import { StatusBadge } from '../components/StatusBadge';
+import { ClubInvite } from '../components/ClubInvite';
 import { useToast } from '../components/Toasts';
 import { isOffline, useAsync } from '../components/useAsync';
 import { editOnMyClub } from '../map/editIntent';
@@ -91,7 +100,10 @@ export const rosterSummary = (members: readonly Member[]) =>
  * danger zone at the bottom.
  */
 export function ClubSettings(props: { api: ClubApi }) {
-  const club = useAsync(() => props.api.getClub(), [props.api], { cache: 'club' });
+  const club = useAsync(() => props.api.getClub(), [props.api], {
+    cache: 'club',
+    what: 'the club settings',
+  });
   const details = useAsync(
     async (): Promise<SettingsDetails> => {
       const [members, subscription] = await Promise.all([
@@ -101,7 +113,7 @@ export function ClubSettings(props: { api: ClubApi }) {
       return { members, subscription };
     },
     [props.api],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, what: "the club's members and plan" },
   );
   const loaded = details.status === 'ready' ? details.value : {};
   const me = useMyMembership(loaded.members);
@@ -158,29 +170,33 @@ function SettingsColumn(props: {
         ) : null}
       </SettingsCard>
       <LocationSharing api={props.api} club={club} members={details.members ?? []} admin={admin} />
-      {admin ? <ClubCodes /> : null}
-      {details.members ? (
-        <SettingsCard title={CLUB_SETTINGS.members.title}>
-          <LinkRow
-            href={pageHref('roster')}
-            label={rosterSummary(details.members)}
-            spoken={CLUB_SETTINGS.members.open}
-          />
-        </SettingsCard>
-      ) : null}
-      {details.subscription !== undefined ? (
-        <SettingsCard title={CLUB_SETTINGS.plan.title}>
-          <LinkRow
-            href={pageHref('billing')}
-            label={
-              status ? (
-                <StatusBadge status={status} />
-              ) : (
-                subscriptionLabel(details.subscription ?? null)
-              )
-            }
-            spoken={CLUB_SETTINGS.plan.open}
-          />
+      {admin ? <ClubCodes api={props.api} /> : null}
+      {details.members || details.subscription !== undefined ? (
+        <SettingsCard title={CLUB_SETTINGS.summary.title}>
+          <div className="grid">
+            {details.members ? (
+              <LinkRow
+                href={pageHref('roster')}
+                icon={Users}
+                page={ADMIN_PAGES.roster}
+                label={rosterSummary(details.members)}
+              />
+            ) : null}
+            {details.subscription !== undefined ? (
+              <LinkRow
+                href={pageHref('billing')}
+                icon={CreditCard}
+                page={ADMIN_PAGES.billing}
+                label={
+                  status ? (
+                    <StatusBadge status={status} />
+                  ) : (
+                    subscriptionLabel(details.subscription ?? null)
+                  )
+                }
+              />
+            ) : null}
+          </div>
         </SettingsCard>
       ) : null}
       {admin ? <ResetClubKey api={props.api} /> : null}
@@ -211,12 +227,21 @@ function SettingsCard(props: {
   );
 }
 
-/** A row to another page: what it holds, then a chevron; its name says where it goes. */
-function LinkRow(props: { href: string; label: ReactNode; spoken: string }) {
+/**
+ * A row to another page: its icon and name, what it holds, then a chevron. Its name, from what it
+ * shows, says where it goes first ("Open Members: 2 members, 1 admin"; UI Director, 2026-12-11).
+ */
+function LinkRow(props: { href: string; icon: LucideIcon; page: string; label: ReactNode }) {
+  const Icon = props.icon;
   return (
     <a className={cn(listRow, '-mx-2 w-[calc(100%+1rem)]')} href={props.href}>
-      <span className="flex-1 tabular-nums">{props.label}</span>
-      <span className="sr-only">. {props.spoken}</span>
+      <Icon aria-hidden className="text-muted-foreground" />
+      <span className="flex-1 font-medium">
+        <span className="sr-only">{CLUB_SETTINGS.summary.open} </span>
+        {props.page}
+        <span className="sr-only">: </span>
+      </span>
+      <span className="text-muted-foreground tabular-nums">{props.label}</span>
       <ChevronRight aria-hidden />
     </a>
   );
@@ -235,6 +260,8 @@ function ClubDetailsCard(props: {
   const words = CLUB_SETTINGS.details;
   const toast = useToast();
   const [draft, setDraft] = useState<ClubDetailsDraft>(() => clubDetailsDraft(props.club));
+  // Where the property line is: the region the picker offers when the saved one differs.
+  const near = propertyRegion(props.club.boundary);
   const [invalid, setInvalid] = useState<Partial<Record<ClubDetailsField, string>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -282,21 +309,51 @@ function ClubDetailsCard(props: {
             />
           )}
         </LabelledField>
-        <LabelledField label={words.region} hint={words.regionHint} error={invalid.region}>
-          {(a11y) => (
-            <Input
-              {...a11y}
-              required
-              disabled={disabled}
-              autoCapitalize="characters"
-              autoComplete="off"
-              spellCheck={false}
-              wrapperClassName="max-w-40"
-              value={draft.region}
-              onChange={(e) => edit('region')(e.target.value)}
-            />
-          )}
-        </LabelledField>
+        {/* The radio region: admins only (members see a radio's region only in the app's
+            Advanced radio settings), in plain words with the code small under it. */}
+        {props.admin ? (
+          <LabelledField label={words.region} hint={words.regionHint} error={invalid.region}>
+            {(a11y) => (
+              <>
+                <NativeSelect
+                  {...a11y}
+                  required
+                  wrapperClassName="max-w-sm"
+                  value={draft.region}
+                  onChange={(e) => edit('region')(e.target.value)}
+                >
+                  {/* A code saved before the list stays shown until another is picked. */}
+                  {loraRegion(draft.region) ? null : (
+                    <NativeSelectOption value={draft.region}>{draft.region}</NativeSelectOption>
+                  )}
+                  {LORA_REGIONS.map((r) => (
+                    <NativeSelectOption key={r.code} value={r.code}>
+                      {loraRegionLabel(r)}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <span className="grid gap-2">
+                  <span className="text-small text-muted-foreground">
+                    {words.regionCode(draft.region)}
+                  </span>
+                  {near && near.code !== draft.region ? (
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span>{words.regionAway(loraRegionLabel(near))}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => edit('region')(near.code)}
+                      >
+                        {words.useRegion(near.place)}
+                      </Button>
+                    </span>
+                  ) : null}
+                </span>
+              </>
+            )}
+          </LabelledField>
+        ) : null}
         <LabelledField
           label={words.overdue}
           hint={words.overdueHint}
@@ -362,6 +419,7 @@ function LocationSharing(props: {
   const [waiting, setWaiting] = useState<string | null>(null);
   // Just switched to Zone only: Reset club key is recommended, so codes from before stop working.
   const [askReset, setAskReset] = useState(false);
+  const toast = useToast();
   const choose = async (next: LocationPolicy) => {
     if (next === policy || busy) return;
     setError(null);
@@ -387,6 +445,10 @@ function LocationSharing(props: {
     try {
       const saved = clubLocationPolicy(await props.api.updateClub({ locationPolicy: next }));
       setPolicy(saved);
+      toast({
+        tone: 'success',
+        title: CLUB_SETTINGS.locationSharing.saved(LOCATION_POLICY_LABELS[saved]),
+      });
       if (saved === 'zone') setAskReset(true);
     } catch (e) {
       // The club API's own refusal of Zone only (members' apps behind) is the same wait.
@@ -397,7 +459,10 @@ function LocationSharing(props: {
     }
   };
   return (
-    <SettingsCard title={LOCATION_SHARING_TITLE}>
+    <SettingsCard
+      title={LOCATION_SHARING_TITLE}
+      {...(props.admin ? { description: CLUB_SETTINGS.locationSharing.savesAtOnce } : {})}
+    >
       {props.admin ? (
         <ChoiceGroup
           label="What the club sees of a checked-in hunter"
@@ -442,17 +507,23 @@ function LocationSharing(props: {
   );
 }
 
-/** Club QR codes (admins): made, shown and printed on the Roster. */
-function ClubCodes() {
+/**
+ * Club QR codes (admins): Make a Club QR code opens the invite here (UI Director A13), the same
+ * Dialog as Members' Invite members; the invites made are listed on Members.
+ */
+function ClubCodes(props: { api: ClubApi }) {
   return (
     <SettingsCard title={RESET_CLUB_KEY.section}>
       <p className={formNote}>{CLUB_SETTINGS.qrCodes.line}</p>
-      <Button asChild variant="outline" className="justify-self-start">
-        <a href={pageHref('roster')}>
-          <QrCode aria-hidden />
-          {CLUB_SETTINGS.qrCodes.open}
-        </a>
-      </Button>
+      <ClubInvite
+        api={props.api}
+        trigger={
+          <Button variant="outline" className="justify-self-start">
+            <QrCode aria-hidden />
+            {CLUB_SETTINGS.qrCodes.open}
+          </Button>
+        }
+      />
     </SettingsCard>
   );
 }

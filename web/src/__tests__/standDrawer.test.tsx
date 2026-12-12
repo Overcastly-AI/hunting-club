@@ -8,7 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { formatLocalDay } from '../format';
 import { STAND_HARVESTS_EMPTY, STAND_HARVESTS_UNKNOWN } from '../map/StandDrawer';
 import { renderSignedIn } from '../testing/app';
-import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import { slot } from '../map/slots';
 
 /** A sample stand by name, from the shared sample property. */
@@ -68,7 +68,8 @@ describe('stand details on the club map', () => {
     const data = sampleData();
     const stand = sampleStand(data, 'Creek Stand');
     const { marker } = await openMyClub(data, stand);
-    expect(marker.getAttribute('tabindex')).toBe('0');
+    // Out of the Tab order (the Stands and zones list is the keyboard's way in), still a button.
+    expect(marker.getAttribute('tabindex')).toBe('-1');
 
     for (const key of ['Enter', ' ']) {
       marker.focus();
@@ -131,7 +132,7 @@ describe('stand details on the club map', () => {
   it('says when harvests could not be loaded, and offers a member no way to edit the stand', async () => {
     const data = sampleData();
     // The signed-in person is a member; the club's admin is someone else.
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     const stand = sampleStand(data, 'Creek Stand');
     // The harvests list fails (offline); the stands still open.

@@ -67,7 +67,7 @@ export const clubCopy = {
     invite: 'Invite hunters',
     inviteHint: `Make the Club QR code on the web admin's ${ADMIN_PAGES.roster} page. Opens in your browser.`,
     webAdmin: 'Web admin',
-    webAdminHint: 'Roster, invites, billing and map packs. Opens in your browser.',
+    webAdminHint: 'Members, invites, billing and map packs. Opens in your browser.',
     /**
      * The club's properties as last synced, each with its name and acreage and its map pack on
      * this phone; a tap shows it on the map (the club the radio hunts with).

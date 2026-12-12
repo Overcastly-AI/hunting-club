@@ -45,7 +45,8 @@ import { STEADY_ATTRIBUTE } from '../components/shapes';
 import { continueLoadingRun, Loading } from '../components/Loading';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { liveGround } from '../testing/fakeGround';
-import { sampleData } from '../testing/fakeClubApi';
+import { asMember, sampleData } from '../testing/fakeClubApi';
+import { pressMenuTrigger } from '../testing/shell';
 import { buildButton, packList, startBuild } from '../testing/mapPacks';
 import { statCells } from '../testing/stats';
 import { tableRows } from '../testing/tables';
@@ -390,7 +391,14 @@ describe("the plan's price and cycle (planLabel)", () => {
 describe('Stands and zones: tables beside the map', () => {
   const table = (name: 'Stands' | 'Zones') => screen.getByRole('table', { name });
   const standRow = (name: string) =>
-    within(table('Stands')).getByRole('button', { name: new RegExp(`^${name}`) });
+    within(table('Stands')).getByRole('button', { name: `Edit ${name}` });
+  const rowSelected = (name: string) =>
+    standRow(name).closest('tr')!.getAttribute('data-state') === 'selected';
+  /** A row's Actions, Show on the map. */
+  const showOnMap = async (name: string) => {
+    pressMenuTrigger(screen.getByRole('button', { name: `Actions for ${name}` }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show on the map' }));
+  };
   const marker = (name: string) =>
     document.querySelector(`${slot('stand')}[role="button"][aria-label^="${name},"]`)!;
 
@@ -502,6 +510,14 @@ describe('Stands and zones: tables beside the map', () => {
     expect(named(slot('zoneButton')).length).toBeGreaterThan(0);
   });
 
+  it("opens an admin's row in its editor on My club (A06), not just a selection", async () => {
+    await renderSignedIn(sampleData(), '#/stands');
+    await screen.findByRole('table', { name: 'Stands' });
+    fireEvent.click(within(table('Stands')).getByRole('button', { name: 'Edit Creek Stand' }));
+    expect(await screen.findByRole('textbox', { name: 'Stand name' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/club');
+  });
+
   it('links a row and its marker both ways', async () => {
     await renderSignedIn(sampleData(), '#/stands');
     await screen.findByRole('table', { name: 'Stands' });
@@ -513,17 +529,18 @@ describe('Stands and zones: tables beside the map', () => {
     );
     fireEvent.pointerLeave(standRow('Creek Stand'));
     expect(marker('Creek Stand').hasAttribute('data-hot')).toBe(false);
-    // Select a row: its marker is the selected one.
-    fireEvent.click(standRow('Field Blind'));
-    expect(standRow('Field Blind').getAttribute('aria-pressed')).toBe('true');
+    // Show a row on the map (its Actions; the row's name opens its editor): its marker is the
+    // selected one.
+    await showOnMap('Field Blind');
+    expect(rowSelected('Field Blind')).toBe(true);
     expect(marker('Field Blind').hasAttribute('data-selected')).toBe(true);
     // Pick a marker on the map: its row is selected and scrolled into view.
     // The whole row comes into view (its name, second line and status), not just the name.
     const scroll = vi.fn();
     standRow('Big Oak Ladder').closest('tr')!.scrollIntoView = scroll;
     fireEvent.click(marker('Big Oak Ladder'));
-    expect(standRow('Big Oak Ladder').getAttribute('aria-pressed')).toBe('true');
-    expect(standRow('Field Blind').getAttribute('aria-pressed')).toBe('false');
+    expect(rowSelected('Big Oak Ladder')).toBe(true);
+    expect(rowSelected('Field Blind')).toBe(false);
     expect(scroll).toHaveBeenCalled();
     // Hover a marker: its row lights up.
     fireEvent.pointerEnter(marker('Creek Stand'));
@@ -533,7 +550,7 @@ describe('Stands and zones: tables beside the map', () => {
   it('links a zone row to its outline on the map', async () => {
     await renderSignedIn(sampleData(), '#/stands');
     const row = within(await screen.findByRole('table', { name: 'Zones' })).getByRole('button', {
-      name: /^North 40/,
+      name: 'Edit North 40',
     });
     // MapLibre draws it lit up (clubLayers.ts), and the ground says where.
     const hot = () => liveGround()!.style.sources[CLUB_LAYER_IDS.hotZone];
@@ -560,9 +577,7 @@ describe('Stands and zones: tables beside the map', () => {
     const words = within(zones).getByText(
       zoneProblemWords({ problem: 'overlapsZone', name: 'Old Lease' }),
     );
-    const nameCell = within(zones)
-      .getByRole('button', { name: /^North 40/ })
-      .closest('td')!;
+    const nameCell = within(zones).getByRole('button', { name: 'Edit North 40' }).closest('td')!;
     expect(nameCell.contains(words)).toBe(true);
     expect(within(nameCell).getByText(FIX_THIS_ZONE)).toBeTruthy();
     const wrapping = words.closest('[class*="overflow-wrap:anywhere"]')!;
@@ -575,10 +590,10 @@ describe('Stands and zones: tables beside the map', () => {
     expect(actions.className).toMatch(/right-0/);
   });
 
-  it('selecting a zone row fits the map to the zone', async () => {
+  it('showing a zone row on the map fits the map to the zone', async () => {
     await renderSignedIn(sampleData(), '#/stands');
     const row = within(await screen.findByRole('table', { name: 'Zones' })).getByRole('button', {
-      name: /^Creek Bottom/,
+      name: 'Edit Creek Bottom',
     });
     // The lit-up outline's width on the map, px (where MapLibre draws it, as the ground says).
     const width = () => {
@@ -591,7 +606,7 @@ describe('Stands and zones: tables beside the map', () => {
     };
     fireEvent.pointerEnter(row);
     const before = width();
-    fireEvent.click(row);
+    await showOnMap('Creek Bottom');
     expect(width()).toBeGreaterThan(before * 1.5);
   });
 });
@@ -611,7 +626,7 @@ describe('Stands and zones send an admin to My club to edit', () => {
 
   it('offers a member no Add stand or Draw zone', async () => {
     const data = sampleData();
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data, '#/stands');
     await screen.findByRole('table', { name: 'Stands' });
