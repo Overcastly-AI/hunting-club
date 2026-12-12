@@ -94,7 +94,7 @@ import { BASEMAP_FOCUS } from '../map/BasemapPicker';
 import { RESET_LAYERS } from '../map/LayersPanel';
 import { DRAW_PADDING } from '../map/clubMapLayout';
 import { LAYERS_POPOVER, LAYERS_SHEET } from '../map/MapControls';
-import { PLACES_MENU_LABEL } from '../pages/MyClub';
+import { PLACES_MENU_LABEL } from '../club/myClubCopy';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';

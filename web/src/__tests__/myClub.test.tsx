@@ -20,7 +20,13 @@ import {
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
 import { LAYERS_STORAGE_KEY } from '../map/basemap';
-import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from '../pages/MyClub';
+import {
+  MAP_EMPTY,
+  NEEDS_YOU_EMPTY,
+  NO_LINE,
+  OUT_NOW_EMPTY,
+  overdueLine,
+} from '../club/myClubCopy';
 import { renderSignedIn } from '../testing/app';
 import { needsYou } from '../testing/needsYou';
 import { atTime } from '../testing/clock';
