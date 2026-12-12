@@ -67,6 +67,7 @@ import type { ClubApi } from '../api/types';
 import { clubStatus, subscriptionLabel } from '../billingStatus';
 import { BusyButton } from '../components/BusyButton';
 import { ChoiceGroup } from '../components/ChoiceGroup';
+import { CopyField } from '../components/CopyField';
 import { formActions, formError, formNote } from '../components/formText';
 import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
@@ -104,7 +105,8 @@ export const rosterSummary = (members: readonly Member[]) =>
  * Club settings (UI Director, 2026-12-11): everything about the club itself in one column, so an
  * admin finds it from the sidebar, the club switcher, My club's Edit club or the phone's More
  * sheet. Its details (name, radio region, overdue alert), the property line (edited on the map),
- * Location sharing, Club QR codes, the roster and plan at a glance, and the danger zone at the
+ * Location sharing, Club QR codes, the roster and plan at a glance with the Club ID for support
+ * (admins), and the danger zone at the
  * bottom: Reset club key, Leave club and Delete club.
  */
 export function ClubSettings(props: { api: ClubApi }) {
@@ -176,9 +178,9 @@ function SettingsColumn(props: {
       </SettingsCard>
       <LocationSharing api={props.api} club={club} members={details.members ?? []} admin={admin} />
       {admin ? <ClubCodes api={props.api} /> : null}
-      {details.members || details.subscription !== undefined ? (
+      {admin || details.members || details.subscription !== undefined ? (
         <SettingsCard title={CLUB_SETTINGS.summary.title}>
-          <div className="grid">
+          <div className="grid empty:hidden">
             {details.members ? (
               <LinkRow
                 href={pageHref('roster')}
@@ -202,6 +204,16 @@ function SettingsColumn(props: {
               />
             ) : null}
           </div>
+          {/* Admins only: what support asks for to find the club (Operator, Pilot clubs). */}
+          {admin ? (
+            <CopyField
+              label={CLUB_SETTINGS.clubId.label}
+              hint={CLUB_SETTINGS.clubId.hint}
+              value={club.id}
+              copyLabel={CLUB_SETTINGS.clubId.copy}
+              inputClassName="tabular-nums"
+            />
+          ) : null}
         </SettingsCard>
       ) : null}
       <DangerZone api={props.api} club={club} details={details} admin={admin} />

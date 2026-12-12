@@ -45,7 +45,7 @@ export function CopyButton(props: { text: string; label: string }) {
         {state === 'copied'
           ? 'Copied'
           : state === 'failed'
-            ? 'Could not copy. Select the link and copy it.'
+            ? 'Could not copy. Select it and copy it by hand.'
             : ''}
       </span>
     </>

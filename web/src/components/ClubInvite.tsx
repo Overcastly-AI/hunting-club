@@ -28,7 +28,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@huntclub/ui/components/dialog';
-import { Input } from '@huntclub/ui/components/input';
 import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
 import { Spinner } from '@huntclub/ui/components/spinner';
 import { CircleAlert, CreditCard, Info, Link2, Maximize } from 'lucide-react';
@@ -37,7 +36,7 @@ import { useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { pageHref } from '../shell/routes';
 import { CLUB_QR_SHEET, ClubQrSheet, worksUntil, type ClubQr } from './ClubQrSheet';
-import { CopyButton } from './CopyButton';
+import { CopyField } from './CopyField';
 import { formNote } from './formText';
 import { LabelledField } from './LabelledField';
 import { loadQrEncoder, QrCode } from './QrCode';
@@ -250,21 +249,13 @@ function InviteDialog(props: {
                   />
                 </div>
               </div>
-              <LabelledField label="Or send this link" hint={worksUntil(state.qr.expiresAt)}>
-                {(field) => (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      {...field}
-                      readOnly
-                      value={state.qr.joinUrl}
-                      data-testid="invite-link"
-                      onFocus={(e) => e.currentTarget.select()}
-                      wrapperClassName="min-w-0 flex-1"
-                    />
-                    <CopyButton text={state.qr.joinUrl} label={COPY_INVITE} />
-                  </div>
-                )}
-              </LabelledField>
+              <CopyField
+                label="Or send this link"
+                hint={worksUntil(state.qr.expiresAt)}
+                value={state.qr.joinUrl}
+                copyLabel={COPY_INVITE}
+                testId="invite-link"
+              />
             </>
           ) : null}
         </div>

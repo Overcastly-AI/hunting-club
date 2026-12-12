@@ -1,4 +1,5 @@
 // The Operator area's words: a plain module, so the job tests (e2e/) read them without the page.
+import { CLUB_SETTINGS } from '@huntclub/shared';
 import { ADMIN_PAGES } from '@huntclub/shared/app';
 import { errorText } from '@huntclub/shared/errorCopy';
 import { SHARE_APP, type ShareRef } from '@huntclub/shared/shareLinks';
@@ -55,8 +56,8 @@ export const PILOT_COPY = {
   formTitle: 'Give a club a pilot plan',
   formNote:
     'A later last day moves a pilot club’s end. A club that pays through Stripe keeps its plan.',
-  clubId: 'Club ID',
-  clubIdHint: 'The 36-character ID from the club’s admin.',
+  clubId: CLUB_SETTINGS.clubId.label,
+  clubIdHint: 'The 36-character ID from the club’s admin, shown on their Club settings.',
   until: 'Last day',
   untilHint: 'Club features stay on through this day (UTC), up to two years out.',
   give: 'Give pilot plan',
