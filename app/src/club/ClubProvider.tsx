@@ -125,7 +125,7 @@ export type ClubState = {
    */
   radioClub: RadioClub | null;
   /** Puts this club on the radio (Club tab, with more than one club). Works offline. */
-  chooseRadioClub(clubId: string): Promise<void>;
+  chooseRadioClub: (clubId: string) => Promise<void>;
   /** Channels of a club hidden from the signed-in account: never put on the radio. */
   hiddenClubChannels: readonly ChannelSet[];
   /**
@@ -137,53 +137,53 @@ export type ClubState = {
    * Saves a club from a Club QR code / invite link (offline) and returns its id at once; then
    * syncs in the background if possible (a refused invite shows in inviteRefusals).
    */
-  join(url: string, profile: MemberJoin): Promise<string>;
+  join: (url: string, profile: MemberJoin) => Promise<string>;
   /**
    * Redeems pending invites, adds the account's clubs not on this phone yet and refreshes
    * every club. Needs sign-in and internet.
    */
-  sync(): Promise<{ failed: number }>;
+  sync: () => Promise<{ failed: number }>;
   /** Re-reads clubs and sign-in state (after signing in or out). */
-  reload(): Promise<void>;
+  reload: () => Promise<void>;
   /** The club's properties, zones and stands as the map editor draws them (club admins). */
-  loadPlan(clubId: string): Promise<ClubPlan>;
+  loadPlan: (clubId: string) => Promise<ClubPlan>;
   /** The club's roster as last synced (the Members list; works offline). */
-  loadMembers(clubId: string): Promise<LocalMember[]>;
+  loadMembers: (clubId: string) => Promise<LocalMember[]>;
   /**
    * A club admin's map edits (edits.ts): saved on this phone, done once saved (never waiting on
    * signal), then sent in the background when signed in and online; otherwise they wait for the
    * next sync. One the club refuses shows in refusedEdits.
    */
-  saveProperty(
+  saveProperty: (
     clubId: string,
     property: { propertyId?: string | undefined; fields: PropertyFields },
-  ): Promise<void>;
-  saveStand(
+  ) => Promise<void>;
+  saveStand: (
     clubId: string,
     stand: { standId?: string | undefined; fields: StandFields },
-  ): Promise<void>;
+  ) => Promise<void>;
   /**
    * A club admin's Edit club: the club's name, radio region and overdue grace, saved on the
    * phone at once and sent in the background (offline, at the next sync), as a map edit is.
    */
-  saveClubDetails(clubId: string, fields: ClubDetails): Promise<void>;
-  saveZone(
+  saveClubDetails: (clubId: string, fields: ClubDetails) => Promise<void>;
+  saveZone: (
     clubId: string,
     zone: { zoneId?: string | undefined; fields: ZoneFields },
-  ): Promise<void>;
+  ) => Promise<void>;
   /**
    * Deletes a property, a stand or a zone: gone from the phone at once (its map, check-in),
    * then sent in the background.
    */
-  deleteProperty(clubId: string, propertyId: string): Promise<void>;
-  deleteStand(clubId: string, standId: string): Promise<void>;
-  deleteZone(clubId: string, zoneId: string): Promise<void>;
+  deleteProperty: (clubId: string, propertyId: string) => Promise<void>;
+  deleteStand: (clubId: string, standId: string) => Promise<void>;
+  deleteZone: (clubId: string, zoneId: string) => Promise<void>;
   /**
    * Queued map edits the club API refused (refusals.ts): discarded, each shown until dismissed.
    * Only this account's clubs.
    */
   refusedEdits: readonly RefusedEdit[];
-  dismissRefusedEdit(key: string): Promise<void>;
+  dismissRefusedEdit: (key: string) => Promise<void>;
   /**
    * When this phone's map edits last reached each club (ms), by club id: the radio says so to
    * the club (StandListSync), so the other phones sync.
@@ -193,22 +193,22 @@ export type ClubState = {
    * The radio heard that the club's map changed on another phone: syncs, and if that can't be
    * done now (no signal, signed out), the map is behind (useClubMapBehind) until a sync is.
    */
-  mapChangedElsewhere(): Promise<void>;
+  mapChangedElsewhere: () => Promise<void>;
   /** Show my exact location for this club (Zone only): the hunter's own choice, on this phone. */
-  setShowExact(clubId: string, on: boolean): Promise<void>;
+  setShowExact: (clubId: string, on: boolean) => Promise<void>;
   /**
    * A club admin picks the club's location policy (needs signal). Says why when the club refused
    * (Zone only waits for members' apps), or that it could not reach the club.
    */
-  setLocationPolicy(clubId: string, policy: LocationPolicy): Promise<PolicyOutcome>;
+  setLocationPolicy: (clubId: string, policy: LocationPolicy) => Promise<PolicyOutcome>;
   /** The radio heard the club's policy (StandListVersion): Zone only applies at once. */
-  locationPolicyHeard(policy: LocationPolicy): Promise<void>;
+  locationPolicyHeard: (policy: LocationPolicy) => Promise<void>;
   /**
    * A club admin resets the club's radio key (needs signal): a new key made on this phone goes to
    * the club, then a sync brings it back to this phone's radio. Every older Club QR code stops
    * working. Never logs the key.
    */
-  resetClubKey(clubId: string): Promise<ResetKeyOutcome>;
+  resetClubKey: (clubId: string) => Promise<ResetKeyOutcome>;
   /**
    * The hunter shared a harvest with the club over the radio: when signed in, in the club the
    * radio hunts with and its plan on, it goes to the club API too (harvest/clubUpload.ts), queued
@@ -221,13 +221,13 @@ export type ClubState = {
    * taking them off the roster. Says why when the club refused (the club keeps one admin) or that
    * it could not reach the club; a saved change syncs, so the roster here follows.
    */
-  setMemberAccess(
+  setMemberAccess: (
     clubId: string,
     userId: string,
     access: MemberAccessUpdate,
-  ): Promise<ClubCallOutcome>;
-  renameMember(clubId: string, userId: string, profile: MemberJoin): Promise<ClubCallOutcome>;
-  removeMember(clubId: string, userId: string): Promise<ClubCallOutcome>;
+  ) => Promise<ClubCallOutcome>;
+  renameMember: (clubId: string, userId: string, profile: MemberJoin) => Promise<ClubCallOutcome>;
+  removeMember: (clubId: string, userId: string) => Promise<ClubCallOutcome>;
 };
 
 /** The club took the new key, or could not be reached or refused it (say so, try again). */
@@ -268,7 +268,7 @@ export function useClubGround(): ClubGround | null {
  */
 export type PropertySelection = {
   propertyId: string | null;
-  selectProperty(propertyId: string | null): void;
+  selectProperty: (propertyId: string | null) => void;
 };
 
 const NO_SELECTION: PropertySelection = { propertyId: null, selectProperty: () => undefined };

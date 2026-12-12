@@ -83,7 +83,7 @@ export async function standInTileHost(
       return;
     }
     if (path === `/${OPENFREEMAP_TILEJSON.key}`) {
-      const upstream = await (await fetch(OPENFREEMAP_TILEJSON.upstream)).json();
+      const upstream: unknown = await (await fetch(OPENFREEMAP_TILEJSON.upstream)).json();
       await route.fulfill({
         status: 200,
         headers: { ...CORS, 'content-type': OPENFREEMAP_TILEJSON.contentType },

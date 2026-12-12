@@ -273,7 +273,7 @@ async function batchDelete(ctx: Ctx, all: Key[]) {
       const out = await ctx.doc.send(
         new BatchWriteCommand({ RequestItems: { [ctx.table]: pending } }),
       );
-      pending = (out.UnprocessedItems?.[ctx.table] ?? []) as Record<string, unknown>[];
+      pending = out.UnprocessedItems?.[ctx.table] ?? [];
       if (pending.length > 0) await new Promise((r) => setTimeout(r, 25 * 2 ** attempt));
     }
   }

@@ -11,9 +11,8 @@ function withTextCanvas<T>(run: () => Promise<T>): Promise<T> {
   const real = Object.getOwnPropertyDescriptor(proto, 'getContext')!;
   proto.getContext = function getContext(this: HTMLCanvasElement, kind: string) {
     if (kind !== '2d') return null;
-    const canvas = this;
     return {
-      canvas,
+      canvas: this,
       font: '',
       textAlign: 'left',
       textBaseline: 'top',

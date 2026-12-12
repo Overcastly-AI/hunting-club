@@ -1,0 +1,20 @@
+{
+  "name": "@huntclub/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end job tests (docs/JOBS.md): the built web admin over the seeded demo club and the built public site, in Chromium with Playwright, at 1280 x 800 and 375 x 667.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test:e2e": "playwright test --trace off",
+    "serve:web": "node ../scripts/run-ts.mjs serve-web.ts",
+    "serve:site": "node ../scripts/run-ts.mjs serve-site.ts"
+  },
+  "devDependencies": {
+    "@huntclub/shared": "*",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.7",
+    "typescript": "~6.0.3"
+  }
+}

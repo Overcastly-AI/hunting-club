@@ -256,7 +256,7 @@ async function getJson(fetcher: Fetch, url: string, timeoutMs: number): Promise<
   }
   if (!response.ok) throw new SourceFailed(false);
   try {
-    const body = (await response.json()) as unknown;
+    const body = await response.json();
     // ArcGIS answers its own errors with 200 and an `error`.
     if (body && typeof body === 'object' && 'error' in body) throw new SourceFailed(false);
     return body;
@@ -377,7 +377,11 @@ async function searchPlaces(fetcher: Fetch, query: string, timeoutMs: number) {
     const points = (f.geometry?.points ?? []) as [number, number][];
     const [lon, lat] = points[0] ?? [];
     if (typeof lon !== 'number' || typeof lat !== 'number') return [];
-    const gazId = String(a.gaz_id ?? `${text(a.gaz_name)}|${text(a.state_alpha)}|${lon},${lat}`);
+    const id = a.gaz_id;
+    const gazId =
+      typeof id === 'string' || typeof id === 'number'
+        ? String(id)
+        : `${text(a.gaz_name)}|${text(a.state_alpha)}|${lon},${lat}`;
     const result: PlaceResult = {
       id: `place:${gazId}`,
       kind: 'place',

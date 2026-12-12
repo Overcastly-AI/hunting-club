@@ -227,3 +227,9 @@ export function placeSearchFetch(answers: PlaceSearchAnswers) {
   };
   return { fetch, calls };
 }
+
+/** The URL a stand-in fetch was asked for, whichever form fetch's first argument took. */
+export function fetchedUrl(input: string | URL | Request): string {
+  if (typeof input === 'string') return input;
+  return input instanceof URL ? input.href : input.url;
+}

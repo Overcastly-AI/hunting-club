@@ -23,7 +23,7 @@ export function PropertyLineLayer({ id, shapes }: { id: string; shapes: readonly
       features: shapes.map((shape) => ({
         type: 'Feature',
         properties: {},
-        geometry: shape as unknown as GeoJSON.Geometry,
+        geometry: shape,
       })),
     }),
     [shapes],

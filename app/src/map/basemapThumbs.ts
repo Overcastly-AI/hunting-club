@@ -2,12 +2,15 @@
 // The Layers thumbnails (the shared basemapThumbName), bundled: they show with no signal.
 import type { ImageSourcePropType } from 'react-native';
 
+/** What Metro gives for a bundled image (require is untyped): its asset source. */
+const image = (required: unknown) => required as ImageSourcePropType;
+
 export const BASEMAP_THUMBS: Readonly<Record<string, ImageSourcePropType>> = {
-  'aerial-hybrid': require('@huntclub/shared/assets/basemaps/aerial-hybrid.jpg'),
-  'aerial-redLight': require('@huntclub/shared/assets/basemaps/aerial-redLight.jpg'),
-  'hybrid-hybrid': require('@huntclub/shared/assets/basemaps/hybrid-hybrid.jpg'),
-  'hybrid-redLight': require('@huntclub/shared/assets/basemaps/hybrid-redLight.jpg'),
-  'topo-nightScout': require('@huntclub/shared/assets/basemaps/topo-nightScout.jpg'),
-  'topo-redLight': require('@huntclub/shared/assets/basemaps/topo-redLight.jpg'),
-  'topo-topo': require('@huntclub/shared/assets/basemaps/topo-topo.jpg'),
+  'aerial-hybrid': image(require('@huntclub/shared/assets/basemaps/aerial-hybrid.jpg')),
+  'aerial-redLight': image(require('@huntclub/shared/assets/basemaps/aerial-redLight.jpg')),
+  'hybrid-hybrid': image(require('@huntclub/shared/assets/basemaps/hybrid-hybrid.jpg')),
+  'hybrid-redLight': image(require('@huntclub/shared/assets/basemaps/hybrid-redLight.jpg')),
+  'topo-nightScout': image(require('@huntclub/shared/assets/basemaps/topo-nightScout.jpg')),
+  'topo-redLight': image(require('@huntclub/shared/assets/basemaps/topo-redLight.jpg')),
+  'topo-topo': image(require('@huntclub/shared/assets/basemaps/topo-topo.jpg')),
 };

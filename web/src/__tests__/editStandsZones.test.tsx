@@ -4,7 +4,6 @@ import {
   zoneShapeProblem,
   STAND_PROBLEMS,
   STAND_TYPE_LABELS,
-  type Polygon,
   type Stand,
   suggestedZoneName,
   FIX_THIS_ZONE,
@@ -24,16 +23,15 @@ import {
   crossAt,
   drag,
   ground,
-  MAP_H,
   MAP_W,
   onMap,
   tap,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 
-usePointerEvents();
+stubPointerEvents();
 
 /** My club for the sample club, signed in as its admin, with the club API calls watched. */
 async function myClub(data: FakeClubData = sampleData()) {
@@ -211,7 +209,7 @@ describe('zones on My club (admins)', () => {
     await waitFor(() => expect(spy.createZone).toHaveBeenCalledTimes(1));
     const [, sent] = spy.createZone.mock.calls[0]!;
     expect(sent.name).toBe('Food Plot');
-    expect(zoneShapeProblem(sent.boundary as Polygon)).toBeNull();
+    expect(zoneShapeProblem(sent.boundary)).toBeNull();
     expect(await zoneButtons().findByRole('button', { name: 'Food Plot, zone' })).toBeTruthy();
   });
 
@@ -405,9 +403,9 @@ describe('the Stands and zones list (admins)', () => {
     expect((nameField('Zone name') as HTMLInputElement).value).toBe('Creek Bottom');
     expect(corners().getAllByRole('button')).toHaveLength(5);
     // While one is open, the others wait.
-    expect(
-      (list.getByRole('button', { name: 'Edit North 40' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(list.getByRole<HTMLButtonElement>('button', { name: 'Edit North 40' }).disabled).toBe(
+      true,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('group', { name: 'Zone corners' })).toBeNull();
   });

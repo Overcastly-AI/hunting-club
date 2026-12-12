@@ -6,7 +6,7 @@ import { slot } from '../map/slots';
 import { PLACES_MENU } from '../pages/MyClub';
 import { pressMenuTrigger } from './shell';
 
-export { usePointerEvents } from '@huntclub/ui/testing/pointer';
+export { stubPointerEvents } from '@huntclub/ui/testing/pointer';
 
 export { MAP_H, MAP_W } from './fakeGround';
 

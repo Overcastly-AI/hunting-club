@@ -84,7 +84,7 @@ describe('Roster member actions (A09, A10)', () => {
     // No pass to pick until Guest is chosen.
     expect(within(dialog).queryByLabelText(MEMBER_ACTIONS.passEnds)).toBeNull();
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Guest/ }));
-    const ends = within(dialog).getByLabelText(MEMBER_ACTIONS.passEnds) as HTMLInputElement;
+    const ends = within(dialog).getByLabelText<HTMLInputElement>(MEMBER_ACTIONS.passEnds);
     const { first, last } = guestPassDays(new Date());
     expect([ends.min, ends.max]).toEqual([first, last]);
     const day = new Date(Date.now() + 10 * DAY_MS);
@@ -184,10 +184,10 @@ describe('Roster member actions (A09, A10)', () => {
     ).toEqual([MEMBER_ACTIONS.changeRole, MEMBER_ACTIONS.editName, MEMBER_ACTIONS.remove]);
     fireEvent.click(within(sheet).getByRole('button', { name: MEMBER_ACTIONS.editName }));
     const dialog = await screen.findByRole('dialog', { name: MEMBER_ACTIONS.nameTitle(RUTH) });
-    const name = within(dialog).getByLabelText(MEMBER_ACTIONS.nameLabel) as HTMLInputElement;
+    const name = within(dialog).getByLabelText<HTMLInputElement>(MEMBER_ACTIONS.nameLabel);
     expect(name.value).toBe(RUTH);
     expect(
-      (within(dialog).getByLabelText(MEMBER_ACTIONS.initialsLabel) as HTMLInputElement).value,
+      within(dialog).getByLabelText<HTMLInputElement>(MEMBER_ACTIONS.initialsLabel).value,
     ).toBe('RK');
     fireEvent.change(name, { target: { value: 'Ruth Keller-Ames' } });
     fireEvent.change(within(dialog).getByLabelText(MEMBER_ACTIONS.initialsLabel), {
@@ -283,7 +283,7 @@ describe('Your name (A22)', () => {
     );
     const dialog = await nameDialog();
     expect(within(dialog).getByText(DISPLAY_NAME_PURPOSE)).toBeTruthy();
-    const name = within(dialog).getByLabelText(YOUR_NAME.nameLabel) as HTMLInputElement;
+    const name = within(dialog).getByLabelText<HTMLInputElement>(YOUR_NAME.nameLabel);
     expect(name.value).toBe(DALE);
     fireEvent.change(name, { target: { value: 'Dale R Morgan' } });
     fireEvent.change(within(dialog).getByLabelText(YOUR_NAME.initialsLabel), {

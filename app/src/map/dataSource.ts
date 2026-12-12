@@ -9,8 +9,8 @@ import type { MapData } from './types';
  * MeshClient and CheckInBoard.
  */
 export interface MapDataSource {
-  getSnapshot(): MapData;
-  subscribe(listener: () => void): () => void;
+  getSnapshot: () => MapData;
+  subscribe: (listener: () => void) => () => void;
 }
 
 export const EMPTY_MAP_DATA: MapData = {

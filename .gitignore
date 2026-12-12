@@ -49,3 +49,7 @@ cdk-outputs.json
 .run-ts/
 lighthouse-reports/
 .map-renders/
+
+# Playwright output (e2e/)
+test-results/
+playwright-report/

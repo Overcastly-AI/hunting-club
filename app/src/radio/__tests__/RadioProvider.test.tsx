@@ -140,7 +140,7 @@ describe('two phones on one mesh (FakeAir)', () => {
     });
 
     stopChat();
-    phoneA.view.unmount();
-    phoneB.view.unmount();
+    await phoneA.view.unmount();
+    await phoneB.view.unmount();
   });
 });

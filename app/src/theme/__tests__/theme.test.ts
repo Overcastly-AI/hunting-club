@@ -142,7 +142,7 @@ describe('the static Archivo cuts the shadcn port draws with (UI_FONT_FACES)', (
       const font = readFontFile(path);
       expect(font.axes).toEqual([]);
       expect(font.weightClass).toBe(Number(weight));
-      expect(fontSources[face as keyof typeof fontSources]).toBeDefined();
+      expect(fontSources[face]).toBeDefined();
     },
   );
 

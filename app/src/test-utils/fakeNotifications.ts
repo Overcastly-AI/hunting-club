@@ -36,11 +36,10 @@ const isAhead = (trigger: unknown) =>
 const notification = (request: Request): Notification =>
   ({ date: request.postedAt, request }) as unknown as Notification;
 
-const response = (request: Request): NotificationResponse =>
-  ({
-    notification: notification(request),
-    actionIdentifier: 'expo.modules.notifications.actions.DEFAULT',
-  }) as NotificationResponse;
+const response = (request: Request): NotificationResponse => ({
+  notification: notification(request),
+  actionIdentifier: 'expo.modules.notifications.actions.DEFAULT',
+});
 
 function requestOf(id: string): Request {
   const request = shown.get(id) ?? ahead.get(id) ?? posts.find((p) => p.identifier === id);

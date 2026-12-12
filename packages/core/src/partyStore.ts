@@ -4,6 +4,8 @@
  * core never touches storage directly.
  */
 
+import { promised } from '@huntclub/shared';
+
 export interface PartyMember {
   /** Meshtastic node number. */
   node: number;
@@ -39,17 +41,21 @@ export class MemoryPartyStore implements PartyStore {
   saves = 0;
   constructor(private party: StoredParty | null = null) {}
 
-  async load(): Promise<StoredParty | null> {
-    return this.party && structuredCopy(this.party);
+  load(): Promise<StoredParty | null> {
+    return promised(() => this.party && structuredCopy(this.party));
   }
 
-  async save(party: StoredParty): Promise<void> {
-    this.saves++;
-    this.party = structuredCopy(party);
+  save(party: StoredParty): Promise<void> {
+    return promised(() => {
+      this.saves++;
+      this.party = structuredCopy(party);
+    });
   }
 
-  async clear(): Promise<void> {
-    this.party = null;
+  clear(): Promise<void> {
+    return promised(() => {
+      this.party = null;
+    });
   }
 }
 

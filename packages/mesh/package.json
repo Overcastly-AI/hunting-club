@@ -8,8 +8,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "lint": "eslint .",
     "test": "jest",
-    "lint": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test:integration": "jest -c jest.integration.config.cjs --runInBand"
   },
   "dependencies": {

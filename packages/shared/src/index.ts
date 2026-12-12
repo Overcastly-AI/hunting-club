@@ -58,4 +58,5 @@ export * from './geocode';
 export * from './placeSearch';
 export * from './usStates';
 export * from './structurallyEqual';
+export * from './promised';
 export * from './turns';

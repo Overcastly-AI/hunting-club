@@ -134,7 +134,6 @@ export async function updateHarvest(
   authorize(access, 'writeOwnHarvest', harvest);
   const fields = validate(harvestUpdateSchemaAt(ctx.now()), patch);
   const set = setFields(fields, ctx.nowIso());
-  const now = ctx.nowIso();
   try {
     await transact(ctx, [
       {

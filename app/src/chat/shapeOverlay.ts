@@ -16,10 +16,10 @@ export type ShapeOverlay = {
 };
 
 export type ShapeOverlayStore = {
-  get(): ShapeOverlay | null;
-  subscribe(listener: () => void): () => void;
-  show(overlay: ShapeOverlay): void;
-  hide(): void;
+  get: () => ShapeOverlay | null;
+  subscribe: (listener: () => void) => () => void;
+  show: (overlay: ShapeOverlay) => void;
+  hide: () => void;
 };
 
 export function createShapeOverlayStore(): ShapeOverlayStore {

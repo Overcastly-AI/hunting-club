@@ -1,4 +1,4 @@
-import { type AuthTokens, SECURE_KEYS, type TokenStore } from '@huntclub/shared';
+import { type AuthTokens, promised, SECURE_KEYS, type TokenStore } from '@huntclub/shared';
 
 const KEY = SECURE_KEYS.webClubRefreshToken;
 
@@ -28,19 +28,22 @@ export function browserTokenStore(storage: () => Storage | undefined = defaultSt
     }
   };
   return {
-    async load() {
-      if (tokens) return tokens;
-      const refreshToken = attempt((s) => s.getItem(KEY));
-      return refreshToken ? { accessToken: '', refreshToken, expiresAt: 0 } : null;
-    },
-    async save(next) {
-      tokens = next;
-      attempt((s) => s.setItem(KEY, next.refreshToken));
-    },
-    async clear() {
-      tokens = null;
-      attempt((s) => s.removeItem(KEY));
-    },
+    load: () =>
+      promised(() => {
+        if (tokens) return tokens;
+        const refreshToken = attempt((s) => s.getItem(KEY));
+        return refreshToken ? { accessToken: '', refreshToken, expiresAt: 0 } : null;
+      }),
+    save: (next) =>
+      promised(() => {
+        tokens = next;
+        attempt((s) => s.setItem(KEY, next.refreshToken));
+      }),
+    clear: () =>
+      promised(() => {
+        tokens = null;
+        attempt((s) => s.removeItem(KEY));
+      }),
   };
 }
 

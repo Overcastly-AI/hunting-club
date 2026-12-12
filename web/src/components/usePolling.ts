@@ -42,7 +42,7 @@ export function usePollWhile(active: boolean, refresh: () => void) {
     };
     next();
     return () => clearTimeout(timer);
-  }, [active]);
+  }, [active, latest]);
 }
 
 /** Calls `refresh` when the tab comes back into focus (once, though the browser says it twice). */
@@ -63,5 +63,5 @@ export function useRefreshOnFocus(refresh: () => void) {
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
     };
-  }, []);
+  }, [latest]);
 }

@@ -22,7 +22,7 @@ import { pressMenuTrigger } from '../testing/shell';
 /** Club settings' route. */
 const SETTINGS = '#/settings';
 const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
-const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 const type = (label: string, value: string) =>
   fireEvent.change(field(label), { target: { value } });
 const words = CLUB_SETTINGS.details;

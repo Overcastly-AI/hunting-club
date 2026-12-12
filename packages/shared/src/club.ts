@@ -209,7 +209,7 @@ const guestPassInReach = <K extends string>(
   now: Date,
   field: K,
 ): [(i: { [F in K]?: string | undefined }) => boolean, { message: string; path: string[] }] => [
-  (i) => i[field] === undefined || isGuestPassEndInReach(i[field]!, now),
+  (i) => i[field] === undefined || isGuestPassEndInReach(i[field], now),
   { message: DATE_PROBLEMS.guestPassTooLong, path: [field] },
 ];
 

@@ -463,7 +463,7 @@ describe('the shots', () => {
     const listeners: ((event: { url: string }) => void)[] = [];
     const links = jest.spyOn(Linking, 'addEventListener').mockImplementation((_type, listener) => {
       listeners.push(listener);
-      return { remove: jest.fn() } as unknown as ReturnType<typeof Linking.addEventListener>;
+      return { remove: jest.fn() };
     });
     function Drawn() {
       useAppThemeFromLinks();

@@ -30,7 +30,7 @@ describe('Your name', () => {
     fireEvent.change(section.getByLabelText(YOUR_NAME.nameLabel), {
       target: { value: '  Dale   Morgan ' },
     });
-    expect((section.getByLabelText(YOUR_NAME.initialsLabel) as HTMLInputElement).value).toBe('DM');
+    expect(section.getByLabelText<HTMLInputElement>(YOUR_NAME.initialsLabel).value).toBe('DM');
     fireEvent.click(section.getByRole('button', { name: YOUR_NAME.save }));
 
     await waitFor(() =>
