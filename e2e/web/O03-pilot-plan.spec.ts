@@ -18,7 +18,7 @@ jobTest('O03', async (journey, page) => {
   await pilots.getByLabel(PILOT_COPY.until).fill(max);
   await journey.click(pilots.getByRole('button', { name: PILOT_COPY.give }));
   const day = formatLongDate(compPaidThrough(max));
-  await expect(page.getByText(PILOT_COPY.given(club.name, day))).toBeVisible();
+  await expect(page.getByText(PILOT_COPY.given(club.name, day)).first()).toBeVisible();
   const list = pilots.getByRole('list', { name: PILOT_COPY.listLabel });
   await expect(list.getByRole('heading', { level: 3, name: club.name })).toBeVisible();
 });
