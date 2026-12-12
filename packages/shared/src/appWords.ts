@@ -18,6 +18,10 @@ export const APP_LABELS = {
   fitProperty: 'Fit property',
   /** The map control that centres the map on you (the app's maps and the web admin's alike). */
   findMe: 'Find me',
+  /** The Club tab's group of rows for the signed-in club account (Sign in or out, Delete account). */
+  clubAccount: 'Club account',
+  /** Its row (and the web admin's account menu item) that deletes the club account. */
+  deleteAccount: 'Delete account',
   /** The Club tab's last group: Privacy, Terms, crash reports and the error log. */
   about: 'About',
   /** The About group's switch for crash reports (named in the Privacy Policy). */
@@ -32,6 +36,9 @@ export const CLUB_QR_SCAN_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABELS.sca
 
 /** Where crash reports are turned off in the app: "Club tab → About → Send crash reports". */
 export const CRASH_REPORTS_SETTING_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABELS.about} → ${APP_LABELS.sendCrashReports}`;
+
+/** Where a signed-in member deletes their account in the app: "Club tab → Club account → Delete account". */
+export const DELETE_ACCOUNT_APP_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABELS.clubAccount} → ${APP_LABELS.deleteAccount}`;
 
 /** How a member's phone gets the club's map pack (said wherever an admin builds one). */
 export const CLUB_MAP_PACK_ON_PHONES = `Members' phones download it the next time they open the app with signal. It shows as ${APP_LABELS.clubMap} under ${APP_LABELS.layers} → ${APP_LABELS.savedOnThisPhone}.`;

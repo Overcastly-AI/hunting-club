@@ -12,6 +12,7 @@ export const ERROR_STATUS: Record<ClubApiError, number> = {
   map_changed: 409,
   changed: 409,
   last_admin: 409,
+  sole_admin: 409,
   invite_not_found: 404,
   invite_expired: 410,
   invite_used_up: 410,
@@ -25,14 +26,22 @@ export const ERROR_STATUS: Record<ClubApiError, number> = {
   internal: 500,
 };
 
-export function errorResponse(code: ClubApiError, message: string = code): FunctionUrlResult {
-  const body: ApiErrorBody = { error: { code, message } };
+export function errorResponse(
+  code: ClubApiError,
+  message: string = code,
+  clubs?: ApiErrorBody['error']['clubs'],
+): FunctionUrlResult {
+  const body: ApiErrorBody = { error: { code, message, ...(clubs ? { clubs } : {}) } };
   return jsonResponse(ERROR_STATUS[code], body);
 }
 
-/** Known errors keep their code; anything else is logged (name only) and becomes 500. */
+/**
+ * Known errors keep their code (and the clubs a `sole_admin` refusal names); anything else is
+ * logged (name only) and becomes 500.
+ */
 export function toErrorResponse(error: unknown): FunctionUrlResult {
-  if (error instanceof ClubDataError) return errorResponse(error.code, error.message);
+  if (error instanceof ClubDataError)
+    return errorResponse(error.code, error.message, error.clubs && [...error.clubs]);
   logLine({
     level: 'error',
     msg: 'unhandled',

@@ -187,6 +187,18 @@ export const remove = (ctx: Ctx, key: Key, w: Write) =>
     ),
   );
 
+/**
+ * Deletes the item if it is there; already gone is no error (an idempotent clean-up, e.g. a
+ * deleted account's items, sent again after a failure part way).
+ */
+export async function removeIfExists(ctx: Ctx, key: Key): Promise<void> {
+  try {
+    await remove(ctx, key, { condition: EXISTS });
+  } catch (error) {
+    if (!(error instanceof ConditionFailed)) throw error;
+  }
+}
+
 /** Transaction items, each with a mandatory condition. */
 export type TxItem =
   | ({ put: Item } & Write)

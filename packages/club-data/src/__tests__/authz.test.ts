@@ -55,6 +55,7 @@ const EXPECTED: Record<
     | 'readHarvest'
     | 'writeOwnHarvest'
     | 'deleteHarvest'
+    | 'deleteAccount'
   >,
   Caller[]
 > = {
@@ -91,6 +92,7 @@ describe('club-wide policies', () => {
       'readHarvest',
       'writeOwnHarvest',
       'deleteHarvest',
+      'deleteAccount',
     ];
     expect([...Object.keys(EXPECTED), ...resourcePolicies].sort()).toEqual(
       Object.keys(POLICIES).sort(),
@@ -133,6 +135,18 @@ describe('resource policies', () => {
     ['service', someoneElse, true],
   ] as const)('reportAppLevel (only their own app): %s on %o → %s', (caller, target, expected) => {
     expect(can(CALLERS[caller]!, 'reportAppLevel', target)).toBe(expected);
+  });
+
+  it.each([
+    ['member', self, true],
+    ['admin', self, true],
+    ['expiredGuest', self, true],
+    ['outsider', self, true],
+    ['admin', someoneElse, false],
+    ['anonymous', self, false],
+    ['service', someoneElse, true],
+  ] as const)('deleteAccount (only their own, whatever their role): %s on %o → %s', (caller, target, expected) => {
+    expect(can(CALLERS[caller]!, 'deleteAccount', target)).toBe(expected);
   });
 
   const harvest = (owner: string, shared: boolean) => ({ userId: owner, shared });

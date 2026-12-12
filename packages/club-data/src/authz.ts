@@ -13,6 +13,8 @@
  *   admins may remove shared ones (moderation).
  * - The service (trusted Lambdas) passes every rule, like Postgres' service_role.
  * - Anonymous callers may only list active plans.
+ * - Anyone signed in may delete their own account, never another's (account.ts; whether a club
+ *   still needs them as its admin is a data rule there).
  *
  * Keep-one-admin and seat limits are data rules enforced by conditional writes in
  * the repository, not here; so is the freeze while a club's features are off
@@ -100,6 +102,10 @@ export const POLICIES = {
   writeOwnHarvest: ((a, h: Owned) => isSelf(a, h.userId)) as Rule<Owned>,
   deleteHarvest: ((a, h: SharedOwned) =>
     isSelf(a, h.userId) || (h.shared && activeAdmin(a))) as Rule<SharedOwned>,
+
+  /** Delete account: only the account itself (not a club role; any membership, or none). */
+  deleteAccount: ((a, target: Owned) =>
+    a.actor.kind === 'user' && a.actor.userId === target.userId) as Rule<Owned>,
 } satisfies Record<string, Rule<never>>;
 
 export type Policy = keyof typeof POLICIES;

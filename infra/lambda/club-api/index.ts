@@ -2,6 +2,7 @@
 // sets (API_ENV); the handler itself lives in @huntclub/api.
 import {
   clubDataForTable,
+  cognitoUsers,
   cognitoVerifier,
   connectStripe,
   createClubApi,
@@ -49,6 +50,8 @@ const run = lazyHandler(() =>
         userPoolId: env(API_ENV.userPoolId),
         clientIds: env(API_ENV.userPoolClientIds).split(','),
       }),
+      // Delete account: the sign-in goes after the account's club data (AdminDeleteUser only).
+      users: cognitoUsers(env(API_ENV.userPoolId)),
       // The Stripe key is read only when an admin starts Checkout.
       stripe: async () =>
         (stripe ??= connectStripe(await readSecureParameter(env(STRIPE_KEY_PARAM)))).api,

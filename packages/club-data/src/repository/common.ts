@@ -2,9 +2,9 @@ import { type Member, MemberSchema } from '@huntclub/shared';
 import type { z } from 'zod';
 import type { Actor } from '../actor';
 import { type Access, authorize, type ResourcelessPolicy } from '../authz';
-import { type Ctx, get, type Item } from '../db';
+import { type Ctx, get, type Item, queryAll } from '../db';
 import { ClubDataError } from '../errors';
-import { keys, readExpiry } from '../items';
+import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys, readExpiry } from '../items';
 
 /**
  * Why an input was refused, in words that never repeat what was sent: a shared rule's own words
@@ -43,6 +43,22 @@ export async function getEntity<S extends z.ZodType>(
 ): Promise<z.output<S> | undefined> {
   const item = await get(ctx, key);
   return item && fromItem(schema, item);
+}
+
+/** Every item of one collection in a club's partition (its members, harvests, …). */
+export function clubCollectionItems(
+  ctx: Ctx,
+  clubId: string,
+  collection: ClubCollection,
+): Promise<Item[]> {
+  return queryAll(ctx, {
+    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
+    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
+    ExpressionAttributeValues: {
+      ':pk': keys.clubPartition(clubId)[ATTR.PK],
+      ':prefix': CLUB_COLLECTIONS[collection],
+    },
+  });
 }
 
 export async function getMember(

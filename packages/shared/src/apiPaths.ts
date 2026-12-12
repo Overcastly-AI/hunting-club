@@ -3,6 +3,8 @@
 
 export const API_PATHS = {
   plans: '/plans',
+  /** DELETE: the signed-in account and what the club service keeps about it (account.ts). */
+  me: '/me',
   myClubs: '/me/clubs',
   clubs: '/clubs',
   club: '/clubs/:clubId',

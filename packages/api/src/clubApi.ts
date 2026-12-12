@@ -10,6 +10,7 @@ import {
   ANONYMOUS,
   ClubDataError,
   type ClubData,
+  keyHash,
   SERVICE,
   type Actor,
   userActor,
@@ -82,9 +83,17 @@ import {
 } from './router';
 import { z } from 'zod';
 
+/** The user pool's own records: deleting an account's sign-in (Cognito AdminDeleteUser). */
+export interface UserDirectory {
+  /** Deletes the user (by Cognito `sub`); one already gone is no error. */
+  deleteUser(userId: string): Promise<void>;
+}
+
 export interface ClubApiDeps {
   data: ClubData;
   verifier: TokenVerifier;
+  /** Absent until wired (DELETE /me is then not_configured, before anything is deleted). */
+  users?: UserDirectory;
   /** Stripe for Checkout; resolved lazily so other routes never read the API key. */
   stripe: () => Promise<StripeApi>;
   checkout: CheckoutConfig;
@@ -165,6 +174,23 @@ function routes(data: ClubData): Route<Ctx>[] {
       path: API_PATHS.plans,
       access: 'public',
       handle: () => data.listPlans(ANONYMOUS),
+    }),
+
+    // The account itself (App Store 5.1.1(v)): its club data first (refused with sole_admin
+    // while a club still needs it as its admin), then its sign-in. Sent again, it finishes.
+    route({
+      method: 'DELETE',
+      path: API_PATHS.me,
+      status: 204,
+      handle: async (c) => {
+        const { users } = c.deps;
+        if (!users) throw new ClubDataError('not_configured', 'account deletion is not set up yet');
+        const userId = c.actor.kind === 'user' ? c.actor.userId : '';
+        const done = await data.deleteAccount(c.actor, userId);
+        await users.deleteUser(userId);
+        // Audit line: a one-way hash of the account id and counts, nothing else about the person.
+        logLine({ msg: 'account_deleted', user: keyHash(userId), ...done });
+      },
     }),
 
     // Clubs

@@ -109,6 +109,9 @@ export const CLUB_API_TABLE_ACTIONS = [
 /** Partition keys of the billing items (subscriptions, processed Stripe events). */
 export const BILLING_LEADING_KEYS = Object.values(PARTITION_PREFIXES).map((p) => `${p}*`);
 
+/** What the club API may do in the user pool: delete an account's sign-in (DELETE /me). */
+export const CLUB_API_USER_POOL_ACTIONS = ['cognito-idp:AdminDeleteUser'];
+
 /**
  * Writes the club API may never make to billing partitions: only the Stripe webhook writes
  * them (club-data applyStripeEvent). The club API still reads them (GetItem) and checks them
@@ -210,6 +213,9 @@ export class ApiStack extends Stack {
       },
     });
     this.mapPackBuilder.function.grantInvoke(this.clubApi.function);
+    // Delete account (DELETE /me): the club API deletes the caller's own sign-in, and nothing
+    // else in the pool (one action, on the referenced pool only; the data stack owns the pool).
+    userPool.grant(this.clubApi.function, ...CLUB_API_USER_POOL_ACTIONS);
     // Deleting a pack, its property or its club removes its files.
     grantPackFileRemoval(props.packBucket, this.clubApi.function);
     grantSecretReads(this.clubApi, config, CLUB_API_SECRETS);

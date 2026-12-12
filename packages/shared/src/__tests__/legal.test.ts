@@ -7,7 +7,8 @@ import {
   SUPPORT_EMAIL,
   WEB_DOMAINS,
 } from '../app';
-import { CRASH_REPORTS_SETTING_PATH } from '../appWords';
+import { ACCOUNT_DELETION } from '../accountDeletion';
+import { APP_LABELS, CRASH_REPORTS_SETTING_PATH, DELETE_ACCOUNT_APP_PATH } from '../appWords';
 import { CLOUD_ENVIRONMENTS } from '../cloud';
 import {
   agreementSentence,
@@ -134,6 +135,13 @@ describe('privacy policy', () => {
     expect(section(privacyPolicy, 'How long we keep data')).toContain(
       'We keep your account data, club data and shared harvests until you delete them or your account. When you delete your account, we remove your personal data within 30 days. Server logs are kept for 90 days and backups for 35 days, after which deleted data is gone from them too.',
     );
+    // 5.1.1(v): deletion is in the app and the web admin, not only by email.
+    const keep = section(privacyPolicy, 'How long we keep data');
+    expect(keep).toContain(
+      `To delete your account, use ${ACCOUNT_DELETION.action} in the app (${DELETE_ACCOUNT_APP_PATH}) or in the account menu of the club admin web page, while you have signal. You can also email ${SUPPORT_EMAIL}.`,
+    );
+    expect(DELETE_ACCOUNT_APP_PATH).toBe('Club tab → Club account → Delete account');
+    expect(ACCOUNT_DELETION.action).toBe(APP_LABELS.deleteAccount);
     expect(section(privacyPolicy, 'Your rights')).toBe(
       `You can ask to see, correct, or delete your data, or to get a copy of it, by emailing ${SUPPORT_EMAIL}. We answer within 45 days. We do not sell your data or share it for targeted advertising, and we honor Global Privacy Control signals on our website.`,
     );

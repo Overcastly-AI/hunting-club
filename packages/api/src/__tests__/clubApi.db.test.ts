@@ -40,7 +40,7 @@ import { createClubApi, type ClubApiDeps } from '../clubApi';
 import type { GeocodeFetch } from '../geocode';
 import type { Handler } from '../http';
 import { TEST_POOL, TestUserPool } from '../testing/jwt';
-import { urlEvent } from '../testing/requests';
+import { callApi, urlEvent } from '../testing/requests';
 import { TEST_STRIPE_PRICES } from '../testing/stripe';
 
 let w: World;
@@ -87,14 +87,7 @@ async function call(
   opts: { as?: string; body?: unknown; token?: string; rawBody?: string; via?: Handler } = {},
 ) {
   const token = opts.token ?? (opts.as ? pool.accessToken(w.user(opts.as)) : undefined);
-  const res = await (opts.via ?? api)(
-    urlEvent(method, path, {
-      ...(opts.body !== undefined ? { body: opts.body } : {}),
-      ...(opts.rawBody !== undefined ? { rawBody: opts.rawBody } : {}),
-      headers: token ? { authorization: `Bearer ${token}` } : {},
-    }),
-  );
-  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : undefined };
+  return callApi(opts.via ?? api, method, path, { ...opts, token });
 }
 
 describe('authentication', () => {

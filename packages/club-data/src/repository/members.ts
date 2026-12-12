@@ -31,7 +31,15 @@ import {
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, CLUB_COLLECTIONS, gsi1Keys, keys, notExpired, withExpiry } from '../items';
-import { accessTo, authorizeClub, fromItem, getMember, notFound, validate } from './common';
+import {
+  accessTo,
+  authorizeClub,
+  clubCollectionItems,
+  fromItem,
+  getMember,
+  notFound,
+  validate,
+} from './common';
 import { authorizeOpenClub, seatLimitOf, stillOpen } from './openPlan';
 import { seatChange } from './seats';
 
@@ -118,14 +126,7 @@ const takesSeat = (from: Member['role'] | undefined, to: Member['role']) =>
 
 export async function listMembers(ctx: Ctx, actor: Actor, clubId: string): Promise<Member[]> {
   await authorizeClub(ctx, actor, clubId, 'readRoster');
-  const items = await queryAll(ctx, {
-    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
-    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
-    ExpressionAttributeValues: {
-      ':pk': keys.clubPartition(clubId)[ATTR.PK],
-      ':prefix': CLUB_COLLECTIONS.member,
-    },
-  });
+  const items = await clubCollectionItems(ctx, clubId, 'member');
   return items.map((i) => fromItem(MemberSchema, i));
 }
 
@@ -310,9 +311,23 @@ export async function removeMember(
   authorize(access, 'removeMember', { userId });
   const current = await getMember(ctx, clubId, userId);
   if (!current) throw notFound();
-  const seats = seatChange(clubId, { from: current.role });
   // Leaving yourself is not a removal: your own invite still brings you back.
   const byAdmin = !(actor.kind === 'user' && actor.userId === userId);
+  await takeOffRoster(ctx, current, { removal: byAdmin });
+}
+
+/**
+ * Deletes a membership and moves the seat counters with it, in one transaction: never the club's
+ * last admin (last_admin). `removal`: an admin took them off, so invites made before now no longer
+ * bring them back (removalItem). Leaving, and a deleted account (account.ts), are no removal.
+ */
+export async function takeOffRoster(
+  ctx: Ctx,
+  current: Member,
+  options: { removal: boolean },
+): Promise<void> {
+  const { clubId, userId } = current;
+  const seats = seatChange(clubId, { from: current.role });
   try {
     await transact(ctx, [
       {
@@ -323,7 +338,7 @@ export async function removeMember(
       },
       // The seat counters, when they move, are item 1.
       ...(seats ? [seats] : []),
-      ...(byAdmin ? [removalItem(clubId, userId, ctx.nowIso())] : []),
+      ...(options.removal ? [removalItem(clubId, userId, ctx.nowIso())] : []),
     ]);
   } catch (e) {
     if (!(e instanceof TransactionFailed)) throw e;

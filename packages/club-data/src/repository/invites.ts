@@ -80,7 +80,8 @@ export async function createInvite(
   return invite;
 }
 
-const clubInviteItems = (ctx: Ctx, clubId: string, inviteId?: string) =>
+/** A club's invites (one by its id), from the index. */
+export const clubInviteItems = (ctx: Ctx, clubId: string, inviteId?: string) =>
   queryAll(ctx, {
     IndexName: GSI1,
     KeyConditionExpression: inviteId ? '#pk = :pk AND #sk = :sk' : '#pk = :pk',
