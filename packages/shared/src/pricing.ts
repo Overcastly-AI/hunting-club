@@ -3,6 +3,8 @@
  * marketing site, the web Billing page, the plan records and Checkout's trial.
  * Amounts are USD cents; display strings are derived, never retyped.
  */
+import { ADMIN_PAGES, SUPPORT_EMAIL } from './app';
+
 /**
  * Maximum people in a free hunting party, including the person who started it (docs/SPEC.md
  * "Free vs Club"). The app enforces it (@huntclub/core party rules); the site and the
@@ -97,3 +99,40 @@ export const CLUB_PRICING: {
     terms: `This club's free trial has been used (one per club and per account that creates clubs), so billing starts today: ${formatUsd(YEAR_CENTS)}/year or ${formatUsd(MONTH_CENTS)}/month.`,
   },
 };
+
+/** Days after an annual charge in which it is refunded in full (owner decision, 2026-12-12). */
+const REFUND_DAYS = 14;
+
+/** Where an admin cancels or asks for a refund: the web admin's Billing page. */
+const BILLING_PAGE = `the ${ADMIN_PAGES.billing} page`;
+
+/**
+ * Club plans' trial, renewal and refund terms, word for word (owner decision, 2026-12-12): the
+ * Terms and the web Billing page. Monthly plans have no refund terms of their own beyond this.
+ */
+export const REFUND_POLICY = `Club plans start with a ${TRIAL_DAYS}-day free trial. If you cancel during the trial, you won't be charged. Annual plans renew automatically each year until canceled. If you request a refund within ${REFUND_DAYS} days of an annual charge, we'll refund it in full. After ${REFUND_DAYS} days, payments are non-refundable, and we don't give partial or prorated refunds. To cancel or request a refund, use ${BILLING_PAGE} or email ${SUPPORT_EMAIL}.`;
+
+/** The free trial is once per club and per account that creates clubs (club-data claimTrial). */
+export const TRIAL_ONCE =
+  'The free trial is given once per club and once per account that creates clubs.';
+
+/** The short refund line at Stripe Checkout (the full terms are on Billing and in the Terms). */
+export const CHECKOUT_REFUND_LINE = `Annual charges are refunded in full if you ask within ${REFUND_DAYS} days; otherwise payments are non-refundable.`;
+
+const RENEWS_EVERY: Record<BillingInterval, string> = { year: 'each year', month: 'each month' };
+
+/**
+ * The auto-renewal disclosure shown before payment (owner decision, 2026-12-12): the price, that
+ * it renews automatically, and how to cancel. On web Billing next to the button, and at Checkout.
+ */
+export function renewalDisclosure(interval: BillingInterval, trial: boolean): string {
+  const { price } = CLUB_PRICING.intervals[interval];
+  const charge = trial
+    ? `After the ${TRIAL_DAYS}-day free trial, the club plan is ${price}`
+    : `The club plan is ${price}, charged today,`;
+  return `${charge} and renews automatically ${RENEWS_EVERY[interval]} until you cancel. Cancel anytime on ${BILLING_PAGE} or by emailing ${SUPPORT_EMAIL}.`;
+}
+
+/** Stripe Checkout's line above its pay button: the renewal disclosure and the refund line. */
+export const checkoutSubmitMessage = (interval: BillingInterval, trial: boolean) =>
+  `${renewalDisclosure(interval, trial)} ${CHECKOUT_REFUND_LINE}`;

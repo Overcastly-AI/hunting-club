@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { LogIn, Mail, RefreshCw } from 'lucide-react-native';
 import { Text } from 'react-native';
 
+import { LegalAgreement } from '../about/LegalAgreement';
 import { useAnnounce } from '../components/announce';
 import { Screen } from '../components/Screen';
 import { useCodeEntry } from '@huntclub/shared/useCodeEntry';
@@ -116,6 +117,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
             disabled={busy === null && !email.includes('@')}
             onPress={() => void sendCode()}
           />
+          <LegalAgreement sentence={copy.agreement} />
         </>
       ) : (
         <>

@@ -9,7 +9,10 @@ import type { ThinEvent } from './stripeWebhook';
 import {
   BILLING_INTERVALS,
   type BillingInterval,
+  CHECKOUT_AGREEMENT,
+  checkoutSubmitMessage,
   CLUB_PRICING,
+  sentenceMarkdown,
   SubscriptionStatusSchema,
   type StripeEventApply,
   type StripePrices,
@@ -157,7 +160,10 @@ export async function createBillingPortal(
 /**
  * Hosted Checkout for a club's subscription, on either interval; the club id rides along as
  * metadata. It starts with the free trial (CLUB_PRICING.trialDays) only when `trial` says so:
- * the club API's claim (club-data claimTrial), once per club and per creating account.
+ * the club API's claim (club-data claimTrial), once per club and per creating account. Before
+ * payment Stripe shows the renewal and refund line above its button and requires the Terms
+ * checkbox (M4; Stripe shows the checkbox once the Terms URL is set in the Dashboard's public
+ * details).
  */
 export async function createCheckout(
   api: StripeApi,
@@ -170,6 +176,8 @@ export async function createCheckout(
     customerId?: string;
     /** Whether this Checkout starts with the free trial (claimed for it). */
     trial: boolean;
+    /** The billing interval of `priceId`: the renewal line names its price and cycle. */
+    interval: BillingInterval;
   },
 ): Promise<string> {
   const metadata = {
@@ -188,6 +196,11 @@ export async function createCheckout(
     },
     success_url: input.config.successUrl,
     cancel_url: input.config.cancelUrl,
+    consent_collection: { terms_of_service: 'required' },
+    custom_text: {
+      submit: { message: checkoutSubmitMessage(input.interval, input.trial) },
+      terms_of_service_acceptance: { message: sentenceMarkdown(CHECKOUT_AGREEMENT) },
+    },
   });
   if (!session.url) throw new Error('Stripe returned a Checkout Session without a url');
   return session.url;
