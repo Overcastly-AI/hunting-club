@@ -135,16 +135,16 @@ export function setUpForm(form: HTMLFormElement, fetch: FormFetch): () => Promis
 }
 
 /**
- * Every "Join the iPhone beta" and "Get club early access" lands on the beta list (`#beta` on the
- * download page): this answers "I am a" when the link's query says (`?role=club_admin`) and puts
- * the cursor in the email field, leaving the scroll where the anchor put it. Reads the URL only.
+ * Every "Join the iPhone beta" and "Get club early access" lands in the beta list's email field
+ * (`#beta` on the download page: the browser scrolls there and puts the cursor in it). This
+ * answers "I am a" when the link's query says (`?role=club_admin`). Reads the URL only.
  */
 export function presetBetaForm(doc: Document, href: string): void {
   const url = new URL(href);
   if (url.hash !== `#${BETA_ANCHOR}`) return;
   const form = doc
     .getElementById(BETA_ANCHOR)
-    ?.querySelector<HTMLFormElement>(`form[${FORM_KIND_ATTR}="waitlist"]`);
+    ?.closest<HTMLFormElement>(`form[${FORM_KIND_ATTR}="waitlist"]`);
   if (!form) return;
   const radios = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
   for (const [name, value] of url.searchParams) {
@@ -152,7 +152,6 @@ export function presetBetaForm(doc: Document, href: string): void {
     const radio = radios.find((r) => r.name === name && r.value === value);
     if (radio) radio.checked = true;
   }
-  form.querySelector<HTMLInputElement>('input[name="email"]')?.focus({ preventScroll: true });
 }
 
 /** Wires every site form on the page. */

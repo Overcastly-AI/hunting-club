@@ -338,12 +338,11 @@ describe('header and links', () => {
     expect(WAITLIST_ROLES[club.searchParams.get('role') as keyof typeof WAITLIST_ROLES]).toBe(
       'Club admin or president',
     );
-    // The anchor is the section holding the download page's whole beta list form.
-    const section = domOf(page(DOWNLOAD_PATH)).getElementById(BETA_ANCHOR)!;
-    expect(section.tagName).toBe('SECTION');
-    expect(
-      section.querySelector('form[data-site-form="waitlist"] input[name="role"]'),
-    ).not.toBeNull();
+    // The anchor is the email field of the download page's whole beta list form.
+    const email = domOf(page(DOWNLOAD_PATH)).getElementById(BETA_ANCHOR)!;
+    expect(email.getAttribute('name')).toBe('email');
+    const form = email.closest('form[data-site-form="waitlist"]')!;
+    expect(form.querySelector('input[name="role"]')).not.toBeNull();
   });
 
   it('say "Join the iPhone beta" and "Get club early access" on every page, never the old false ones', () => {
@@ -489,7 +488,7 @@ describe('page content', () => {
       expect(radios.map((r) => [r.name, r.value, r.checked])).toEqual(
         PERIODS.map((p) => [periodName(id), p, p === CLUB_PRICING.defaultInterval]),
       );
-      expect(radios.map((r) => r.closest('label')!.textContent)).toEqual(
+      expect(radios.map((r) => r.labels![0]!.textContent)).toEqual(
         PERIODS.map((p) => CLUB_PRICING.intervals[p].label),
       );
       // Each period's price shows only while its radio is checked.

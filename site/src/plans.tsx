@@ -9,7 +9,7 @@ import {
 } from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Card } from '@huntclub/ui/components/card';
-import { tabsListClass, tabsRadioTriggerClass } from '@huntclub/ui/components/tabs';
+import { tabsListClass, tabsRadioClass, tabsRadioTriggerClass } from '@huntclub/ui/components/tabs';
 import { cn } from '@huntclub/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { Cta, Ticks } from './layout';
@@ -86,17 +86,21 @@ export function PricingPlans(props: { id: string; heading: ReactNode; primary?: 
       <fieldset className={cn(tabsListClass, 'col-start-2 row-start-1 m-0 border-0')}>
         <legend className="sr-only">{BILLING_PERIOD_LABEL}</legend>
         {PERIODS.map((period) => (
-          <label key={period} className={tabsRadioTriggerClass}>
+          // Each radio and its label in a wrapper of their own, so the label's `peer` is its radio.
+          <span key={period} className="contents">
             <input
               type="radio"
+              id={`${periodName(props.id)}-${period}`}
               name={periodName(props.id)}
               value={period}
               data-period={period}
               defaultChecked={period === defaultInterval}
-              className="sr-only"
+              className={tabsRadioClass}
             />
-            {intervals[period].label}
-          </label>
+            <label htmlFor={`${periodName(props.id)}-${period}`} className={tabsRadioTriggerClass}>
+              {intervals[period].label}
+            </label>
+          </span>
         ))}
       </fieldset>
       <div className="col-span-2 grid gap-4 sm:grid-cols-2">

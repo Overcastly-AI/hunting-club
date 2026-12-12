@@ -32,14 +32,17 @@ export const tabsTriggerClass = cn(
 );
 
 /**
- * A trigger drawn as a <label> round a visually hidden radio (the public site's static period
- * switch, no script): drawn active while its radio is checked, with the ring while the radio has
- * keyboard focus. The radios carry the state to assistive technology.
+ * A trigger drawn as a <label> for the visually hidden radio just before it (the `peer`): the
+ * public site's static period switch, no script. Drawn active while its radio is checked, with the
+ * ring while the radio has keyboard focus; the radios carry the state to assistive technology.
  */
 export const tabsRadioTriggerClass = cn(
   tabsTriggerClass,
-  'cursor-pointer has-checked:border-border has-checked:bg-card has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background',
+  'cursor-pointer peer-checked:border-border peer-checked:bg-card peer-checked:text-foreground peer-checked:shadow-xs peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background',
 );
+
+/** The hidden radio a `tabsRadioTriggerClass` label follows. */
+export const tabsRadioClass = 'peer sr-only';
 
 export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
   return (

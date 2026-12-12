@@ -29,17 +29,13 @@ export function Download() {
         }
       />
 
-      {/* The beta list: every "Join the iPhone beta" lands here (its script focuses the email). */}
-      <Band
-        id={BETA_ANCHOR}
-        className="scroll-mt-14"
-        wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12"
-      >
+      <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
         <SectionHead
           title="Join the beta list"
           lede="Leave your email and we'll tell you when the beta opens and when the app is in the App Store. When it is, this page will link to it."
         />
-        <WaitlistForm variant="full" />
+        {/* Every "Join the iPhone beta" lands in this form's email field (#beta). */}
+        <WaitlistForm variant="full" anchor={BETA_ANCHOR} />
       </Band>
 
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
