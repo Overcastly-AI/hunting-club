@@ -86,13 +86,6 @@ export function TabsTrigger({
   );
 }
 
-/** The panel for one value; nothing while another tab is active. */
-export function TabsContent({ value, children }: { value: Value; children: ReactNode }) {
-  const styles = useStyles();
-  const tabs = useContext(TabsContext);
-  return tabs?.value === value ? <View style={styles.content}>{children}</View> : null;
-}
-
 /** The web's p-[3px]: the track's inset around its triggers. */
 const trackInset = (ui: { control: { tabs: number; tabsTrigger: number } }) =>
   (ui.control.tabs - ui.control.tabsTrigger) / 2;
@@ -129,5 +122,4 @@ const useStyles = makeUiStyles((ui) => ({
   },
   label: { ...uiText('label'), color: ui.colors['muted-foreground'], textAlign: 'center' },
   activeLabel: { color: ui.colors.foreground },
-  content: { flex: 1 },
 }));

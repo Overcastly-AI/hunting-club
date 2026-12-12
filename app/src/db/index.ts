@@ -3,10 +3,9 @@ import { migrations } from './migrations';
 import { takeDatabaseTurns } from './transactions';
 import type { SqlDatabase, SqlStatements } from './types';
 
-export { migrate, getSchemaVersion } from './migrate';
+export { migrate } from './migrate';
 export { migrations } from './migrations';
-export { takeDatabaseTurns } from './transactions';
-export type { Migration, SqlDatabase, SqlStatements, SqlValue } from './types';
+export type { SqlDatabase, SqlStatements } from './types';
 
 /** File name of the on-device database. */
 export const DATABASE_NAME = 'huntclub.db';

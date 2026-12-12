@@ -38,6 +38,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Unused files, exports and dependencies, and imports a workspace does not declare (knip.jsonc).
+      - name: Knip
+        run: npm run knip
+
       # Coverage floors per workspace (scripts/test-coverage/floors.json, docs/QUALITY_BAR.md "Coverage").
       - name: Test with coverage
         run: npm run test:coverage

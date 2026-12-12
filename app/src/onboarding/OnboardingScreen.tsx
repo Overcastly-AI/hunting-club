@@ -23,7 +23,6 @@ export const ONBOARDING_STEPS = [
   'permissions',
   'map',
 ] as const;
-export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 type Props = {
   /** Called after the last step. */

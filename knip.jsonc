@@ -1,0 +1,73 @@
+// knip: unused files, exports and dependencies across every workspace (docs/QUALITY_BAR.md §9, §11).
+// Run with `npm run knip`; CI runs it in the checks job. Each ignore below says why it is kept.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // An export also used in its own file is not dead code; only exports used nowhere are reported.
+  "ignoreExportsUsedInFile": true,
+  "ignore": [
+    // Hand-run design tools and HTML mockups outside every workspace (docs/BACKGROUND_LOOP.md,
+    // docs/design/redesign-spec.md); they use the machine's global Playwright.
+    "design/**",
+    "docs/**",
+    // Built-asset stand-ins the infra tests deploy as files, never imported.
+    "infra/test/fixtures/**",
+  ],
+  // The Android SDK's adb, on the runner's PATH (app/scripts/adb.ts drives the emulator).
+  "ignoreBinaries": ["adb"],
+  "workspaces": {
+    ".": {
+      // run-ts and the coverage ratchet (run by hand after `npm run test:coverage`). coverage.d.cts
+      // is read by TypeScript for coverage.cjs's types (the Vitest configs), never imported.
+      "entry": [
+        "scripts/*.mjs",
+        "scripts/test-coverage/ratchet.cjs",
+        "scripts/test-coverage/coverage.d.cts",
+      ],
+    },
+    "app": {
+      // Expo Router screens, config plugins, Metro's module stand-ins, CI scripts, native modules.
+      "entry": [
+        "src/app/**/*.tsx",
+        "plugins/*.js",
+        "metro/*.js",
+        "scripts/*.ts",
+        "modules/*/index.ts",
+      ],
+      // Loaded by path from @maplibre/maplibre-react-native's own copy (app/src/test-utils/
+      // fakeMapLibre.ts), so tests check styles against the exact spec the phone's map uses.
+      "ignoreDependencies": ["@maplibre/maplibre-gl-style-spec"],
+    },
+    "infra": {
+      // The CDK app and one-off tools (cdk.json, package.json scripts), and each Lambda's handler.
+      "entry": ["bin/*.ts", "lambda/*/index.ts"],
+    },
+    "web": {
+      // web/vite.config.ts cannot be loaded outside Vite (its plugins render JSX), so the entries
+      // it and index.html name are listed here instead.
+      "vite": false,
+      "vitest": false,
+      "entry": [
+        "*.ts",
+        "scripts/*.ts",
+        "src/main.tsx",
+        "src/noEval.ts",
+        "src/__tests__/setup.ts",
+        "src/**/*.test.{ts,tsx}",
+      ],
+      // Read as a file (axe.min.js) and injected into pages by web/scripts/brand.ts and shoot.ts.
+      "ignoreDependencies": ["axe-core"],
+    },
+    "site": {
+      // The page scripts (named as strings in site/src/buildEntries.ts) and the prerender.
+      "entry": ["scripts/*.{ts,mjs}", "src/*/main.ts", "src/prerender.tsx"],
+      // site/scripts/shoot.mjs uses the machine's Playwright by design (never installs a browser).
+      "ignoreDependencies": ["playwright"],
+    },
+    "e2e": {
+      "entry": ["*.ts"],
+    },
+    "packages/*": {
+      "entry": ["scripts/*.ts"],
+    },
+  },
+}
