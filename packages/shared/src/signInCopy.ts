@@ -50,6 +50,11 @@ export const signInCopy = {
   checkEmail: 'Check your email',
   email: 'Email',
   emailPlaceholder: 'you@example.com',
+  /**
+   * Under the app's email field until it holds an address (`isPlausibleEmail`): why Send code is
+   * not ready yet, so the button is never greyed out with no reason given.
+   */
+  emailNeeded: 'Enter your email address, like name@example.com, to get a code.',
   sendCode: 'Send code',
   sending: 'Sending code… this can take a few seconds',
   codeSent: (email: string) => `Enter the code from the email we sent to ${email}.`,

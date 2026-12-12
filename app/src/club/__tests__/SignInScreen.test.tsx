@@ -11,7 +11,7 @@ import {
   signInCopy,
 } from '@huntclub/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
 
 import { sizes } from '../../theme';
 import { hitHeight } from '../../test-utils/a11yAudit';
@@ -182,5 +182,78 @@ describe('the agreement under the email step (M5/M6)', () => {
       const link = screen.getByRole('button', { name: doc.title });
       expect(hitHeight(link)).toBeGreaterThanOrEqual(sizes.minTapTarget);
     }
+  });
+});
+
+// Overcastly Design audit (P0): the sign-in screen read as blank, its one button greyed out with
+// no reason given. It shows its words and the field at once, says what Send code needs until the
+// field holds an address (the shared isPlausibleEmail, as the web admin checks), and Send code
+// and the keyboard's Send then work. The same on iOS and Android.
+describe.each(['ios', 'android'] as const)('the email step on %s', (os) => {
+  const original = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = os;
+  });
+  afterEach(() => {
+    Platform.OS = original;
+  });
+
+  async function emailStep() {
+    const session = fakeSession(false);
+    jest
+      .mocked(session.requestCode)
+      .mockResolvedValue({ kind: 'signIn', email: 'dale@example.com', session: 's' });
+    const { wrap } = await clubWrapper({
+      session,
+      api: fakeClubApi(),
+      secrets: memorySecureStorage(),
+    });
+    await render(wrap(<SignInScreen onDone={jest.fn()} />));
+    return {
+      session,
+      field: screen.getByLabelText(signInCopy.email),
+      send: () => screen.getByRole('button', { name: signInCopy.sendCode }),
+    };
+  }
+
+  it('shows its title, words, field and Send code at once, and says what Send code needs', async () => {
+    const { send } = await emailStep();
+    expect(screen.getByRole('header', { name: signInCopy.title })).toBeTruthy();
+    expect(screen.getByText(signInCopy.intro)).toBeTruthy();
+    expect(screen.getByLabelText(signInCopy.email)).toBeTruthy();
+    expect(send()).toBeDisabled();
+    expect(screen.getByText(signInCopy.emailNeeded)).toBeTruthy();
+    expect(hitHeight(send())).toBeGreaterThanOrEqual(sizes.minTapTarget);
+  });
+
+  it('keeps Send code waiting, with its reason, until the field holds an address', async () => {
+    const { field, send } = await emailStep();
+    for (const typo of ['dale', 'dale@', 'dale@example', 'dale @example.com']) {
+      await fireEvent.changeText(field, typo);
+      expect([typo, send().props.accessibilityState?.disabled]).toEqual([typo, true]);
+      expect(screen.getByText(signInCopy.emailNeeded)).toBeTruthy();
+    }
+    await fireEvent.changeText(field, ' dale@example.com ');
+    expect(send()).toBeEnabled();
+    expect(screen.queryByText(signInCopy.emailNeeded)).toBeNull();
+  });
+
+  it('sends the code from Send code, to the address without its spaces', async () => {
+    const { field, send, session } = await emailStep();
+    await fireEvent.changeText(field, ' dale@example.com ');
+    await fireEvent.press(send());
+    await waitFor(() => expect(session.requestCode).toHaveBeenCalledWith('dale@example.com'));
+    expect(await screen.findByLabelText(signInCopy.code('signIn'))).toBeTruthy();
+  });
+
+  it("sends the code from the keyboard's Send, and only once the field holds an address", async () => {
+    const { field, session } = await emailStep();
+    expect(field.props.returnKeyType).toBe('send');
+    await fireEvent.changeText(field, 'dale@');
+    await fireEvent(field, 'submitEditing');
+    expect(session.requestCode).not.toHaveBeenCalled();
+    await fireEvent.changeText(field, 'dale@example.com');
+    await fireEvent(field, 'submitEditing');
+    await waitFor(() => expect(session.requestCode).toHaveBeenCalledWith('dale@example.com'));
   });
 });

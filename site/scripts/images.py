@@ -47,8 +47,9 @@ APP = [
     # strip of map above its top edge (y 627) to the bottom, so a tall phone crop, not 4:5.
     ("feature-harvests", "phone-log-harvest-390", (0, 564, 1170, 2532), 780),
     # The club map pack (the "map-pack" shot): Saved on this phone, its sheet open over the map, from
-    # the top (the club map row and Download sit in its upper half; the rest of the sheet is empty).
-    ("feature-map-pack", "phone-map-pack-390", (0, 0, 1170, 1464), 780),
+    # the top to just under Download. The sheet's empty lower half is left out: on /features it read
+    # as a blank white card (Overcastly Design audit, P0), and the X02 job test fails on one.
+    ("feature-map-pack", "phone-map-pack-390", (0, 0, 1170, 960), 780),
     # The clubhouse board on the wall tablet: the whole screen below the status bar.
     ("feature-board", "tablet-board-1280", (0, 48, 1920, 1200), 1280),
 ]

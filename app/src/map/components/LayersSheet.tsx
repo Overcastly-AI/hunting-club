@@ -34,7 +34,7 @@ import {
   type DrawnOverlayId,
   type TileServiceId,
 } from '@huntclub/shared';
-import { useMissingArchives } from '@huntclub/shared/useMissingArchives';
+import { useTileHost } from '@huntclub/shared/useTileHost';
 import {
   Check,
   ChevronLeft,
@@ -190,7 +190,7 @@ const savedOnPhone =
  * drawn from the shared picker model (`layerPicker`), as the web's Layers panel is (Fit property
  * is a map control, MapControls): the Basemap group's real-tile thumbnails (BASEMAP_THUMB, three
  * to a row; the chosen one ringed in primary); Recent chips (the last overlays turned on) and Reset to default, at the top
- * of the overlays; each other group's 48 px rows (icon, label over its source line, Offline or Needs signal, Info, Switch;
+ * of the overlays; each other group's 48 px rows (icon, label over its source line, Offline or, with no signal, Needs signal, Info, Switch;
  * the whole row toggles, and an overlay that is on and offers it shows Low, Medium, Full); the
  * maps saved on this phone, a row that opens them (each downloaded area with its state and
  * Delete, and Download the map for this area); then the Map data line of the layers that are on.
@@ -229,11 +229,12 @@ export function LayersSheet({
     setMaking(null);
     onClose();
   };
-  const missing = useMissingArchives(visible);
+  const { missing, signal } = useTileHost(visible);
   const picker = layerPicker(choices, {
     surface: 'app',
     saved: savedOnPhone(packs, clubPacks),
     missing,
+    signal,
     ...(hidden ? { hidden } : {}),
     ...(defaults ? { defaults } : {}),
   });

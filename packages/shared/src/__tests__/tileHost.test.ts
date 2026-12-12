@@ -9,7 +9,7 @@ import {
   hostedArchivePresence,
   hostedArchiveUrl,
   HOSTED_ARCHIVES,
-  missingArchiveServices,
+  checkTileHost,
   mirrorTileJson,
   OPENFREEMAP_GLYPHS,
   OPENFREEMAP_TILEJSON,
@@ -174,21 +174,32 @@ describe('whether a hosted archive is up', () => {
     ).toBe('unknown');
   });
 
-  it("names the style's services whose archive is missing, never one it could not reach", async () => {
+  it("names the style's services whose archive is missing, never one it could not reach, and whether the host answered", async () => {
     expect(Object.values(ARCHIVE_SERVICES)).toEqual(HOSTED_ARCHIVES);
     const contoursOnly = host((url) => (url.includes(CONTOUR_ARCHIVE.prefix) ? 206 : 404));
-    expect(await missingArchiveServices(contoursOnly, HOST)).toEqual(['publicLand']);
+    expect(await checkTileHost(contoursOnly, HOST)).toEqual({
+      missing: ['publicLand'],
+      signal: true,
+    });
+    // Every archive a 404: the host still answered, so the phone has signal.
     expect(
-      await missingArchiveServices(
+      await checkTileHost(
         host(() => 404),
         HOST,
       ),
-    ).toEqual(['contours', 'publicLand']);
+    ).toEqual({
+      missing: ['contours', 'publicLand'],
+      signal: true,
+    });
+    // No answer at all (no signal): nothing missing, and no signal.
     expect(
-      await missingArchiveServices(
+      await checkTileHost(
         host(() => null),
         HOST,
       ),
-    ).toEqual([]);
+    ).toEqual({ missing: [], signal: false });
+    // One answer is enough to know there is signal.
+    const oneUp = host((url) => (url.includes(CONTOUR_ARCHIVE.prefix) ? 206 : null));
+    expect(await checkTileHost(oneUp, HOST)).toEqual({ missing: [], signal: true });
   });
 });

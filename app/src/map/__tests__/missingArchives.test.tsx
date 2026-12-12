@@ -1,6 +1,6 @@
 // An overlay whose hosted archive is not on the tile host yet (its build has not run): the Layers
 // sheet says so on its row (the shared NOT_AVAILABLE_YET_NOTE) instead of the map drawing
-// nothing. The real hook (useMissingArchives) against a stand-in host.
+// nothing. The real hook (useTileHost) against a stand-in host.
 import {
   CONTOUR_ARCHIVE,
   hostedArchiveUrl,
@@ -13,7 +13,7 @@ import { render, screen } from '@testing-library/react-native';
 import { LayersSheet } from '../components/LayersSheet';
 import { layersSheetChoices, layersSheetSaving } from '../../test-utils/mapFixtures';
 
-jest.unmock('@huntclub/shared/useMissingArchives');
+jest.unmock('@huntclub/shared/useTileHost');
 
 const sheet = (visible: boolean) => (
   <LayersSheet
