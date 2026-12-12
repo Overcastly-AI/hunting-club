@@ -27,6 +27,7 @@ import {
   type Bounds,
   type TileRange,
 } from '@huntclub/shared';
+import { APP_NAME } from '@huntclub/shared/app';
 import { regionsNamed } from '@huntclub/shared/tileRegions';
 
 /** The grid's cell size, degrees: about 45 x 55 km, some 600 elevation tiles. */
@@ -312,7 +313,7 @@ export function tippecanoeArgs(
 
 /** The archive's name and credit in its metadata (tile-join's, and the blocks' join's). */
 export const CONTOUR_ARCHIVE_NAME = {
-  name: 'Hunt Club Mesh contours',
+  name: `${APP_NAME} contours`,
   attribution: CONTOURS.attribution,
 } as const;
 

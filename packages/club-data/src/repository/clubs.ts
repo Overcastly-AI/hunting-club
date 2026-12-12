@@ -9,6 +9,7 @@ import {
   type Member,
   MemberSchema,
   membersBehindForZoneOnly,
+  propertiesRenamedWithClub,
   userIdSchema,
   zoneOnlyWaitsFor,
 } from '@huntclub/shared';
@@ -38,7 +39,13 @@ import { memberItem } from './members';
 import { BEHIND_ADMITS, SEAT_ATTRS, initialSeats } from './seats';
 import { countClubCreated } from './users';
 import { ClubBillingSchema, knownSubscriptionIds } from './billing';
-import { checkOldAppLine, clubView, saveOldAppLine } from './properties';
+import {
+  checkOldAppLine,
+  clubView,
+  listProperties,
+  saveOldAppLine,
+  updateProperty,
+} from './properties';
 
 /** The provisioning Lambda's input: the club plus its first admin. */
 export const ClubProvisionSchema = ClubCreateRequestSchema.extend({
@@ -164,11 +171,15 @@ export async function updateClub(
   const access = await authorizeClub(ctx, actor, clubId, 'updateClub');
   const { boundary, ...fields } = validate(ClubUpdateSchema, patch);
   if (fields.locationPolicy !== undefined) authorize(access, 'setLocationPolicy');
+  // The name before: a rename reaches the properties still named after the club.
+  const before =
+    boundary || fields.name !== undefined
+      ? await getEntity(ctx, ClubSchema, keys.club(clubId))
+      : undefined;
   if (boundary) {
     // The line is judged first: a refused one leaves the name and the rest unchanged.
-    const club = await getEntity(ctx, ClubSchema, keys.club(clubId));
-    if (!club) throw notFound();
-    await checkOldAppLine(ctx, actor, clubId, { name: fields.name ?? club.name }, boundary);
+    if (!before) throw notFound();
+    await checkOldAppLine(ctx, actor, clubId, { name: fields.name ?? before.name }, boundary);
   }
   const guard = fields.locationPolicy === 'zone' ? await readyForZoneOnly(ctx, clubId) : undefined;
   const set = setFields(fields, ctx.nowIso());
@@ -191,7 +202,37 @@ export async function updateClub(
     item = await get(ctx, keys.club(clubId));
     if (!item) throw notFound();
   }
+  if (before && fields.name !== undefined) {
+    await renamePropertiesWithClub(ctx, actor, clubId, before.name, fields.name);
+  }
   return clubView(ctx, clubId, item);
+}
+
+/**
+ * The club's properties still named after it take its new name (propertiesRenamedWithClub). Best
+ * effort: the club's rename stands even when a property's is refused (a closed plan, or the name
+ * taken by another property), and that property keeps its name.
+ */
+async function renamePropertiesWithClub(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  before: string,
+  after: string,
+): Promise<void> {
+  if (before === after) return;
+  const renames = propertiesRenamedWithClub(
+    await listProperties(ctx, actor, clubId),
+    before,
+    after,
+  );
+  for (const { id, name } of renames) {
+    try {
+      await updateProperty(ctx, actor, clubId, id, { name });
+    } catch (e) {
+      if (!(e instanceof ClubDataError)) throw e;
+    }
+  }
 }
 
 /**

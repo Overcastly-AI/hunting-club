@@ -1562,8 +1562,8 @@ describe('the surfaces over the map follow the night styles', () => {
           const bar = screen.getByRole('navigation', { name: TAB_BAR_LABEL });
           expect(themeOf(bar)).toBe(expected);
           // Off the map page it is the page's again.
-          fireEvent.click(within(bar).getByRole('link', { name: /Roster/ }));
-          await screen.findByRole('heading', { level: 1, name: /Roster/ });
+          fireEvent.click(within(bar).getByRole('link', { name: /Members/ }));
+          await screen.findByRole('heading', { level: 1, name: /Members/ });
           expect(themeOf(bar)).toBe(pageTheme);
         },
       );

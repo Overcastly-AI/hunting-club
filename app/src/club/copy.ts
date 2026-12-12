@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import {
   ADMIN_PAGES,
   APP_LABELS,
@@ -34,6 +35,9 @@ const INVITE_REFUSED: Record<InviteRefusal, string> = {
   member_removed: `A club admin took you off the roster after this invite was made, so it can't add you back. ${NEW_CODE}`,
 };
 
+/** The club's roster screen on the phone (the web admin's page has the same name). */
+const MEMBERS = 'Members';
+
 /** Every word the club screens show. Plain language; never channels or keys (CLAUDE.md). */
 export const clubCopy = {
   section: {
@@ -66,7 +70,7 @@ export const clubCopy = {
     invite: 'Invite hunters',
     inviteHint: `Make the Club QR code on the web admin's ${ADMIN_PAGES.roster} page. Opens in your browser.`,
     webAdmin: 'Web admin',
-    webAdminHint: 'Roster, invites, billing and map packs. Opens in your browser.',
+    webAdminHint: 'Members, invites, billing and map packs. Opens in your browser.',
     /**
      * The club's properties as last synced, each with its name and acreage and its map pack on
      * this phone; a tap shows it on the map (the club the radio hunts with).
@@ -76,7 +80,7 @@ export const clubCopy = {
     noPackOnPhone: `${APP_LABELS.clubMap} not saved yet`,
     showOnMap: (name: string) => `Show ${name} on the map`,
     /** Everyone in the club: the roster as last synced. */
-    members: 'Members',
+    members: MEMBERS,
     memberCount: (n: number) => (n === 1 ? '1 member' : `${n} members`),
     /** The rows that act on this phone's club account (after the clubs). */
     account: APP_LABELS.clubAccount,
@@ -93,7 +97,7 @@ export const clubCopy = {
     /** Delete account's refusal (DeleteAccountSheet): where the app sends an admin first. */
     deleteAccountPlaces: {
       billing: `the web admin's ${ADMIN_PAGES.billing} page`,
-      members: 'the club’s Members screen',
+      members: `the club’s ${MEMBERS} screen`,
     },
     /** Opens the web admin's Billing page from that refusal. */
     openBilling: `Open ${ADMIN_PAGES.billing} on the web`,
@@ -140,6 +144,6 @@ export const clubCopy = {
     saveFailed: 'Could not save the club on this phone. Try again.',
     done: 'Done',
     notClub: `This QR code is for a hunting party. Scan it from ${partyCopy.entry.title} on the ${tabTitle('party')} tab to join the party.`,
-    badLink: 'This QR code is not a Hunt Club code.',
+    badLink: `This QR code isn’t a code for ${APP_NAME}.`,
   },
 };

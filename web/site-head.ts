@@ -1,7 +1,14 @@
 // The page head that Vite writes into index.html at build (and dev) time: the viewport, title,
 // description, theme color, noindex and the favicons, all from the shared sources. The
 // favicons themselves are served from the site root by the public site (site/).
-import { colors, FAVICON_ICO, FAVICON_SVG, FONT_FILE_PATTERN, logoMarkSvg } from '@huntclub/design';
+import {
+  colors,
+  FAVICON_LINKS,
+  FAVICON_SVG,
+  FAVICON_SVG_MARK,
+  FONT_FILE_PATTERN,
+  logoMarkSvg,
+} from '@huntclub/design';
 import { APP_DESCRIPTION, APP_NAME, VIEWPORT_META } from '@huntclub/shared/app';
 import type { Plugin } from 'vite';
 
@@ -16,8 +23,7 @@ export function siteHeadTags() {
     { tag: 'meta', attrs: { name: 'theme-color', content: colors.surface } },
     // The admin, /join and the Checkout pages are never search results.
     { tag: 'meta', attrs: { name: 'robots', content: 'noindex' } },
-    { tag: 'link', attrs: { rel: 'icon', href: `/${FAVICON_ICO.file}`, sizes: '48x48' } },
-    { tag: 'link', attrs: { rel: 'icon', type: 'image/svg+xml', href: `/${FAVICON_SVG}` } },
+    ...FAVICON_LINKS.map((attrs) => ({ tag: 'link', attrs: { ...attrs } })),
   ];
 }
 
@@ -51,7 +57,7 @@ export function siteHead(): Plugin {
     configureServer(server) {
       server.middlewares.use(`/${FAVICON_SVG}`, (_req, res) => {
         res.setHeader('content-type', 'image/svg+xml');
-        res.end(logoMarkSvg());
+        res.end(logoMarkSvg(FAVICON_SVG_MARK));
       });
     },
   };

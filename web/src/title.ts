@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 /** Where the club admin pages say they are, between the page name and the app name. */
 export const ADMIN_TITLE = 'Club admin';
 
-/** "Roster · Club admin · Hunt Club Mesh": most specific first, the app name last. */
+/** "Roster · Club admin · Overcastly": most specific first, the app name last. */
 export function pageTitle(...parts: readonly string[]): string {
   return joinMeta([...parts, APP_NAME]);
 }

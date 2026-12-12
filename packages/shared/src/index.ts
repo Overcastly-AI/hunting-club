@@ -61,3 +61,4 @@ export * from './usStates';
 export * from './structurallyEqual';
 export * from './promised';
 export * from './turns';
+export * from './loraRegions';

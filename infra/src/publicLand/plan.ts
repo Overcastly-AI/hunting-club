@@ -8,6 +8,7 @@
 // per state holding a file geodatabase, read in place through GDAL's /vsizip/. Only the Fee layer
 // (land owned in fee: what the map shades) is read, within each region's bounds.
 import { PADUS_RELEASE, PUBLIC_LAND, PUBLIC_LAND_FIELDS, type Bounds } from '@huntclub/shared';
+import { APP_NAME } from '@huntclub/shared/app';
 import { regionsNamed } from '@huntclub/shared/tileRegions';
 
 /**
@@ -82,7 +83,7 @@ export function tippecanoeArgs(inputs: readonly string[], output: string): strin
     '--detect-shared-borders',
     '--drop-densest-as-needed',
     '--simplification=2',
-    ...['-n', 'Hunt Club Mesh public land', '-A', PUBLIC_LAND.attribution],
+    ...['-n', `${APP_NAME} public land`, '-A', PUBLIC_LAND.attribution],
     ...inputs,
   ];
 }

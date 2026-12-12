@@ -4,7 +4,7 @@
 // hunter is the sample club's admin, the club synced, the stand-in radio. A job the app cannot do
 // yet is an `it.failing` naming why: it passes while the entry is missing, and fails (to be made
 // an ordinary case) once it is there.
-import { ADMIN_PATH, adminPageHash } from '@huntclub/shared/app';
+import { ADMIN_PATH, adminPageHash, APP_NAME, FORMER_APP_NAME } from '@huntclub/shared/app';
 import { ACCOUNT_DELETION, CLUB_SETTINGS, RESET_CLUB_KEY } from '@huntclub/shared';
 import { jobById, readJobs } from '@huntclub/shared/jobs';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
@@ -20,13 +20,19 @@ import { LOG_A_HARVEST } from '../../harvest/LogHarvestRow';
 import { partyCopy } from '../../party/copy';
 import { SCAN_ROW_LABEL } from '../../party/ScanCodeRow';
 import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
-import { PERMISSION_FIXES } from '../../permissions/reasons';
+import { PERMISSION_FIXES, PERMISSION_REASONS } from '../../permissions/reasons';
+import { LOCATION_PERMISSION_COPY } from '../../permissions/location';
+import { NOTIFICATIONS_PERMISSION_COPY } from '../../permissions/notifications';
+import { BLUETOOTH_PERMISSION_COPY_BY_OS } from '../../permissions/bluetooth';
 import { nameCopy } from '../../profile/copy';
+import { onboardingCopy } from '../../onboarding/copy';
+import { OnboardingScreen } from '../../onboarding/OnboardingScreen';
 import { radioCopy } from '../../radio/copy';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 import { fakeNotifications } from '../../test-utils/fakeNotifications';
 import { FAKE_SCAN_LABEL } from '../../test-utils/fakeQrScanner';
 import { renderSampleApp, routeStandIn } from '../../test-utils/sampleApp';
+import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { APP_LABELS } from '@huntclub/shared';
 import { TABS, type TabName } from '../tabs';
 
@@ -233,6 +239,12 @@ const NOT_YET: { id: string; entry: RegExp; why: string }[] = [
   },
 ];
 
+/**
+ * Checks across every screen rather than one entry (docs/JOBS.md, X jobs): X01, the former name
+ * shows on no screen.
+ */
+const SWEEPS: { id: string }[] = [{ id: 'X01' }];
+
 /** Lets what waits on the sample app (its database, sync and screens) happen. */
 const settle = () => act(async () => undefined);
 
@@ -277,7 +289,9 @@ afterEach(() => jest.restoreAllMocks());
 describe('app jobs: the entry point within 2 taps of the Map tab', () => {
   it('has a case for every app job in docs/JOBS.md', () => {
     const appJobs = JOBS.filter((job) => job.surfaces.includes('A')).map((job) => job.id);
-    expect([...APP_JOBS, ...NOT_YET].map((job) => job.id).sort()).toEqual(appJobs.sort());
+    expect([...APP_JOBS, ...NOT_YET, ...SWEEPS].map((job) => job.id).sort()).toEqual(
+      appJobs.sort(),
+    );
   });
 
   it.each(APP_JOBS.map((job) => [`${job.id} ${jobById(JOBS, job.id).job}`, job] as const))(
@@ -308,4 +322,71 @@ describe('app jobs: the entry point within 2 taps of the Map tab', () => {
       expect(await screen.findByLabelText(job.entry)).toBeVisible();
     },
   );
+});
+
+/** The former name, however it is spaced or cased. */
+const FORMER = new RegExp(FORMER_APP_NAME.split(' ').join('\\s*'), 'i');
+/** Every string in a copy object, however deep. */
+const stringsIn = (value: unknown): string[] =>
+  typeof value === 'string'
+    ? [value]
+    : value && typeof value === 'object'
+      ? Object.values(value).flatMap(stringsIn)
+      : [];
+
+type Rendered = ReturnType<typeof screen.toJSON>;
+/** The words on screen: text, and every string prop (spoken labels, hints, placeholders). */
+const wordsOnScreen = (node: Rendered): string[] =>
+  !node
+    ? []
+    : Array.isArray(node)
+      ? node.flatMap(wordsOnScreen)
+      : [
+          ...Object.values(node.props).filter((v): v is string => typeof v === 'string'),
+          ...(node.children ?? []).flatMap((c) => (typeof c === 'string' ? [c] : wordsOnScreen(c))),
+        ];
+
+describe(`X01 ${jobById(JOBS, 'X01').job}`, () => {
+  it('shows the app name and never the former one on any tab', async () => {
+    await reachEntry({ tab: LANDING });
+    for (const tab of TABS) {
+      if (tab.name !== LANDING) await tap(tab.accessibilityLabel);
+      const words = wordsOnScreen(screen.toJSON());
+      expect(words.length).toBeGreaterThan(0);
+      expect(words.filter((w) => FORMER.test(w))).toEqual([]);
+    }
+  });
+
+  it('welcomes the hunter to the app by its name in onboarding', async () => {
+    await renderWithRadio(
+      <OnboardingScreen
+        onFinish={jest.fn()}
+        onProfile={jest.fn()}
+        onClubCode={jest.fn()}
+        onDownloadMap={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(onboardingCopy.welcome.title)).toBeVisible();
+    expect(onboardingCopy.welcome.title).toContain(APP_NAME);
+    expect(wordsOnScreen(screen.toJSON()).filter((w) => FORMER.test(w))).toEqual([]);
+  });
+
+  it('names the app by its name in every permission prompt and fix (the iOS prompts too)', () => {
+    const words = stringsIn([
+      onboardingCopy,
+      PERMISSION_REASONS,
+      PERMISSION_FIXES,
+      // The camera module is the scanner's stand-in here: its words come from the real one.
+      jest.requireActual<typeof import('../../permissions/camera')>('../../permissions/camera')
+        .CAMERA_PERMISSION_COPY,
+      LOCATION_PERMISSION_COPY,
+      NOTIFICATIONS_PERMISSION_COPY,
+      BLUETOOTH_PERMISSION_COPY_BY_OS,
+      partyCopy,
+      clubCopy,
+    ]);
+    expect(words.filter((w) => FORMER.test(w))).toEqual([]);
+    expect(words.filter((w) => /\bHunt Club\b/.test(w))).toEqual([]);
+    expect(PERMISSION_REASONS.bluetooth).toContain(APP_NAME);
+  });
 });

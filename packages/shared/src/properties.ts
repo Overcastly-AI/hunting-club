@@ -8,6 +8,7 @@ import { DRAW_SUBJECTS, drawnPolygon, drawProblem, drawStillNeeded, type DrawSta
 import { PLACE_NAME_MAX, PROPERTIES_PER_CLUB_MAX, PROPERTY_ACRES_MAX } from './limits';
 import {
   PropertyCreateSchema,
+  PropertyUpdateSchema,
   type Club,
   type Property,
   type PropertyCreate,
@@ -224,3 +225,20 @@ export const propertyUpdateOf = ({ acreage, ...fields }: PropertyFields): Proper
   ...fields,
   acreage: acreage ?? null,
 });
+
+/**
+ * A club rename reaches its map (UI Director, 2026-12-11): each active property still named after
+ * the club (its first property is, suggestedPropertyName) takes the new name, where the property
+ * name rules allow it; one the admin named for itself keeps its name. The club API applies it
+ * with the rename, so the web and the app see the same.
+ */
+export function propertiesRenamedWithClub(
+  properties: readonly Pick<Property, 'id' | 'name' | 'active'>[],
+  before: string,
+  after: string,
+): { id: string; name: string }[] {
+  if (before === after || !PropertyUpdateSchema.safeParse({ name: after }).success) return [];
+  return properties
+    .filter((p) => p.active !== false && p.name === before)
+    .map((p) => ({ id: p.id, name: after }));
+}

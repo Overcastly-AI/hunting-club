@@ -5,6 +5,7 @@
 // .github/workflows/public-land.yml), drawn by the style (mapStyle.ts) in the legend's classes,
 // and cut into each club's map pack. The one source for the build, the pack builder and the style.
 
+import { APP_NAME } from './app';
 import { PUBLIC_LAND_CLASSES, type PublicLandClass } from '@huntclub/design/publicLand';
 
 import { TILE_COVERAGE } from './tileCoverage';
@@ -55,7 +56,7 @@ export const PUBLIC_LAND = {
    * so a wider coverage or a new build is a new version.
    */
   version: TILE_COVERAGE.versions.publicLand,
-  attribution: `U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (${PADUS_RELEASE.name}): U.S. Geological Survey data release; fee lands tiled by Hunt Club Mesh.`,
+  attribution: `U.S. Geological Survey (USGS) Gap Analysis Project (GAP), Protected Areas Database of the United States (${PADUS_RELEASE.name}): U.S. Geological Survey data release; fee lands tiled by ${APP_NAME}.`,
 } as const;
 
 /** The hosted archive: `public-land/<version>/public-land.pmtiles`. */

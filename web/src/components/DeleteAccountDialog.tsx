@@ -1,7 +1,7 @@
 // Delete account (App Store 5.1.1(v)), from the account menu or the phone's More sheet: what
 // goes and what keeps working, in the words the app uses too (ACCOUNT_DELETION), then the word
 // typed to confirm. While the account is the only admin of a club that needs one, the club service
-// refuses and the dialog says which clubs and where to sort them out (Billing, Roster); nothing was
+// refuses and the dialog says which clubs and where to sort them out (Billing, Members); nothing was
 // deleted. Done, the admin is signed out (onDeleted).
 import {
   ACCOUNT_DELETION,

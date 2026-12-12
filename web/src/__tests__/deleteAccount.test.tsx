@@ -61,7 +61,7 @@ it('deletes the account, signs out (revoking what it can) and says it is done', 
   expect(data.club).toBeNull();
 });
 
-it('while the club needs this admin: names it, links Billing and Roster, deletes nothing', async () => {
+it('while the club needs this admin: names it, links Billing and Members, deletes nothing', async () => {
   const data = sampleData(); // an active plan and other members
   await renderSignedIn(data);
   confirm(await openDeleteAccount());

@@ -21,12 +21,12 @@ it('confirms only on the word itself, in any case, spaces around it ignored', ()
   expect(ACCOUNT_DELETION.typeLabel).toBe('Type DELETE to confirm');
 });
 
-it('sends a club with a live plan to Billing or the roster, and one with members to the roster', () => {
+it('sends a club with a live plan to Billing or Members, and one with members to Members', () => {
   expect(soleAdminLine({ ...CLUB, livePlan: true }, WEB)).toBe(
-    'Oak Ridge: its plan is still on. Cancel it on Billing, or make another member an admin on Roster.',
+    'Oak Ridge: its plan is still on. Cancel it on Billing, or make another member an admin on Members.',
   );
   expect(soleAdminLine({ ...CLUB, livePlan: false }, WEB)).toBe(
-    'Oak Ridge: other members still hunt there. Make one of them an admin on Roster.',
+    'Oak Ridge: other members still hunt there. Make one of them an admin on Members.',
   );
 });
 

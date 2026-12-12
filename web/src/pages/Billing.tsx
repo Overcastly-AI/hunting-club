@@ -81,7 +81,7 @@ export function Billing(props: { api: ClubApi }) {
         props.api.getMyMembership(),
       ]),
     [props.api],
-    { cache: 'billing' },
+    { cache: 'billing', what: 'the club plan' },
   );
   const loaded = billing.status === 'ready' ? billing.value : null;
   // Nothing kept for the club: its placeholder held no notice, so one's words ease in (EASE_IN).

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { APP_NAME } from '@huntclub/shared/app';
 import { colors } from '@huntclub/design';
 import { pngSize } from '@huntclub/design/pngSize';
 import { ogImageSvg, OG_FONT_FILE, renderPng, wrapText } from '../og';
@@ -21,7 +22,7 @@ describe('Open Graph cards', () => {
 
   it.each(cards)('$path fits its card without cutting the headline', (card) => {
     expect(wrapText(card.headline, 30, 3).join(' ')).toBe(card.headline);
-    expect(ogHeadline(card.headline)).not.toMatch(/\| Hunt Club Mesh$/);
+    expect(ogHeadline(card.headline)).not.toContain(`| ${APP_NAME}`);
   });
 
   it('wraps at word boundaries and ends overflow with an ellipsis', () => {

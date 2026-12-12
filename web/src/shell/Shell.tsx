@@ -65,8 +65,9 @@ export const SIDEBAR_TOGGLE_LABEL = 'Toggle sidebar';
 
 /** The sidebar's groups (redesign spec 6.1), in PAGES order. */
 const GROUPS = [
-  { label: 'Club', pages: PAGES.filter((p) => !('account' in p)) },
-  { label: 'Account', pages: PAGES.filter((p) => 'account' in p) },
+  { label: 'Club', pages: PAGES.filter((p) => !('plan' in p)) },
+  // Billing is the club's plan, not the signed-in person's account (UI Director, 2026-12-11).
+  { label: 'Club plan', pages: PAGES.filter((p) => 'plan' in p) },
 ] as const;
 /** The More sheet's list of pages; Club settings is the row under the club's own (ClubRow). */
 const IN_MORE = PAGES.filter((p) => 'inMore' in p && !('clubRow' in p));
@@ -115,6 +116,7 @@ export function Shell(props: {
   const alert = club.status === 'ready' ? billingAlert(club.value.subscription) : undefined;
   const me = club.status === 'ready' ? club.value.me : null;
   const clubName = club.status === 'ready' ? club.value.club?.name : undefined;
+  const noClub = club.status === 'noClub' || (club.status === 'ready' && club.value.club === null);
   const current = PAGES.find((p) => p.path === props.path);
   const currentInMore = current && 'inMore' in current ? current : undefined;
   const signOut = () => {
@@ -174,6 +176,7 @@ export function Shell(props: {
                   <AccountMenu
                     user={props.user}
                     me={me}
+                    noClub={noClub}
                     onSignOut={signOut}
                     onYourName={openYourName}
                     onDeleteAccount={openDeleteAccount}

@@ -10,7 +10,7 @@ import {
   MINUTE_MS,
   SAFETY_NOTE,
 } from '@huntclub/shared';
-import { ADMIN_PATH, SUPPORT_EMAIL, VIEWPORT_META } from '@huntclub/shared/app';
+import { ADMIN_PATH, APP_NAME, SUPPORT_EMAIL, VIEWPORT_META } from '@huntclub/shared/app';
 import { CLOUD_ENVIRONMENTS } from '@huntclub/shared/cloud';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { filesMatching, sourceFiles, TOKEN_RULES } from '@huntclub/ui/testing/tokensOnly';
@@ -249,7 +249,7 @@ describe('404 page', () => {
       expect(a?.textContent).toBe(link.label);
     }
     expect(header.querySelector('[aria-current]')).toBeNull();
-    expect(header.querySelector('a[href="/"]')?.textContent).toContain('Hunt Club Mesh');
+    expect(header.querySelector('a[href="/"]')?.textContent).toContain(APP_NAME);
     const footer = doc.querySelector('footer')!;
     for (const link of FOOTER_LINKS) {
       expect(footer.querySelector(`a[href="${link.href}"]`)).not.toBeNull();

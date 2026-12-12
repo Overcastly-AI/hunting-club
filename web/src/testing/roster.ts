@@ -1,6 +1,6 @@
 // Driving the Roster's invite Dialog in tests.
 import { fireEvent, screen, within } from '@testing-library/react';
-import { CREATE_INVITE, INVITE_TITLE } from '../pages/Roster';
+import { CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
 
 /** Opens the roster's invite Dialog from the header (which makes nothing until asked). */
 export async function openInvite() {

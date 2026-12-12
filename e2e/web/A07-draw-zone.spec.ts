@@ -1,4 +1,4 @@
-import { expect, jobFixme } from '../fixtures';
+import { expect, jobTest } from '../fixtures';
 
 /**
  * Three corners in the property's open east end, clear of North 40 and Creek Bottom, as fractions
@@ -10,24 +10,22 @@ const CORNERS = [
   { x: 0.81, y: 0.66 },
 ];
 
-jobFixme(
-  'A07',
-  'Drawing a zone takes 7 clicks (budget 6): Stands and zones, Draw zone, three corners, then Close shape (or the first corner again) before Done; Done does not close a shape of three or more corners.',
-  async (journey, page) => {
-    await journey.openPage('stands');
-    await journey.click(page.getByRole('button', { name: 'Draw zone' }));
-    const name = page.getByRole('textbox', { name: 'Zone name' });
-    await journey.started(name);
-    const map = page.getByRole('application', { name: /^Map of / });
-    const box = (await map.boundingBox())!;
-    for (const corner of CORNERS)
-      await journey.clickAt(map, { x: box.width * corner.x, y: box.height * corner.y });
-    await name.fill('Hollow');
-    // Done closes the shape and saves it (what the budget asks for).
-    await journey.click(
-      page.getByRole('group', { name: 'Drawing zone' }).getByRole('button', { name: 'Done' }),
-    );
-    const places = page.getByRole('region', { name: 'Stands and zones' });
-    await expect(places.getByRole('button', { name: 'Edit Hollow' })).toBeVisible();
-  },
-);
+// Stands and zones, Draw zone, three corners, then Done: Done closes a shape of three or more
+// corners itself (closedForDone), so there is no Close shape click.
+jobTest('A07', async (journey, page) => {
+  await journey.openPage('stands');
+  await journey.click(page.getByRole('button', { name: 'Draw zone' }));
+  const name = page.getByRole('textbox', { name: 'Zone name' });
+  await journey.started(name);
+  const map = page.getByRole('application', { name: /^Map of / });
+  const box = (await map.boundingBox())!;
+  for (const corner of CORNERS)
+    await journey.clickAt(map, { x: box.width * corner.x, y: box.height * corner.y });
+  await name.fill('Hollow');
+  // Done closes the shape and saves it (what the budget asks for).
+  await journey.click(
+    page.getByRole('group', { name: 'Drawing zone' }).getByRole('button', { name: 'Done' }),
+  );
+  const places = page.getByRole('region', { name: 'Stands and zones' });
+  await expect(places.getByRole('button', { name: 'Edit Hollow' })).toBeVisible();
+});

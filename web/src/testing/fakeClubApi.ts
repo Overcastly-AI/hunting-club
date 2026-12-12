@@ -24,6 +24,7 @@ import {
   canAddProperty,
   clubWithProperties,
   PROPERTY_PROBLEMS,
+  propertiesRenamedWithClub,
   propertyProblem,
   propertyProblemWords,
   PropertyCreateSchema,
@@ -136,6 +137,12 @@ function packFields(n: number, source: string, property = SAMPLE.properties[0]!)
     createdAt: `2026-11-${10 + n}T12:00:00.000Z`,
     updatedAt: `2026-11-${10 + n}T12:30:00.000Z`,
   };
+}
+
+/** The signed-in person as a plain member of the club (the first member is the test's account). */
+export function asMember(data: FakeClubData): FakeClubData {
+  data.members[0] = { ...data.members[0]!, role: 'member' };
+  return data;
 }
 
 export function sampleData(): FakeClubData {
@@ -380,7 +387,16 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       // The shared request rule, as the club service applies it (the web sends no line here).
       const { boundary: _line, ...fields } = ClubUpdateSchema.parse(patch);
       const club = clubOrThrow();
-      data.club = { ...club, ...fields, updatedAt: new Date().toISOString() };
+      const now = new Date().toISOString();
+      data.club = { ...club, ...fields, updatedAt: now };
+      // As the club service does: the properties still named after the club follow a rename.
+      if (fields.name !== undefined) {
+        const renames = propertiesRenamedWithClub(data.properties, club.name, fields.name);
+        data.properties = data.properties.map((p) => {
+          const renamed = renames.find((r) => r.id === p.id);
+          return renamed ? { ...p, name: renamed.name, updatedAt: now } : p;
+        });
+      }
       return clubView();
     },
     listProperties: async () => data.properties.filter((p) => p.active),

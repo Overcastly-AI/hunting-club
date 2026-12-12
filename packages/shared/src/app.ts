@@ -1,8 +1,15 @@
 // App identity shared by the Expo app config, the web admin page and infra
 // (universal-link files). The single source: never retype these elsewhere.
 
-/** The product name, as people see it (app name, page titles, sign-in). */
-export const APP_NAME = 'Hunt Club Mesh';
+/** The product name, as people see it (app name, page titles, sign-in, site, store). */
+export const APP_NAME = 'Overcastly';
+
+/**
+ * The name the product had until 2026-12-11 (owner decision: renamed to APP_NAME). Never shown:
+ * job X01 (docs/JOBS.md) checks no screen, page, title or meta carries it. Identifiers that
+ * stored data and installs depend on (APP_ID, URL_SCHEME, storage keys) keep their old values.
+ */
+export const FORMER_APP_NAME = 'Hunt Club Mesh';
 
 /**
  * One line about the product, wherever it is described: the club admin's meta description
@@ -52,7 +59,7 @@ export const ADMIN_PATH = '/app/';
 export const ADMIN_PAGES = {
   club: 'My club',
   settings: 'Club settings',
-  roster: 'Roster',
+  roster: 'Members',
   stands: 'Stands and zones',
   harvests: 'Harvests',
   maps: 'Map packs',

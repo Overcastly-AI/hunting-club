@@ -995,7 +995,9 @@ export function ClubMap(props: {
               'absolute inset-0 block',
               (interactive || props.onMapClick) &&
                 !tilted &&
-                'cursor-crosshair touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                // Its focus ring is drawn over everything on the ground (the picture and the
+                // marks would cover an outline): 2 px inset, keyboard focus only.
+                "cursor-crosshair touch-none outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:shadow-[inset_0_0_0_2px_var(--color-ring)]",
               interactive && !tilted && 'cursor-grab active:cursor-grabbing',
             )}
             // A map with targets on it (stands, zone names) is a group of them, not a picture.
@@ -2147,7 +2149,9 @@ function ClubMarkers(props: {
           transform={`translate(${(cx - x).toFixed(1)} ${(cy - y).toFixed(1)})`}
           className={mapTarget}
           role="button"
-          tabIndex={0}
+          // Out of the Tab order, as stands are (ClubMarkers): a name may sit far off the map;
+          // the keyboard reaches each place through the Stands and zones list beside it.
+          tabIndex={-1}
           aria-label={select.spoken}
           {...(select.pressed === undefined ? {} : { 'aria-pressed': select.pressed })}
           onClick={select.open}
@@ -2958,7 +2962,9 @@ function Stand(props: {
       {...(button
         ? {
             role: 'button',
-            tabIndex: 0,
+            // Out of the Tab order (UI Director, 2026-12-11: stops far off the map lost the
+            // cursor); the Stands and zones list reaches each stand by keyboard.
+            tabIndex: -1,
             'aria-label': standSpoken(stand),
             'aria-haspopup': 'dialog' as const,
             ...handlers,

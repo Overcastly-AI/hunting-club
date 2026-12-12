@@ -1,17 +1,15 @@
 // The logo and the app's name, shared by sign-in and the pages off /app/. Its own module, so
 // the Checkout return and Page not found pages never load the admin shell.
-import { APP_NAME } from '@huntclub/shared/app';
 import { cn } from '@huntclub/ui/lib/utils';
 import type { ReactNode } from 'react';
-import { LogoMark } from '../components/LogoMark';
+import { Lockup } from '../components/LogoMark';
 import { PAGE_COLUMN, PAGE_GUTTER_X } from './layout';
 
-/** The logo mark (24) and the app's name (15/600), 10 apart (redesign spec 6.3). */
+/** The header lockup: the bare mark and the wordmark (Design's brand spec). */
 export function Brand(props: { className?: string }) {
   return (
-    <div data-slot="brand" className={cn('flex items-center gap-2.5', props.className)}>
-      <LogoMark className="shrink-0" />
-      <span className="text-brand">{APP_NAME}</span>
+    <div data-slot="brand" className={cn('flex items-center', props.className)}>
+      <Lockup />
     </div>
   );
 }

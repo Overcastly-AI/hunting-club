@@ -8,6 +8,15 @@ import {
 } from './src/permissions/reasons.ts';
 // Constants-only subpath of the shared design tokens (Expo's config loader reads it).
 import { colors } from '@huntclub/design/colors';
+// The logo's per-size icons (Design's spec: 87 px and below from the small master).
+import {
+  ANDROID_ICON_DIR,
+  ANDROID_SMALL_FOREGROUNDS,
+  IOS_ICON_DIR,
+  IOS_ICON_SLOTS,
+  iosIconFile,
+  iosSlotPx,
+} from '@huntclub/design/logo';
 // App identifiers, shared with infra (universal-link files): one source of truth.
 import { APP_ID, APP_LINK_PATHS, APP_NAME, URL_SCHEME, WEB_DOMAINS } from '@huntclub/shared/app';
 
@@ -46,8 +55,8 @@ const RADIO_PLUGINS: NonNullable<ExpoConfig['plugins']> = [
  * Join links (`https://<web domain>/join#…`, the Club QR code a phone camera scans or a link sent
  * in Messages) open the app straight away on both platforms once the domain vouches for it: iOS
  * reads the AASA file infra publishes with APPLE_TEAM_ID, Android the assetlinks.json file (once
- * the signing fingerprints are in infra/config). Until then the /join page's "Open in Hunt Club
- * Mesh" button hands over with the URL scheme.
+ * the signing fingerprints are in infra/config). Until then the /join page's "Open in
+ * <app>" button hands over with the URL scheme.
  */
 const LINK_HOSTS = Object.values(WEB_DOMAINS);
 const IOS_ASSOCIATED_DOMAINS = LINK_HOSTS.map((host) => `applinks:${host}`);
@@ -80,6 +89,25 @@ export function sentryPlugin(
     },
   ];
 }
+
+/** The app icon at each size from its own master (./plugins/withAppIconSizes). */
+const APP_ICON_SIZES: [string, unknown] = [
+  './plugins/withAppIconSizes',
+  {
+    ios: {
+      dir: IOS_ICON_DIR,
+      slots: IOS_ICON_SLOTS.map(([points, scale]) => ({
+        points,
+        scale,
+        file: iosIconFile(iosSlotPx([points, scale])),
+      })),
+    },
+    android: {
+      dir: ANDROID_ICON_DIR,
+      foregrounds: ANDROID_SMALL_FOREGROUNDS.map(({ density, file }) => ({ density, file })),
+    },
+  },
+];
 
 /** One data type the app collects, for App Store Connect (docs/APP_PRIVACY_LABEL.md, M3). */
 const collected = (type: string, linked: boolean) => ({
@@ -194,6 +222,7 @@ const config: ExpoConfig = {
       },
     ],
     'expo-notifications',
+    APP_ICON_SIZES,
     sentryPlugin(process.env),
   ],
 };

@@ -399,14 +399,14 @@ describe('drawing the property line on My club', () => {
     // Said once, not once as what is still needed and again as the error.
     expect(screen.getAllByText(PROPERTY_LINE_PROBLEMS.crosses)).toHaveLength(1);
     expect(save).not.toHaveBeenCalled();
-    // An open shape says how to finish it.
+    // Opened again, Done closes it itself (closedForDone) and checks it the same way.
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('alert').textContent).toMatch(/^Close the shape to save it/);
+    expect(screen.getByRole('alert').textContent).toBe(PROPERTY_LINE_PROBLEMS.crosses);
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('cancels with nothing saved, back to the club pill', async () => {
+  it('cancels with nothing saved, back to the club (no sun pill while nothing is on the map)', async () => {
     const { save } = await noLineYet();
     tap(330, 170);
     tap(630, 170);
@@ -416,7 +416,8 @@ describe('drawing the property line on My club', () => {
     expect(screen.queryByRole('group', { name: 'Property line corners' })).toBeNull();
     await openAddMenu();
     expect(screen.getByRole('menuitem', { name: 'Add property' })).toBeTruthy();
-    expect(document.querySelector(slot('pill'))).toBeTruthy();
+    // Nothing on the map yet: no sun times, so no pill of dashes (UI Director, 2026-12-11).
+    expect(document.querySelector(slot('pill'))).toBeNull();
     expect(ground().querySelectorAll(slot('propertyLine'))).toHaveLength(0);
   });
 
@@ -669,11 +670,11 @@ describe('drawing is its own mode', () => {
 
   it('raises the sheet to show what to fix when Done is refused', async () => {
     await noLineYet();
+    // Two corners: too few to close.
     tap(330, 170);
     tap(630, 170);
-    tap(630, 470);
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('alert').textContent).toMatch(/^Close the shape to save it/);
+    expect(screen.getByRole('alert').textContent).toBe(PROPERTY_LINE_PROBLEMS.tooFewPoints);
     expect(screen.getByRole('region', { name: 'Club panel' }).getAttribute('data-detent')).toBe(
       'half',
     );
