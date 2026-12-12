@@ -528,6 +528,12 @@ export const HarvestSchema = z
 export type Harvest = z.infer<typeof HarvestSchema>;
 export const HarvestCreateSchema = z
   .strictObject({
+    /**
+     * The harvest's id on the hunter's phone (its UUID), which the club API keeps, so an upload
+     * sent again (a lost response, a retry) returns the harvest as saved instead of saving it
+     * twice (club-data harvests.ts, createOnce). The web sends none and the club API makes one.
+     */
+    id: idSchema.optional(),
     ...harvestEditable,
     sex: harvestEditable.sex.default('unknown'),
     shared: harvestEditable.shared.default(true),

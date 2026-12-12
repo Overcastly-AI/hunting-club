@@ -123,16 +123,25 @@ export async function writeNewPlace(
 }
 
 /**
- * Creates a place once. A phone sends a new place's own id (its UUID, @huntclub/shared club.ts
- * `proposedPlace`), so a create sent again (a response lost on weak signal, a retry) returns the
- * place as saved (`read`) instead of saving a second one under another mesh id. One that was
- * created and has since been deleted (the claim of the derived mesh id it proposed still names
- * it) is not made again: not_found, as an edit of a deleted place. Without an id (the web admin)
- * the club API makes one. The caller authorizes first.
+ * What createOnce makes: a place, with the mesh id it proposed (if any), or a harvest a phone
+ * uploads (harvests.ts), which has no mesh id.
+ */
+export type CreatedOnce = { clubId: string; id: string | undefined } & (
+  { kind: PlaceKind; proposed: number | undefined } | { kind: 'harvest'; proposed?: never }
+);
+
+/**
+ * Creates a place (or a harvest) once. A phone sends a new place's own id (its UUID,
+ * @huntclub/shared club.ts `proposedPlace`; a harvest's, `HarvestCreateSchema`), so a create sent
+ * again (a response lost on weak signal, a retry) returns it as saved (`read`) instead of saving a
+ * second one (a place under another mesh id). A place that was created and has since been deleted
+ * (the claim of the derived mesh id it proposed still names it) is not made again: not_found, as
+ * an edit of a deleted place. Without an id (the web admin) the club API makes one. The caller
+ * authorizes first.
  */
 export async function createOnce<T>(
   ctx: Ctx,
-  place: { clubId: string; kind: PlaceKind; id: string | undefined; proposed: number | undefined },
+  place: CreatedOnce,
   read: (item: Item) => T | Promise<T>,
   create: (id: string) => Promise<T>,
 ): Promise<T> {
@@ -141,9 +150,9 @@ export async function createOnce<T>(
   const saved = () => get(ctx, keys.inClub(clubId, kind, id));
   // The claim first: it is written with the place, so a place read after it is never missed.
   const claim =
-    place.proposed === undefined
+    place.kind === 'harvest' || place.proposed === undefined
       ? undefined
-      : await get(ctx, keys.meshIdClaim(clubId, kind, place.proposed));
+      : await get(ctx, keys.meshIdClaim(clubId, place.kind, place.proposed));
   const existing = await saved();
   if (existing) return read(existing);
   if (claim?.placeId === id) throw notFound();

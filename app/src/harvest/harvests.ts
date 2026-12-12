@@ -7,12 +7,20 @@ import {
   type LatLon,
 } from '@huntclub/mesh';
 
-import type { SqlDatabase } from '../db/types';
+import type { SqlDatabase, SqlStatements } from '../db/types';
 import { AUDIENCES } from '../domain/audience';
 
 /** Who a harvest is shared with (the `harvests.shared_with` column's values). */
 export const SHARE_TARGETS = ['none', ...AUDIENCES] as const;
 export type SharedWith = (typeof SHARE_TARGETS)[number];
+
+/**
+ * Where a harvest shared with the club is on its way to the club API (clubUpload.ts), for the web's
+ * Harvests page (the `harvests.club_upload` column's values): waiting for signal, saved by the
+ * club, or refused by it (never sent again). None for a free hunter or a party share.
+ */
+export const CLUB_UPLOADS = ['queued', 'uploaded', 'refused'] as const;
+export type ClubUpload = (typeof CLUB_UPLOADS)[number];
 
 /** A harvest in this phone's log. Private unless shared. */
 export type LocalHarvest = {
@@ -29,6 +37,8 @@ export type LocalHarvest = {
   notes?: string;
   sharedWith: SharedWith;
   sharedAt?: number;
+  /** Its upload to the club (signed-in members of a club with its plan on): none otherwise. */
+  clubUpload?: ClubUpload;
   harvestedAt: number;
 };
 
@@ -51,6 +61,7 @@ type Row = {
   notes: string | null;
   shared_with: SharedWith;
   shared_at: number | null;
+  club_upload: ClubUpload | null;
   harvested_at: number;
 };
 
@@ -78,6 +89,7 @@ function fromRow(r: Row): LocalHarvest {
     ...opt('notes', r.notes),
     sharedWith: r.shared_with,
     ...opt('sharedAt', r.shared_at),
+    ...opt('clubUpload', r.club_upload),
     harvestedAt: r.harvested_at,
   };
 }
@@ -87,7 +99,7 @@ const SQL_UUID = `lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) 
   substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) ||
   substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))`;
 
-export type NewHarvest = Omit<LocalHarvest, 'id'>;
+export type NewHarvest = Omit<LocalHarvest, 'id' | 'clubUpload'>;
 
 /** Saves a new harvest and returns its id. */
 export async function insertHarvest(db: SqlDatabase, h: NewHarvest, now: number): Promise<string> {
@@ -135,11 +147,21 @@ export async function markShared(
   );
 }
 
+/** Notes where the harvest's upload to the club is (clubUpload.ts). */
+export async function markClubUpload(
+  db: SqlStatements,
+  id: string,
+  upload: ClubUpload,
+): Promise<void> {
+  await db.runAsync('UPDATE harvests SET club_upload = ? WHERE id = ?', upload, id);
+}
+
 /** Our own harvests, newest first. */
 export async function listHarvests(db: SqlDatabase): Promise<LocalHarvest[]> {
   const rows = await db.getAllAsync<Row>(
     `SELECT id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, zone_mesh_id,
-            where_logged, where_property_mesh_id, where_zone_mesh_id, notes, shared_with, shared_at, harvested_at
+            where_logged, where_property_mesh_id, where_zone_mesh_id, notes, shared_with, shared_at,
+            club_upload, harvested_at
      FROM harvests WHERE member_id = ? ORDER BY harvested_at DESC, id`,
     SELF_MEMBER_ID,
   );

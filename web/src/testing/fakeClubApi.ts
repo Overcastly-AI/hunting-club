@@ -53,6 +53,8 @@ import {
   type Zone,
   type Club,
   type Harvest,
+  harvestCreateSchemaAt,
+  harvestUpdateSchemaAt,
   type Invite,
   type MapPack,
   type Member,
@@ -509,6 +511,31 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       data.zones = data.zones.filter((a) => a.id !== id);
     },
     listHarvests: async () => data.harvests,
+    // A member's app shares their harvest: once under its own id, checked by the shared rule.
+    async createHarvest(clubId, harvest) {
+      const { id, ...fields } = harvestCreateSchemaAt(new Date()).parse(harvest);
+      const saved = id === undefined ? undefined : data.harvests.find((h) => h.id === id);
+      if (saved) return saved;
+      const now = new Date().toISOString();
+      const created: Harvest = {
+        id: id ?? crypto.randomUUID(),
+        clubId,
+        userId: admin().userId,
+        ...fields,
+        createdAt: now,
+        updatedAt: now,
+      };
+      data.harvests = [...data.harvests, created];
+      return created;
+    },
+    async updateHarvest(_clubId, id, patch) {
+      const fields = harvestUpdateSchemaAt(new Date()).parse(patch);
+      const harvest = data.harvests.find((h) => h.id === id);
+      if (!harvest) throw new ClubApiRequestError('not_found', 404);
+      const updated = { ...harvest, ...fields, updatedAt: new Date().toISOString() };
+      data.harvests = data.harvests.map((h) => (h.id === id ? updated : h));
+      return updated;
+    },
     getEntitlement: async (clubId) => entitlementFor(clubId, data.subscription ?? undefined),
     getSubscription: async () => ({
       subscription: data.subscription ?? null,
