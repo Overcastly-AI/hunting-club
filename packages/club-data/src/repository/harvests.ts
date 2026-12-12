@@ -5,13 +5,12 @@
  */
 import {
   type Harvest,
-  HarvestCreateSchema,
+  type HarvestCreate,
   harvestCreateSchemaAt,
   HarvestSchema,
-  HarvestUpdateSchema,
+  type HarvestUpdate,
   harvestUpdateSchemaAt,
 } from '@huntclub/shared';
-import type { z } from 'zod';
 import type { Actor } from '../actor';
 import { authorize, can, requireUser } from '../authz';
 import {
@@ -68,7 +67,7 @@ export async function createHarvest(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
-  input: z.input<typeof HarvestCreateSchema>,
+  input: HarvestCreate,
 ): Promise<Harvest> {
   const access = await accessTo(ctx, actor, clubId);
   const userId = requireUser(actor);
@@ -120,7 +119,7 @@ export async function updateHarvest(
   actor: Actor,
   clubId: string,
   id: string,
-  patch: z.input<typeof HarvestUpdateSchema>,
+  patch: HarvestUpdate,
 ): Promise<Harvest> {
   const { access, harvest } = await visibleHarvest(ctx, actor, clubId, id);
   authorize(access, 'writeOwnHarvest', harvest);

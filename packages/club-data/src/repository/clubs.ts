@@ -5,6 +5,7 @@ import {
   ClubSchema,
   type ClubSecret,
   ClubSecretSchema,
+  type ClubUpdate,
   ClubUpdateSchema,
   type Member,
   MemberSchema,
@@ -176,7 +177,7 @@ export async function updateClub(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
-  patch: z.input<typeof ClubUpdateSchema>,
+  patch: ClubUpdate,
 ): Promise<Club> {
   const access = await authorizeClub(ctx, actor, clubId, 'updateClub');
   const { boundary, ...fields } = validate(ClubUpdateSchema, patch);
