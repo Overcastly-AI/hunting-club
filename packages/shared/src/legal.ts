@@ -38,6 +38,9 @@ const CLUB_DATA_REGION = CLOUD_ENVIRONMENTS.dev.region;
 
 const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
 
+/** The Privacy section on the website's beta list and contact forms (launch order B1). */
+export const WEBSITE_FORMS_HEADING = "The website's forms";
+
 const QUESTIONS: LegalSection = {
   heading: 'Questions',
   paragraphs: [
@@ -108,6 +111,12 @@ export const privacyPolicy: LegalDoc = {
       paragraphs: [
         "Clubs pay through Stripe, on Stripe's checkout page.",
         'We keep the Stripe customer and subscription IDs, the plan, its status and the paid-through date.',
+      ],
+    },
+    {
+      heading: WEBSITE_FORMS_HEADING,
+      paragraphs: [
+        `The beta list form on our website stores your email address, the answers you choose (whether you hunt or run a club, whether you own a Meshtastic radio, and your state) and that you asked for launch and beta emails. The contact form stores your name, email address and message. Both are kept with Amazon Web Services (AWS) in their ${CLUB_DATA_REGION} data centers, only so we can email you about the launch and beta and answer your message; we never sell them or use them for ads. To come off the list, or to have what you sent deleted, send us a message on the contact page. Using the app needs neither form, and free hunters still have no account.`,
       ],
     },
     QUESTIONS,

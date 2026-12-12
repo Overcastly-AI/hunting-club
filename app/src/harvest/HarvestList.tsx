@@ -1,56 +1,44 @@
-import { joinMeta } from '@huntclub/design';
 import { useContext, useState } from 'react';
 
 import { Lock, Share2, Users } from 'lucide-react-native';
 
-import { HARVEST_SEX_LABELS, formatClockTime, formatShortDate } from '@huntclub/shared';
-import { SHARE_LABELS } from './form';
-import { HarvestRadioContext, shareHarvest } from './HarvestRadio';
+import { SHARE_LABELS, harvestSummary } from './form';
+import { HarvestRadioContext } from './HarvestRadio';
 import { HarvestSheet } from './HarvestSheet';
 import type { LocalHarvest } from './harvests';
 import { LogHarvestRow } from './LogHarvestRow';
-import { harvestsChanged, useHarvests } from './useHarvests';
+import { SHARE_HARVEST, ShareHarvestSheet } from './ShareHarvestSheet';
+import { useHarvests } from './useHarvests';
+import { useShareTargets } from './useShareTargets';
 import { Button, ListGroup, ListRow, ListRowIcon } from '../ui';
-import { useAppDatabase } from '../db/useAppDatabase';
 
 /** The group's heading on the Club tab. */
 export const MY_HARVESTS = 'My harvests';
 /** Under Log a harvest while nothing is logged. */
 export const NO_HARVESTS_YET =
   'Nothing logged yet. A harvest stays on this phone until you share it.';
-/** The share button on a private harvest's row. */
-export const SHARE_WITH_PARTY = 'Share with party';
+/** The share button on a private harvest's row (spoken in full: "Share harvest"). */
+export const SHARE = 'Share';
 
-/** One line about a harvest: "Deer · Male · Creek Stand · Nov 30, 6:52 AM". */
-export function harvestSummary(h: LocalHarvest): string {
-  const when = new Date(h.harvestedAt);
-  return joinMeta([
-    h.species,
-    HARVEST_SEX_LABELS[h.sex],
-    h.placeLabel,
-    `${formatShortDate(when)}, ${formatClockTime(when)}`,
-  ]);
-}
-
-/** Who sees a harvest: "Private", or "Shared with party". */
-const sharedLabel = (h: LocalHarvest) =>
+/** Who sees a harvest, as saved when the radio sent it: "Private", "Shared with party" or "Shared with club". */
+export const sharedLabel = (h: LocalHarvest) =>
   h.sharedWith === 'none'
     ? SHARE_LABELS.none
     : `Shared with ${SHARE_LABELS[h.sharedWith].toLowerCase()}`;
 
 /**
- * My harvests (Club tab): the Log a harvest row, then a row per harvest with who sees it; a
- * private one has a small Share button at its right when a radio can send it.
+ * My harvests (Club tab): the Log a harvest row, then a row per harvest with who sees it. A
+ * private one has a small Share button at its right while there is someone to share it with (a
+ * party, or the club while its plan is on, over the radio); it opens the same Party / Club choice
+ * as Log a harvest (ShareHarvestSheet).
  */
 export function HarvestList() {
-  const db = useAppDatabase();
   const radio = useContext(HarvestRadioContext);
+  const targets = useShareTargets(radio);
   const harvests = useHarvests();
   const [logging, setLogging] = useState(false);
-
-  const share = async (h: LocalHarvest) => {
-    if (radio && (await shareHarvest(radio, db, h, 'party'))) harvestsChanged();
-  };
+  const [sharing, setSharing] = useState<LocalHarvest | null>(null);
+  const canShare = radio !== null && targets.length > 0;
 
   return (
     <>
@@ -64,14 +52,14 @@ export function HarvestList() {
             title={harvestSummary(h)}
             detail={sharedLabel(h)}
             action={
-              h.sharedWith === 'none' && radio ? (
+              h.sharedWith === 'none' && canShare ? (
                 <Button
                   variant="outline"
                   size="sm"
                   icon={Share2}
-                  label="Share"
-                  spoken={SHARE_WITH_PARTY}
-                  onPress={() => void share(h)}
+                  label={SHARE}
+                  spoken={SHARE_HARVEST}
+                  onPress={() => setSharing(h)}
                 />
               ) : null
             }
@@ -79,6 +67,14 @@ export function HarvestList() {
         ))}
       </ListGroup>
       <HarvestSheet visible={logging} onClose={() => setLogging(false)} />
+      {sharing && canShare ? (
+        <ShareHarvestSheet
+          harvest={sharing}
+          radio={radio}
+          targets={targets}
+          onClose={() => setSharing(null)}
+        />
+      ) : null}
     </>
   );
 }

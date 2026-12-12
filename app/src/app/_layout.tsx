@@ -81,7 +81,9 @@ export function AppStack() {
           orientation: screenshotMode?.orientation ?? 'portrait',
         }}
       >
-        <Stack.Screen name="board" options={{ orientation: 'landscape' }} />
+        {/* No swipe-back on the board either: only Leave board, held, leaves it (a bump on the
+            wall tablet never does; Android's back button is ignored there too). */}
+        <Stack.Screen name="board" options={{ orientation: 'landscape', gestureEnabled: false }} />
         {/* No swipe-back on Check In: its main action is a sideways slide, and iOS (from 26 a
             swipe anywhere on the screen, before that one from the left edge, where the thumb
             rests) would take that drag and go back to the map. Back is the screen's close

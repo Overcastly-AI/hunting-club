@@ -77,7 +77,7 @@ import {
   standInSafety,
   useAppThemeFromLinks,
 } from '../mode';
-import { shareChoices } from '../../harvest/form';
+import { shareTargets } from '../../harvest/form';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_CLUB,
@@ -319,7 +319,7 @@ describe('the stand-in radio', () => {
       await render(
         <ClubEntitlementContext.Provider value={SCREENSHOT_ENTITLEMENT}>
           <BoardRadioContext.Provider value={standInBoard(SCREENSHOT_NOW)}>
-            <BoardScreen />
+            <BoardScreen onLeave={() => undefined} />
           </BoardRadioContext.Provider>
         </ClubEntitlementContext.Provider>,
       );
@@ -677,7 +677,14 @@ describe('the shots', () => {
     const chat = standInChat(SCREENSHOT_NOW);
     const harvest = standInHarvest(chat);
     expect(harvest.audience).toBe('club');
-    expect(shareChoices(harvest.audience)).toContain('club');
+    // The sample club's plan is on (SCREENSHOT_ENTITLEMENT), so Club is offered.
+    expect(
+      shareTargets({
+        audience: harvest.audience,
+        hasParty: false,
+        clubPlanOn: hasClubFeatures(SCREENSHOT_ENTITLEMENT, SCREENSHOT_NOW),
+      }),
+    ).toContain('club');
     expect(harvest.channelOf('party')).toBe(chat.channelOf('party'));
   });
 

@@ -1,7 +1,12 @@
 /** Shared fixtures for party tests: a party already saved on the phone, and its members' radios. */
-import { MemoryPartyStore, type StoredParty } from '@huntclub/core';
+import {
+  MemoryPartyStore,
+  type PartyServiceEvents,
+  type PartyView,
+  type StoredParty,
+} from '@huntclub/core';
 import { savedParty } from '@huntclub/core/testing';
-import { generatePartyChannelSet } from '@huntclub/mesh';
+import { Emitter, generatePartyChannelSet } from '@huntclub/mesh';
 import { FakeRadio, seededRandom } from '@huntclub/mesh/testing';
 import { screen } from '@testing-library/react-native';
 import { useContext, type ReactElement } from 'react';
@@ -66,4 +71,27 @@ export async function renderParty(
   );
   if (paired) await screen.findByText(LINK_UP);
   return rendered;
+}
+
+/** A party of one, just started on this phone. */
+export const PARTY_VIEW: PartyView = {
+  id: 'party1',
+  role: 'creator',
+  joinedAt: 0,
+  members: [],
+  size: 1,
+  isFull: false,
+  refused: [],
+  overCapacity: false,
+};
+
+/** The party service as screens read it: the current party and its changes. */
+export class FakeParty extends Emitter<PartyServiceEvents> {
+  constructor(public current: PartyView | null) {
+    super();
+  }
+  set(view: PartyView | null) {
+    this.current = view;
+    this.emit('change', view);
+  }
 }

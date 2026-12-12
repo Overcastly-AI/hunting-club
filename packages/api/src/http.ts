@@ -8,7 +8,10 @@ export interface FunctionUrlEvent {
   readonly headers?: Readonly<Record<string, string | undefined>>;
   readonly body?: string;
   readonly isBase64Encoded?: boolean;
-  readonly requestContext?: { readonly http?: { readonly method?: string } };
+  readonly requestContext?: {
+    /** `sourceIp`: the caller's address (the site forms' rate limit hashes it; never logged). */
+    readonly http?: { readonly method?: string; readonly sourceIp?: string };
+  };
 }
 
 export interface FunctionUrlResult {
