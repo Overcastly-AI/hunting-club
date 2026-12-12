@@ -1,5 +1,5 @@
 import { TILE_ZOOM_OFFSET, TILT, type MapStyle } from '@huntclub/shared';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import {
   loadedGround,
   loadGround,
@@ -26,15 +26,7 @@ const planView = (camera: GroundCamera): View => ({
 /** 3D: flat, tilted, or easing back to flat (MapLibre still drawing the club until it lands). */
 export type ThreeD = 'off' | 'on' | 'landing';
 
-/**
- * MapLibre's picture of the ground (engine.ts, loaded on first use; at once once it has loaded).
- * Flat, it moves with the view and every gesture is the ground's around it (ClubMap). Tilted
- * (`threeD`), it tilts over `motionMs`, takes the gestures itself and tells the view where it
- * came to rest (`onMoved`), and eases to a view asked for; back flat, it says so once it has
- * landed (`onLanded`). Until MapLibre has loaded (and where it cannot), the map's plain ground
- * shows.
- */
-export function Ground(props: {
+interface GroundProps {
   /** The style, a new one only when it changed (ClubMap makes it with useMemo). */
   style: MapStyle;
   view: View;
@@ -44,13 +36,18 @@ export function Ground(props: {
   onLanded: () => void;
   /** The map once it is up (null once it is gone), for what rides on it (ClubMarkers). */
   onMap: (map: GroundMap | null) => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const map = useRef<GroundMap | null>(null);
-  // The style the map was last given.
-  const drawn = useRef<MapStyle | null>(null);
-  const latest = useRef(props);
-  latest.current = props;
+}
+
+/** The ground's handles: its box, the map in it, the style it was last given, the latest props. */
+interface GroundRefs {
+  box: RefObject<HTMLDivElement | null>;
+  map: RefObject<GroundMap | null>;
+  drawn: RefObject<MapStyle | null>;
+  latest: RefObject<GroundProps>;
+}
+
+/** Mounts MapLibre in the box once it has loaded, and removes it when the ground goes. */
+function useGroundMount({ box, map, drawn, latest }: GroundRefs) {
   useEffect(() => {
     let live = true;
     const up = (mount: MountGround) => {
@@ -72,15 +69,14 @@ export function Ground(props: {
       map.current?.remove();
       map.current = null;
       drawn.current = null;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- `latest` holds props, not a node: the latest onMap hears the map is gone
       latest.current.onMap(null);
     };
-  }, []);
-  useEffect(() => {
-    if (!map.current || drawn.current === props.style) return;
-    drawn.current = props.style;
-    map.current.setStyle(props.style);
-  }, [props.style]);
-  const { threeD } = props;
+  }, [box, map, drawn, latest]);
+}
+
+/** Tilts the map when 3D turns on; landing, eases it flat and says so once it has landed. */
+function useGroundTilt(threeD: ThreeD, { map, latest }: GroundRefs) {
   useEffect(() => {
     const { motionMs, onLanded } = latest.current;
     if (threeD === 'on') void map.current?.tilt(TILT.pitch, motionMs);
@@ -93,16 +89,43 @@ export function Ground(props: {
     return () => {
       live = false;
     };
-  }, [threeD]);
+  }, [threeD, map, latest]);
+}
+
+/**
+ * MapLibre's picture of the ground (engine.ts, loaded on first use; at once once it has loaded).
+ * Flat, it moves with the view and every gesture is the ground's around it (ClubMap). Tilted
+ * (`threeD`), it tilts over `motionMs`, takes the gestures itself and tells the view where it
+ * came to rest (`onMoved`), and eases to a view asked for; back flat, it says so once it has
+ * landed (`onLanded`). Until MapLibre has loaded (and where it cannot), the map's plain ground
+ * shows.
+ */
+export function Ground(props: GroundProps) {
+  const refs: GroundRefs = {
+    box: useRef<HTMLDivElement>(null),
+    map: useRef<GroundMap | null>(null),
+    drawn: useRef<MapStyle | null>(null),
+    latest: useRef(props),
+  };
+  const { map, drawn, latest } = refs;
+  latest.current = props;
+  useGroundMount(refs);
+  useEffect(() => {
+    if (!map.current || drawn.current === props.style) return;
+    drawn.current = props.style;
+    map.current.setStyle(props.style);
+  }, [map, drawn, props.style]);
+  const { threeD } = props;
+  useGroundTilt(threeD, refs);
   const { lon, lat, zoom } = props.view;
   useLayoutEffect(() => {
     const { view, threeD: now, motionMs } = latest.current;
     if (now === 'off') map.current?.jumpTo(groundCamera(view));
     else map.current?.easeTo(groundCamera(view), motionMs && TILT.moveMs);
-  }, [lon, lat, zoom]);
+  }, [map, latest, lon, lat, zoom]);
   return (
     <div
-      ref={box}
+      ref={refs.box}
       data-slot={MAP_SLOTS.basemap}
       data-tilted={threeD === 'off' ? undefined : threeD}
       className="absolute inset-0"

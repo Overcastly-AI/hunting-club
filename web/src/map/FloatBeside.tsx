@@ -12,14 +12,7 @@ import { standSpoken } from './StandMarker';
 /** The gap between a tapped stand's 48 px target and the picker of the stands close to it. */
 const PICKER_GAP = space[1];
 
-/**
- * A plate (a dialog) floating beside a stand (StandPicker, StandMenu): beside it where there is room (the
- * right first), else over it, and centred on it up and down, within the map's inset and above
- * the bar along its bottom (`bottom`, the sheet's peek); with more than fits, it scrolls. Placed
- * by custom properties set from script (CSSOM), so the CSP needs no inline styles. Focus moves
- * into it, so Tab, Enter and a screen reader start at its first button.
- */
-export function FloatBeside(props: {
+interface FloatBesideProps {
   at: [number, number];
   width: number;
   height: number;
@@ -30,7 +23,16 @@ export function FloatBeside(props: {
   labelledBy?: string;
   label?: string;
   children: ReactNode;
-}) {
+}
+
+/**
+ * A plate (a dialog) floating beside a stand (StandPicker, StandMenu): beside it where there is room (the
+ * right first), else over it, and centred on it up and down, within the map's inset and above
+ * the bar along its bottom (`bottom`, the sheet's peek); with more than fits, it scrolls. Placed
+ * by custom properties set from script (CSSOM), so the CSP needs no inline styles. Focus moves
+ * into it, so Tab, Enter and a screen reader start at its first button.
+ */
+export function FloatBeside(props: FloatBesideProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [x, y] = props.at;
   const inset = mapChrome.inset;

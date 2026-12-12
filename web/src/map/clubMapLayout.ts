@@ -10,7 +10,7 @@ import { type PlanProperty } from './mapTypes';
 export const FALLBACK_SIZE = { width: 960, height: 640 };
 /** Ground kept around everything the plan draws, in px: it fits to its bounds with this padding. */
 export const FIT_PADDING = space[12];
-export const EDGE = FIT_PADDING;
+const EDGE = FIT_PADDING;
 /**
  * While drawing, the plan fits closer to the edges: a corner's whole 48 px target and the
  * chrome's own gap stay inside the open map, and the property is as large as it can be.
@@ -21,6 +21,25 @@ export const DRAW_PADDING = EDIT_PADDING;
  * editors' closer padding, since that map is short; else FIT_PADDING.
  */
 export const restPadding = (short: boolean) => (short ? DRAW_PADDING : FIT_PADDING);
+
+/**
+ * The room the plan fits in: the caller's insets (else EDGE), clear of the icon stack (`stack`;
+ * while editing it hides, and the plan and the cross centre in the whole width) and above the
+ * footer line (`footerRoom`).
+ */
+export function openInsets(
+  given: Partial<Insets> | undefined,
+  stack: boolean,
+  footerRoom: number,
+): Insets {
+  const stackRoom = stack ? mapChrome.stack.button + 2 * mapChrome.inset : 0;
+  return {
+    top: given?.top ?? EDGE,
+    right: Math.max(given?.right ?? EDGE, stackRoom),
+    left: given?.left ?? EDGE,
+    bottom: Math.max(given?.bottom ?? EDGE, footerRoom),
+  };
+}
 
 /** Arrow keys move the map this many px (ten times that with Shift). */
 export const KEY_PAN_PX = 64;

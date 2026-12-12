@@ -72,12 +72,7 @@ export function StandMarker(props: {
   );
 }
 
-/**
- * A stand: its marker (a 48 px target when it is a button) and, where there is room (`label`),
- * its name beside it: no box, 13 px semibold text on the map's halo (mapChrome.labels), capped
- * at 140 px. Open or Closed is read out with the name and shown in the stand's details.
- */
-export function Stand(props: {
+interface StandProps {
   stand: PlanStand;
   at: [number, number];
   /** Its name, where it shows (`placeMapLabels`); else an icon only. */
@@ -92,11 +87,17 @@ export function Stand(props: {
   hot?: boolean;
   /** Picked up to move (StandHold): ringed, and a little larger. */
   lifted?: boolean;
-}) {
+}
+
+/**
+ * A stand: its marker (a 48 px target when it is a button) and, where there is room (`label`),
+ * its name beside it: no box, 13 px semibold text on the map's halo (mapChrome.labels), capped
+ * at 140 px. Open or Closed is read out with the name and shown in the stand's details.
+ */
+export function Stand(props: StandProps) {
   const { stand, button } = props;
   const { selected, ...handlers } = button ?? {};
   const [x, y] = props.at;
-  const label = props.label;
   return (
     <g
       data-slot={MAP_SLOTS.stand}
@@ -126,22 +127,28 @@ export function Stand(props: {
           ring={Boolean(selected) || Boolean(props.hot) || Boolean(props.lifted)}
         />
       </g>
-      {label ? (
-        <text
-          data-slot={MAP_SLOTS.standLabel}
-          data-side={label.side}
-          className={cn(
-            haloText,
-            'pointer-events-none text-map-label',
-            !stand.active && 'fill-(--map-style-quiet)',
-          )}
-          x={(label.offset + LABEL.text.halo).toFixed(1)}
-          y={(label.dy + LABEL_BASELINE).toFixed(1)}
-          data-width={label.width.toFixed(1)}
-        >
-          {label.text}
-        </text>
-      ) : null}
+      {props.label ? <StandName label={props.label} closed={!stand.active} /> : null}
     </g>
+  );
+}
+
+/** A stand's name beside its marker: 13 px semibold on the map's halo, quieter when closed. */
+function StandName(props: { label: StandLabelLayout; closed: boolean }) {
+  const { label } = props;
+  return (
+    <text
+      data-slot={MAP_SLOTS.standLabel}
+      data-side={label.side}
+      className={cn(
+        haloText,
+        'pointer-events-none text-map-label',
+        props.closed && 'fill-(--map-style-quiet)',
+      )}
+      x={(label.offset + LABEL.text.halo).toFixed(1)}
+      y={(label.dy + LABEL_BASELINE).toFixed(1)}
+      data-width={label.width.toFixed(1)}
+    >
+      {label.text}
+    </text>
   );
 }

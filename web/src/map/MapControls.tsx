@@ -1,70 +1,31 @@
 import { COMPACT_MEDIA, mapChrome } from '@huntclub/design';
-import { APP_LABELS, SEARCH_CONTROL, TILT_CONTROL } from '@huntclub/shared';
-import { Button } from '@huntclub/ui/components/button';
+import { SEARCH_CONTROL } from '@huntclub/shared';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@huntclub/ui/components/sheet';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@huntclub/ui/components/tooltip';
 import { hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import {
-  Layers,
-  LocateFixed,
-  Fullscreen,
-  Minus,
-  Plus,
-  Search,
-  type LucideIcon,
-} from 'lucide-react';
+import { Layers, Search } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { mapFade } from './classes';
 import { MAP_SLOTS } from './slots';
 import { canLocate, type LocationFix, useLocate } from './useLocate';
 import { LayersPanel, type LayersProps } from './LayersPanel';
+import { ControlCell, FindMeCell, FitCell, TiltCell, ZoomCells } from './ControlCells';
 
-/** A cell of the right edge's icon group: an icon button named by its tooltip (on its left). */
-function ControlCell(props: {
-  label: string;
-  /** Its icon, or a short word in its place (3D). */
-  icon: LucideIcon | string;
-  onClick?: () => void;
-  busy?: boolean;
-  /** A toggle: on (aria-pressed), drawn in the pressed accent. */
-  pressed?: boolean;
-  className?: string;
-  /** Wraps the button (a Popover trigger) inside the tooltip's trigger. */
-  wrap?: (button: ReactNode) => ReactNode;
-}) {
-  const button = (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={props.label}
-      aria-busy={props.busy || undefined}
-      aria-pressed={props.pressed}
-      onClick={props.onClick}
-      className={cn(
-        'size-(--map-chrome-icon-cell) rounded-none bg-transparent aria-expanded:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90',
-        props.className,
-      )}
-    >
-      {typeof props.icon === 'string' ? (
-        <span aria-hidden className="text-small font-bold tracking-tight">
-          {props.icon}
-        </span>
-      ) : (
-        <props.icon aria-hidden />
-      )}
-    </Button>
-  );
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{props.wrap ? props.wrap(button) : button}</TooltipTrigger>
-      <TooltipContent side="left">{props.label}</TooltipContent>
-    </Tooltip>
-  );
-}
+type MapControlsProps = LayersProps & {
+  onZoom: (delta: number) => void;
+  onLocate: (fix: LocationFix) => void;
+  /** Search for a place (PlaceSearch). */
+  onSearch: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** 3D, where the basemap can tilt (Hunt Hybrid): on, and the tap that turns it on or off. */
+  tilt?: { on: boolean; onToggle: () => void } | undefined;
+  /** The club's map pack could not be read: say so under the stack. */
+  packUnreadable: boolean;
+};
 
 /**
  * The map's own controls (redesign spec 6.4, 6.5): one joined HUD icon group at the right edge,
@@ -75,20 +36,7 @@ function ControlCell(props: {
  * and never sent). Search for a place (PlaceSearch) sits under Layers, and under it on Hunt
  * Hybrid 3D, which tilts the map onto the terrain and back with one tap.
  */
-export function MapControls(
-  props: LayersProps & {
-    onZoom: (delta: number) => void;
-    onLocate: (fix: LocationFix) => void;
-    /** Search for a place (PlaceSearch). */
-    onSearch: () => void;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    /** 3D, where the basemap can tilt (Hunt Hybrid): on, and the tap that turns it on or off. */
-    tilt?: { on: boolean; onToggle: () => void } | undefined;
-    /** The club's map pack could not be read: say so under the stack. */
-    packUnreadable: boolean;
-  },
-) {
+export function MapControls(props: MapControlsProps) {
   // A popover from the tablet width up (and on a phone on its side, where a bottom sheet would
   // cover the short map); a short bottom sheet on an upright phone.
   const wide = !useMediaQuery(COMPACT_MEDIA);
@@ -103,82 +51,15 @@ export function MapControls(
       )}
     >
       <ButtonGroup orientation="vertical" surface="hud" aria-label="Map controls">
-        {wide ? (
-          <Popover open={props.open} onOpenChange={props.onOpenChange}>
-            <ControlCell
-              label="Layers"
-              icon={Layers}
-              wrap={(button) => <PopoverTrigger asChild>{button}</PopoverTrigger>}
-            />
-            <PopoverContent
-              side="left"
-              align="start"
-              sideOffset={mapChrome.inset}
-              data-slot={MAP_SLOTS.layers}
-              aria-label="Map layers"
-              className={LAYERS_POPOVER}
-            >
-              {layers}
-            </PopoverContent>
-          </Popover>
-        ) : (
-          <ControlCell
-            label="Layers"
-            icon={Layers}
-            onClick={() => props.onOpenChange(!props.open)}
-          />
-        )}
+        <LayersCell wide={wide} open={props.open} onOpenChange={props.onOpenChange}>
+          {layers}
+        </LayersCell>
         <ButtonGroupSeparator orientation="horizontal" />
         <ControlCell label={SEARCH_CONTROL} icon={Search} onClick={props.onSearch} />
-        {props.tilt ? (
-          <>
-            <ButtonGroupSeparator orientation="horizontal" />
-            <ControlCell
-              label={TILT_CONTROL}
-              icon="3D"
-              pressed={props.tilt.on}
-              onClick={props.tilt.onToggle}
-            />
-          </>
-        ) : null}
-        <ButtonGroupSeparator orientation="horizontal" className="max-lg:hidden" />
-        <ControlCell
-          label="Zoom in"
-          icon={Plus}
-          onClick={() => props.onZoom(1)}
-          className="max-lg:hidden"
-        />
-        <ButtonGroupSeparator orientation="horizontal" className="max-lg:hidden" />
-        <ControlCell
-          label="Zoom out"
-          icon={Minus}
-          onClick={() => props.onZoom(-1)}
-          className="max-lg:hidden"
-        />
-        {props.onFit ? (
-          <>
-            <ButtonGroupSeparator orientation="horizontal" />
-            <ControlCell
-              label={APP_LABELS.fitProperty}
-              icon={Fullscreen}
-              onClick={() => {
-                props.onFit!();
-                props.onOpenChange(false);
-              }}
-            />
-          </>
-        ) : null}
-        {canLocate() ? (
-          <>
-            <ButtonGroupSeparator orientation="horizontal" />
-            <ControlCell
-              label={APP_LABELS.findMe}
-              icon={LocateFixed}
-              busy={locating === 'busy'}
-              onClick={locate}
-            />
-          </>
-        ) : null}
+        <TiltCell tilt={props.tilt} />
+        <ZoomCells onZoom={props.onZoom} />
+        <FitCell onFit={props.onFit} onOpenChange={props.onOpenChange} />
+        {canLocate() ? <FindMeCell busy={locating === 'busy'} onClick={locate} /> : null}
       </ButtonGroup>
       {locating === 'failed' ? (
         <MapNote slot="locateNote">
@@ -187,14 +68,9 @@ export function MapControls(
       ) : null}
       {props.packUnreadable ? <MapNote slot="packNote">{PACK_UNREADABLE}</MapNote> : null}
       {wide ? null : (
-        <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-          <SheetContent side="bottom" data-slot={MAP_SLOTS.layers} className={LAYERS_SHEET}>
-            <SheetHeader className="pb-0">
-              <SheetTitle>Map layers</SheetTitle>
-            </SheetHeader>
-            <div className="px-4 pb-4">{layers}</div>
-          </SheetContent>
-        </Sheet>
+        <LayersSheet open={props.open} onOpenChange={props.onOpenChange}>
+          {layers}
+        </LayersSheet>
       )}
     </div>
   );
@@ -233,3 +109,57 @@ function MapNote(props: { slot: 'locateNote' | 'packNote'; children: ReactNode }
  * and Close) stays put while the rows scroll.
  */
 export const LAYERS_SHEET = 'h-[88dvh]';
+
+/**
+ * Layers: a popover to the stack's left from the tablet width up (and on a phone on its side,
+ * where a bottom sheet would cover the short map); on an upright phone, a cell that opens
+ * LayersSheet.
+ */
+function LayersCell(props: {
+  wide: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  if (!props.wide)
+    return (
+      <ControlCell label="Layers" icon={Layers} onClick={() => props.onOpenChange(!props.open)} />
+    );
+  return (
+    <Popover open={props.open} onOpenChange={props.onOpenChange}>
+      <ControlCell
+        label="Layers"
+        icon={Layers}
+        wrap={(button) => <PopoverTrigger asChild>{button}</PopoverTrigger>}
+      />
+      <PopoverContent
+        side="left"
+        align="start"
+        sideOffset={mapChrome.inset}
+        data-slot={MAP_SLOTS.layers}
+        aria-label="Map layers"
+        className={LAYERS_POPOVER}
+      >
+        {props.children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Layers on an upright phone: a short bottom sheet (LAYERS_SHEET). */
+function LayersSheet(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+      <SheetContent side="bottom" data-slot={MAP_SLOTS.layers} className={LAYERS_SHEET}>
+        <SheetHeader className="pb-0">
+          <SheetTitle>Map layers</SheetTitle>
+        </SheetHeader>
+        <div className="px-4 pb-4">{props.children}</div>
+      </SheetContent>
+    </Sheet>
+  );
+}

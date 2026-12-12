@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LOCATION_ZOOM, type View } from './plan';
 
 /** Whether this browser can find where it is (none in tests or with location turned off). */
 export const canLocate = () => typeof navigator !== 'undefined' && 'geolocation' in navigator;
@@ -29,4 +30,21 @@ export function useLocate(onLocate: (fix: LocationFix) => void) {
     );
   };
   return { locating, locate };
+}
+
+/**
+ * Where Find me (or Use my location) last found this browser (`you`): its dot stays on the map.
+ * `goToYou` moves the map there; `youFound` asks, then also closes the search that asked.
+ */
+export function useYouFix(move: (view: View) => void, closeSearch: () => void) {
+  const [you, setYou] = useState<LocationFix | null>(null);
+  const goToYou = (fix: LocationFix) => {
+    setYou(fix);
+    move({ lon: fix.lon, lat: fix.lat, zoom: LOCATION_ZOOM });
+  };
+  const youFound = useLocate((fix) => {
+    goToYou(fix);
+    closeSearch();
+  });
+  return { you, goToYou, youFound };
 }
