@@ -11,6 +11,7 @@ import { MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import {
   API_ENV,
   type ConfigParameterKey,
+  configParameterEnvVar,
   configParameterName,
   type SecretKey,
   secretParameterName,
@@ -37,6 +38,16 @@ export function tableEnvironment(
     [API_ENV.envName]: config.name,
     [API_ENV.tableName]: table.tableName,
   };
+}
+
+/** Env vars carrying the plain settings' parameter NAMES (the values stay in SSM). */
+export function configEnvironment(
+  config: EnvConfig,
+  keys: readonly ConfigParameterKey[],
+): Record<string, string> {
+  return Object.fromEntries(
+    keys.map((key) => [configParameterEnvVar(key), configParameterName(config.name, key)]),
+  );
 }
 
 /** Env vars carrying the secrets' parameter NAMES (never values). */

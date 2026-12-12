@@ -24,6 +24,7 @@ import {
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys, notExpired, withExpiry } from '../items';
+import { actingUser, emitEvent } from '../productEvents';
 import { authorizeClub, fromItem, getMember, notFound, validate } from './common';
 import {
   memberItem,
@@ -77,6 +78,14 @@ export async function createInvite(
       throw e.failed.has(1) ? notFound() : new ClubDataError('conflict');
     throw e;
   }
+  await emitEvent(ctx, {
+    event: 'invite_created',
+    userId: actingUser(actor),
+    clubId,
+    at: now,
+    scope: invite.id,
+    extras: { role: invite.role },
+  });
   return invite;
 }
 
@@ -197,6 +206,15 @@ export async function redeemInvite(
     if (!(e instanceof TransactionFailed)) throw e;
     return redeemFailure(ctx, e.failed, { token, clubId, userId, behind });
   }
+  // Only a join that happened: a repeat redemption returned the membership above.
+  await emitEvent(ctx, {
+    event: 'member_joined',
+    userId,
+    clubId,
+    at: now,
+    scope: `${clubId}#${now}`,
+    extras: { via: 'invite', role: invite.role },
+  });
   return member;
 }
 

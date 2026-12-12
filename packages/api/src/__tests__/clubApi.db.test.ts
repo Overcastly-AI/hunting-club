@@ -958,6 +958,8 @@ describe('map packs', () => {
       minZoom: 8,
       maxZoom: 14,
       bounds: [-90, 40, -89.99, 40.01],
+      // Its map_pack_built is the asking admin's (productEvents).
+      requestedBy: w.user('ada'),
     });
     expect(await packs()).toEqual([
       expect.objectContaining({ id: packId, status: 'building', source: 'usgs-imagery' }),

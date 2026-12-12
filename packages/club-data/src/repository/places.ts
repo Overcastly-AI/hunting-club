@@ -35,6 +35,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, type ClubCollection, keys, type PlaceKind } from '../items';
 import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
+import { emitFirstInClub } from '../productEvents';
 import { authorizeOpenClub } from './openPlan';
 import { readGround } from './properties';
 
@@ -215,7 +216,11 @@ export async function createPlace<K extends PlainPlace>(
       ],
       placeFailure,
     );
-    return read(placeOf(meshId));
+    const place = placeOf(meshId);
+    // stand_created: the club's first stand only.
+    if (kind === 'stand')
+      await emitFirstInClub(ctx, 'stand_created', actor, clubId, place.createdAt);
+    return read(place);
   });
 }
 

@@ -7,6 +7,7 @@ import { Match } from 'aws-cdk-lib/assertions';
 import {
   GSIS,
   PARTITION_PREFIXES,
+  PRODUCT_EVENT_PREFIXES,
   RATE_SALT_PREFIXES,
   SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
@@ -21,9 +22,11 @@ import { mapPackKey } from '@huntclub/shared';
 import { samplePackPath } from '../src/paths';
 import {
   API_ENV,
-  CLUB_API_CONFIG,
+  CLUB_DATA_CONFIG,
   CLUB_API_SECRETS,
+  MAP_PACK_BUILDER_SECRETS,
   type ConfigParameterKey,
+  configParameterEnvVar,
   configParameterName,
   PROJECT,
   STRIPE_WEBHOOK_SECRETS,
@@ -39,6 +42,8 @@ import {
   CLUB_API_TABLE_ACTIONS,
   CLUB_API_USER_POOL_ACTIONS,
   MAP_PACK_BUILDER_TABLE_ACTIONS,
+  PRODUCT_EVENT_BUILDER_ACTIONS,
+  PRODUCT_EVENT_DAY_LEADING_KEYS,
   RATE_SALT_LEADING_KEYS,
   RATE_SALT_TABLE_ACTIONS,
   SITE_ANALYTICS_LEADING_KEYS,
@@ -450,7 +455,12 @@ describe('api stack', () => {
           [API_ENV.stripePrices]: JSON.stringify(dev.stripe.prices),
           [API_ENV.mapPackBuilder]: Match.anyValue(),
           [API_ENV.mapPackBucket]: { 'Fn::ImportValue': Match.stringLikeRegexp('SiteBucket') },
-          [API_ENV.operatorSubsParam]: configParameterName(dev.name, 'operatorSubs'),
+          ...Object.fromEntries(
+            CLUB_DATA_CONFIG.map((key) => [
+              configParameterEnvVar(key),
+              configParameterName(dev.name, key),
+            ]),
+          ),
           ...Object.fromEntries(
             CLUB_API_SECRETS.map((key) => [
               secretParameterEnvVar(key),
@@ -487,14 +497,17 @@ describe('api stack', () => {
     t.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: variables } });
   });
 
-  const SECRETS_BY_LAMBDA: [lambda: 'ClubApi' | 'StripeWebhook', keys: readonly SecretKey[]][] = [
+  type SecretReader = 'ClubApi' | 'StripeWebhook' | 'MapPackBuilder';
+  const SECRETS_BY_LAMBDA: [lambda: SecretReader, keys: readonly SecretKey[]][] = [
     ['ClubApi', CLUB_API_SECRETS],
     ['StripeWebhook', STRIPE_WEBHOOK_SECRETS],
+    ['MapPackBuilder', MAP_PACK_BUILDER_SECRETS],
   ];
   /** Plain (not secret) parameters each Lambda reads besides its secrets. */
-  const CONFIG_BY_LAMBDA: Record<'ClubApi' | 'StripeWebhook', readonly ConfigParameterKey[]> = {
-    ClubApi: CLUB_API_CONFIG,
+  const CONFIG_BY_LAMBDA: Record<SecretReader, readonly ConfigParameterKey[]> = {
+    ClubApi: CLUB_DATA_CONFIG,
     StripeWebhook: [],
+    MapPackBuilder: CLUB_DATA_CONFIG,
   };
 
   it.each(SECRETS_BY_LAMBDA)(
@@ -700,12 +713,16 @@ describe('api stack', () => {
     });
   });
 
-  it('lets the club API delete a sign-in in the referenced user pool, and nothing else there (DELETE /me)', () => {
+  it('lets the club API delete and read an account in the referenced user pool, nothing else there', () => {
     const pool = statements().filter((s) => actionsOf(s).some((a) => a.startsWith('cognito-idp:')));
     expect(pool).toHaveLength(1);
     expect(pool[0]!.Effect).toBe('Allow');
-    expect(actionsOf(pool[0]!)).toEqual(['cognito-idp:AdminDeleteUser']);
-    expect(CLUB_API_USER_POOL_ACTIONS).toEqual(['cognito-idp:AdminDeleteUser']);
+    // DELETE /me deletes the sign-in; product events read an account's email and creation date.
+    expect(CLUB_API_USER_POOL_ACTIONS).toEqual([
+      'cognito-idp:AdminDeleteUser',
+      'cognito-idp:AdminGetUser',
+    ]);
+    expect(actionsOf(pool[0]!).sort()).toEqual([...CLUB_API_USER_POOL_ACTIONS].sort());
     expect(JSON.stringify(pool[0]!.Resource)).toContain(`userpool/${dev.cognito.userPoolId}`);
     expect(statements('ClubApi')).toContainEqual(pool[0]);
     // Referenced, never created: the data stack owns the pool.
@@ -806,7 +823,13 @@ describe('api stack', () => {
         // The web stack's bucket, so CloudFront serves packs from the site domain.
         [API_ENV.mapPackBucket]: { 'Fn::ImportValue': expect.stringContaining('SiteBucket') },
         [API_ENV.webOrigin]: `https://${dev.domainName}`,
+        // map_pack_built: the NAMES of the userHash key and of the lists, never their values.
+        [secretParameterEnvVar('eventUserKey')]: '/hunt-club-mesh/dev/event-user-key',
+        [configParameterEnvVar('internalAccounts')]: '/hunt-club-mesh/dev/internal-accounts',
+        [configParameterEnvVar('operatorSubs')]: '/hunt-club-mesh/dev/operator-subs',
       });
+      expect(MAP_PACK_BUILDER_SECRETS).toEqual(['eventUserKey']);
+      expect(CLUB_DATA_CONFIG).toEqual(['operatorSubs', 'internalAccounts']);
       const urlTargets = JSON.stringify(
         Object.values(t.findResources('AWS::Lambda::Url')).map(
           (u) => u.Properties.TargetFunctionArn,
@@ -858,12 +881,21 @@ describe('api stack', () => {
       expect(expectPackFileRemoval(s3Statements('ClubApi'))).toEqual([]);
     });
 
-    it('records packs with item access only', () => {
+    it('records packs with item access only, and map_pack_built only in the events’ days', () => {
       const ddb = statements('MapPackBuilder').filter((s) =>
         actionsOf(s).some((a) => a.startsWith('dynamodb:')),
       );
-      expect(ddb).toHaveLength(1);
-      expect(actionsOf(ddb[0]!).sort()).toEqual([...MAP_PACK_BUILDER_TABLE_ACTIONS].sort());
+      expect(ddb).toHaveLength(2);
+      const [events, packs] = [ddb.filter((s) => s.Condition), ddb.filter((s) => !s.Condition)];
+      expect(actionsOf(packs[0]!).sort()).toEqual([...MAP_PACK_BUILDER_TABLE_ACTIONS].sort());
+      expect(actionsOf(events[0]!)).toEqual(PRODUCT_EVENT_BUILDER_ACTIONS);
+      expect(PRODUCT_EVENT_BUILDER_ACTIONS).toEqual(['dynamodb:PutItem']);
+      expect(events[0]!.Condition).toEqual({
+        'ForAllValues:StringLike': {
+          'dynamodb:LeadingKeys': [`${PRODUCT_EVENT_PREFIXES.day}*`],
+        },
+      });
+      expect(PRODUCT_EVENT_DAY_LEADING_KEYS).toEqual(['EVENTS#*']);
     });
 
     it('can be started only by the club API, which knows its name', () => {

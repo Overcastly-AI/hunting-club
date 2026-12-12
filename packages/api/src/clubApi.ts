@@ -56,6 +56,11 @@ export interface ClubApiDeps {
   newId?: () => string;
   /** How the geocode route reaches the Census (default: the runtime's fetch). */
   fetch?: GeocodeFetch;
+  /**
+   * Product events of a signed-in account's request that succeeded (club-data recordActivity:
+   * account_created, club_active_day for a request about a club). Absent: none recorded.
+   */
+  recordActivity?: ClubData['recordActivity'];
 }
 
 function parseJson(event: FunctionUrlEvent): unknown {
@@ -102,6 +107,8 @@ export function createClubApi(deps: ClubApiDeps): Handler {
         parseJson(event),
       );
       status = match.route.status ?? 200;
+      // Public routes and refused requests record nothing; recording never fails the request.
+      if (actor.kind === 'user') await deps.recordActivity?.(actor, match.params.clubId);
       return status === 204
         ? jsonResponse(204, undefined, match.route.headers)
         : jsonResponse(status, result, match.route.headers);

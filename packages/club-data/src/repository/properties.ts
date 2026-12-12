@@ -56,6 +56,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, keys } from '../items';
 import { removePackFiles } from '../packFiles';
+import { emitFirstInClub } from '../productEvents';
 import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
 import { authorizeOpenClub } from './openPlan';
 import { createOnce, writeNewPlace } from './places';
@@ -315,8 +316,8 @@ export async function createProperty(
   const { id: phoneId, meshId: proposed, ...fields } = validate(PropertyCreateSchema, input);
   const place = { clubId, kind: 'property' as const, id: phoneId, proposed };
   const read = (item: Item) => fromItem(PropertySchema, item);
-  return createOnce(ctx, place, read, (id) =>
-    onGround(ctx, clubId, async (ground) => {
+  return createOnce(ctx, place, read, async (id) => {
+    const property = await onGround(ctx, clubId, async (ground) => {
       checkNewProperty(ground, fields);
       const now = ctx.nowIso();
       const propertyOf = (meshId: number): Property => ({
@@ -340,8 +341,11 @@ export async function createProperty(
         propertyFailure,
       );
       return propertyOf(meshId);
-    }),
-  );
+    });
+    // property_saved: the club's first property line only (a create, or a redrawn line).
+    await emitFirstInClub(ctx, 'property_saved', actor, clubId, property.createdAt);
+    return property;
+  });
 }
 
 /** A rename, a redrawn line, a typed acreage (null: back to the line's) or (in)active. */
@@ -376,7 +380,11 @@ export async function updateProperty(
     }
     const item = await get(ctx, keys.inClub(clubId, 'property', id));
     if (!item) throw notFound();
-    return fromItem(PropertySchema, item);
+    const property = fromItem(PropertySchema, item);
+    if (fields.boundary !== undefined) {
+      await emitFirstInClub(ctx, 'property_saved', actor, clubId, property.updatedAt);
+    }
+    return property;
   });
 }
 

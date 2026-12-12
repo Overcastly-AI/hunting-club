@@ -22,6 +22,7 @@ import { CHANNEL_KEY_BYTES, INVITE_TOKEN_BYTES } from '@huntclub/shared';
 import { ATTR, type Key } from './items';
 import { NO_OPERATORS, type OperatorSubs } from './operators';
 import type { PackFileStore } from './packFiles';
+import type { ProductEventsOptions, ProductEventsRuntime } from './productEvents';
 
 export interface ClubDataOptions {
   /** Create with `DynamoDBDocumentClient.from(client, DOCUMENT_CLIENT_OPTIONS)`. */
@@ -42,6 +43,8 @@ export interface ClubDataOptions {
   operators?: OperatorSubs;
   /** A new rate-limit salt (rateKey.ts; 32 random bytes); injectable for tests. Never log it. */
   newRateSalt?: () => Uint8Array;
+  /** Product events (productEvents.ts). Absent: none are recorded (Lambdas that keep none). */
+  events?: ProductEventsOptions;
 }
 
 /** Marshalling options club-data relies on (optional fields are left out, never null). */
@@ -59,6 +62,7 @@ export interface Ctx {
   newChannelKey(): Uint8Array<ArrayBuffer>;
   readonly packFiles?: PackFileStore;
   readonly operators: OperatorSubs;
+  readonly events?: ProductEventsRuntime;
 }
 
 export function createCtx(options: ClubDataOptions): Ctx {
@@ -74,6 +78,16 @@ export function createCtx(options: ClubDataOptions): Ctx {
     newChannelKey: options.newChannelKey ?? (() => Uint8Array.from(randomBytes(CHANNEL_KEY_BYTES))),
     ...(options.packFiles ? { packFiles: options.packFiles } : {}),
     operators: options.operators ?? NO_OPERATORS,
+    // What this container has recorded already (productEvents.ts): one write per account and day.
+    ...(options.events
+      ? {
+          events: {
+            ...options.events,
+            accounts: new Map(),
+            activeDays: { day: '', seen: new Set() },
+          },
+        }
+      : {}),
   };
 }
 

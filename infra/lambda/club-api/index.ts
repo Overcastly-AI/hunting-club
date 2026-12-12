@@ -2,6 +2,7 @@
 // sets (API_ENV); the handler itself lives in @huntclub/api.
 import {
   clubDataForTable,
+  cognitoProfiles,
   cognitoUsers,
   cognitoVerifier,
   connectStripe,
@@ -11,7 +12,6 @@ import {
   mapPackFileStore,
   mapPackStarter,
   missingEnv,
-  operatorSubsFromParameter,
   parseStripePrices,
   readSecureParameter,
   type FunctionUrlEvent,
@@ -20,6 +20,7 @@ import { type EntitlementSigner, entitlementSigner } from '@huntclub/shared/enti
 import { promised } from '@huntclub/shared';
 import { ADMIN_PATH, CHECKOUT_RETURN_PATHS } from '@huntclub/shared/app';
 import { API_ENV, CLUB_API_SECRETS, secretParameterEnvVar } from '../../config/types';
+import { clubDataSettings } from '../clubDataSettings';
 
 const STRIPE_KEY_PARAM = secretParameterEnvVar('stripeApiKey');
 const ENTITLEMENT_KEY_PARAM = secretParameterEnvVar('entitlementSigningKey');
@@ -42,19 +43,23 @@ const run = lazyHandler(() =>
     const webOrigin = env(API_ENV.webOrigin);
     let stripe: ReturnType<typeof connectStripe> | undefined;
     let signer: Promise<EntitlementSigner> | undefined;
+    const userPoolId = env(API_ENV.userPoolId);
+    // Deleting a pack, its property or its club removes its files under packs/. The operator
+    // allow-list and the product events' settings are read from SSM on first use and cached per
+    // container; an account's email and creation date come from the user pool (AdminGetUser).
+    const data = clubDataForTable(env(API_ENV.tableName), {
+      packFiles: mapPackFileStore(env(API_ENV.mapPackBucket)),
+      ...clubDataSettings(cognitoProfiles(userPoolId)),
+    });
     return createClubApi({
-      // Deleting a pack, its property or its club removes its files under packs/.
-      // The operator allow-list is read from SSM on first use and cached per container.
-      data: clubDataForTable(env(API_ENV.tableName), {
-        packFiles: mapPackFileStore(env(API_ENV.mapPackBucket)),
-        operators: operatorSubsFromParameter(env(API_ENV.operatorSubsParam)),
-      }),
+      data,
+      recordActivity: data.recordActivity,
       verifier: cognitoVerifier({
-        userPoolId: env(API_ENV.userPoolId),
+        userPoolId,
         clientIds: env(API_ENV.userPoolClientIds).split(','),
       }),
       // Delete account: the sign-in goes after the account's club data (AdminDeleteUser only).
-      users: cognitoUsers(env(API_ENV.userPoolId)),
+      users: cognitoUsers(userPoolId),
       // The Stripe key is read only when an admin starts Checkout.
       stripe: async () =>
         (stripe ??= connectStripe(await readSecureParameter(env(STRIPE_KEY_PARAM)))).api,

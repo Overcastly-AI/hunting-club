@@ -17,6 +17,20 @@ import { GEOCODE_HEADERS, geocodeAddress } from '../geocode';
 import type { Route } from '../router';
 import { type Ctx, route } from './context';
 
+type BuildPayload = Parameters<NonNullable<Ctx['deps']['startMapPackBuild']>>[0];
+
+/** Starts the background build for the requesting admin, freeing the club again if it cannot start. */
+async function launchBuild(data: ClubData, c: Ctx, build: Omit<BuildPayload, 'requestedBy'>) {
+  const requestedBy = c.actor.kind === 'user' ? c.actor.userId : undefined;
+  try {
+    await c.deps.startMapPackBuild?.({ ...build, ...(requestedBy ? { requestedBy } : {}) });
+  } catch (error) {
+    // Free the club again; the pack shows why.
+    await data.failMapPack(SERVICE, build.clubId, build.packId, 'the build could not be started');
+    throw error;
+  }
+}
+
 /** Admin: build a map pack of one of the club's properties (one basemap) in the background. */
 async function requestMapPack(
   data: ClubData,
@@ -54,13 +68,7 @@ async function requestMapPack(
     },
     { id: (c.deps.newId ?? randomUUID)() },
   );
-  try {
-    await c.deps.startMapPackBuild({ clubId: club.id, packId: pack.id, bounds, ...build });
-  } catch (error) {
-    // Free the club again; the pack shows why.
-    await data.failMapPack(SERVICE, club.id, pack.id, 'the build could not be started');
-    throw error;
-  }
+  await launchBuild(data, c, { clubId: club.id, packId: pack.id, bounds, ...build });
   return { packId: pack.id, tiles: estimate.tiles, bytes: estimate.bytes };
 }
 

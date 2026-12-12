@@ -101,6 +101,18 @@ it('fetches every tile of the property, writes a PMTiles archive and marks the p
   expect(await w.data.listMapPacks(w.as('max'), oak())).toEqual([pack]);
 });
 
+it('records map_pack_built for the admin who asked for it (the API passes them on)', async () => {
+  const job = await startBuild({ basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 });
+  const pack = await buildMapPack({ ...job, requestedBy: w.user('ada') }, deps());
+  const built = (await w.eventItemsOf('ada')).filter((e) => e.event === 'map_pack_built');
+  expect(built).toEqual([
+    expect.objectContaining({
+      clubId: oak(),
+      sizeBytes: pack?.status === 'ready' && pack.sizeBytes,
+    }),
+  ]);
+});
+
 it('puts the contours and public land the hosted archives have over the property beside the pack', async () => {
   const stored = new Map<string, Buffer>();
   const job = await startBuild({ basemap: 'aerial', bounds: BOUNDS, minZoom: 12, maxZoom: 13 });

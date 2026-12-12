@@ -1,6 +1,7 @@
 /** Production clients, built once per container by the Lambda entry points in infra/. */
 import {
   AdminDeleteUserCommand,
+  AdminGetUserCommand,
   CognitoIdentityProviderClient,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
@@ -11,7 +12,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import type { PackFileStore } from '@huntclub/club-data';
+import type { PackFileStore, UserProfile } from '@huntclub/club-data';
 import Stripe from 'stripe';
 import { MAP_PACK_OBJECT, type MapPackBuild } from '@huntclub/shared';
 import { fetchRangeReader, type RangeReader } from '@huntclub/pmtiles';
@@ -41,6 +42,30 @@ export function cognitoUsers(
         if (!(error instanceof UserNotFoundException)) throw error;
       }
     },
+  };
+}
+
+/**
+ * An account as product events need it (club-data productEvents.ts): its email, read only to know
+ * whether it is an internal test account and never kept, and when the user pool made it; null once
+ * it is deleted. AdminGetUser only (the club API's grant), by the account's sub.
+ */
+export function cognitoProfiles(
+  userPoolId: string,
+  cognito: Pick<CognitoIdentityProviderClient, 'send'> = new CognitoIdentityProviderClient({}),
+): (userId: string) => Promise<UserProfile | null> {
+  return async (userId) => {
+    try {
+      const out = await cognito.send(
+        new AdminGetUserCommand({ UserPoolId: userPoolId, Username: userId }),
+      );
+      const email = out.UserAttributes?.find((a) => a.Name === 'email')?.Value;
+      const createdAt = (out.UserCreateDate ?? new Date()).toISOString();
+      return email ? { email, createdAt } : { createdAt };
+    } catch (error) {
+      if (error instanceof UserNotFoundException) return null;
+      throw error;
+    }
   };
 }
 
