@@ -5,6 +5,7 @@
  * site-forms Lambda uses, sends it as JSON to the Lambda's Function URL, and shows what happened.
  * Nothing is sent anywhere else, and nothing is logged.
  */
+import { BETA_ANCHOR } from '@huntclub/shared/app';
 import {
   fieldProblems,
   SITE_FORM_COPY,
@@ -131,6 +132,26 @@ export function setUpForm(form: HTMLFormElement, fetch: FormFetch): () => Promis
     void submit();
   });
   return submit;
+}
+
+/**
+ * Every "Join the iPhone beta" and "Get club early access" lands in the beta list's email field
+ * (`#beta` on the download page: the browser scrolls there and puts the cursor in it). This
+ * answers "I am a" when the link's query says (`?role=club_admin`). Reads the URL only.
+ */
+export function presetBetaForm(doc: Document, href: string): void {
+  const url = new URL(href);
+  if (url.hash !== `#${BETA_ANCHOR}`) return;
+  const form = doc
+    .getElementById(BETA_ANCHOR)
+    ?.closest<HTMLFormElement>(`form[${FORM_KIND_ATTR}="waitlist"]`);
+  if (!form) return;
+  const radios = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+  for (const [name, value] of url.searchParams) {
+    // Compared here, never put into a selector: the query is whatever the link says.
+    const radio = radios.find((r) => r.name === name && r.value === value);
+    if (radio) radio.checked = true;
+  }
 }
 
 /** Wires every site form on the page. */

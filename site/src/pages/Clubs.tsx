@@ -5,8 +5,8 @@ import {
   LOCATION_POLICY_LABELS,
   LOCATION_SHARING_TITLE,
 } from '@huntclub/shared';
-import { Actions, Band, LinkButton, PageHead, Rows, SectionHead, Steps } from '../layout';
-import { CLUB_PRICE_LINE, PAGE_PATHS, START_A_CLUB } from '../routes';
+import { Actions, Band, Cta, LinkButton, PageHead, Rows, SectionHead, Steps } from '../layout';
+import { CLUB_PRICE_LINE, PAGE_PATHS } from '../routes';
 
 const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
 
@@ -72,7 +72,7 @@ export function Clubs() {
         title="Retire the paper sign-in sheet."
         lede="See who is in which stand, who is overdue and where the club hunts, even with no cell service."
       >
-        <LinkButton link={START_A_CLUB} />
+        <Cta to="club" />
         <LinkButton link={SEE_PRICING} variant="outline" />
       </PageHead>
 
@@ -101,7 +101,7 @@ export function Clubs() {
             lede={`One price per club: ${CLUB_PRICE_LINE}, with a ${CLUB_PRICING.trialDays}-day free trial. Members join free.`}
           />
           <Actions>
-            <LinkButton link={START_A_CLUB} variant="secondary" />
+            <Cta to="club" variant="secondary" />
             <LinkButton link={SEE_PRICING} variant="outline" />
           </Actions>
           <p className="text-small text-muted-foreground">{CLUB_PRICING.terms}</p>

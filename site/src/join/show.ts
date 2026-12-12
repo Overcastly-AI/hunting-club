@@ -1,9 +1,15 @@
 import { appJoinUrl, classifyJoinFragment, joinClubName } from '@huntclub/mesh/join-kind';
 import { qrSvg } from '@huntclub/shared/qr';
-import { JOIN_HOOKS, JOIN_QR_LABEL, joinClubHeading, type JoinState } from './states';
+import {
+  JOIN_HEADINGS,
+  JOIN_HOOKS,
+  JOIN_QR_LABEL,
+  joinClubHeading,
+  type JoinState,
+} from './states';
 
 /** Which state a page URL's fragment puts the /join page in: no invite at all is invalid too. */
-export function joinStateOf(hash: string): JoinState {
+export function joinStateOf(hash: string): Exclude<JoinState, 'generic'> {
   return classifyJoinFragment(hash)?.kind ?? 'invalid';
 }
 
@@ -12,7 +18,7 @@ export function joinStateOf(hash: string): JoinState {
  * draws the QR code for a phone camera (main.ts runs it again whenever the fragment changes). Reads the URL only; never sends or logs it (the
  * fragment holds the radio channel key).
  */
-export function showInvite(doc: Document, href: string): JoinState {
+export function showInvite(doc: Document, href: string): Exclude<JoinState, 'generic'> {
   const hashAt = href.indexOf('#');
   const hash = hashAt < 0 ? '' : href.slice(hashAt);
   const state = joinStateOf(hash);
@@ -20,11 +26,9 @@ export function showInvite(doc: Document, href: string): JoinState {
     el.hidden = !(el.getAttribute(JOIN_HOOKS.state) ?? '').split(' ').includes(state);
   }
   const clubName = state === 'club' ? joinClubName(hash) : null;
-  for (const el of doc.querySelectorAll<HTMLElement>(`[${JOIN_HOOKS.clubName}]`)) {
-    // The prerendered words are kept the first time, so a later hash change can restore them.
-    el.dataset.joinDefault ??= el.textContent ?? '';
+  for (const el of doc.querySelectorAll<HTMLElement>(`[${JOIN_HOOKS.heading}]`)) {
     // textContent, never innerHTML: the name comes from the link and is shown as plain text.
-    el.textContent = clubName ? joinClubHeading(clubName) : el.dataset.joinDefault;
+    el.textContent = clubName ? joinClubHeading(clubName) : JOIN_HEADINGS[state];
   }
   const app = appJoinUrl(hash);
   for (const link of doc.querySelectorAll<HTMLAnchorElement>(`[${JOIN_HOOKS.open}]`)) {
