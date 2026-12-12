@@ -1,5 +1,6 @@
 // Stripe webhook Lambda (Function URL). Reads its two secrets from SSM once per
-// container; the handler itself lives in @huntclub/api. Never logs bodies or secrets.
+// container, and the product events' settings (its billing events); the handler itself lives in
+// @huntclub/api. Never logs bodies or secrets.
 import {
   clubDataForTable,
   connectStripe,
@@ -18,6 +19,7 @@ import {
   type SecretKey,
   secretParameterEnvVar,
 } from '../../config/types';
+import { clubDataSettings } from '../clubDataSettings';
 
 const REQUIRED_ENV = [
   API_ENV.envName,
@@ -36,7 +38,7 @@ const run = lazyHandler(async () => {
   ]);
   const stripe = connectStripe(apiKey);
   return createStripeWebhook({
-    data: clubDataForTable(process.env[API_ENV.tableName] ?? ''),
+    data: clubDataForTable(process.env[API_ENV.tableName] ?? '', clubDataSettings()),
     verify: stripe.verifier(webhookSecret),
     stripe: stripe.api,
     // The same Price config as Checkout: a subscription's plan comes from its price.

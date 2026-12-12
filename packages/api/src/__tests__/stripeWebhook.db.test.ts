@@ -4,23 +4,21 @@ import { CLUB_STANDARD_PLAN_ID, SERVICE, userActor } from '@huntclub/club-data';
 import { World, expectCode, profile } from '@huntclub/club-data/testing';
 import type Stripe from 'stripe';
 import { STRIPE_METADATA } from '../billing';
-import { connectStripe } from '../clients';
-import type { Handler } from '../http';
-import { createStripeWebhook } from '../stripeWebhook';
 import { urlEvent } from '../testing/requests';
 import {
   fakeStripeApi,
   TEST_PERIOD_END,
   TEST_STRIPE_PRICES,
-  TEST_WEBHOOK_SECRET,
   testItems,
   testSubscription,
+  testWebhook,
   webhookDelivery,
 } from '../testing/stripe';
 import { loggedEvents, spiedLines } from '../testing/logs';
 
 let w: World;
-let webhook: Handler;
+let webhook: ReturnType<typeof testWebhook>['handler'];
+let send: ReturnType<typeof testWebhook>['send'];
 
 const subscriptions = new Map<string, Stripe.Subscription>();
 const fakeApi = fakeStripeApi(subscriptions);
@@ -31,20 +29,11 @@ const PRICE = TEST_STRIPE_PRICES[CLUB_STANDARD_PLAN_ID];
 const subscription = (id: string, overrides: Record<string, unknown> = {}) =>
   testSubscription(id, oak(), overrides);
 
-async function send(event: ReturnType<typeof webhookDelivery>) {
-  const res = await webhook(event);
-  return { status: res.statusCode, body: JSON.parse(res.body) as Record<string, unknown> };
-}
 const oakStatus = async () => (await w.data.getSubscription(SERVICE, oak()))?.status;
 
 beforeAll(async () => {
   w = await World.seedTwoClubs();
-  webhook = createStripeWebhook({
-    data: w.data,
-    verify: connectStripe('sk_test_dummy').verifier(TEST_WEBHOOK_SECRET),
-    stripe: fakeApi,
-    prices: TEST_STRIPE_PRICES,
-  });
+  ({ handler: webhook, send } = testWebhook(w.data, fakeApi));
   // Oak Ridge's subscription as World created it (sub_<club>).
   subscriptions.set(`sub_${oak()}`, subscription(`sub_${oak()}`, { status: 'past_due' }));
 });

@@ -8,6 +8,7 @@ import {
   PRODUCT_EVENT_SCHEMAS,
   type ProductEventName,
   productEventFields,
+  SERVICE_EVENT_NAMES,
 } from '../productEvents';
 
 /** Each event's own fields beyond the common ones: the allow-list, written out on purpose. */
@@ -21,7 +22,22 @@ const EXTRAS: Record<ProductEventName, readonly string[]> = {
   member_removed: ['by'],
   map_pack_built: ['sizeBytes'],
   club_active_day: [],
+  checkout_started: ['source', 'interval'],
+  trial_started: ['interval'],
+  subscription_activated: ['interval'],
+  subscription_renewed: ['interval'],
+  payment_failed: ['interval', 'attempt'],
+  subscription_canceled: ['interval', 'reason'],
 };
+
+/** The service's (Stripe's billing) events: no account acted, so no userHash. */
+const SERVICE: readonly ProductEventName[] = [
+  'trial_started',
+  'subscription_activated',
+  'subscription_renewed',
+  'payment_failed',
+  'subscription_canceled',
+];
 
 /** Personal data no event may ever name: an email, a name, a position, a key or a token. */
 const PERSONAL = /email|name|^lat|^lon|lng|coord|position|key|token|secret|^ip$|userId/i;
@@ -37,9 +53,12 @@ const common = {
 describe('product event allow-lists', () => {
   it('lists every event, each with exactly the common fields and its own extras', () => {
     expect([...PRODUCT_EVENT_NAMES].sort()).toEqual(Object.keys(EXTRAS).sort());
+    expect([...SERVICE_EVENT_NAMES].sort()).toEqual([...SERVICE].sort());
     for (const event of PRODUCT_EVENT_NAMES) {
       const common = PRODUCT_EVENT_COMMON_FIELDS.filter(
-        (f) => f !== 'clubId' || event !== 'account_created',
+        (f) =>
+          (f !== 'clubId' || event !== 'account_created') &&
+          (f !== 'userHash' || !SERVICE.includes(event)),
       );
       expect(productEventFields(event).sort()).toEqual([...common, ...EXTRAS[event]].sort());
     }
@@ -97,6 +116,49 @@ describe('product event schemas', () => {
         clubId: CLUB,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('billing events (product order items 3 and 4)', () => {
+  const billing = { ts: common.ts, internal: true, livemode: false, clubId: CLUB };
+
+  it('takes each service event without a userHash, and refuses one with it', () => {
+    const events = [
+      { ...billing, event: 'trial_started', interval: 'year' },
+      { ...billing, event: 'subscription_activated', interval: 'month' },
+      { ...billing, event: 'subscription_renewed' },
+      { ...billing, event: 'payment_failed', interval: 'year', attempt: 2 },
+      { ...billing, event: 'subscription_canceled', reason: 'payment_failed' },
+    ];
+    for (const record of events) {
+      const schema = PRODUCT_EVENT_SCHEMAS[record.event as ProductEventName];
+      expect(schema.parse(record)).toEqual(record);
+      expect(schema.safeParse({ ...record, userHash: HASH }).success).toBe(false);
+    }
+  });
+
+  it("refuses a cancel reason Stripe never gives, and a failed try that isn't a count", () => {
+    const canceled = { ...billing, event: 'subscription_canceled', reason: 'unhappy' };
+    expect(PRODUCT_EVENT_SCHEMAS.subscription_canceled.safeParse(canceled).success).toBe(false);
+    const failed = { ...billing, event: 'payment_failed', attempt: -1 };
+    expect(PRODUCT_EVENT_SCHEMAS.payment_failed.safeParse(failed).success).toBe(false);
+  });
+
+  it('checkout_started: the admin’s, with a well-formed source only', () => {
+    const started = {
+      ...common,
+      clubId: CLUB,
+      event: 'checkout_started',
+      source: 'pricing_cta',
+      interval: 'year',
+      livemode: false,
+    };
+    expect(PRODUCT_EVENT_SCHEMAS.checkout_started.parse(started)).toEqual(started);
+    for (const source of ['', 'Pricing', 'a'.repeat(41), 'cta?x=1']) {
+      expect(PRODUCT_EVENT_SCHEMAS.checkout_started.safeParse({ ...started, source }).success).toBe(
+        false,
+      );
+    }
   });
 });
 

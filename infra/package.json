@@ -11,7 +11,8 @@
     "smoke": "node ../scripts/run-ts.mjs bin/smoke.ts",
     "lighthouse": "node ../scripts/run-ts.mjs bin/lighthouse.ts",
     "contours": "node ../scripts/run-ts.mjs bin/contours.ts",
-    "public-land": "node ../scripts/run-ts.mjs bin/public-land.ts"
+    "public-land": "node ../scripts/run-ts.mjs bin/public-land.ts",
+    "backfill-billing": "node ../scripts/run-ts.mjs bin/backfill-billing.ts"
   },
   "dependencies": {
     "@huntclub/api": "*",

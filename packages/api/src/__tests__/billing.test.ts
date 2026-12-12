@@ -5,12 +5,13 @@
 import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
 import type Stripe from 'stripe';
 import {
+  eventTarget,
   HANDLED_EVENT_TYPES,
   parseStripePrices,
   planForPrice,
   STRIPE_METADATA,
+  type StripeApi,
   stripeApi,
-  subscriptionIdForEvent,
   subscriptionState,
 } from '../billing';
 import { fakeStripeApi, TEST_STRIPE_PRICES, testSubscriptionItem } from '../testing/stripe';
@@ -21,7 +22,12 @@ describe('stripeApi (the Stripe SDK behind StripeApi)', () => {
   const sdk = {
     subscriptions: { retrieve: echo('subscription') },
     checkout: { sessions: { retrieve: echo('checkout'), create: echo('checkout') } },
-    invoices: { retrieve: echo('invoice') },
+    invoices: {
+      retrieve: echo('invoice'),
+      list: jest.fn((params: unknown) => ({
+        autoPagingToArray: async (opts: unknown) => [{ resource: 'invoices', params, opts }],
+      })),
+    },
     billingPortal: { sessions: { create: echo('portal') } },
   };
   const api = stripeApi(sdk as unknown as Stripe);
@@ -36,6 +42,16 @@ describe('stripeApi (the Stripe SDK behind StripeApi)', () => {
       arg: 'cs_1',
     });
     expect(await api.retrieveInvoice('in_1')).toEqual({ resource: 'invoice', arg: 'in_1' });
+  });
+
+  it("lists a subscription's paid invoices, every page", async () => {
+    expect(await api.listPaidInvoices('sub_1')).toEqual([
+      {
+        resource: 'invoices',
+        params: { subscription: 'sub_1', status: 'paid', limit: 100 },
+        opts: { limit: 1000 },
+      },
+    ]);
   });
 
   it('creates Checkout and portal sessions with the params as given', async () => {
@@ -53,6 +69,11 @@ describe('stripeApi (the Stripe SDK behind StripeApi)', () => {
 
 const related = (id?: string) => ({ ...(id ? { id } : {}), type: 'subscription' });
 const eventFor = (type: string, id?: string) => ({ type, related_object: related(id) });
+/** The subscription an event leads to (eventTarget's id). */
+const subscriptionIdForEvent = async (
+  stripe: StripeApi,
+  event: Parameters<typeof eventTarget>[1],
+) => (await eventTarget(stripe, event))?.subscriptionId;
 let api: ReturnType<typeof fakeStripeApi>;
 beforeEach(() => {
   api = fakeStripeApi();
@@ -210,6 +231,34 @@ describe('subscriptionState: renewal, test mode and whose it is', () => {
 
   it('ignores subscriptions without our club metadata', () => {
     expect(state({ metadata: {} })).toBe('not_ours');
+  });
+});
+
+describe('subscriptionState: lifecycle fields (product order item 4)', () => {
+  it("keeps Stripe's trial and cancel times, and a reason it knows", () => {
+    expect(
+      state({
+        trial_start: 100,
+        trial_end: 300,
+        canceled_at: 250,
+        cancellation_details: { reason: 'cancellation_requested' },
+      }),
+    ).toMatchObject({
+      trialStartedAt: new Date(100_000).toISOString(),
+      trialEndsAt: new Date(300_000).toISOString(),
+      canceledAt: new Date(250_000).toISOString(),
+      cancelReason: 'cancellation_requested',
+    });
+  });
+
+  it('leaves out what Stripe has none of, and a reason it does not know', () => {
+    const none = state({
+      trial_start: null,
+      canceled_at: null,
+      cancellation_details: { reason: 'a_new_reason' },
+    });
+    expect(none).toMatchObject({ trialStartedAt: undefined, canceledAt: undefined });
+    expect(none).toMatchObject({ cancelReason: undefined, trialEndsAt: undefined });
   });
 });
 

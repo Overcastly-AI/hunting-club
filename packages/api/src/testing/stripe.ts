@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
 import type { StripePrices } from '@huntclub/shared';
 import Stripe from 'stripe';
+import type { ClubData } from '@huntclub/club-data';
 import { type CheckoutConfig, STRIPE_METADATA, type StripeApi } from '../billing';
+import { connectStripe } from '../clients';
+import { createStripeWebhook } from '../stripeWebhook';
 import { urlEvent } from './requests';
 
 /** Stripe Price ids per plan and interval for tests (Checkout and the webhook share them). */
@@ -46,10 +49,40 @@ export function testSubscription(
 }
 
 /**
- * A Stripe API with no network: subscriptions come from `subscriptions` (a missing one fails,
- * as Stripe being down would); a Checkout Session or invoice `<id>` belongs to `sub_for_<id>`.
+ * A Stripe invoice `id` of subscription `subscriptionId` as Stripe returns it: paid by default
+ * (money taken, a new period), with `overrides` (e.g. amount_paid 0 for a trial's invoice).
  */
-export function fakeStripeApi(subscriptions = new Map<string, Stripe.Subscription>()) {
+export function testInvoice(
+  id: string,
+  subscriptionId: string,
+  overrides: Record<string, unknown> = {},
+): Stripe.Invoice {
+  return {
+    id,
+    status: 'paid',
+    amount_paid: 6000,
+    attempt_count: 1,
+    billing_reason: 'subscription_cycle',
+    created: TEST_PERIOD_END - 400 * 86_400,
+    status_transitions: { paid_at: TEST_PERIOD_END - 365 * 86_400 },
+    parent: { subscription_details: { subscription: subscriptionId } },
+    ...overrides,
+  } as unknown as Stripe.Invoice;
+}
+
+/** The Checkout Session test Checkouts make (test mode). */
+export const TEST_CHECKOUT_SESSION = { id: 'cs_test_1', url: 'https://checkout.stripe.test/s' };
+
+/**
+ * A Stripe API with no network: subscriptions come from `subscriptions` (a missing one fails,
+ * as Stripe being down would); invoices from `invoices`, else invoice `<id>` (like a Checkout
+ * Session `<id>`) belongs to `sub_for_<id>`.
+ */
+export function fakeStripeApi(
+  subscriptions = new Map<string, Stripe.Subscription>(),
+  invoices = new Map<string, Stripe.Invoice>(),
+) {
+  const invoice = (id: string) => invoices.get(id) ?? testInvoice(id, `sub_for_${id}`);
   return {
     retrieveSubscription: jest.fn(async (id: string) => {
       const sub = subscriptions.get(id);
@@ -60,16 +93,16 @@ export function fakeStripeApi(subscriptions = new Map<string, Stripe.Subscriptio
       async (id: string) =>
         ({ id, subscription: `sub_for_${id}` }) as unknown as Stripe.Checkout.Session,
     ),
-    retrieveInvoice: jest.fn(
-      async (id: string) =>
-        ({
-          id,
-          parent: { subscription_details: { subscription: `sub_for_${id}` } },
-        }) as unknown as Stripe.Invoice,
+    retrieveInvoice: jest.fn(async (id: string) => invoice(id)),
+    listPaidInvoices: jest.fn(async (subscriptionId: string) =>
+      [...invoices.values()].filter(
+        (i) =>
+          i.status === 'paid' && i.parent?.subscription_details?.subscription === subscriptionId,
+      ),
     ),
     createCheckoutSession: jest.fn(
       async (_params: Stripe.Checkout.SessionCreateParams) =>
-        ({ url: 'https://checkout.stripe.test/s' }) as Stripe.Checkout.Session,
+        ({ ...TEST_CHECKOUT_SESSION, livemode: false }) as Stripe.Checkout.Session,
     ),
     createPortalSession: jest.fn(
       async (_params: Stripe.BillingPortal.SessionCreateParams) =>
@@ -113,3 +146,21 @@ export const TEST_CHECKOUT_CONFIG: CheckoutConfig = {
   cancelUrl: 'https://web.test/checkout/cancel',
   portalReturnUrl: 'https://web.test/app/#/billing',
 };
+
+/**
+ * The webhook over `data` and a stand-in Stripe, verifying with Stripe's own code: the handler,
+ * and `send`, which answers a delivery's status and parsed body.
+ */
+export function testWebhook(data: ClubData, stripe: StripeApi) {
+  const handler = createStripeWebhook({
+    data,
+    verify: connectStripe('sk_test_dummy').verifier(TEST_WEBHOOK_SECRET),
+    stripe,
+    prices: TEST_STRIPE_PRICES,
+  });
+  const send = async (event: ReturnType<typeof webhookDelivery>) => {
+    const res = await handler(event);
+    return { status: res.statusCode, body: JSON.parse(res.body) as Record<string, unknown> };
+  };
+  return { handler, send };
+}

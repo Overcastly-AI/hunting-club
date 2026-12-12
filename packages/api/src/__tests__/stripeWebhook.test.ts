@@ -135,6 +135,26 @@ describe('what reaches club-data', () => {
   );
 });
 
+describe('what reaches club-data: the lifecycle (product order item 4)', () => {
+  it('hands it the payment an invoice event reports, with the lifecycle fields', async () => {
+    subscriptions.set(
+      `sub_for_in_1`,
+      testSubscription('sub_for_in_1', CLUB, { trial_start: 100, trial_end: 200 }),
+    );
+    await send(webhookDelivery('v1.invoice.paid', 'in_1', { id: 'evt_paid' }));
+    expect(applyStripeEvent).toHaveBeenCalledWith(
+      SERVICE,
+      expect.objectContaining({
+        eventId: 'evt_paid',
+        stripeSubscriptionId: 'sub_for_in_1',
+        trialStartedAt: new Date(100_000).toISOString(),
+        trialEndsAt: new Date(200_000).toISOString(),
+        payment: expect.objectContaining({ invoiceId: 'in_1', outcome: 'paid', renewal: true }),
+      }),
+    );
+  });
+});
+
 describe('retry or not (Stripe retries any non-2xx for up to 3 days)', () => {
   it('acknowledges a refusal retrying cannot fix (200 rejected, with its code)', async () => {
     applyStripeEvent.mockRejectedValueOnce(new ClubDataError('conflict', 'another club'));

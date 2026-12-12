@@ -89,11 +89,23 @@ export type AdminPagePath = keyof typeof ADMIN_PAGES;
 export const adminPageHash = (path: AdminPagePath) => `#/${path}`;
 
 /**
- * The club admin on an environment's web domain, opened on `page` (else its home), for a link
- * from outside it (the app's Club tab).
+ * The admin link's query parameter naming where a Checkout was started from (checkoutSource.ts).
+ * Here, not there: app.config.ts loads this file in plain Node, so it imports nothing.
  */
-export function adminUrl(env: keyof typeof WEB_DOMAINS, page?: AdminPagePath): string {
-  return `${webOrigin(env)}${ADMIN_PATH}${page ? adminPageHash(page) : ''}`;
+export const CHECKOUT_SOURCE_PARAM = 'src';
+
+/**
+ * The club admin on an environment's web domain, opened on `page` (else its home), for a link
+ * from outside it (the app's Club tab). `source` tags a Checkout started from it (`?src=`,
+ * checkoutSource.ts).
+ */
+export function adminUrl(
+  env: keyof typeof WEB_DOMAINS,
+  page?: AdminPagePath,
+  source?: string,
+): string {
+  const query = source ? `?${CHECKOUT_SOURCE_PARAM}=${encodeURIComponent(source)}` : '';
+  return `${webOrigin(env)}${ADMIN_PATH}${query}${page ? adminPageHash(page) : ''}`;
 }
 
 /**

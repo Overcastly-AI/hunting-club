@@ -125,10 +125,11 @@ export const RATE_SALT_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:PutItem'];
 export const RATE_SALT_LEADING_KEYS = Object.values(RATE_SALT_PREFIXES).map((p) => `${p}*`);
 
 /**
- * The map-pack builder's one product event (map_pack_built, club-data productEvents.ts): a
- * conditional PutItem, only in the events' day partitions.
+ * The product events the map-pack builder (map_pack_built) and the Stripe webhook (the billing
+ * events) record, club-data productEvents.ts: a conditional PutItem, only in the events' day
+ * partitions.
  */
-export const PRODUCT_EVENT_BUILDER_ACTIONS = ['dynamodb:PutItem'];
+export const PRODUCT_EVENT_DAY_ACTIONS = ['dynamodb:PutItem'];
 export const PRODUCT_EVENT_DAY_LEADING_KEYS = [`${PRODUCT_EVENT_PREFIXES.day}*`];
 
 /** Partition keys of the visit counts: the site-forms Lambda adds to them, nothing else. */
@@ -262,7 +263,7 @@ export class ApiStack extends Stack {
     // conditional put of the event in its day's partition.
     grantSecretReads(builder, config, MAP_PACK_BUILDER_SECRETS);
     for (const key of CLUB_DATA_CONFIG) grantConfigRead(builder, config, key);
-    allowPartitions(builder, table, PRODUCT_EVENT_BUILDER_ACTIONS, PRODUCT_EVENT_DAY_LEADING_KEYS);
+    allowPartitions(builder, table, PRODUCT_EVENT_DAY_ACTIONS, PRODUCT_EVENT_DAY_LEADING_KEYS);
     return builder;
   }
 
@@ -317,12 +318,17 @@ export class ApiStack extends Stack {
         ...tableEnvironment(config, table),
         [API_ENV.stripePrices]: stripePrices,
         ...secretEnvironment(config, STRIPE_WEBHOOK_SECRETS),
+        ...configEnvironment(config, CLUB_DATA_CONFIG),
       },
     });
     grantSecretReads(webhook, config, STRIPE_WEBHOOK_SECRETS);
+    // The internal accounts (and operators) for its billing events' internal flag.
+    for (const key of CLUB_DATA_CONFIG) grantConfigRead(webhook, config, key);
     // Only items whose partition key starts with a billing prefix (subscriptions, processed
     // Stripe events).
     allowPartitions(webhook, table, STRIPE_WEBHOOK_TABLE_ACTIONS, BILLING_LEADING_KEYS);
+    // Its billing events (product order item 4), in the same transaction as the subscription.
+    allowPartitions(webhook, table, PRODUCT_EVENT_DAY_ACTIONS, PRODUCT_EVENT_DAY_LEADING_KEYS);
     return webhook;
   }
 

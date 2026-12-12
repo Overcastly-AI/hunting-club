@@ -1,5 +1,5 @@
 /**
- * Product events (product order items 1, 2 and 5): the one writer of the events in
+ * Product events (product order items 1 to 5): the one writer of the events in
  * @huntclub/shared/productEvents, into the shared club table (PRODUCT_EVENT_PREFIXES), each deleted
  * by DynamoDB TTL PRODUCT_EVENT_RETENTION_MS after it happened. The repositories call emitEvent
  * where each action happens; the club API calls recordActivity (accountEvents.ts) after every authenticated request
@@ -19,6 +19,10 @@
  *   on GSI1 under its userHash, and deleteUserEvents (accountEvents.ts) deletes them all, so nothing linkable to the
  *   account is left. Then account_created is never written again: the user pool no longer has it.
  *
+ * - The service's events (SERVICE_EVENT_SCHEMAS: Stripe's billing events) have no account: no
+ *   userHash, nothing on GSI1. club-data applyStripeEvent writes them in the same transaction as
+ *   the subscription's fields (serviceEventRows), so a Stripe event replayed adds nothing.
+ *
  * Recording an event never fails the action: any error goes to `onError` (its name only reaches
  * the logs). Nothing here logs an event, a userHash or an id.
  */
@@ -29,6 +33,8 @@ import {
   PRODUCT_EVENT_SCHEMAS,
   type ProductEventExtras,
   type ProductEventName,
+  SERVICE_EVENT_SCHEMAS,
+  type ServiceEventName,
 } from '@huntclub/shared/productEvents';
 import { utcDay } from '@huntclub/shared/siteAnalytics';
 import type { Actor } from './actor';
@@ -85,6 +91,8 @@ export interface EventInput<E extends ProductEventName> {
   scope: string;
   /** Only the club's first of its kind is counted (property_saved, stand_created). */
   firstPerClub?: boolean;
+  /** The event's own livemode (a Checkout Session's), over the club subscription's. */
+  livemode?: boolean;
   extras: ProductEventExtras<E>;
 }
 
@@ -168,6 +176,7 @@ export async function write<E extends ProductEventName>(
     ...(clubId === undefined ? {} : { clubId }),
     userHash,
     ...flags,
+    ...(input.livemode === undefined ? {} : { livemode: input.livemode }),
     ...input.extras,
   });
   const expiresAt = expiryOf(at);
@@ -222,3 +231,56 @@ export const emitFirstInClub = (
     firstPerClub: true,
     extras: {},
   });
+
+/** Where an account's userHash ends a service event's sort key: no account acted. */
+const SERVICE_ACTOR = 'service';
+
+/** One of the service's events, as applyStripeEvent describes it. */
+export interface ServiceEventInput<E extends ServiceEventName = ServiceEventName> {
+  event: E;
+  clubId: string;
+  /** When it happened (ISO), from Stripe: the same action keys the same, whatever reports it. */
+  at: string;
+  /** What makes it one action (its Stripe subscription or invoice). */
+  scope: string;
+  /** The subscription's livemode: false (test mode) makes it internal. */
+  livemode?: boolean;
+  extras: ProductEventExtras<E>;
+}
+
+/**
+ * The items of the service's events, for the caller to write (in its own transaction, each with
+ * NOT_EXISTS: one already there is that same action). Internal: the club is on the
+ * internal-accounts list or the subscription is test mode (isInternalClub; the webhook cannot read
+ * the club item, so an operator-made live club is not seen). No events wired, no key, or a failure
+ * (to onError): none, so the billing write goes ahead without them.
+ */
+export async function serviceEventRows(
+  ctx: Ctx,
+  inputs: readonly ServiceEventInput[],
+): Promise<Item[]> {
+  const { events } = ctx;
+  if (!events || inputs.length === 0) return [];
+  try {
+    if (!(await events.userKey())) return [];
+    const listed = await events.internalAccounts();
+    return inputs.map(({ event, clubId, at, scope, livemode, extras }) => {
+      const record = SERVICE_EVENT_SCHEMAS[event].parse({
+        ts: at,
+        event,
+        clubId,
+        internal: listed.has(clubId) || isInternalClub({}, { livemode }, new Set()),
+        ...(livemode === undefined ? {} : { livemode }),
+        ...extras,
+      });
+      return {
+        ...record,
+        ...keys.productEvent(utcDay(new Date(at)), event, scope, SERVICE_ACTOR),
+        [TTL_ATTRIBUTE]: expiryOf(at),
+      };
+    });
+  } catch (error) {
+    events.onError(error);
+    return [];
+  }
+}

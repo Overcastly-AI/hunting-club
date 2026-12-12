@@ -7,21 +7,42 @@ import {
   type ProductEventParameters,
 } from '@huntclub/api';
 import type { ClubDataOptions } from '@huntclub/club-data';
-import { configParameterEnvVar, secretParameterEnvVar } from '../config/types';
+import {
+  type ConfigParameterKey,
+  configParameterEnvVar,
+  type SecretKey,
+  secretParameterEnvVar,
+} from '../config/types';
+
+/** Where the parameters' names come from. */
+export interface ParameterNames {
+  secret: (key: SecretKey) => string;
+  config: (key: ConfigParameterKey) => string;
+}
 
 const env = (name: string) => process.env[name] ?? '';
 
-/** The operator list and the product events; `userProfile` where the Lambda may read accounts. */
+/** A Lambda's: from the env vars api-stack.ts sets. */
+const FROM_ENV: ParameterNames = {
+  secret: (key) => env(secretParameterEnvVar(key)),
+  config: (key) => env(configParameterEnvVar(key)),
+};
+
+/**
+ * The operator list and the product events; `userProfile` where the Lambda may read accounts.
+ * `names`: a script's own (the billing backfill), else the Lambda's env vars.
+ */
 export function clubDataSettings(
   userProfile?: ProductEventParameters['userProfile'],
+  names: ParameterNames = FROM_ENV,
 ): Pick<ClubDataOptions, 'operators' | 'events'> {
   const events = productEventsFromParameters({
-    userKeyParam: env(secretParameterEnvVar('eventUserKey')),
-    internalAccountsParam: env(configParameterEnvVar('internalAccounts')),
+    userKeyParam: names.secret('eventUserKey'),
+    internalAccountsParam: names.config('internalAccounts'),
     ...(userProfile ? { userProfile } : {}),
   });
   return {
-    operators: operatorSubsFromParameter(env(configParameterEnvVar('operatorSubs'))),
+    operators: operatorSubsFromParameter(names.config('operatorSubs')),
     ...(events ? { events } : {}),
   };
 }

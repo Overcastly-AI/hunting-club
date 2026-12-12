@@ -1,4 +1,5 @@
 import {
+  checkoutSourceOf,
   chooseClub,
   ClubApiRequestError,
   isMyClub,
@@ -218,8 +219,11 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     requestMapPack: (propertyId, basemap) =>
       changeClub((id) => client.requestMapPack(id, { propertyId, basemap })),
     listPlans: async () => (await client.listPlans()).filter((plan) => plan.active),
-    startCheckout: async (planId, interval) =>
-      (await changeClub((id) => client.startCheckout(id, { planId, interval }))).url,
+    // Tagged with where the admin was opened from (its link's `src`), for checkout_started.
+    startCheckout: async (planId, interval) => {
+      const source = checkoutSourceOf(window.location.href);
+      return (await changeClub((id) => client.startCheckout(id, { planId, interval, source }))).url;
+    },
     getSubscription: async () => (await withClub((id) => client.getSubscription(id))).subscription,
     // An API from before the field always gave the trial.
     getTrialAvailable: async () =>

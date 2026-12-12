@@ -1,4 +1,5 @@
 export { cognitoVerifier, type CognitoConfig, type TokenVerifier } from './auth';
+export { backfillClubBilling, type BillingBackfillDeps } from './billingBackfill';
 export {
   STRIPE_METADATA,
   parseStripePrices,

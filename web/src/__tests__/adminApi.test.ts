@@ -144,6 +144,27 @@ describe('admin API over the shared client', () => {
     );
   });
 
+  it.each([
+    ['?src=pricing_cta', 'pricing_cta'],
+    ['', 'direct'],
+    [`?src=${'a'.repeat(41)}`, 'direct'],
+    ['?src=Pricing%20CTA', 'direct'],
+  ])('tags Checkout with the admin link’s source (%s → %s)', async (search, source) => {
+    const client = fakeClubClient();
+    const start = vi.spyOn(client, 'startCheckout');
+    window.history.replaceState(null, '', `/app/${search}#/billing`);
+    try {
+      await adminApi(client).startCheckout('club_standard', 'year');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+    expect(start).toHaveBeenCalledWith(expect.any(String), {
+      planId: 'club_standard',
+      interval: 'year',
+      source,
+    });
+  });
+
   it('lists and requests map packs for its own club', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);

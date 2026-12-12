@@ -5,7 +5,12 @@ import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
 import { CLUB_PRICING, checkoutSubmitMessage, legalUrl } from '@huntclub/shared';
 import type Stripe from 'stripe';
 import { createBillingPortal, createCheckout, STRIPE_METADATA, type StripeApi } from '../billing';
-import { fakeStripeApi, TEST_CHECKOUT_CONFIG, TEST_STRIPE_PRICES } from '../testing/stripe';
+import {
+  fakeStripeApi,
+  TEST_CHECKOUT_CONFIG,
+  TEST_CHECKOUT_SESSION,
+  TEST_STRIPE_PRICES,
+} from '../testing/stripe';
 
 describe('createBillingPortal', () => {
   it("opens the portal for the club's customer, returning to Billing", async () => {
@@ -31,18 +36,27 @@ const checkout = (api: StripeApi, more: { trial: boolean; customerId?: string })
     priceId: TEST_STRIPE_PRICES[CLUB_STANDARD_PLAN_ID].year,
     config: TEST_CHECKOUT_CONFIG,
     interval: 'year',
+    source: 'pricing_cta',
     ...more,
   });
 
 describe('createCheckout', () => {
-  it('subscribes the club on its price, with the club id on the session and subscription', async () => {
+  it('subscribes the club on its price, with the club, source and interval on the session and subscription', async () => {
     const api = fakeStripeApi();
-    expect(await checkout(api, { trial: false })).toBe('https://checkout.stripe.test/s');
+    expect(await checkout(api, { trial: false })).toEqual({
+      ...TEST_CHECKOUT_SESSION,
+      livemode: false,
+    });
+    // Never an email or a user id.
     const metadata = {
       [STRIPE_METADATA.clubId]: 'club-1',
       [STRIPE_METADATA.planId]: CLUB_STANDARD_PLAN_ID,
+      [STRIPE_METADATA.source]: 'pricing_cta',
+      [STRIPE_METADATA.interval]: 'year',
     };
     const params = api.createCheckoutSession.mock.calls[0]![0];
+    expect(params.metadata).toEqual(metadata);
+    expect(params.subscription_data?.metadata).toEqual(metadata);
     expect(params).toMatchObject({
       mode: 'subscription',
       line_items: [{ price: TEST_STRIPE_PRICES[CLUB_STANDARD_PLAN_ID].year, quantity: 1 }],
@@ -95,6 +109,7 @@ describe('createCheckout (M4: renewal disclosure and Terms consent before paymen
         config: TEST_CHECKOUT_CONFIG,
         trial,
         interval,
+        source: 'direct',
       });
       expect(createCheckoutSession).toHaveBeenCalledWith(
         expect.objectContaining({

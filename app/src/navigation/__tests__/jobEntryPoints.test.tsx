@@ -336,8 +336,9 @@ describe('app jobs: the entry point within 2 taps of the Map tab', () => {
       if ('route' in opens) expect(await screen.findByText(routeStandIn(opens.route))).toBeTruthy();
       else if ('mail' in opens) expect(openURL).toHaveBeenLastCalledWith(opens.mail);
       else if ('url' in opens)
+        // The admin page, whatever the link's query (src=app).
         expect(openURL).toHaveBeenLastCalledWith(
-          expect.stringContaining(`${ADMIN_PATH}${opens.url}`),
+          expect.stringMatching(new RegExp(`${ADMIN_PATH}(\\?[^#]*)?${opens.url}$`)),
         );
       else expect((await screen.findAllByText(opens.text))[0]).toBeVisible();
     },

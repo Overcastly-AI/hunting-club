@@ -76,6 +76,7 @@ const OPERATIONS = {
   getBillableClub: billing.getBillableClub,
   trialAvailable: billing.trialAvailable,
   claimTrial: billing.claimTrial,
+  recordCheckoutStarted: billing.recordCheckoutStarted,
   getEntitlement: billing.getEntitlement,
   applyStripeEvent: billing.applyStripeEvent,
   getStripeEvent: billing.getStripeEvent,

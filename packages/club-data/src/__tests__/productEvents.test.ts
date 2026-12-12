@@ -3,6 +3,7 @@
 import { PRODUCT_EVENT_RETENTION_MS, productEventFields } from '@huntclub/shared/productEvents';
 import { createCtx } from '../db';
 import { epochSeconds } from '../items';
+import { serviceEventRows } from '../productEvents';
 import { TTL_ATTRIBUTE } from '../table';
 import { memoryTable } from '../testing/memoryTable';
 import {
@@ -119,5 +120,73 @@ describe('internal and livemode', () => {
     await invite(ctx);
     expect(rows(table)[0]).toMatchObject({ internal: true });
     expect(rows(table)[0]).not.toHaveProperty('livemode');
+  });
+});
+
+describe('an event’s own livemode (checkout_started)', () => {
+  it('takes the Checkout Session’s livemode over the club subscription’s', async () => {
+    const { ctx, table } = setup();
+    storeClub(table, OTHER, true);
+    await invite(ctx, { livemode: false });
+    expect(rows(table)[0]).toMatchObject({ livemode: false });
+  });
+});
+
+/** A billing event as applyStripeEvent describes it. */
+const trial = {
+  event: 'trial_started',
+  clubId: CLUB,
+  at: '2026-11-01T08:00:00.000Z',
+  scope: 'sub_1',
+  extras: { interval: 'year' },
+} as const;
+
+describe('serviceEventRows (the Stripe webhook’s billing events)', () => {
+  it('builds rows with no account: keyed by the action, dated by Stripe, expiring with the rest', async () => {
+    const { ctx } = setup();
+    const [row] = await serviceEventRows(ctx, [{ ...trial, livemode: true }]);
+    expect(row).toEqual({
+      PK: 'EVENTS#2026-11-01',
+      SK: 'trial_started#sub_1#service',
+      ts: trial.at,
+      event: 'trial_started',
+      clubId: CLUB,
+      internal: false,
+      livemode: true,
+      interval: 'year',
+      [TTL_ATTRIBUTE]: epochSeconds(new Date(Date.parse(trial.at) + PRODUCT_EVENT_RETENTION_MS)),
+    });
+    expect(row).not.toHaveProperty('userHash');
+    expect(row).not.toHaveProperty('GSI1PK');
+  });
+
+  it('marks a test-mode subscription or a listed club internal', async () => {
+    expect(await serviceEventRows(setup().ctx, [{ ...trial, livemode: false }])).toEqual([
+      expect.objectContaining({ internal: true, livemode: false }),
+    ]);
+    expect(await serviceEventRows(setup({ listed: [CLUB] }).ctx, [trial])).toEqual([
+      expect.objectContaining({ internal: true }),
+    ]);
+  });
+});
+
+describe('serviceEventRows: none, never a failed billing write', () => {
+  it('makes none without events wired, without a key, or with nothing to record', async () => {
+    const ctx = createCtx({ client: memoryTable().client, tableName: 't' });
+    expect(await serviceEventRows(ctx, [trial])).toEqual([]);
+    const noKey = setup({ events: { userKey: () => Promise.resolve(undefined) } });
+    expect(await serviceEventRows(noKey.ctx, [trial])).toEqual([]);
+    expect(await serviceEventRows(setup().ctx, [])).toEqual([]);
+  });
+
+  it('makes none, and tells onError, when the settings cannot be read or a row breaks its schema', async () => {
+    const failing = setup({ events: { internalAccounts: () => Promise.reject(new Error('ssm')) } });
+    expect(await serviceEventRows(failing.ctx, [trial])).toEqual([]);
+    expect(failing.onError).toHaveBeenCalledWith(expect.any(Error));
+    const bad = setup();
+    const extras = { attempt: -1 };
+    const failed = { ...trial, event: 'payment_failed', extras } as const;
+    expect(await serviceEventRows(bad.ctx, [failed])).toEqual([]);
+    expect(bad.onError).toHaveBeenCalledTimes(1);
   });
 });
