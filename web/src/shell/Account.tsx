@@ -1,6 +1,7 @@
 import { THEME_LABEL, type ThemePreference } from '@huntclub/design';
 import {
   emailStandInName,
+  LEGAL_DOCS,
   LEGAL_PATHS,
   MEMBER_ROLE_LABELS,
   type Member,
@@ -42,8 +43,8 @@ export const ACCOUNT_LABEL = 'Account';
 
 /** Privacy and Terms: in the account menu and the phone's More sheet. */
 const LEGAL_LINKS: readonly { label: string; href: string; icon: LucideIcon }[] = [
-  { label: 'Privacy', href: LEGAL_PATHS.privacy, icon: Shield },
-  { label: 'Terms', href: LEGAL_PATHS.terms, icon: FileText },
+  { label: LEGAL_DOCS.privacy.title, href: LEGAL_PATHS.privacy, icon: Shield },
+  { label: LEGAL_DOCS.terms.title, href: LEGAL_PATHS.terms, icon: FileText },
 ];
 const SIGN_OUT = 'Sign out';
 

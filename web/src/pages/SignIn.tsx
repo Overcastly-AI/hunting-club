@@ -6,7 +6,6 @@ import {
   emailCodeRules,
   GET_APP_LABEL,
   isPlausibleEmail,
-  LEGAL_PATHS,
   RESEND_CODE_COOLDOWN_SECONDS,
   signInCopy as copy,
 } from '@huntclub/shared';
@@ -21,6 +20,7 @@ import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { CircleAlert, Map as MapIcon } from 'lucide-react';
 import { useId, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
+import { LegalSentence } from '../components/LegalSentence';
 import { usePageHeadingFocus } from '../components/Page';
 import { ClubMap } from '../map/ClubMap';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
@@ -33,12 +33,6 @@ type Busy = null | 'send' | 'resend' | 'confirm';
 export const SAMPLE_CAPTION = 'Sample club map';
 /** Room the chip takes along the map's bottom edge (16 from the edge, 28 tall), kept clear of the property. */
 const SAMPLE_CHIP_ROOM = 44;
-
-/** Privacy and Terms under the form: 13 muted, each a 48 px target on touch. */
-const legalLink = cn(
-  'relative hit rounded-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline',
-  focusRing,
-);
 
 /**
  * Email, then the code from that email (the shared sign-in client). No passwords. Submit
@@ -277,15 +271,10 @@ export function SignIn(props: {
             </Button>
           </div>
         </Card>
-        <p className="m-0 mt-6 flex justify-center gap-1.5 text-small text-muted-foreground lg:absolute lg:bottom-6 lg:left-8 lg:mt-0">
-          <a className={legalLink} href={LEGAL_PATHS.terms}>
-            Terms
-          </a>
-          <span aria-hidden="true">·</span>
-          <a className={legalLink} href={LEGAL_PATHS.privacy}>
-            Privacy
-          </a>
-        </p>
+        <LegalSentence
+          sentence={copy.agreement}
+          className="mt-6 text-center lg:absolute lg:bottom-6 lg:left-8 lg:mt-0 lg:text-left"
+        />
       </section>
       {/* The map's scale and credit line rides above the chip (16 from the edge, 28 tall: 44). */}
       <div className="relative m-2 hidden min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background [--map-footer-lift:calc(var(--spacing)*11)] lg:block">

@@ -27,6 +27,7 @@ import { billingAlert, clubStatus, planLabel, type PlanPrice } from '../billingS
 import { BusyButton } from '../components/BusyButton';
 import { ChoiceGroup } from '../components/ChoiceGroup';
 import { FactList } from '../components/FactList';
+import { CheckoutConsent, RefundTerms } from './billingLegal';
 import { formError, formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
@@ -114,6 +115,7 @@ export function Billing(props: { api: ClubApi }) {
         <Radio className="size-4 shrink-0" aria-hidden />
         {MESH_STAYS_FREE}
       </p>
+      <RefundTerms />
     </Page>
   );
 }
@@ -348,6 +350,7 @@ function Pay(props: { api: ClubApi; plans: readonly Plan[]; trial: boolean }) {
           >
             {startPlanStep(props.trial)}
           </BusyButton>
+          <CheckoutConsent interval={interval} trial={props.trial} />
           {checkout.alert}
           {checkout.error === 'subscribed' ? <ManageSubscription api={props.api} /> : null}
         </>

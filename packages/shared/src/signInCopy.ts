@@ -2,6 +2,7 @@
 // say the same thing. Plain language; no passwords.
 import { SOMETHING_WENT_WRONG } from './appWords';
 import type { CodeChallenge, CognitoAuthErrorCode } from './cognito';
+import { agreementSentence } from './legal';
 
 /** Digits in the code Cognito emails to confirm a new account (sign-up). */
 export const SIGN_UP_CODE_LENGTH = 6;
@@ -65,6 +66,8 @@ export const signInCopy = {
   resendIn: (seconds: number) => `Send a new code in ${minutesSeconds(seconds)}`,
   resent: 'We sent a new code.',
   useOtherEmail: 'Use a different email',
+  /** Under the sign-in form (app and web, M5/M6): the Terms and Privacy Policy, each a link. */
+  agreement: agreementSentence('By continuing you agree'),
   /** Under the web sign-in form, for a hunter with no club: the app needs no account. */
   freeApp: 'Hunting with friends? The app is free and needs no account.',
   errors: {

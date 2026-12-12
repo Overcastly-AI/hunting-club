@@ -1,4 +1,10 @@
-import { CLUB_PRICING, FREE_PARTY_MAX_MEMBERS, PROPERTIES_PER_CLUB_MAX } from '@huntclub/shared';
+import {
+  CLUB_PRICING,
+  FREE_PARTY_MAX_MEMBERS,
+  LEGAL_DOCS,
+  PROPERTIES_PER_CLUB_MAX,
+  REFUND_POLICY,
+} from '@huntclub/shared';
 import {
   Table,
   TableBody,
@@ -9,8 +15,9 @@ import {
 } from '@huntclub/ui/components/table';
 import { Check, Minus } from 'lucide-react';
 import { CONDITIONS } from '../features';
-import { Band, PageHead, Questions, SectionHead, Ticks } from '../layout';
+import { Band, PageHead, type QuestionItem, Questions, SectionHead, Ticks } from '../layout';
 import { PricingPlans } from '../plans';
+import { PAGE_PATHS } from '../routes';
 
 const { intervals } = CLUB_PRICING;
 
@@ -68,7 +75,7 @@ export const NEEDS = [
   'A Meshtastic radio with GPS for each hunter, sold separately.',
 ] as const;
 
-export const BILLING_FAQ = [
+export const BILLING_FAQ: readonly QuestionItem[] = [
   {
     q: 'Who pays?',
     a: 'The club pays once for everyone. Members join free.',
@@ -79,7 +86,8 @@ export const BILLING_FAQ = [
   },
   {
     q: 'Can I cancel?',
-    a: `Yes. Cancel anytime before day ${CLUB_PRICING.trialDays} and you won't be charged.`,
+    a: `Yes. ${REFUND_POLICY}`,
+    link: { label: `Read the ${LEGAL_DOCS.terms.title}`, href: PAGE_PATHS.terms },
   },
   {
     q: 'Do members need accounts?',

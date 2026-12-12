@@ -1,4 +1,4 @@
-import { APP_NAME } from '@huntclub/shared/app';
+import { APP_LABELS, APP_NAME } from '@huntclub/shared';
 
 /**
  * Every word about crash reports and the error log, in one place: Settings → About and the
@@ -6,7 +6,7 @@ import { APP_NAME } from '@huntclub/shared/app';
  */
 export const crashCopy = {
   reports: {
-    title: 'Send crash reports',
+    title: APP_LABELS.sendCrashReports,
     detail:
       'If the app crashes, send what went wrong to Sentry, our crash reporting service. Never your messages, QR codes or location.',
   },

@@ -10,7 +10,9 @@ import {
   emailCodeRules,
   GET_APP_LABEL,
   INITIALS_MAX,
+  LEGAL_DOCS,
   LEGAL_PATHS,
+  sentenceText,
   MAP_PACK_CLUB_INACTIVE,
   type Polygon,
   ClubApiRequestError,
@@ -263,12 +265,15 @@ describe('sign in', () => {
     expect(screen.getByRole('link', { name: GET_APP_LABEL }).getAttribute('href')).toBe(
       DOWNLOAD_PATH,
     );
-    expect(screen.getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.privacy,
+    // M5/M6: the shared agreement, each document a link with a 48 px touch target (`hit`).
+    const agreement = screen.getByText(
+      (_, el) => el?.tagName === 'P' && el.textContent === sentenceText(signInCopy.agreement),
     );
-    expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.terms,
-    );
+    for (const [id, doc] of Object.entries(LEGAL_DOCS)) {
+      const link = within(agreement).getByRole('link', { name: doc.title });
+      expect(link.getAttribute('href')).toBe(LEGAL_PATHS[id as keyof typeof LEGAL_PATHS]);
+      expect(link.className).toMatch(/\bhit\b/);
+    }
   });
 
   it('says the club service is not ready when the cloud ids are not set yet', () => {
