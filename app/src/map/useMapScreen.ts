@@ -153,5 +153,3 @@ export function useMapScreen(
     groupLabel,
   };
 }
-
-export type MapScreenModel = ReturnType<typeof useMapScreen>;

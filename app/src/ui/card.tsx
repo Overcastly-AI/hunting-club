@@ -42,10 +42,6 @@ export function CardContent({ children, style }: Slot) {
   return <View style={[useStyles().content, style]}>{children}</View>;
 }
 
-export function CardFooter({ children, style }: Slot) {
-  return <View style={[useStyles().footer, style]}>{children}</View>;
-}
-
 const useStyles = makeUiStyles((ui) => ({
   card: {
     backgroundColor: ui.colors.card,
@@ -72,11 +68,4 @@ const useStyles = makeUiStyles((ui) => ({
   },
   action: { marginLeft: 'auto' },
   content: { paddingHorizontal: space[4], gap: space[3] },
-  footer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space[2],
-    paddingHorizontal: space[4],
-  },
 }));

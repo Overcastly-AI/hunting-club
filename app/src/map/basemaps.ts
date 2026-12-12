@@ -20,17 +20,10 @@ import {
 import { clubMapPackFile } from '../club/mapPackFiles';
 
 export {
-  BASEMAP_IDS,
   BASEMAPS,
-  USGS_MAX_TILE_ZOOM,
-  USGS_TILE_SIZE,
   baseOf,
-  basemapBySource,
   CLUB_PACK_SOURCE,
   DEFAULT_BASEMAP_LAYER,
-  RED_LIGHT_VEIL,
-  type Basemap,
-  type BasemapId,
   type BasemapLayerId,
 } from '@huntclub/shared';
 

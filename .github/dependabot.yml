@@ -1,0 +1,66 @@
+# Keeps dependencies current (docs/QUALITY_BAR.md §9, §11). Weekly, minor and patch updates grouped
+# into one PR per ecosystem; majors come one PR each so they can be read on their own.
+version: 2
+updates:
+  # npm workspaces share the root package-lock.json; each workspace's package.json is listed so
+  # its own ranges are updated.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /app
+      - /e2e
+      - /infra
+      - /site
+      - /web
+      - /packages/api
+      - /packages/club-data
+      - /packages/core
+      - /packages/design
+      - /packages/mesh
+      - /packages/pmtiles
+      - /packages/shared
+      - /packages/ui
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Expo, React Native and React move together on an Expo SDK upgrade (`npx expo install
+      # --fix`), and react/react-dom are pinned by the root overrides; never bump their majors alone.
+      - dependency-name: expo
+        update-types: [version-update:semver-major]
+      - dependency-name: expo-*
+        update-types: [version-update:semver-major]
+      - dependency-name: '@expo/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: jest-expo
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint-config-expo
+        update-types: [version-update:semver-major]
+      - dependency-name: react-native
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: react
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: '@types/react'
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: '@types/react-dom'
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # @types/node follows the Node major in "engines" (>=22), not the newest Node.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
+  # Workflow and composite-action pins (SHA plus version comment).
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

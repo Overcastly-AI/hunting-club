@@ -1,12 +1,11 @@
 import { darkTheme, LADDER_STAND_GLYPH, LADDER_STAND_GLYPH_NAME } from '@huntclub/design';
 import { STAND_TYPE_ICON_NAMES, STAND_TYPES } from '@huntclub/shared';
 import { render, screen } from '@testing-library/react-native';
-import type { ReactTestRendererJSON } from 'react-test-renderer';
 
 import { sizes } from '../../theme';
 import { STAND_ICON_COMPONENTS, StandTypeIcon, WindArrowIcon } from '../icons';
 
-type Node = ReactTestRendererJSON;
+type Node = NonNullable<ReturnType<typeof screen.toJSON>>;
 
 /** The Lucide Svg roots rendered (each carries `className="lucide lucide-<name>"`). */
 function drawnIcons(): Node[] {

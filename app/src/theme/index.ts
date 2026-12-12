@@ -4,8 +4,6 @@ import {
   colors,
   fontAxisLimits,
   fontSize,
-  fontWeight,
-  fontWidth,
   opacity,
   sizes,
   spacing,
@@ -20,13 +18,11 @@ import {
   useTheme,
   useThemeName,
   useThemePreference,
-  type TextScale,
 } from './ThemeProvider';
 import { mapMarkHalo, mapTextHalo, mapTextScale, maxFontScale, tabularNums } from './typography';
 import {
   makeUiStyles,
   mapPictureOf,
-  scaleTypeStyles,
   uiText,
   uiThemes,
   useMapPicture,
@@ -41,8 +37,6 @@ export {
   fontAxisLimits,
   fontSize,
   fontSources,
-  fontWeight,
-  fontWidth,
   makeUiStyles,
   mapMarkHalo,
   mapPictureOf,
@@ -52,7 +46,6 @@ export {
   opacity,
   sizes,
   spacing,
-  scaleTypeStyles,
   tabularNums,
   ThemeOverride,
   ThemeProvider,
@@ -66,18 +59,8 @@ export {
   uiThemes,
   useUiTheme,
 };
-export type { TextScale, UiTheme };
-export type {
-  AppThemePreference,
-  ColorToken,
-  FontWeight,
-  FontWidth,
-  MapPicture,
-  TextSizePreference,
-  Theme,
-  ThemeColorToken,
-  ThemeName,
-} from '@huntclub/design';
+export type { UiTheme };
+export type { AppThemePreference, TextSizePreference, ThemeName } from '@huntclub/design';
 export {
   APP_THEME_PREFERENCES,
   ICON_SIZE,

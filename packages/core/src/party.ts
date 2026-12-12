@@ -37,5 +37,8 @@ export function assertCanJoinParty(
   if (!canJoinParty(memberCount, limit)) throw new PartyFullError(limit!);
 }
 
-/** The party QR code is shown only while someone else can still join. */
+/**
+ * The party QR code is shown only while someone else can still join.
+ * @alias canJoinParty
+ */
 export const shouldShowPartyQr = canJoinParty;

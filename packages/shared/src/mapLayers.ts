@@ -709,6 +709,7 @@ export const mapTheme = (styleTheme: ThemeName | null, appTheme: ThemeName): The
  * Hybrid, so an admin finding the property sees states, counties, towns and roads over the photos
  * (UAT 2026-12-05, "How am I supposed to find my land on this?"). Reset to default in their
  * pickers comes back here.
+ * @alias DEFAULT_LAYER_CHOICES
  */
 export const CLUB_MAP_LAYER_CHOICES: LayerChoices = DEFAULT_LAYER_CHOICES;
 
