@@ -33,6 +33,8 @@ export interface PageAssets {
   readonly menuScriptUrl: string;
   /** The forms' script (src/forms/main.ts): the footer's beta list form is on every page. */
   readonly formsScriptUrl: string;
+  /** The visit count's script (src/analytics/main.ts), on every page and /join. */
+  readonly pageViewScriptUrl: string;
 }
 
 /** What a page's head says about it (from the route registry). */
@@ -105,6 +107,7 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
         {meta.blockingScriptSrc ? <script src={meta.blockingScriptSrc} /> : null}
         <script type="module" src={assets.menuScriptUrl} />
         {meta.path === JOIN_PAGE.path ? null : <script type="module" src={assets.formsScriptUrl} />}
+        <script type="module" src={assets.pageViewScriptUrl} />
         {meta.scriptSrc ? <script type="module" src={meta.scriptSrc} /> : null}
         {(meta.structuredData ?? []).map((data, i) => (
           <script

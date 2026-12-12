@@ -40,6 +40,8 @@ export interface ClubDataOptions {
   packFiles?: PackFileStore;
   /** The operator allow-list (operators.ts). Absent: nobody is an operator. */
   operators?: OperatorSubs;
+  /** A new rate-limit salt (rateKey.ts; 32 random bytes); injectable for tests. Never log it. */
+  newRateSalt?: () => Uint8Array;
 }
 
 /** Marshalling options club-data relies on (optional fields are left out, never null). */

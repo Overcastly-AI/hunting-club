@@ -1,6 +1,18 @@
-// The site-forms handler with an in-memory store: what it answers, what it stores, and what it
-// logs (the route and the status only). The store's DynamoDB keys are tested in club-data.
-import type { ContactEntry, SiteFormStore, WaitlistEntry } from '@huntclub/club-data';
+// The site-forms handler with in-memory stores: what it answers, what it stores, and what it
+// logs (the route and the status only), for the forms and for page views (POST /pageview). The
+// stores' DynamoDB keys and TTLs are tested in club-data.
+import type {
+  ContactEntry,
+  PageViewStore,
+  SiteFormStore,
+  WaitlistEntry,
+} from '@huntclub/club-data';
+import {
+  PAGE_VIEW_LIMITS,
+  PAGE_VIEW_PATH,
+  PAGE_VIEW_RATE_LIMIT,
+  type PageViewRecord,
+} from '@huntclub/shared/siteAnalytics';
 import {
   HONEYPOT_FIELD,
   SITE_FORM_BODY_MAX_BYTES,
@@ -38,8 +50,25 @@ function memoryStore() {
       sends.push({ caller, at: clock, expiresAt });
     },
   };
+  // Page views: what was counted (the store's input), and each caller's slots taken.
+  const views: PageViewRecord[] = [];
+  const slots = new Map<string, number>();
+  const pageViews: PageViewStore = {
+    takeRateSlot: async (caller) => {
+      const taken = slots.get(caller) ?? 0;
+      if (taken >= PAGE_VIEW_RATE_LIMIT.max) return 'limited';
+      slots.set(caller, taken + 1);
+      return 'ok';
+    },
+    countPageView: async (record) => {
+      views.push(record);
+    },
+  };
   return {
     store,
+    pageViews,
+    views,
+    slots,
     waitlist,
     contacts,
     sends,
@@ -71,7 +100,11 @@ afterEach(() => jest.restoreAllMocks());
 
 function setUp() {
   const memory = memoryStore();
-  const handler = createSiteForms({ store: memory.store, now: memory.now });
+  const handler = createSiteForms({
+    store: memory.store,
+    pageViews: memory.pageViews,
+    now: memory.now,
+  });
   const send = async (event: FunctionUrlEvent) => {
     const res = await handler(event);
     return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as unknown) : null };
@@ -197,6 +230,7 @@ describe('site forms: refusals', () => {
     const memory = memoryStore();
     const handler = createSiteForms({
       store: { ...memory.store, addWaitlistSignup: () => Promise.reject(new TypeError(EMAIL)) },
+      pageViews: memory.pageViews,
       now: memory.now,
     });
     const res = await handler(signUp());
@@ -227,5 +261,97 @@ describe('site forms: logs', () => {
     for (const secret of [EMAIL, 'bad@', 'Sam Hunter', MESSAGE, IP, 'spam']) {
       expect(all).not.toContain(secret);
     }
+  });
+});
+
+describe('site forms: page views (POST /pageview)', () => {
+  const view = (
+    body: unknown,
+    headers: Record<string, string> = {},
+    ip = IP,
+  ): FunctionUrlEvent => ({
+    ...post(PAGE_VIEW_PATH, body, ip),
+    headers: { 'content-type': 'application/json', ...headers },
+  });
+
+  it('counts a view: the page, the linking host and the UTC day, and nothing else', async () => {
+    const { send, views } = setUp();
+    const res = await send(
+      view(
+        {
+          path: '/features',
+          ref: 'www.google.com',
+          // Whatever else a caller sends is never kept.
+          userAgent: 'Mozilla/5.0',
+          ip: IP,
+          query: '?utm=x',
+          at: NOW.toISOString(),
+        },
+        { 'user-agent': 'Mozilla/5.0' },
+      ),
+    );
+    expect(res).toEqual({ status: 204, body: null });
+    expect(views).toEqual([{ day: '2026-12-11', path: '/features', ref: 'www.google.com' }]);
+  });
+
+  it('counts /join bare: no referrer is kept even when one is sent', async () => {
+    const { send, views } = setUp();
+    expect((await send(view({ path: '/join', ref: 'example.com' }))).status).toBe(204);
+    expect(views).toEqual([{ day: '2026-12-11', path: '/join' }]);
+  });
+
+  it.each([
+    ['DNT: 1', { dnt: '1' }],
+    ['Sec-GPC: 1', { 'sec-gpc': '1' }],
+    ['both, in any case', { DNT: '1', 'Sec-GPC': '1' }],
+  ])('keeps nothing and takes no rate slot when the browser sends %s', async (_, headers) => {
+    const { send, views, slots } = setUp();
+    const res = await send(view({ path: '/', ref: 'example.com' }, headers));
+    expect(res).toEqual({ status: 204, body: null });
+    expect(views).toEqual([]);
+    expect(slots.size).toBe(0);
+  });
+
+  it('counts when the signals say no refusal (DNT: 0, Sec-GPC absent)', async () => {
+    const { send, views } = setUp();
+    await send(view({ path: '/' }, { dnt: '0' }));
+    expect(views).toHaveLength(1);
+  });
+
+  it('refuses a page the site does not count, a bad host, a non-object and an oversized body', async () => {
+    const { send, views } = setUp();
+    for (const body of [
+      { path: '/admin' },
+      { path: '/features?x=1' },
+      { path: '/features', ref: 'not a host' },
+      { path: '/features', ref: 'https://example.com/page' },
+      [],
+      'nope',
+      JSON.stringify({ path: '/', pad: 'x'.repeat(PAGE_VIEW_LIMITS.bodyMaxBytes) }),
+    ]) {
+      expect((await send(view(body))).status).toBe(400);
+    }
+    expect(views).toEqual([]);
+  });
+
+  it('limits each caller to PAGE_VIEW_RATE_LIMIT views a window (429, not counted)', async () => {
+    const { send, views } = setUp();
+    for (let i = 0; i < PAGE_VIEW_RATE_LIMIT.max; i += 1) await send(view({ path: '/' }));
+    expect((await send(view({ path: '/' }))).status).toBe(429);
+    expect(views).toHaveLength(PAGE_VIEW_RATE_LIMIT.max);
+    // Another caller is not limited.
+    expect((await send(view({ path: '/' }, {}, '198.51.100.7'))).status).toBe(204);
+  });
+
+  it('answers 405 for another method, and logs only the route and status', async () => {
+    const { send } = setUp();
+    expect((await send(post(PAGE_VIEW_PATH, '', IP, 'GET'))).status).toBe(405);
+    await send(view({ path: '/pricing', ref: 'facebook.com' }));
+    expect(logs.map((l) => JSON.parse(l) as unknown)).toEqual([
+      { msg: 'site-forms', route: PAGE_VIEW_PATH, status: 405 },
+      { msg: 'site-forms', route: PAGE_VIEW_PATH, status: 204 },
+    ]);
+    const all = logs.join('\n');
+    for (const secret of [IP, '/pricing', 'facebook.com']) expect(all).not.toContain(secret);
   });
 });

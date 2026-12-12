@@ -18,6 +18,7 @@ import { useAsync } from '../components/useAsync';
 import { formatLocalDay } from '../format';
 import { NotFound } from './NotFound';
 import { OPERATOR_COPY } from './operatorCopy';
+import { SiteVisits } from './SiteVisits';
 
 /** Where a message's day and time sit beside it: a column on a wide screen, a line on a phone. */
 const ENTRY = 'grid gap-x-8 gap-y-1 py-5 sm:grid-cols-[8.5rem_minmax(0,1fr)]';
@@ -30,7 +31,7 @@ const replyLink = cn(
 
 /**
  * The Operator area (operators only; GET /operator/me): the site's contact messages, read-only,
- * newest first, a page at a time. Anyone else who types its address gets Page not found, as for
+ * newest first, a page at a time, then the site's visit counts (SiteVisits). Anyone else who types its address gets Page not found, as for
  * any page they cannot see, and the club API refuses them the messages (403) whatever the page does.
  */
 export function Operator(props: { api: ClubApi }) {
@@ -43,7 +44,14 @@ export function Operator(props: { api: ClubApi }) {
   return (
     <Page title={OPERATOR_COPY.title} description={OPERATOR_COPY.description}>
       <Loadable state={state} skeleton="table">
-        {(first) => (first ? <ContactMessages api={props.api} first={first} /> : null)}
+        {(first) =>
+          first ? (
+            <>
+              <ContactMessages api={props.api} first={first} />
+              <SiteVisits api={props.api} />
+            </>
+          ) : null
+        }
       </Loadable>
     </Page>
   );

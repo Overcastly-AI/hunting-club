@@ -1,6 +1,7 @@
 /**
  * The operator's read-only views (authz.ts authorizeOperator): whether the caller is an operator,
- * and the site's contact messages, newest first, a page at a time (a Query on GSI1, never a Scan).
+ * the site's contact messages, newest first, a page at a time (a Query on GSI1, never a Scan), and
+ * the site's visit counts (one Query per day's partition, never a Scan).
  * Nothing here writes, and message bodies never reach a log or an error.
  */
 import {
@@ -11,14 +12,19 @@ import {
   OPERATOR_PAGING,
   OperatorCursorSchema,
   type OperatorStatus,
+  SITE_VISITS_REPORT,
+  SiteVisitsDaysSchema,
+  type SiteVisitsReport,
 } from '@huntclub/shared';
+import { COUNTED_PATHS, type CountedPath, utcDaySpan } from '@huntclub/shared/siteAnalytics';
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { z } from 'zod';
 import type { Actor } from '../actor';
 import { authorizeOperator, isOperator, requireUser } from '../authz';
-import type { Ctx } from '../db';
+import { type Ctx, queryAll } from '../db';
 import { ClubDataError } from '../errors';
-import { ATTR, GSI1, gsi1Keys, keys } from '../items';
+import { ATTR, GSI1, gsi1Keys, keys, PAGE_VIEW_SORT } from '../items';
+import { PAGE_VIEW_COUNT } from '../siteAnalytics';
 import { SITE_FORM_PREFIXES } from '../table';
 import { fromItem, validate } from './common';
 
@@ -84,5 +90,57 @@ export async function listContactMessages(
   return {
     messages,
     ...(out.LastEvaluatedKey ? { next: encodeCursor(out.LastEvaluatedKey) } : {}),
+  };
+}
+
+const isCountedPath = (path: string): path is CountedPath =>
+  (COUNTED_PATHS as readonly string[]).includes(path);
+
+/**
+ * Operators: the site's visit counts for the last `days` UTC days (today included; the query
+ * parameter as given, default SITE_VISITS_REPORT.defaultDays): each day's views per page, most
+ * viewed first, and the sites that linked here most over the span. Days with no views are listed
+ * empty, so the report has every day.
+ */
+export async function getSiteVisits(
+  ctx: Ctx,
+  actor: Actor,
+  days?: string,
+): Promise<SiteVisitsReport> {
+  await authorizeOperator(actor, ctx.operators);
+  const count = validate(SiteVisitsDaysSchema, days ?? SITE_VISITS_REPORT.defaultDays);
+  const span = utcDaySpan(ctx.now(), count);
+  const referrers = new Map<string, number>();
+  const report = await Promise.all(
+    span.map(async (day) => {
+      const items = await queryAll(ctx, {
+        KeyConditionExpression: '#pk = :pk',
+        ExpressionAttributeNames: { '#pk': ATTR.PK },
+        ExpressionAttributeValues: { ':pk': keys.siteAnalyticsDay(day) },
+      });
+      const paths: SiteVisitsReport['days'][number]['paths'] = [];
+      for (const item of items) {
+        const sort = String(item[ATTR.SK]);
+        const views = Number(item[PAGE_VIEW_COUNT] ?? 0);
+        if (sort.startsWith(PAGE_VIEW_SORT.path)) {
+          const path = sort.slice(PAGE_VIEW_SORT.path.length);
+          if (isCountedPath(path)) paths.push({ path, views });
+        } else if (sort.startsWith(PAGE_VIEW_SORT.ref)) {
+          const host = sort.slice(PAGE_VIEW_SORT.ref.length);
+          referrers.set(host, (referrers.get(host) ?? 0) + views);
+        }
+      }
+      paths.sort((a, b) => b.views - a.views || a.path.localeCompare(b.path));
+      return { day, paths };
+    }),
+  );
+  return {
+    from: span[0]!,
+    to: span[span.length - 1]!,
+    days: report,
+    referrers: [...referrers]
+      .map(([host, views]) => ({ host, views }))
+      .sort((a, b) => b.views - a.views || a.host.localeCompare(b.host))
+      .slice(0, SITE_VISITS_REPORT.topReferrers),
   };
 }

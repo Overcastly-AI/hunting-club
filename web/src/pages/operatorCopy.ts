@@ -11,4 +11,21 @@ export const OPERATOR_COPY = {
   empty: 'When someone writes from the contact page, their message lands here.',
   older: 'Show older messages',
   loadingOlder: 'Loading older messages…',
+  visits: 'Site visits',
+  /** Under the heading: the span, and what is never counted. */
+  visitsNote:
+    'Page views on the public site, counted without cookies. Browsers that send Do Not Track or Global Privacy Control are never counted.',
+  pagesCaption: 'Page views by page',
+  page: 'Page',
+  views: 'Views',
+  eachDay: 'Each day',
+  home: 'Home',
+  invitePage: 'Invite page, count only',
+  referrers: 'Sites that sent visitors',
+  referrersCaption: 'Views by linking site',
+  referrersNote: 'By site name. Visits typed in or from a bookmark have no linking site.',
+  site: 'Site',
+  noReferrers: 'No visits from another site yet.',
+  emptyVisitsTitle: 'No visits counted yet',
+  emptyVisits: 'Each view of a page on the public site is counted here, by day.',
 } as const;

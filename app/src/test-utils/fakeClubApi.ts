@@ -500,9 +500,12 @@ export function fakeClubApi(
       const { token: _token, ...profile } = req;
       return { ...member, ...profile };
     }),
-    // The app has no Operator area: no one here is an operator, and the messages are refused.
+    // The app has no Operator area: no one here is an operator, and its views are refused.
     getOperatorStatus: jest.fn(async () => ({ operator: false })),
     listContactMessages: jest.fn(async () => {
+      throw new ClubApiRequestError('forbidden', 403);
+    }),
+    getSiteVisits: jest.fn(async () => {
       throw new ClubApiRequestError('forbidden', 403);
     }),
   } satisfies ClubApiClient;

@@ -6,11 +6,24 @@
  *   site's form script uses; anything wrong is a 400 that names the fields, never their values.
  * - A filled honeypot field (a bot) and an address already on the list get the same quiet 200
  *   as a new sign-up, so the answer never tells whether an address is listed.
- * - Rate limit per caller (its IP, hashed by the store): SITE_FORM_RATE_LIMIT sends per window
+ * - Rate limit per caller (its IP keyed by the store with the day's salt, club-data rateKey.ts): SITE_FORM_RATE_LIMIT sends per window
  *   across both forms, then 429.
  * - Logs carry the route and the status only: never an address, a name, a message or the IP.
+ *
+ * `POST /pageview` (launch order B2) counts one view of a site page: no cookies, nothing about
+ * the browser. A request with `DNT: 1` or `Sec-GPC: 1` is answered 204 and touches nothing. The
+ * body (capped at PAGE_VIEW_LIMITS.bodyMaxBytes) must be a page the site counts and, optionally,
+ * the host that linked to it; only pageViewRecord's fields are stored (as counters per day). A
+ * caller is limited to PAGE_VIEW_RATE_LIMIT views per window, then 429 and nothing counted.
  */
-import type { SiteFormStore } from '@huntclub/club-data';
+import type { PageViewStore, SiteFormStore } from '@huntclub/club-data';
+import {
+  headersRefuseTracking,
+  PAGE_VIEW_LIMITS,
+  PAGE_VIEW_PATH,
+  pageViewRecord,
+} from '@huntclub/shared/siteAnalytics';
+import { PageViewSchema } from '@huntclub/shared/siteAnalyticsSchema';
 import {
   ContactMessageSchema,
   fieldProblems,
@@ -25,6 +38,7 @@ import {
   WaitlistSignupSchema,
 } from '@huntclub/shared/siteForms';
 import {
+  type FunctionUrlEvent,
   type FunctionUrlResult,
   type Handler,
   jsonResponse,
@@ -35,10 +49,14 @@ import {
 
 export interface SiteFormsDeps {
   store: SiteFormStore;
+  /** The site's visit counts (POST /pageview). */
+  pageViews: PageViewStore;
   now?: () => Date;
 }
 
 const OK: SiteFormResponse = { ok: true };
+/** A page view's answer, counted or not: the same, so it never says whether anything was kept. */
+const NOTHING_KEPT: FunctionUrlResult = { statusCode: 204, headers: {}, body: '' };
 
 /** A refusal in the site forms' answer shape (SiteFormResponse). */
 export function siteFormFailure(
@@ -55,14 +73,13 @@ const KINDS = Object.entries(SITE_FORM_PATHS) as [SiteFormKind, string][];
 /** The form a path names, if any (a trailing slash is the same path). */
 const kindOf = (path: string) => KINDS.find(([, p]) => p === path.replace(/\/+$/, ''))?.[0];
 
-/** The body as a JSON object, or the 400 for it. */
+/** The body as a JSON object (at most `maxBytes`), or the 400 for it. */
 function readBody(
   bytes: Buffer,
+  maxBytes = SITE_FORM_BODY_MAX_BYTES,
 ): { body: Record<string, unknown> } | { refused: FunctionUrlResult } {
-  if (bytes.length > SITE_FORM_BODY_MAX_BYTES) {
-    return {
-      refused: siteFormFailure('invalid', `body is over ${SITE_FORM_BODY_MAX_BYTES} bytes`),
-    };
+  if (bytes.length > maxBytes) {
+    return { refused: siteFormFailure('invalid', `body is over ${maxBytes} bytes`) };
   }
   try {
     const body = JSON.parse(bytes.toString('utf8')) as unknown;
@@ -126,19 +143,38 @@ export function createSiteForms(deps: SiteFormsDeps): Handler {
     return jsonResponse(200, OK);
   }
 
+  /** One page view, counted unless the browser refuses tracking or the caller is over its limit. */
+  async function pageView(event: FunctionUrlEvent, caller: string): Promise<FunctionUrlResult> {
+    if (headersRefuseTracking(event.headers ?? {})) return NOTHING_KEPT;
+    const read = readBody(rawBody(event), PAGE_VIEW_LIMITS.bodyMaxBytes);
+    if ('refused' in read) return read.refused;
+    const parsed = PageViewSchema.safeParse(read.body);
+    if (!parsed.success) return siteFormFailure('invalid', 'not a page the site counts');
+    if ((await deps.pageViews.takeRateSlot(caller)) === 'limited') {
+      return siteFormFailure('rate_limited', 'too many page views; try again later');
+    }
+    await deps.pageViews.countPageView(pageViewRecord(parsed.data, now()));
+    return NOTHING_KEPT;
+  }
+
   return async (event) => {
     const path = event.rawPath ?? '/';
+    const isPageView = path.replace(/\/+$/, '') === PAGE_VIEW_PATH;
     const kind = kindOf(path);
+    const route = isPageView ? PAGE_VIEW_PATH : kind ? SITE_FORM_PATHS[kind] : 'unmatched';
     let status = 0;
     try {
       let result: FunctionUrlResult;
-      if (!kind) result = siteFormFailure('not_found', 'no such form');
+      const caller = event.requestContext?.http?.sourceIp ?? 'unknown';
+      if (isPageView) {
+        result =
+          methodOf(event) === 'POST'
+            ? await pageView(event, caller)
+            : siteFormFailure('method_not_allowed', 'use POST');
+      } else if (!kind) result = siteFormFailure('not_found', 'no such form');
       else if (methodOf(event) !== 'POST')
         result = siteFormFailure('method_not_allowed', 'use POST');
-      else {
-        const caller = event.requestContext?.http?.sourceIp ?? 'unknown';
-        result = await handle(kind, rawBody(event), caller);
-      }
+      else result = await handle(kind, rawBody(event), caller);
       status = result.statusCode;
       return result;
     } catch (error) {
@@ -150,8 +186,8 @@ export function createSiteForms(deps: SiteFormsDeps): Handler {
       status = SITE_FORM_ERRORS.internal;
       return siteFormFailure('internal', 'internal');
     } finally {
-      // The form's path pattern, never the raw path, the body or the caller.
-      logLine({ msg: 'site-forms', route: kind ? SITE_FORM_PATHS[kind] : 'unmatched', status });
+      // The route's path pattern, never the raw path, the body, the page viewed or the caller.
+      logLine({ msg: 'site-forms', route, status });
     }
   };
 }
