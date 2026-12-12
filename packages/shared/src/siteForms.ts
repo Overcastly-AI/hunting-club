@@ -52,7 +52,7 @@ export const SITE_FORM_LIMITS = {
 export const SITE_FORM_BODY_MAX_BYTES = 8 * 1024;
 
 /**
- * Sends per address (the caller's IP, hashed) across both forms in a rolling window; more is
+ * Sends per address (the caller's IP, keyed with the day's salt: club-data rateKey.ts) across both forms in a rolling window; more is
  * answered 429. Generous for a person, a wall for a script.
  */
 export const SITE_FORM_RATE_LIMIT = { max: 5, windowMs: HOUR_MS } as const;

@@ -3,6 +3,7 @@
 // Operator area. Who is an operator is decided by club-data's authz (isOperator), never here.
 import { z } from 'zod';
 import { timestampSchema } from './fields';
+import { COUNTED_PATHS, PAGE_VIEW_LIMITS } from './siteAnalytics';
 import { SITE_FORM_LIMITS } from './siteForms';
 
 /** GET /operator/me: whether the signed-in account is an operator (the Operator area shows). */
@@ -40,3 +41,39 @@ export const OperatorCursorSchema = z
   .min(1)
   .max(OPERATOR_PAGING.cursorMax)
   .regex(/^[A-Za-z0-9_-]+$/);
+
+/**
+ * GET /operator/site-visits: the site's visit counts (launch order B2), read-only. `days` asks
+ * for that many UTC days ending today (default and most below); top referrers are the most-linking
+ * sites over the whole span.
+ */
+export const SITE_VISITS_REPORT = {
+  daysParam: 'days',
+  defaultDays: 30,
+  maxDays: 90,
+  topReferrers: 10,
+} as const;
+
+/** The `days` query parameter's own check (anything else is a 400). */
+export const SiteVisitsDaysSchema = z.coerce.number().int().min(1).max(SITE_VISITS_REPORT.maxDays);
+
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const countSchema = z.number().int().nonnegative();
+
+/** One UTC day: the views of each counted page that had any, most viewed first. */
+export const SiteVisitsDaySchema = z.object({
+  day: daySchema,
+  paths: z.array(z.object({ path: z.enum(COUNTED_PATHS), views: countSchema })),
+});
+export type SiteVisitsDay = z.infer<typeof SiteVisitsDaySchema>;
+
+/** The report: every day in the span, oldest first (none skipped), and the top linking sites. */
+export const SiteVisitsReportSchema = z.object({
+  from: daySchema,
+  to: daySchema,
+  days: z.array(SiteVisitsDaySchema),
+  referrers: z.array(
+    z.object({ host: z.string().min(1).max(PAGE_VIEW_LIMITS.hostMax), views: countSchema }),
+  ),
+});
+export type SiteVisitsReport = z.infer<typeof SiteVisitsReportSchema>;

@@ -45,9 +45,11 @@ describe('the /join page', () => {
     expect(html).toContain('<meta name="referrer" content="no-referrer"/>');
     expect(html).not.toContain('rel="canonical"');
     expect(html).toContain(`<title>${JOIN_PAGE.title}</title>`);
-    // The header menu's (on every page) and the invite reader.
+    // The header menu's (on every page), the visit count's (a bare count here: no referrer)
+    // and the invite reader.
     expect(html.match(/<script[^>]*>/g)).toEqual([
       `<script type="module" src="${assets.menuScriptUrl}">`,
+      `<script type="module" src="${assets.pageViewScriptUrl}">`,
       `<script type="module" src="${SCRIPT}">`,
     ]);
     // No third-party scripts, fonts, images or stylesheets.

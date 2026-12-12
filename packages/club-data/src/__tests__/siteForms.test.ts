@@ -1,5 +1,12 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { type DynamoDBDocumentClient, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  type DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+} from '@aws-sdk/lib-dynamodb';
+import { createHmac } from 'node:crypto';
+import { RATE_SALT_ATTRIBUTE } from '../rateKey';
 import { createSiteFormStore, keyHash } from '../siteForms';
 import { SITE_FORM_PREFIXES, TTL_ATTRIBUTE } from '../table';
 
@@ -76,24 +83,35 @@ describe('site form store', () => {
     });
   });
 
-  it('counts and records sends per caller by hash, never the address, expiring with the window', async () => {
-    const { store, sent } = fakeClient((c) => (c instanceof QueryCommand ? { Count: 3 } : {}));
+  it("counts and records sends per caller by its rate-limit key (the day's HMAC), never the address, expiring with the window", async () => {
+    const SALT = Buffer.alloc(32, 7);
+    const { store, sent } = fakeClient((c) =>
+      c instanceof QueryCommand
+        ? { Count: 3 }
+        : c instanceof GetCommand
+          ? { Item: { [RATE_SALT_ATTRIBUTE]: SALT.toString('base64') } }
+          : {},
+    );
+    const callerKey = createHmac('sha256', SALT).update('203.0.113.9').digest('hex');
     const since = new Date(NOW.getTime() - 3_600_000);
     expect(await store.countSends('203.0.113.9', since, 5)).toBe(3);
-    const query = (sent[0] as QueryCommand).input;
+    const query = sent.find((c): c is QueryCommand => c instanceof QueryCommand)!.input;
     expect(query.Select).toBe('COUNT');
     expect(query.Limit).toBe(5);
     expect(query.ExpressionAttributeValues).toEqual({
-      ':pk': `${SITE_FORM_PREFIXES.send}${keyHash('203.0.113.9')}`,
+      ':pk': `${SITE_FORM_PREFIXES.send}${callerKey}`,
       ':since': `SEND#${since.toISOString()}`,
     });
 
     const expires = new Date(NOW.getTime() + 3_600_000);
     await store.recordSend('203.0.113.9', expires);
-    const item = putItem(sent[1]);
-    expect(item.PK).toBe(`${SITE_FORM_PREFIXES.send}${keyHash('203.0.113.9')}`);
+    const item = putItem(sent.find((c) => c instanceof PutCommand));
+    expect(item.PK).toBe(`${SITE_FORM_PREFIXES.send}${callerKey}`);
+    expect(item.PK).not.toContain(keyHash('203.0.113.9'));
     expect(item.SK).toBe(`SEND#${NOW.toISOString()}#id-1`);
     expect(item[TTL_ATTRIBUTE]).toBe(expires.getTime() / 1000);
+    // The day's salt is read once for both, and neither the address nor the salt is ever sent.
+    expect(sent.filter((c) => c instanceof GetCommand)).toHaveLength(1);
     expect(JSON.stringify(sent)).not.toContain('203.0.113.9');
   });
 });

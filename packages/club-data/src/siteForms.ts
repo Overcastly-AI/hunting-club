@@ -4,8 +4,9 @@
  * club, and items only under SITE_FORM_PREFIXES (the site-forms Lambda's IAM allows nothing
  * else). Item and query access only: PutItem and Query, never a Scan.
  *
- * Addresses are hashed into keys (SHA-256): a repeat sign-up lands on the same item, and a
- * caller's IP is never stored at all, only its hash on items that expire with the rate window.
+ * Email addresses are hashed into keys (SHA-256): a repeat sign-up lands on the same item. A
+ * caller's IP is never stored at all, only its rate-limit key (rateKey.ts: an HMAC under a salt
+ * deleted after its day) on items that expire with the rate window.
  */
 import { createHash } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -20,9 +21,13 @@ import {
   put,
 } from './db';
 import { ATTR, epochSeconds, gsi1Keys, keys } from './items';
+import { createRateKeyer } from './rateKey';
 import { TTL_ATTRIBUTE } from './table';
 
-/** Lower-case hex SHA-256: the key of an address (an email, normalized; a caller's IP). */
+/**
+ * Lower-case hex SHA-256: the key of a normalized email address, or of a user id in a log line.
+ * Never for an IP address (too few values: reversible); rate limits use rateKey.ts.
+ */
 export const keyHash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** What is stored for a sign-up: the validated fields, without the honeypot. */
@@ -40,9 +45,10 @@ export interface SiteFormStore {
 }
 
 export function createSiteFormStore(
-  options: Pick<ClubDataOptions, 'client' | 'tableName' | 'now' | 'newId'>,
+  options: Pick<ClubDataOptions, 'client' | 'tableName' | 'now' | 'newId' | 'newRateSalt'>,
 ): SiteFormStore {
   const ctx = createCtx(options);
+  const rateKey = createRateKeyer(ctx, options.newRateSalt);
   return {
     async addWaitlistSignup(entry) {
       const createdAt = ctx.nowIso();
@@ -87,7 +93,7 @@ export function createSiteFormStore(
           KeyConditionExpression: '#pk = :pk AND #sk > :since',
           ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
           ExpressionAttributeValues: {
-            ':pk': keys.formSendsPartition(keyHash(caller)),
+            ':pk': keys.formSendsPartition(await rateKey(caller)),
             ':since': `SEND#${since.toISOString()}`,
           },
           Select: 'COUNT',
@@ -101,7 +107,7 @@ export function createSiteFormStore(
       await put(
         ctx,
         {
-          ...keys.formSend(keyHash(caller), ctx.nowIso(), ctx.newId()),
+          ...keys.formSend(await rateKey(caller), ctx.nowIso(), ctx.newId()),
           [TTL_ATTRIBUTE]: epochSeconds(expiresAt),
         },
         { condition: NOT_EXISTS },

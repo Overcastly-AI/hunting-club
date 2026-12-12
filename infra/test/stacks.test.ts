@@ -7,6 +7,8 @@ import { Match } from 'aws-cdk-lib/assertions';
 import {
   GSIS,
   PARTITION_PREFIXES,
+  RATE_SALT_PREFIXES,
+  SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
   TABLE_KEYS,
   TTL_ATTRIBUTE,
@@ -37,6 +39,10 @@ import {
   CLUB_API_TABLE_ACTIONS,
   CLUB_API_USER_POOL_ACTIONS,
   MAP_PACK_BUILDER_TABLE_ACTIONS,
+  RATE_SALT_LEADING_KEYS,
+  RATE_SALT_TABLE_ACTIONS,
+  SITE_ANALYTICS_LEADING_KEYS,
+  SITE_ANALYTICS_TABLE_ACTIONS,
   SITE_FORM_LEADING_KEYS,
   SITE_FORMS_TABLE_ACTIONS,
 } from '../src/stacks/api-stack';
@@ -598,7 +604,9 @@ describe('api stack', () => {
       statements('SiteForms').filter((s) => actionsOf(s).some((a) => a.startsWith('dynamodb:')));
 
     it('may only PutItem and Query, only the site-form partitions of the shared table: no Scan, no Get, no admin list yet', () => {
-      const table = tableStatements();
+      const table = tableStatements().filter((s) =>
+        JSON.stringify(s.Condition).includes(SITE_FORM_LEADING_KEYS[0]!),
+      );
       expect(table).toHaveLength(1);
       expect(table[0]!.Effect).toBe('Allow');
       expect(actionsOf(table[0]!).sort()).toEqual([...SITE_FORMS_TABLE_ACTIONS].sort());
@@ -621,8 +629,49 @@ describe('api stack', () => {
       expect(statements().some((s) => actionsOf(s).some((a) => /Scan/.test(a)))).toBe(false);
     });
 
+    it('may only add (UpdateItem) to the visit-count partitions, and has no other table statement', () => {
+      const all = tableStatements();
+      expect(all).toHaveLength(3);
+      const counts = all.find((s) =>
+        JSON.stringify(s.Condition).includes(SITE_ANALYTICS_LEADING_KEYS[0]!),
+      )!;
+      expect(counts.Effect).toBe('Allow');
+      expect(actionsOf(counts)).toEqual(['dynamodb:UpdateItem']);
+      expect(SITE_ANALYTICS_TABLE_ACTIONS).toEqual(['dynamodb:UpdateItem']);
+      expect(counts.Resource).toEqual(clubTableArn());
+      expect(counts.Condition).toEqual({
+        'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': SITE_ANALYTICS_LEADING_KEYS },
+      });
+      expect(SITE_ANALYTICS_LEADING_KEYS).toEqual(
+        Object.values(SITE_ANALYTICS_PREFIXES).map((p) => `${p}*`),
+      );
+      // Neither statement reaches the other's partitions.
+      for (const key of SITE_ANALYTICS_LEADING_KEYS)
+        expect(SITE_FORM_LEADING_KEYS).not.toContain(key);
+    });
+
+    it('may only read or make (GetItem, PutItem) the daily rate-limit salt', () => {
+      const salts = tableStatements().find((s) =>
+        JSON.stringify(s.Condition).includes(RATE_SALT_LEADING_KEYS[0]!),
+      )!;
+      expect(salts.Effect).toBe('Allow');
+      expect(actionsOf(salts).sort()).toEqual(['dynamodb:GetItem', 'dynamodb:PutItem']);
+      expect(RATE_SALT_TABLE_ACTIONS.sort()).toEqual(['dynamodb:GetItem', 'dynamodb:PutItem']);
+      expect(salts.Resource).toEqual(clubTableArn());
+      expect(salts.Condition).toEqual({
+        'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': RATE_SALT_LEADING_KEYS },
+      });
+      for (const key of RATE_SALT_LEADING_KEYS) {
+        expect([...SITE_FORM_LEADING_KEYS, ...SITE_ANALYTICS_LEADING_KEYS]).not.toContain(key);
+      }
+    });
+
     it('keeps its partitions apart from billing and club items', () => {
-      for (const prefix of Object.values(SITE_FORM_PREFIXES)) {
+      for (const prefix of [
+        ...Object.values(SITE_FORM_PREFIXES),
+        ...Object.values(SITE_ANALYTICS_PREFIXES),
+        ...Object.values(RATE_SALT_PREFIXES),
+      ]) {
         expect(BILLING_LEADING_KEYS.some((k) => prefix.startsWith(k.slice(0, -1)))).toBe(false);
         expect(prefix.startsWith('CLUB#')).toBe(false);
       }
@@ -663,12 +712,46 @@ describe('api stack', () => {
     t.resourceCountIs('AWS::Cognito::UserPool', 0);
   });
 
-  it('denies the club API every write to billing partitions (only the webhook writes them)', () => {
-    const conditioned = statements('ClubApi').filter(
+  /** The club API's conditioned table statements: its Denies (billing, visit counts, salts). */
+  const clubApiDenies = () =>
+    statements('ClubApi').filter(
       (s) => s.Condition !== undefined && actionsOf(s).some((a) => a.startsWith('dynamodb:')),
     );
-    expect(conditioned).toHaveLength(1);
-    const deny = conditioned[0]!;
+
+  it('denies the club API every write to the visit counts (only the site-forms Lambda adds)', () => {
+    const conditioned = clubApiDenies();
+    expect(conditioned).toHaveLength(3);
+    expect(conditioned.every((s) => s.Effect === 'Deny')).toBe(true);
+    const deny = conditioned.find(
+      (s) =>
+        JSON.stringify(s.Condition) ===
+        JSON.stringify({
+          'ForAnyValue:StringLike': { 'dynamodb:LeadingKeys': SITE_ANALYTICS_LEADING_KEYS },
+        }),
+    )!;
+    expect(deny.Effect).toBe('Deny');
+    expect(deny.Resource).toEqual(clubTableArn());
+    expect(actionsOf(deny).sort()).toEqual([...CLUB_API_DENIED_BILLING_ACTIONS].sort());
+  });
+
+  it('denies the club API every action on the rate-limit salts (only the site-forms Lambda uses them)', () => {
+    const deny = clubApiDenies().find(
+      (s) =>
+        JSON.stringify(s.Condition) ===
+        JSON.stringify({
+          'ForAnyValue:StringLike': { 'dynamodb:LeadingKeys': RATE_SALT_LEADING_KEYS },
+        }),
+    )!;
+    expect(deny.Effect).toBe('Deny');
+    expect(deny.Resource).toEqual(clubTableArn());
+    expect(actionsOf(deny).sort()).toEqual([...CLUB_API_TABLE_ACTIONS].sort());
+    expect(RATE_SALT_LEADING_KEYS).toEqual(Object.values(RATE_SALT_PREFIXES).map((p) => `${p}*`));
+  });
+
+  it('denies the club API every write to billing partitions (only the webhook writes them)', () => {
+    const deny = clubApiDenies().find((s) =>
+      JSON.stringify(s.Condition).includes(BILLING_LEADING_KEYS[0]!),
+    )!;
     expect(deny.Effect).toBe('Deny');
     expect(deny.Resource).toEqual(clubTableArn());
     expect(deny.Condition).toEqual({

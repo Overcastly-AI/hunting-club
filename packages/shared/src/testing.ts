@@ -246,6 +246,7 @@ const ACCOUNT_CALLS: ReadonlySet<string> = new Set<keyof ClubApiClient>([
   'redeemInvite',
   'getOperatorStatus',
   'listContactMessages',
+  'getSiteVisits',
 ]);
 
 /**

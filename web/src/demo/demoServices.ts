@@ -14,6 +14,7 @@ import {
   sampleData,
   type FakeClubData,
   sampleContactMessages,
+  sampleSiteVisits,
 } from '../testing/fakeClubApi';
 
 export const DEMO_SCENARIOS = [
@@ -206,6 +207,7 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
       // The product owner's account (also a club admin): the Operator area and its messages.
       data.operator = true;
       data.contactMessages = sampleContactMessages(now);
+      data.siteVisits = sampleSiteVisits(new Date(now));
       break;
     case 'operatorEmpty':
       data.operator = true;

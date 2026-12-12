@@ -3,7 +3,15 @@
  * table documents the same layout; change both together.
  */
 import type { SiteFormKind } from '@huntclub/shared/siteForms';
-import { GSIS, PARTITION_PREFIXES, SITE_FORM_PREFIXES, TABLE_KEYS, TTL_ATTRIBUTE } from './table';
+import {
+  GSIS,
+  PARTITION_PREFIXES,
+  RATE_SALT_PREFIXES,
+  SITE_ANALYTICS_PREFIXES,
+  SITE_FORM_PREFIXES,
+  TABLE_KEYS,
+  TTL_ATTRIBUTE,
+} from './table';
 
 export type Key = Record<string, string>;
 
@@ -93,11 +101,30 @@ export const keys = {
     key(`${SITE_FORM_PREFIXES.waitlist}${emailHash}`, 'WAITLIST'),
   contactMessage: (messageId: string) =>
     key(`${SITE_FORM_PREFIXES.contact}${messageId}`, 'CONTACT'),
-  /** One send from a caller (its address hashed), counted for the rate limit; expires (TTL). */
+  /** One send from a caller (its IP keyed by rateKey.ts), counted for the rate limit; expires (TTL). */
   formSend: (addressHash: string, atIso: string, sendId: string) =>
     key(`${SITE_FORM_PREFIXES.send}${addressHash}`, `SEND#${atIso}#${sendId}`),
   formSendsPartition: (addressHash: string) => `${SITE_FORM_PREFIXES.send}${addressHash}`,
+  // The site's visit counts (SITE_ANALYTICS_PREFIXES): a partition per UTC day, no club.
+  /** A day's views of one page (a counter). */
+  pageViewPath: (day: string, path: string) =>
+    key(siteAnalyticsDay(day), `${PAGE_VIEW_SORT.path}${path}`),
+  /** A day's views linked from one site (a counter, by its host). */
+  pageViewRef: (day: string, host: string) =>
+    key(siteAnalyticsDay(day), `${PAGE_VIEW_SORT.ref}${host}`),
+  siteAnalyticsDay: (day: string) => siteAnalyticsDay(day),
+  /** The rate-limit salt of one UTC day (rateKey.ts); expires (TTL). */
+  rateSalt: (day: string) => key(`${RATE_SALT_PREFIXES.salt}${day}`, 'SALT'),
+  /** A caller's page views in one rate window (its IP keyed by rateKey.ts); expires (TTL). */
+  pageViewRate: (addressHash: string, windowStartIso: string) =>
+    key(`${SITE_ANALYTICS_PREFIXES.rate}${addressHash}`, `WINDOW#${windowStartIso}`),
 };
+
+/** Sort-key prefixes inside a day's visit counts: a page's counter, a linking site's. */
+export const PAGE_VIEW_SORT = { path: 'PATH#', ref: 'REF#' } as const;
+function siteAnalyticsDay(day: string) {
+  return `${SITE_ANALYTICS_PREFIXES.day}${day}`;
+}
 
 /** GSI1 entries (overloaded index). */
 export const gsi1Keys = {

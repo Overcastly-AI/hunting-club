@@ -40,6 +40,8 @@ export const API_PATHS = {
   operatorMe: '/operator/me',
   /** Operators only: the site's contact messages, newest first (`?cursor=` the next page). */
   operatorContactMessages: '/operator/contact-messages',
+  /** Operators only: the site's visit counts per day and page, and top referrers (`?days=`). */
+  operatorSiteVisits: '/operator/site-visits',
 } as const;
 
 export type ApiPath = (typeof API_PATHS)[keyof typeof API_PATHS];

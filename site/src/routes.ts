@@ -13,7 +13,7 @@ import {
   DOWNLOAD_PATH,
   JOIN_BETA_LABEL,
   JOIN_PATH,
-  LEGAL_PATHS,
+  SITE_PAGE_PATHS,
   SUPPORT_EMAIL,
   WEB_DOMAINS,
   WEB_PAGE_PATHS,
@@ -35,18 +35,8 @@ const { intervals, trialDays } = CLUB_PRICING;
 /** "$10/month or $100/year (save $20)", from the one pricing source. */
 export const CLUB_PRICE_LINE = `${intervals.month.price} or ${intervals.year.price} (${intervals.year.savings})`;
 
-/** Paths of the pages, for links. Each is registered in ROUTES below. */
-export const PAGE_PATHS = {
-  home: '/',
-  features: '/features',
-  clubs: '/clubs',
-  pricing: '/pricing',
-  download: DOWNLOAD_PATH,
-  faq: '/faq',
-  contact: '/contact',
-  privacy: LEGAL_PATHS.privacy,
-  terms: LEGAL_PATHS.terms,
-} as const;
+/** Paths of the pages, for links (one list in @huntclub/shared). Each is registered in ROUTES below. */
+export const PAGE_PATHS = SITE_PAGE_PATHS;
 
 /**
  * A page's title: what the page is, then the site name ("Pricing: … | Overcastly"). Contact ends
