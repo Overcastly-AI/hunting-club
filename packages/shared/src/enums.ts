@@ -1,17 +1,18 @@
 // Domain enums: the single source of truth for every value list the app, web admin,
 // Lambdas and club-data store or send. Hand-written; nothing generates these.
 // Values are stored in DynamoDB and sent over the API, so never rename one.
-import { z } from 'zod';
+// No schema library here (their zod schemas are enumSchemas.ts): the web admin's first render
+// reads the labels without loading zod.
 import { pluralize } from './freshness';
 
 export const MEMBER_ROLES = ['admin', 'member', 'guest'] as const;
-export const MemberRoleSchema = z.enum(MEMBER_ROLES);
-export type MemberRole = z.infer<typeof MemberRoleSchema>;
+export type MemberRole = (typeof MEMBER_ROLES)[number];
 
 /** Roles an invite may grant (never admin: admins are promoted by another admin). */
-export const InviteRoleSchema = MemberRoleSchema.exclude(['admin']);
-export type InviteRole = z.infer<typeof InviteRoleSchema>;
-export const INVITE_ROLES = InviteRoleSchema.options;
+export type InviteRole = Exclude<MemberRole, 'admin'>;
+export const INVITE_ROLES: readonly InviteRole[] = MEMBER_ROLES.filter(
+  (role): role is InviteRole => role !== 'admin',
+);
 
 /** Each role in plain words, for the app and the club admin. Display only. */
 export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
@@ -21,8 +22,7 @@ export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
 };
 
 export const STAND_TYPES = ['tree_stand', 'ladder', 'ground_blind'] as const;
-export const StandTypeSchema = z.enum(STAND_TYPES);
-export type StandType = z.infer<typeof StandTypeSchema>;
+export type StandType = (typeof STAND_TYPES)[number];
 
 /**
  * Icon (PascalCase name) for each stand type, the same in the app (lucide-react-native) and the
@@ -66,15 +66,13 @@ export const zoneStandsLabel = (count: number) =>
  * LOCATION_SHARE_CODES.
  */
 export const LOCATION_POLICIES = ['exact', 'zone'] as const;
-export const LocationPolicySchema = z.enum(LOCATION_POLICIES);
-export type LocationPolicy = z.infer<typeof LocationPolicySchema>;
+export type LocationPolicy = (typeof LOCATION_POLICIES)[number];
 /** Owner rule (2026-12-08): a new club starts at Exact location; exact is the lowest level. */
 export const DEFAULT_LOCATION_POLICY: LocationPolicy = 'exact';
 
 /** Harvest sex keys. Their wire codes live in @huntclub/mesh (HARVEST_SEX_CODES). */
 export const HARVEST_SEXES = ['male', 'female', 'unknown'] as const;
-export const HarvestSexSchema = z.enum(HARVEST_SEXES);
-export type HarvestSex = z.infer<typeof HarvestSexSchema>;
+export type HarvestSex = (typeof HARVEST_SEXES)[number];
 
 /** Mirrors Stripe's subscription.status values; written only by the webhook Lambda. */
 export const SUBSCRIPTION_STATUSES = [
@@ -87,8 +85,7 @@ export const SUBSCRIPTION_STATUSES = [
   'canceled',
   'paused',
 ] as const;
-export const SubscriptionStatusSchema = z.enum(SUBSCRIPTION_STATUSES);
-export type SubscriptionStatus = z.infer<typeof SubscriptionStatusSchema>;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 /** Each subscription status in plain words (Billing, My club and Needs you). */
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {

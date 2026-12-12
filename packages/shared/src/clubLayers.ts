@@ -9,8 +9,8 @@ import type { ThemeName } from '@huntclub/design/basemaps';
 import { mapChrome } from '@huntclub/design/mapChrome';
 
 import { edgeDashes, type DashLayout, type EdgeDash } from './edgeDashes';
-import type { BasemapBase } from './mapLayers';
-import { styleIdFor, stylePalette, type MapStyleLayer } from './mapStyle';
+import { stylePalette, type MapStyleLayer } from './mapStyle';
+import { styleIdFor, type BasemapBase } from './mapStyleChoice';
 
 /**
  * The picture everything drawn on a map takes (the club's marks, every word and its halo, the

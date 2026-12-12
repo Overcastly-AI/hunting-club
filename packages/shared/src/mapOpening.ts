@@ -111,18 +111,6 @@ export function regionalView(timeZone: string | null | undefined): Near & { regi
 }
 
 /**
- * This phone's or browser's IANA time zone (offline: it is the device's own setting), or null
- * where it cannot be read. The same call on Hermes (iOS and Android) and in browsers.
- */
-export function deviceTimeZone(): string | null {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Where a map opens: the club's ground (its property line, else its areas and stands), else
  * you (you first with `first: 'you'`), else where the phone last was, else the area downloaded
  * last, else the region of the phone's time zone. Never the whole country.

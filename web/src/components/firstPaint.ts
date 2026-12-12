@@ -6,7 +6,7 @@
 // the page's only render-blocking one (UI review 2026-12-09, round 3: the app's stylesheet held
 // the first paint behind the app's modules on slow 3G): the app's own stylesheets load without
 // blocking (media="print", APP_STYLE_ATTRIBUTE) and come on (applyAppStyles) before React draws.
-import { MAP_STYLE_ATTRIBUTE } from '@huntclub/design';
+import { MAP_STYLE_ATTRIBUTE } from '@huntclub/design/cssTokens';
 import { createContext } from 'react';
 import type { BillingShapeState } from '../billingShape';
 import type { PlacesPartAxes } from '../placesShape';

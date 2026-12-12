@@ -1,5 +1,5 @@
 // Whether a pointer's hover is a real hover, for what opens on hover (a tooltip).
-import { HOVER_POINTER_MEDIA } from '@huntclub/design';
+import { HOVER_POINTER_MEDIA } from '@huntclub/design/ui';
 
 /**
  * How long after a touch a mouse event is the browser's compatibility event for that touch, not a

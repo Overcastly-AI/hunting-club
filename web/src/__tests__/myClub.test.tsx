@@ -19,7 +19,7 @@ import {
   tileZoomOf,
 } from '@huntclub/shared';
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
-import { LAYERS_STORAGE_KEY } from '../map/basemap';
+import { LAYERS_STORAGE_KEY } from '../map/storedMapStyle';
 import {
   MAP_EMPTY,
   NEEDS_YOU_EMPTY,

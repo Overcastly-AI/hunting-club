@@ -76,7 +76,8 @@ import {
   type FooterColors,
 } from '@huntclub/design/testing';
 import { haloText } from '../map/classes';
-import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY, storedLayerChoices } from '../map/basemap';
+import { storedLayerChoices } from '../map/basemap';
+import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY } from '../map/storedMapStyle';
 import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { renderSignedIn } from '../testing/app';
 import { atTime } from '../testing/clock';

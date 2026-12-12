@@ -1,5 +1,6 @@
 // The in-memory club service's club itself: its settings, radio key, plan and billing.
-import { CheckoutRequestSchema, ClubSecretPutRequestSchema, entitlementFor } from '../api';
+import { CheckoutRequestSchema, ClubSecretPutRequestSchema } from '../api';
+import { entitlementFor } from '../entitlement';
 import { ClubApiRequestError } from '../apiClient';
 import { ClubUpdateSchema } from '../club';
 import type { Polygon } from '../fields';

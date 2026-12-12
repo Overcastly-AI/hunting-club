@@ -11,7 +11,7 @@
 import { z } from 'zod';
 import { CHECKOUT_SOURCE_PATTERN } from './checkoutSource';
 import { billingIntervalSchema, STRIPE_CANCEL_REASONS } from './club';
-import { InviteRoleSchema } from './enums';
+import { InviteRoleSchema } from './enumSchemas';
 import { idSchema, timestampSchema } from './fields';
 import { SITE_ANALYTICS_RETENTION_MS } from './siteAnalytics';
 

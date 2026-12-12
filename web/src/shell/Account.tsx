@@ -18,12 +18,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@huntclub/ui/components/dropdown-menu';
-import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from '@huntclub/ui/components/sidebar';
+import { SidebarMenu, SidebarMenuItem, useSidebar } from '@huntclub/ui/components/sidebar';
+import { SidebarMenuButton } from '@huntclub/ui/components/sidebar-menu-button';
 import {
   ChevronsUpDown,
   FileText,

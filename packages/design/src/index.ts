@@ -8,6 +8,7 @@ export * from './type';
 export * from './textSize';
 export * from './logo';
 export * from './css';
+export * from './cssTokens';
 export * from './phones';
 export * from './components';
 export * from './ui';

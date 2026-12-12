@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PHONE_MEDIA } from '../../src/css';
+import { PHONE_MEDIA } from '../../src/cssTokens';
 import { fontSize } from '../../src/type';
 import { sizes } from '../../src/sizes';
 import { uiContainer } from '../../src/containers';

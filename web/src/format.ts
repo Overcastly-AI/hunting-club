@@ -1,4 +1,5 @@
-import { deviceTimeZone, formatLongDate, formatLongDay, localDay } from '@huntclub/shared';
+import { deviceTimeZone, formatLongDate, formatLongDay } from '@huntclub/shared/clock';
+import { localDay } from '@huntclub/shared/harvestReport';
 
 /** "August 1, 2027" from an ISO date (the shared formatter, also used for legal dates). */
 export const formatDate = formatLongDate;

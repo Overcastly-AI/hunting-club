@@ -49,7 +49,8 @@ import {
   type BillingShapeState,
 } from '../billingShape';
 import { CLUB_SHAPE_CLUB, clubShapeKey } from '../clubShape';
-import { LAYERS_STORAGE_KEY, storedLayerChoices } from '../map/basemap';
+import { storedLayerChoices } from '../map/basemap';
+import { LAYERS_STORAGE_KEY } from '../map/storedMapStyle';
 import { firstPaintCss, firstPaintHtml, firstPaintJs } from '../shell/firstPaintBuild';
 import { HOME_PATH, PAGES } from '../shell/routes';
 import { MORE_LABEL, TABS } from '../shell/tabBar';

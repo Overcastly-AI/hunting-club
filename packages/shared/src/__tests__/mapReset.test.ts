@@ -1,7 +1,7 @@
+import { deviceTimeZone } from '../clock';
 import type { Bounds } from '../maps';
 import {
   asksToFindLand,
-  deviceTimeZone,
   LAST_KNOWN_TILE_ZOOM,
   MAP_REGIONS,
   mapOpening,

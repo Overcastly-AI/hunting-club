@@ -1,5 +1,5 @@
 // The theme portalled content takes (`data-theme`), from the part of the page it opened in.
-import { THEME_ATTRIBUTE } from '@huntclub/design';
+import { THEME_ATTRIBUTE } from '@huntclub/design/theme';
 import { createContext, useContext } from 'react';
 
 /**

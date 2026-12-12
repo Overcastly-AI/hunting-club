@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
-import { uiControl, uiTextScale, kebab } from '@huntclub/design';
+import { kebab } from '@huntclub/design/cssTokens';
+import { uiControl, uiTextScale } from '@huntclub/design/ui';
 
 /**
  * tailwind-merge, told about our theme: `text-<style>` is a font size (not a colour), and the

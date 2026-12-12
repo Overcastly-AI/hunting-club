@@ -1,4 +1,4 @@
-import { STAND_STATUS_LABELS } from '@huntclub/shared';
+import { STAND_STATUS_LABELS } from '@huntclub/shared/enums';
 import { Badge } from '@huntclub/ui/components/badge';
 import { CircleCheck } from 'lucide-react';
 

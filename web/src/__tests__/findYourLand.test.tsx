@@ -22,7 +22,8 @@ import {
   type PlaceSearchAnswers,
 } from '@huntclub/shared/testing';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { LAYERS_STORAGE_KEY, storedLayerChoices } from '../map/basemap';
+import { storedLayerChoices } from '../map/basemap';
+import { LAYERS_STORAGE_KEY } from '../map/storedMapStyle';
 import { slot } from '../map/slots';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';

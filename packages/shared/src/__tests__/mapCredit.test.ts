@@ -9,8 +9,8 @@ import {
   fitCredit,
   mapCredits,
 } from '../mapCredit';
+import { BASEMAP_LAYER_IDS } from '../mapStyleChoice';
 import {
-  BASEMAP_LAYER_IDS,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   DRAWN_OVERLAY_IDS,

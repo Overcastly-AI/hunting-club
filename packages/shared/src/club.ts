@@ -37,15 +37,15 @@ import {
 } from './names';
 import { derivedMeshIdSchema } from './meshIds';
 import { BILLING_INTERVALS } from './pricing';
+import { DEFAULT_LOCATION_POLICY } from './enums';
 import {
-  DEFAULT_LOCATION_POLICY,
   HarvestSexSchema,
   InviteRoleSchema,
   LocationPolicySchema,
   MemberRoleSchema,
   StandTypeSchema,
   SubscriptionStatusSchema,
-} from './enums';
+} from './enumSchemas';
 import {
   LAT_LON_PAIR_MESSAGE,
   channelKeySchema,

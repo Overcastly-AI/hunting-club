@@ -109,7 +109,7 @@ import {
 } from '../src/components/firstPaint';
 import { STEADY_ATTRIBUTE } from '../src/components/shapes';
 import { CLUB_SHAPE_CLUB, CLUB_SHAPE_PREFIX } from '../src/clubShape';
-import { LAYERS_STORAGE_KEY } from '../src/map/basemap';
+import { LAYERS_STORAGE_KEY } from '../src/map/storedMapStyle';
 import { PAGES } from '../src/shell/routes';
 import { MORE_LABEL, TABS } from '../src/shell/tabBar';
 import { MEASURED_CONTROLS, type MeasuredControl } from '@huntclub/ui/kit/gallery';

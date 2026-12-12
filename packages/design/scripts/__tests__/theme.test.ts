@@ -10,7 +10,6 @@ import {
 import {
   baseCss,
   fontFallbackCss,
-  PHONE_MEDIA,
   rootVariablesCss,
   textClasses,
   textRulesCss,
@@ -18,6 +17,7 @@ import {
   themeCss,
   themeVariables,
 } from '../../src/css';
+import { PHONE_MEDIA } from '../../src/cssTokens';
 import { STATUS_TONE_COLORS, STATUS_TONES } from '../../src/components';
 import { radii, sizes, space, spacing } from '../../src/sizes';
 import {

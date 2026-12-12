@@ -1,5 +1,5 @@
-import { CHECKOUT_RETURN_PATHS } from '@huntclub/shared';
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { CHECKOUT_RETURN_PATHS } from '@huntclub/shared/app';
+import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { isAdminPath, trimPath } from './adminPath';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
@@ -11,7 +11,18 @@ import { hasKeptSession } from './tokenStore';
 
 // Each entry path loads only its own code: the Checkout pages don't pull in the admin,
 // and the admin doesn't pull in the mesh codec until an invite is made.
-const App = lazy(() => import('./App').then((m) => ({ default: m.App })));
+
+/**
+ * The admin once its code and the club clients (cloud.ts, loading beside the first render) have
+ * both loaded: only the admin waits for the clients, behind its own placeholder, so their
+ * response schemas (zod) never hold the first render.
+ */
+const adminOf = (services: Promise<WebClubServices>) =>
+  lazy(() =>
+    Promise.all([import('./App'), services]).then(([{ App }, clubServices]) => ({
+      default: () => <App {...clubServices} />,
+    })),
+  );
 const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m.NotFound })));
 const CheckoutReturn = lazy(() =>
   import('./pages/CheckoutReturn').then((m) => ({ default: m.CheckoutReturn })),
@@ -35,10 +46,13 @@ const Demo = KIT_ENABLED
  * admin, with hash routes. The public site owns every other path; one that still lands
  * here gets Page not found.
  */
-export function Root(
-  props: WebClubServices & { location: Pick<Location, 'pathname' | 'href'> & { hash?: string } },
-) {
-  const { location, ...services } = props;
+export function Root(props: {
+  /** The club clients, for the admin (adminOf). */
+  services: Promise<WebClubServices>;
+  location: Pick<Location, 'pathname' | 'href'> & { hash?: string };
+}) {
+  const { location, services } = props;
+  const Admin = useMemo(() => adminOf(services), [services]);
   // React has drawn over index.html's first paint: its attributes come off <html>.
   useEffect(() => endFirstPaint(), []);
   const path = trimPath(location.pathname);
@@ -76,7 +90,7 @@ export function Root(
   // The app's code loading: a kept session gets the shell's frame and the page's placeholder.
   return (
     <Suspense fallback={hasKeptSession() ? <ShellSkeleton /> : <Loading padded />}>
-      <App {...services} />
+      <Admin />
     </Suspense>
   );
 }

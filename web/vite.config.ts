@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { buildVersion } from './build-version';
 import { firstPaint } from './first-paint';
+import { firstRenderBudget } from './first-render-budget';
 import { globalStylesheet } from './global-stylesheet';
 import { noEvalEntry } from './no-eval-entry';
 import { siteHead } from './site-head';
@@ -27,6 +28,7 @@ export default defineConfig({
     themeBootstrap(),
     firstPaint(),
     buildVersion(),
+    firstRenderBudget(),
   ],
   build: {
     outDir: 'dist',
