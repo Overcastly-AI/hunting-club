@@ -42,10 +42,10 @@ import {
   type FunctionUrlResult,
   type Handler,
   jsonResponse,
-  logLine,
   methodOf,
   rawBody,
 } from './http';
+import { errorFields, log } from './log';
 
 export interface SiteFormsDeps {
   store: SiteFormStore;
@@ -178,16 +178,12 @@ export function createSiteForms(deps: SiteFormsDeps): Handler {
       status = result.statusCode;
       return result;
     } catch (error) {
-      logLine({
-        level: 'error',
-        msg: 'unhandled',
-        error: error instanceof Error ? error.name : 'unknown',
-      });
+      log.error('unhandled', errorFields(error));
       status = SITE_FORM_ERRORS.internal;
       return siteFormFailure('internal', 'internal');
     } finally {
       // The route's path pattern, never the raw path, the body, the page viewed or the caller.
-      logLine({ msg: 'site-forms', route, status });
+      log.info('site-forms', { route, status });
     }
   };
 }

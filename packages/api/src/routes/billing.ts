@@ -9,7 +9,7 @@ import {
 import type { z } from 'zod';
 import { createBillingPortal, createCheckout } from '../billing';
 import type { ClubApiDeps } from '../clubApi';
-import { logLine } from '../http';
+import { errorFields, log } from '../log';
 import type { Route } from '../router';
 import { type Ctx, route } from './context';
 
@@ -22,11 +22,7 @@ async function signedEntitlement(
   try {
     return (await deps.entitlementSigner())(entitlement, deps.now?.() ?? new Date());
   } catch (error) {
-    logLine({
-      level: 'error',
-      msg: 'entitlement_unsigned',
-      error: error instanceof Error ? error.name : 'unknown',
-    });
+    log.error('entitlement_unsigned', errorFields(error));
     return entitlement;
   }
 }

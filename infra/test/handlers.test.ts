@@ -187,4 +187,13 @@ describe('tilejson-mirror entry', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(answered(spy).Status).toBe('SUCCESS');
   });
+
+  it('logs the outcome as one JSON line, never the signed URL', async () => {
+    answers();
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    await tileJsonMirror({ ...deploy, RequestType: 'Delete', PhysicalResourceId: 'p' }, context);
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
+    expect(lines).toEqual([expect.objectContaining({ msg: 'deploy copy', status: 'SUCCESS' })]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(deploy.ResponseURL);
+  });
 });

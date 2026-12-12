@@ -1,6 +1,6 @@
 import { type ClubData, SERVICE } from '@huntclub/club-data';
 import { API_PATHS, ClubCreateRequestSchema, ClubUpdateSchema } from '@huntclub/shared';
-import { logLine } from '../http';
+import { log } from '../log';
 import type { Route } from '../router';
 import { type Ctx, route } from './context';
 
@@ -40,7 +40,7 @@ export function clubRoutes(data: ClubData): Route<Ctx>[] {
       status: 204,
       handle: async (c, p) => {
         await data.deleteClub(c.actor, p.clubId);
-        logLine({ msg: 'club_deleted', club: p.clubId });
+        log.info('club_deleted', { club: p.clubId });
       },
     }),
   ];

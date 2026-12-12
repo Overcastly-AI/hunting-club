@@ -7,6 +7,7 @@ import { createClubApi } from '../clubApi';
 import { plainDeps } from '../testing/deps';
 import { TestUserPool } from '../testing/jwt';
 import { callApi } from '../testing/requests';
+import { loggedEvents } from '../testing/logs';
 
 let w: World;
 const pool = new TestUserPool();
@@ -81,8 +82,8 @@ describe('Delete club', () => {
     expect(await deleteClub('Solo Camp', 'sol')).toEqual({ status: 204, body: undefined });
     expect((await call('GET', API_PATHS.myClubs, 'sol')).body).toEqual([]);
     expect((await call('GET', API_PATHS.myClubs, 'sid')).body).toEqual([]);
-    const line = logs.map((l) => JSON.parse(l)).find((l) => l.msg === 'club_deleted');
-    expect(line).toEqual({ msg: 'club_deleted', club: w.club('Solo Camp') });
+    const line = loggedEvents(logs).find((l) => l.msg === 'club_deleted');
+    expect(line).toEqual({ level: 'info', msg: 'club_deleted', club: w.club('Solo Camp') });
     expect(logs.join('\n')).not.toContain(w.user('sol'));
   });
 

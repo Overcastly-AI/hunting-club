@@ -8,6 +8,7 @@ import { createClubApi, type ClubApiDeps } from '../clubApi';
 import { plainDeps } from '../testing/deps';
 import { TestUserPool } from '../testing/jwt';
 import { callApi } from '../testing/requests';
+import { loggedEvents } from '../testing/logs';
 
 let w: World;
 const pool = new TestUserPool();
@@ -43,8 +44,9 @@ it('deletes the club data, then the sign-in, and answers 204', async () => {
 
 it('logs a hash of the account id and counts only: never the id, a name or an email', async () => {
   await deleteMe('gus');
-  const line = logs.map((l) => JSON.parse(l)).find((l) => l.msg === 'account_deleted');
+  const line = loggedEvents(logs).find((l) => l.msg === 'account_deleted');
   expect(line).toEqual({
+    level: 'info',
     msg: 'account_deleted',
     user: keyHash(w.user('gus')),
     clubsLeft: 1,

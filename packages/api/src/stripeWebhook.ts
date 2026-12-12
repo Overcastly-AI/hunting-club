@@ -14,7 +14,8 @@ import { type ClubData, ClubDataError, SERVICE } from '@huntclub/club-data';
 import type { StripePrices } from '@huntclub/shared';
 import { subscriptionIdForEvent, subscriptionState, type StripeApi } from './billing';
 import { errorResponse } from './errors';
-import { type Handler, headerOf, jsonResponse, logLine, methodOf, rawBody } from './http';
+import { type Handler, headerOf, jsonResponse, methodOf, rawBody } from './http';
+import { errorFields, log as logger } from './log';
 
 /** A verified thin event (what Stripe's parseEventNotification returns). */
 export interface ThinEvent {
@@ -40,11 +41,11 @@ export function createStripeWebhook(deps: StripeWebhookDeps): Handler {
     try {
       thin = deps.verify(rawBody(event), headerOf(event, 'stripe-signature') ?? '');
     } catch {
-      logLine({ msg: 'stripe-webhook', outcome: 'bad_signature' });
+      logger.info('stripe-webhook', { outcome: 'bad_signature' });
       return errorResponse('invalid', 'invalid signature');
     }
     const log = (outcome: string, extra: Record<string, unknown> = {}) =>
-      logLine({ msg: 'stripe-webhook', eventId: thin.id, type: thin.type, outcome, ...extra });
+      logger.info('stripe-webhook', { eventId: thin.id, type: thin.type, outcome, ...extra });
 
     try {
       const subscriptionId = await subscriptionIdForEvent(deps.stripe, thin);
@@ -71,7 +72,7 @@ export function createStripeWebhook(deps: StripeWebhookDeps): Handler {
         log('rejected', { code: error.code });
         return jsonResponse(200, { received: true, outcome: 'rejected', code: error.code });
       }
-      log('retry', { error: error instanceof Error ? error.name : 'unknown' });
+      log('retry', errorFields(error));
       return errorResponse('internal');
     }
   };

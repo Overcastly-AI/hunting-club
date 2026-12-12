@@ -24,10 +24,10 @@ import {
   type FunctionUrlEvent,
   type Handler,
   jsonResponse,
-  logLine,
   methodOf,
   rawBody,
 } from './http';
+import { log } from './log';
 import { matchRoute, runRoute } from './router';
 import { routes } from './routes';
 
@@ -111,7 +111,7 @@ export function createClubApi(deps: ClubApiDeps): Handler {
       return response;
     } finally {
       // Route pattern, not the raw path: ids stay out of the logs.
-      logLine({ msg: 'club-api', method, route: match.route?.path ?? 'unmatched', status });
+      log.info('club-api', { method, route: match.route?.path ?? 'unmatched', status });
     }
   };
 }

@@ -1,6 +1,7 @@
 import { ClubDataError } from '@huntclub/club-data';
 import type { ApiErrorBody, ClubApiError } from '@huntclub/shared';
-import { type FunctionUrlResult, jsonResponse, logLine } from './http';
+import { type FunctionUrlResult, jsonResponse } from './http';
+import { errorFields, log } from './log';
 
 /** HTTP status for every API error code (exhaustive: adding a code fails the typecheck). */
 export const ERROR_STATUS: Record<ClubApiError, number> = {
@@ -43,10 +44,6 @@ export function errorResponse(
 export function toErrorResponse(error: unknown): FunctionUrlResult {
   if (error instanceof ClubDataError)
     return errorResponse(error.code, error.message, error.clubs && [...error.clubs]);
-  logLine({
-    level: 'error',
-    msg: 'unhandled',
-    error: error instanceof Error ? error.name : 'unknown',
-  });
+  log.error('unhandled', errorFields(error));
   return errorResponse('internal');
 }
