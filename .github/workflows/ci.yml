@@ -38,8 +38,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm test
+      # Coverage floors per workspace (scripts/test-coverage/floors.json, docs/QUALITY_BAR.md "Coverage").
+      - name: Test with coverage
+        run: npm run test:coverage
 
       - name: CDK synth (no AWS credentials needed)
         run: npm run synth

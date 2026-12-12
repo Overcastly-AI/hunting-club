@@ -1,5 +1,11 @@
+import { createRequire } from 'node:module';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
+
+// Node loads the shared CommonJS coverage setup (Vite's config runner can't).
+const { vitestCoverage } = createRequire(import.meta.url)(
+  '../scripts/test-coverage/coverage.cjs',
+) as typeof import('../scripts/test-coverage/coverage.cjs');
 
 /** `vite build --mode client`: the browser scripts (the header menu's, the forms', the visit count's and /join's). */
 export const CLIENT_MODE = 'client';
@@ -52,5 +58,5 @@ export default defineConfig(({ mode }) => ({
         },
   // Workspace packages are TypeScript sources: bundle them rather than import them at run time.
   ssr: { noExternal: [/^@huntclub\//] },
-  test: { environment: 'node', globals: true },
+  test: { environment: 'node', globals: true, coverage: vitestCoverage(import.meta.dirname) },
 }));
