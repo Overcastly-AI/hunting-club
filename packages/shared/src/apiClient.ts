@@ -62,6 +62,7 @@ import {
 } from './club';
 import { CLUB_API_ERRORS, type ClubApiError } from './enums';
 import { GEOCODE, GeocodeResponseSchema } from './geocode';
+import { ContactMessagePageSchema, OPERATOR_PAGING, OperatorStatusSchema } from './operator';
 import { DeadlinePassed, type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadline } from './http';
 
 /** What the app and the web admin say when a club API call failed with `network`. */
@@ -367,6 +368,18 @@ export function createClubApiClient(options: ClubApiClientOptions) {
           [GEOCODE.queryParam]: address,
         })
       ).results,
+    /** Whether the signed-in account is an operator (the product owner): the Operator area. */
+    getOperatorStatus: () => call('GET', API_PATHS.operatorMe, {}, OperatorStatusSchema),
+    /** Operators only: the site's contact messages, newest first; `cursor` is a page's `next`. */
+    listContactMessages: (cursor?: string) =>
+      call(
+        'GET',
+        API_PATHS.operatorContactMessages,
+        {},
+        ContactMessagePageSchema,
+        undefined,
+        cursor === undefined ? undefined : { [OPERATOR_PAGING.cursorParam]: cursor },
+      ),
     redeemInvite: async (request: RedeemInviteRequest) =>
       call(
         'POST',

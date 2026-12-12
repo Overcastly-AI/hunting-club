@@ -51,7 +51,8 @@ import { NameDialog, YOUR_NAME } from '../pages/YourName';
 import { AccountMenu, AccountPanel } from './Account';
 import { ClubRow, ClubSwitcher } from './ClubSwitcher';
 import { listRow } from './listRow';
-import { bleeds, PAGES, pageHref, type AdminPage, type PagePath } from './routes';
+import { bleeds, isOperatorPage, PAGES, pageHref, type AdminPage, type PagePath } from './routes';
+import { useOperator } from './useOperator';
 import { MORE_LABEL, MoreIcon, TabMark, TABS, tabClass } from './tabBar';
 import { ShellReloadContext, useShellClub } from './shellClub';
 import { ShellMapSurface } from './mapSurface';
@@ -63,14 +64,19 @@ export const ADMIN_NAV_LABEL = 'Club admin';
 export const TAB_BAR_LABEL = 'Club admin tabs';
 export const SIDEBAR_TOGGLE_LABEL = 'Toggle sidebar';
 
-/** The sidebar's groups (redesign spec 6.1), in PAGES order. */
+/** The Operator area's pages (operators only): a group and a More sheet section of their own. */
+const OPERATOR_PAGES = PAGES.filter(isOperatorPage);
+export const OPERATOR_GROUP = 'Operator';
+
+/** The sidebar's groups (redesign spec 6.1), in PAGES order; Operator only for operators. */
 const GROUPS = [
-  { label: 'Club', pages: PAGES.filter((p) => !('plan' in p)) },
+  { label: 'Club', pages: PAGES.filter((p) => !('plan' in p) && !isOperatorPage(p)) },
   // Billing is the club's plan, not the signed-in person's account (UI Director, 2026-12-11).
   { label: 'Club plan', pages: PAGES.filter((p) => 'plan' in p) },
+  { label: OPERATOR_GROUP, pages: OPERATOR_PAGES, operator: true },
 ] as const;
 /** The More sheet's list of pages; Club settings is the row under the club's own (ClubRow). */
-const IN_MORE = PAGES.filter((p) => 'inMore' in p && !('clubRow' in p));
+const IN_MORE = PAGES.filter((p) => 'inMore' in p && !('clubRow' in p) && !isOperatorPage(p));
 const CLUB_ROWS = PAGES.filter((p) => 'clubRow' in p);
 
 /**
@@ -97,6 +103,7 @@ export function Shell(props: {
   children: ReactNode;
 }) {
   const club = useShellClub(props.api);
+  const operator = useOperator(props.api);
   const [moreOpen, setMoreOpen] = useState(false);
   // Your name (the account menu, the More sheet): the first-run name form in a Dialog.
   const [nameOpen, setNameOpen] = useState(false);
@@ -153,7 +160,7 @@ export function Shell(props: {
                 </SidebarHeader>
                 <SidebarContent>
                   <nav aria-label={ADMIN_NAV_LABEL}>
-                    {GROUPS.map((group) => (
+                    {GROUPS.filter((group) => operator || !('operator' in group)).map((group) => (
                       <SidebarGroup key={group.label}>
                         <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
                         <SidebarGroupContent>
@@ -239,6 +246,24 @@ export function Shell(props: {
                         ))}
                       </ul>
                     </nav>
+                    {operator ? (
+                      <section aria-labelledby={`${moreSheet}-operator`} className="grid gap-1">
+                        <h3
+                          id={`${moreSheet}-operator`}
+                          className="m-0 text-section-head text-muted-foreground"
+                        >
+                          {OPERATOR_GROUP}
+                        </h3>
+                        {OPERATOR_PAGES.map((page) => (
+                          <MoreLink
+                            key={page.path}
+                            page={page}
+                            current={page.path === props.path}
+                            onClick={() => setMoreOpen(false)}
+                          />
+                        ))}
+                      </section>
+                    ) : null}
                     <section aria-labelledby={`${moreSheet}-account`} className="grid gap-2">
                       <h3
                         id={`${moreSheet}-account`}
@@ -320,8 +345,9 @@ function Topbar(props: { clubName: string | undefined; page: AdminPage | undefin
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
-          {/* The club's name leads back to My club, so My club itself shows only its own name. */}
-          {props.clubName && props.page?.path !== PAGES[0].path ? (
+          {/* The club's name leads back to My club, so My club itself shows only its own name;
+              the Operator area is about no club, so it shows none. */}
+          {props.clubName && props.page?.path !== PAGES[0].path && !isOperatorPage(props.page) ? (
             <>
               <BreadcrumbItem className="min-w-0">
                 <BreadcrumbLink

@@ -36,6 +36,8 @@ import {
   StandUpdateSchema,
   type CodeChallenge,
   type CognitoAuth,
+  type ContactMessageRecord,
+  OPERATOR_PAGING,
   CognitoAuthError,
   emailCodeRules,
   type GeocodeResult,
@@ -91,6 +93,10 @@ export interface FakeClubData {
   addresses?: GeocodeResult[];
   /** The club key's version: 1 until Reset club key (resetClubKey) puts it up by one. */
   keyVersion?: number;
+  /** The signed-in account is an operator (the product owner): the Operator area shows. */
+  operator?: boolean;
+  /** The site's contact messages, as the site-forms Lambda stored them (operators read them). */
+  contactMessages?: ContactMessageRecord[];
 }
 
 const CLUB = SAMPLE_CLUB_ID;
@@ -627,7 +633,68 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
     redeemInvite: async () => {
       throw new ClubApiRequestError('forbidden', 403);
     },
+    getOperatorStatus: async () => ({ operator: data.operator === true }),
+    // As the route: operators only, newest first, a page at a time (the cursor: where the next starts).
+    async listContactMessages(cursor) {
+      if (!data.operator) throw new ClubApiRequestError('forbidden', 403);
+      const newest = [...(data.contactMessages ?? [])].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      );
+      const from = cursor === undefined ? 0 : Number(cursor);
+      const next = from + OPERATOR_PAGING.pageSize;
+      return {
+        messages: newest.slice(from, next),
+        ...(next < newest.length ? { next: String(next) } : {}),
+      };
+    },
   };
+}
+
+/**
+ * Contact messages as hunters and club admins send them from the site (newest `at` first, an
+ * hour apart), for the Operator area. `count` past the samples repeats them, older each time.
+ */
+export function sampleContactMessages(at: number, count = 6): ContactMessageRecord[] {
+  const samples = [
+    {
+      name: 'Wade Pruitt',
+      email: 'wade.pruitt@example.com',
+      message:
+        'Our club runs 14 members on 900 acres in Pike County. Do guests need their own radio, or can they ride along on a member’s?',
+    },
+    {
+      name: 'Carla Benson',
+      email: 'cbenson@example.net',
+      message:
+        'Is there a way to move a stand after the season opens without re-sending the Club QR code to everyone?',
+    },
+    {
+      name: 'Hollis Grant',
+      email: 'hollis@example.org',
+      message: 'Which Meshtastic radios have you tested with? I have two Heltec V3s and a T-Echo.',
+    },
+    {
+      name: 'Dee Marsh',
+      email: 'dee.marsh@example.com',
+      message:
+        'Signed up for the beta list last week. Any idea when the beta opens for club members?\n\nThanks for building this.',
+    },
+    {
+      name: 'Ray Odom',
+      email: 'rayodom@example.com',
+      message: 'Can the club president hand billing to our treasurer without leaving the club?',
+    },
+    {
+      name: 'June Tillman',
+      email: 'jtillman@example.net',
+      message: 'Map packs worked great in the bottoms with no signal. Can we get a hybrid basemap?',
+    },
+  ];
+  return Array.from({ length: count }, (_, i) => ({
+    id: `0c0ffee0-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    ...samples[i % samples.length]!,
+    createdAt: new Date(at - i * 3_600_000).toISOString(),
+  }));
 }
 
 /** The code the fake sign-in accepts for a challenge kind (its length follows emailCodeRules). */

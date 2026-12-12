@@ -21,7 +21,7 @@ import { accountIdentity } from '../shell/Account';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
-import { PAGES, pageHref } from '../shell/routes';
+import { isOperatorPage, PAGES, pageHref } from '../shell/routes';
 import { slot } from '../map/slots';
 import { go, renderSignedIn } from '../testing/app';
 import { sampleData, SIGNED_IN } from '../testing/fakeClubApi';
@@ -39,8 +39,10 @@ describe('navigation', () => {
   it('lists every page in the sidebar in order, in its Club and Club plan groups, and marks the current one', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
     const links = within(nav()).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(PAGES.map((p) => p.label));
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(PAGES.map((p) => pageHref(p.path)));
+    // The Operator area is for operators only (operator.test.tsx).
+    const club = PAGES.filter((p) => !isOperatorPage(p));
+    expect(links.map((a) => a.textContent)).toEqual(club.map((p) => p.label));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(club.map((p) => pageHref(p.path)));
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page')).toEqual([
       within(nav()).getByRole('link', { name: 'Harvests' }),
     ]);

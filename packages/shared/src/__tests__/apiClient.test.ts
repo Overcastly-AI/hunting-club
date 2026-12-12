@@ -61,6 +61,29 @@ describe('club API client', () => {
     });
   });
 
+  it('asks the operator routes, the next page by its cursor', async () => {
+    const message = {
+      id: 'm1',
+      name: 'Sam',
+      email: 'sam@example.com',
+      message: 'Hi',
+      createdAt: ISO,
+    };
+    const { api, calls } = client([
+      { status: 200, body: { operator: true } },
+      { status: 200, body: { messages: [message], next: 'abc_-1' } },
+      { status: 200, body: { messages: [] } },
+    ]);
+    expect(await api.getOperatorStatus()).toEqual({ operator: true });
+    expect(await api.listContactMessages()).toEqual({ messages: [message], next: 'abc_-1' });
+    expect(await api.listContactMessages('abc_-1')).toEqual({ messages: [] });
+    expect(calls.map((c) => c.url)).toEqual([
+      'https://api.test/operator/me',
+      'https://api.test/operator/contact-messages',
+      'https://api.test/operator/contact-messages?cursor=abc_-1',
+    ]);
+  });
+
   it('turns the error shape into ClubApiRequestError with the server code', async () => {
     const { api } = client([
       { status: 403, body: { error: { code: 'forbidden', message: 'forbidden' } } },

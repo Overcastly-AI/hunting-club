@@ -11,7 +11,10 @@ import { APP_NAME } from '@huntclub/shared/app';
 import { MAP_PACK_BUILD, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import {
   API_ENV,
+  CLUB_API_CONFIG,
   CLUB_API_SECRETS,
+  type ConfigParameterKey,
+  configParameterName,
   PUBLIC_FUNCTIONS,
   type PublicFunction,
   reservedConcurrency,
@@ -92,6 +95,27 @@ function grantSecretReads(fn: NodeLambda, config: EnvConfig, keys: readonly Secr
           'kms:EncryptionContext:PARAMETER_ARN': parameters.map((p) => p.parameterArn),
         },
       },
+    }),
+  );
+}
+
+/**
+ * Lets the function read exactly this plain parameter (ssm:GetParameter on its ARN only). It is
+ * created outside CDK; no KMS grant, since a String or StringList is not encrypted.
+ */
+function grantConfigRead(fn: NodeLambda, config: EnvConfig, key: ConfigParameterKey) {
+  const stack = Stack.of(fn);
+  fn.function.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ['ssm:GetParameter'],
+      resources: [
+        stack.formatArn({
+          service: 'ssm',
+          resource: 'parameter',
+          // The ARN carries the name without its leading slash.
+          resourceName: configParameterName(config.name, key).slice(1),
+        }),
+      ],
     }),
   );
 }
@@ -224,6 +248,7 @@ export class ApiStack extends Stack {
         [API_ENV.stripePrices]: stripePrices,
         [API_ENV.mapPackBuilder]: this.mapPackBuilder.function.functionName,
         [API_ENV.mapPackBucket]: props.packBucket.bucketName,
+        [API_ENV.operatorSubsParam]: configParameterName(config.name, 'operatorSubs'),
         ...secretEnvironment(config, CLUB_API_SECRETS),
       },
     });
@@ -234,6 +259,8 @@ export class ApiStack extends Stack {
     // Deleting a pack, its property or its club removes its files.
     grantPackFileRemoval(props.packBucket, this.clubApi.function);
     grantSecretReads(this.clubApi, config, CLUB_API_SECRETS);
+    // The operator allow-list (club-data isOperator); a missing parameter means nobody.
+    for (const key of CLUB_API_CONFIG) grantConfigRead(this.clubApi, config, key);
     // Table and its indexes; permissions per club are enforced in the API (tested in M9).
     table.grant(this.clubApi.function, ...CLUB_API_TABLE_ACTIONS);
     // But never a billing write: IAM checks each item's partition key (dynamodb:LeadingKeys),

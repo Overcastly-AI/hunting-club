@@ -19,7 +19,10 @@ import { mapPackKey } from '@huntclub/shared';
 import { samplePackPath } from '../src/paths';
 import {
   API_ENV,
+  CLUB_API_CONFIG,
   CLUB_API_SECRETS,
+  type ConfigParameterKey,
+  configParameterName,
   PROJECT,
   STRIPE_WEBHOOK_SECRETS,
   type SecretKey,
@@ -441,6 +444,7 @@ describe('api stack', () => {
           [API_ENV.stripePrices]: JSON.stringify(dev.stripe.prices),
           [API_ENV.mapPackBuilder]: Match.anyValue(),
           [API_ENV.mapPackBucket]: { 'Fn::ImportValue': Match.stringLikeRegexp('SiteBucket') },
+          [API_ENV.operatorSubsParam]: configParameterName(dev.name, 'operatorSubs'),
           ...Object.fromEntries(
             CLUB_API_SECRETS.map((key) => [
               secretParameterEnvVar(key),
@@ -481,6 +485,11 @@ describe('api stack', () => {
     ['ClubApi', CLUB_API_SECRETS],
     ['StripeWebhook', STRIPE_WEBHOOK_SECRETS],
   ];
+  /** Plain (not secret) parameters each Lambda reads besides its secrets. */
+  const CONFIG_BY_LAMBDA: Record<'ClubApi' | 'StripeWebhook', readonly ConfigParameterKey[]> = {
+    ClubApi: CLUB_API_CONFIG,
+    StripeWebhook: [],
+  };
 
   it.each(SECRETS_BY_LAMBDA)(
     'lets %s read exactly its own SSM parameters, no wildcard',
@@ -488,7 +497,8 @@ describe('api stack', () => {
       const ssmStatements = statements(lambda).filter((s) =>
         actionsOf(s).some((a) => a.startsWith('ssm:')),
       );
-      expect(ssmStatements).toHaveLength(keys.length);
+      const config = CONFIG_BY_LAMBDA[lambda];
+      expect(ssmStatements).toHaveLength(keys.length + config.length);
       for (const s of ssmStatements) {
         expect(actionsOf(s)).toContain('ssm:GetParameter');
         expect(actionsOf(s).every((a) => a.startsWith('ssm:') && !/Put|Delete/.test(a))).toBe(true);
@@ -497,9 +507,24 @@ describe('api stack', () => {
       for (const key of keys) {
         expect(resources).toContain(`:parameter${secretParameterName(dev.name, key)}"`);
       }
+      for (const key of config) {
+        expect(resources).toContain(`:parameter${configParameterName(dev.name, key)}"`);
+      }
       expect(resources).not.toContain('parameter/*');
     },
   );
+
+  it('lets the club API read the operator allow-list with GetParameter only, creating no parameter', () => {
+    const name = configParameterName(dev.name, 'operatorSubs');
+    expect(name).toBe('/hunt-club-mesh/dev/operator-subs');
+    const reads = statements('ClubApi').filter((s) => JSON.stringify(s.Resource).includes(name));
+    expect(reads).toHaveLength(1);
+    expect(actionsOf(reads[0]!)).toEqual(['ssm:GetParameter']);
+    // Created outside CDK (its value stays out of the repo), so no stack makes one.
+    for (const template of Object.values(templates)) {
+      template.resourceCountIs('AWS::SSM::Parameter', 0);
+    }
+  });
 
   it('uses no Secrets Manager', () => {
     expect(

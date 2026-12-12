@@ -14,6 +14,7 @@ import {
   INVITE_DAYS_MAX,
   MINUTE_MS,
   ONE_OUTLINE,
+  OPERATOR_PAGING,
   MAP_PACK_PROPERTY,
   mapPackFilesPrefix,
   type MapPack,
@@ -1113,5 +1114,66 @@ describe('street address search (geocode)', () => {
     const logged = log.mock.calls.flat().join('\n');
     expect(logged).toContain('/clubs/:clubId/geocode');
     expect(logged).not.toMatch(/2101|6th|Tuscaloosa/i);
+  });
+});
+
+describe('operator routes (read-only, operators only)', () => {
+  /** A request with its answer's headers too. */
+  async function operatorCall(as: string, path: string, query?: Record<string, string>) {
+    const res = await api(
+      urlEvent('GET', path, {
+        ...(query ? { query } : {}),
+        headers: { authorization: `Bearer ${pool.accessToken(w.user(as))}` },
+      }),
+    );
+    return { status: res.statusCode, body: JSON.parse(res.body), headers: res.headers };
+  }
+
+  beforeAll(async () => {
+    w.makeOperator('owner');
+    await w.siteForms().addContactMessage({
+      name: 'Sam Hill',
+      email: 'sam@example.com',
+      message: 'When does the beta open?',
+    });
+  });
+
+  it('GET /operator/me says who is an operator, never cached', async () => {
+    const owner = await operatorCall('owner', '/operator/me');
+    expect(owner.status).toBe(200);
+    expect(owner.body).toEqual({ operator: true });
+    expect(owner.headers['cache-control']).toBe('no-store');
+    // A club admin is not an operator.
+    expect((await operatorCall('max', '/operator/me')).body).toEqual({ operator: false });
+  });
+
+  it('GET /operator/contact-messages lists them for operators, 403 for anyone else', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const owner = await operatorCall('owner', '/operator/contact-messages');
+    expect(owner.status).toBe(200);
+    expect(owner.headers['cache-control']).toBe('no-store');
+    expect(owner.body.messages).toEqual([
+      expect.objectContaining({ name: 'Sam Hill', message: 'When does the beta open?' }),
+    ]);
+    const admin = await operatorCall('max', '/operator/contact-messages');
+    expect(admin.status).toBe(403);
+    expect(admin.body.error.code).toBe('forbidden');
+    // Logs carry the route and status only: never a name, an address or a message.
+    const logged = log.mock.calls.flat().join('\n');
+    expect(logged).toContain('/operator/contact-messages');
+    expect(logged).not.toMatch(/Sam Hill|sam@example|beta open/);
+  });
+
+  it('refuses a cursor it never gave with 400', async () => {
+    const res = await operatorCall('owner', '/operator/contact-messages', {
+      [OPERATOR_PAGING.cursorParam]: 'e30',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('invalid');
+  });
+
+  it('needs a token (401)', async () => {
+    expect((await call('GET', '/operator/me')).status).toBe(401);
+    expect((await call('GET', '/operator/contact-messages')).status).toBe(401);
   });
 });
