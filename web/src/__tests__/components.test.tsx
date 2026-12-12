@@ -31,6 +31,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { ToastProvider, useToast } from '../components/Toasts';
 import { ThemeChoice } from '../shell/Account';
 import { PAGES } from '../shell/routes';
+import { fakeClipboard } from '../testing/clipboard';
 
 describe('Toasts', () => {
   function Trigger(props: { tone: 'success' | 'danger' }) {
@@ -396,7 +397,7 @@ describe('a run of placeholders', () => {
 describe('CopyButton', () => {
   it('copies on activation and says so', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    fakeClipboard(writeText);
     render(
       <TooltipProvider>
         <CopyButton text="https://example.com/join" label="Copy invite link" />

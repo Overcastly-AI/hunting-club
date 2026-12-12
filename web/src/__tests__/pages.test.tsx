@@ -48,6 +48,7 @@ import { BUSY, findLoaded, go, openAt, renderSignedIn, settled } from '../testin
 import { accountButton, requestCode, signIn } from '../testing/shell';
 import { statCells, statGrid } from '../testing/stats';
 import { tableRows } from '../testing/tables';
+import { fakeClipboard } from '../testing/clipboard';
 import { createInviteLink, openInvite } from '../testing/roster';
 import { SAMPLE_CAPTION } from '../pages/SignIn';
 import { REDIRECT_ERRORS, SUBSCRIPTION_STRIP } from '../pages/Billing';
@@ -1023,15 +1024,10 @@ describe('errors, empty states and navigation', () => {
       await createInviteLink();
       return (await screen.findByTestId<HTMLInputElement>('invite-link')).value;
     }
-    const clipboard = (writeText?: (text: string) => Promise<void>) =>
-      Object.defineProperty(navigator, 'clipboard', {
-        value: writeText ? { writeText } : undefined,
-        configurable: true,
-      });
 
     it('says Copied only once the clipboard has it', async () => {
       const writeText = vi.fn(async () => undefined);
-      clipboard(writeText);
+      fakeClipboard(writeText);
       const link = await invite();
       fireEvent.click(screen.getByRole('button', { name: COPY_INVITE }));
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
@@ -1039,7 +1035,7 @@ describe('errors, empty states and navigation', () => {
     });
 
     it('keeps the link in a read-only field to copy by hand when the browser will not copy', async () => {
-      clipboard(vi.fn(async () => Promise.reject(new Error('denied'))));
+      fakeClipboard(vi.fn(async () => Promise.reject(new Error('denied'))));
       const link = await invite();
       fireEvent.click(screen.getByRole('button', { name: COPY_INVITE }));
       expect(await screen.findByRole('button', { name: 'Could not copy' })).toBeTruthy();
@@ -1049,7 +1045,7 @@ describe('errors, empty states and navigation', () => {
       fireEvent.focus(field);
       expect([field.selectionStart, field.selectionEnd]).toEqual([0, link.length]);
       expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
-      clipboard(undefined);
+      fakeClipboard(undefined);
     });
   });
 

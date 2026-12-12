@@ -78,6 +78,15 @@ export const CLUB_SETTINGS = {
      */
     open: 'Open',
   },
+  /**
+   * The club's ID (admins only), with its copy button in the Club card: what support asks for to
+   * find the club, as the operator's Pilot clubs form does.
+   */
+  clubId: {
+    label: 'Club ID',
+    hint: 'Support may ask for this to find your club, for example to set up a pilot plan.',
+    copy: 'Copy club ID',
+  },
   dangerZone: 'Danger zone',
   /** The web club switcher's actions under the clubs. */
   editPropertyLine: 'Edit property line',

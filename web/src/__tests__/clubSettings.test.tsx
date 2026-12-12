@@ -23,6 +23,7 @@ import { CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
 import { go, renderSignedIn } from '../testing/app';
 import { asMember, fakeClubClient, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { pressMenuTrigger } from '../testing/shell';
+import { fakeClipboard } from '../testing/clipboard';
 
 /** Club settings' route. */
 const SETTINGS = '#/settings';
@@ -175,6 +176,23 @@ describe('Club settings: the page', () => {
     expect(members.getAttribute('href')).toBe('#/roster');
     const plan = within(summary).getByRole('link', { name: /^Open Billing ?: Active$/ });
     expect(plan.getAttribute('href')).toBe('#/billing');
+  });
+
+  it('shows admins the Club ID for support, read only, with a button that copies it', async () => {
+    const writeText = vi.fn(async () => undefined);
+    fakeClipboard(writeText);
+    const club = sampleData().club!;
+    await renderSignedIn(sampleData(), SETTINGS);
+    const summary = await screen.findByRole('region', { name: CLUB_SETTINGS.summary.title });
+    const id = within(summary).getByRole('textbox', { name: CLUB_SETTINGS.clubId.label });
+    expect((id as HTMLInputElement).value).toBe(club.id);
+    expect((id as HTMLInputElement).readOnly).toBe(true);
+    expect(id.getAttribute('aria-describedby')).toBeTruthy();
+    expect(within(summary).getByText(CLUB_SETTINGS.clubId.hint)).toBeTruthy();
+    fireEvent.click(within(summary).getByRole('button', { name: CLUB_SETTINGS.clubId.copy }));
+    expect(await within(summary).findByRole('button', { name: 'Copied' })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(club.id);
+    fakeClipboard(undefined);
   });
 
   it('Make a Club QR code opens the invite here, never a trip to Members (A13)', async () => {
@@ -375,8 +393,10 @@ describe('Location sharing (Milestone 17)', () => {
     expect(
       screen.queryByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
     ).toBeNull();
-    // Nor is the club key theirs to reset.
+    // Nor is the club key theirs to reset, nor the Club ID theirs to hand to support.
     expect(screen.queryByRole('button', { name: RESET_CLUB_KEY.action })).toBeNull();
+    expect(screen.queryByText(CLUB_SETTINGS.clubId.label)).toBeNull();
+    expect(screen.queryByRole('button', { name: CLUB_SETTINGS.clubId.copy })).toBeNull();
   });
 });
 
