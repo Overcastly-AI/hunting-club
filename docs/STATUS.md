@@ -196,6 +196,7 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - **Done (since #398):** PR-3 (#399), PR-5 (#400), PR-7 (#401), PR-8 (#402), PR-14 A21 (#403), PR-9 B2 (#404), PR-13 A19 (#405), PR-12 S4 (#406), CQ A and D (#407), PR-23 A02 + PR-20 Send feedback (#408).
 - **In progress:** CQ item 2, ClubMap.tsx split. **Open:** PR-11 B3 share links (#409).
 - **Next:** CQ B, C, E; PR-10 S2 hero (needs Launch copy); PR-18 age check (deferred: native deps; due before March 2027).
+- **Later:** TypeScript 7 and ESLint 10 migrations (planned; Dependabot ignores their majors).
 - **January (TestFlight ~Jan 15):** PR-13 A19 multi-club (up to 3), PR-14 A21 leave/delete club, PR-15 lifecycle events + club_active_day, PR-16 checkout and subscription data, PR-17 metrics, PR-18 age check, PR-19 server plan check, PR-20 Send feedback, PR-21 comp pilot, PR-22 A01 test, PR-23 A02 Start a club, PR-24 background location check, PR-25 B1 emails (after Request #17).
 - **Design (after the Dec 17 freeze):** PR-27 wordmark, Club tab identity, Check In bar; PR-28 tokens; PR-29 brand pass; PR-30 native feel (parity); PR-31 support signature; PR-32 store assets. PR-26 replaced by the approved topo logo.
 - **Launch tail:** PR-33 /radios + SEO set 1 (Jan 8), PR-34 /about + beta form (Jan 8), PR-35 overcastly.com cutover prep (Jan 15), PR-36 /compare + SEO set 2 (Jan 22).
