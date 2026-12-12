@@ -7,6 +7,7 @@ import type * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { PARTITION_PREFIXES, SITE_FORM_PREFIXES } from '@huntclub/club-data';
+import { APP_NAME } from '@huntclub/shared/app';
 import { MAP_PACK_BUILD, MAP_PACKS_PREFIX } from '@huntclub/shared/maps';
 import {
   API_ENV,
@@ -177,7 +178,7 @@ export class ApiStack extends Stack {
     const stripePrices = JSON.stringify(config.stripe.prices);
 
     this.alarms = new FailureAlarms(this, 'Alarms', {
-      displayName: `Hunt Club Mesh ${config.name} alarms`,
+      displayName: `${APP_NAME} ${config.name} alarms`,
       email: config.alarmEmail,
     });
 
