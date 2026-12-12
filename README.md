@@ -75,6 +75,7 @@ npm run lint            # ESLint in each workspace, then prettier --check .
 npm run format          # prettier --write .
 npm test                # Jest or Vitest per workspace
 npm run test:coverage   # the same with coverage and floors (docs/QUALITY_BAR.md section 13)
+npm run knip            # unused files, exports and dependencies, undeclared imports (knip.jsonc)
 npm run synth           # build web and site, then cdk synth (infra)
 npm run test:e2e        # build web (kit mode) and site, then the Playwright job tests
 npm run smoke           # smoke-check the deployed dev environment (infra)
@@ -99,6 +100,6 @@ npm run build -w @huntclub/site  # prerender the site to site/dist
 
 ## CI and deploys
 
-CI (`.github/workflows/ci.yml`) runs on pull requests and pushes to `main`: a production dependency audit, typecheck, lint, tests with coverage and CDK synth across all workspaces, a gitleaks secret scan, an Android build, the DynamoDB Local suites and the Playwright job tests. iOS native builds need macOS, so they run on [EAS Build](https://docs.expo.dev/build/introduction/) with the profiles in `app/eas.json`.
+CI (`.github/workflows/ci.yml`) runs on pull requests and pushes to `main`: a production dependency audit, typecheck, lint, knip, tests with coverage and CDK synth across all workspaces, a gitleaks secret scan, an Android build, the DynamoDB Local suites and the Playwright job tests. iOS native builds need macOS, so they run on [EAS Build](https://docs.expo.dev/build/introduction/) with the profiles in `app/eas.json`.
 
 Dev deploys from `main` through GitHub Actions with OIDC (no stored AWS keys); agents never deploy. See [`infra/README.md`](infra/README.md#deploying-dev).
