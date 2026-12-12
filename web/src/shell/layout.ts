@@ -24,6 +24,12 @@ export const PAGE_GUTTERS = `${PAGE_GUTTER_X} pb-10`;
 export const PAGE_COLUMN = `mx-auto w-full max-w-6xl ${PAGE_GUTTERS}`;
 
 /**
+ * A one-column settings page (Club settings, UI Director 2026-12-11): 640 at most (the
+ * `settings-column` token), its cards 24 apart. Its loading placeholder takes the same column.
+ */
+export const SETTINGS_COLUMN = 'grid grid-cols-1 max-w-settings-column gap-6';
+
+/**
  * Stands and zones' two panes (redesign spec 6.6): the lists beside the club's map, 640 at most
  * and never more than 62% of the view beside the sidebar; half and half on a phone on its side;
  * stacked on a phone upright. Its loading placeholder takes the same grid.

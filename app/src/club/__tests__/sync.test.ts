@@ -79,6 +79,7 @@ it('joins offline from the link: club, radio key and invite saved, nothing sent'
       pendingInvite: true,
       syncedAt: null,
       graceMinutes: 30,
+      region: null,
       locationPolicy: 'exact',
       showExact: false,
     },

@@ -8,6 +8,7 @@ import {
   ClubApiRequestError,
   clubsForAccount,
   type ClubApiClient,
+  type ClubDetails,
   type ClubSession,
   type LocationPolicy,
   type MemberJoin,
@@ -36,6 +37,7 @@ import { randomBytes } from '../radio/random';
 import type { SecureStorage } from '../storage/secure';
 import {
   EDITS_NOT_SENT,
+  queueClubDetails,
   queueZone,
   queueZoneDelete,
   queueProperty,
@@ -154,6 +156,11 @@ export type ClubState = {
     clubId: string,
     stand: { standId?: string | undefined; fields: StandFields },
   ): Promise<void>;
+  /**
+   * A club admin's Edit club: the club's name, radio region and overdue grace, saved on the
+   * phone at once and sent in the background (offline, at the next sync), as a map edit is.
+   */
+  saveClubDetails(clubId: string, fields: ClubDetails): Promise<void>;
   saveZone(
     clubId: string,
     zone: { zoneId?: string | undefined; fields: ZoneFields },
@@ -455,6 +462,13 @@ export function ClubStateProvider({
     },
     [afterEdit, db, now],
   );
+  const saveClubDetails = useCallback(
+    async (clubId: string, fields: ClubDetails) => {
+      await queueClubDetails(db, clubId, fields, now());
+      return afterEdit();
+    },
+    [afterEdit, db, now],
+  );
   const saveStand = useCallback(
     async (clubId: string, stand: { standId?: string | undefined; fields: StandFields }) => {
       await queueStand(db, clubId, stand, now());
@@ -609,6 +623,7 @@ export function ClubStateProvider({
       saveProperty,
       saveStand,
       saveZone,
+      saveClubDetails,
       deleteProperty,
       deleteStand,
       deleteZone,
@@ -647,6 +662,7 @@ export function ClubStateProvider({
       saveZone,
       saveProperty,
       saveStand,
+      saveClubDetails,
       session,
       signedIn,
       sync,

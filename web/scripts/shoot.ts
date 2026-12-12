@@ -27,7 +27,7 @@
 // its top with the whole code in the window, Layers closed by a tap leaves no ring or tooltip, the More sheet (with the club and the
 // account) and the stand drawer stay within the sheet's full detent with Sign out reachable, and
 // the roster filter's words keep to one line ("phones" in the shot list runs only these). The
-// admin pages (Roster, Stands and zones, Harvests, Map packs, Billing) measure every Button,
+// admin pages (Club settings, Roster, Stands and zones, Harvests, Map packs, Billing) measure every Button,
 // their DataTables stacked into rows 48 or taller with the tab bar, and no words under 13 px. The
 // shell and sign-in (redesign 1b) are shot at SHELL_VIEWPORTS in both themes, measuring every UI
 // kit Button's height and every shell control's 48 x 48 touch hit area. Screenshots (deviceScaleFactor 1) go to
@@ -1516,6 +1516,8 @@ const ALL_SHOTS: readonly Shot[] = [
       { name: 'shell-billing', scenario: 'trial', hash: '#/billing' },
       { name: 'shell-account', scenario: 'active', hash: '#/roster', act: openAccount },
       { name: 'shell-switcher', scenario: 'active', hash: '#/roster', act: openClubSwitcher },
+      // Club settings (UI Director, 2026-12-11): the page, one column of cards.
+      { name: 'shell-settings', scenario: 'active', hash: '#/settings' },
       { name: 'ui-kit', scenario: '', hash: '', ...UI_KIT },
     ] satisfies Shot[]
   ).map((shot) => ({
@@ -1820,6 +1822,7 @@ const ALL_SHOTS: readonly Shot[] = [
     check: fillsOpenMap,
   },
   { name: 'roster', scenario: 'trial', hash: '#/roster', check: adminChecks },
+  { name: 'club-settings', scenario: 'trial', hash: '#/settings', check: adminChecks },
   {
     name: 'roster-invite',
     scenario: 'trial',

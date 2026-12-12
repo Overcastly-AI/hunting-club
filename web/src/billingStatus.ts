@@ -4,6 +4,7 @@ import {
   CLUB_PRICING,
   DAY_MS,
   type Plan,
+  SUBSCRIPTION_STATUS_LABELS,
   type Subscription,
 } from '@huntclub/shared';
 import type { Status } from './components/StatusBadge';
@@ -32,6 +33,10 @@ export function clubStatus(sub: Subscription | null, now = Date.now()): Status |
       return undefined;
   }
 }
+
+/** The plan in a word, where its status is summed up (My club, Club settings): Not started without one. */
+export const subscriptionLabel = (sub: Subscription | null): string =>
+  sub ? SUBSCRIPTION_STATUS_LABELS[sub.status] : 'Not started';
 
 /** Why Billing carries a warning dot in the nav: payment past due or the trial ending. */
 export type BillingAlert = 'pastDue' | 'trialEnding';
