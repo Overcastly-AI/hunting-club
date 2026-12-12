@@ -115,7 +115,7 @@ jobs:
           CONTOURS_CLEAN: '1'
         run: |
           npm run contours -- build --block "$BLOCK" --work "$RUNNER_TEMP/contours" --out "$RUNNER_TEMP/$BLOCK.pmtiles"
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ steps.target.outputs.role }}
           role-session-name: huntclub-contours-${{ github.run_id }}
@@ -148,7 +148,7 @@ jobs:
       - id: target
         working-directory: infra
         run: node ../scripts/run-ts.mjs bin/contours.ts target dev >> "$GITHUB_OUTPUT"
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ steps.target.outputs.role }}
           role-session-name: huntclub-contours-${{ github.run_id }}
