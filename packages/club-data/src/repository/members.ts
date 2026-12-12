@@ -7,6 +7,7 @@ import {
   type MemberAdd,
   memberAccessUpdateSchemaAt,
   memberAddSchemaAt,
+  type MemberProfileUpdate,
   MemberProfileUpdateSchema,
   MemberSchema,
   leaveClubBlock,
@@ -15,7 +16,6 @@ import {
   ZONE_ONLY_ADD_BY_INVITE,
   ZONE_ONLY_UPDATE_TO_JOIN,
 } from '@huntclub/shared';
-import type { z } from 'zod';
 import type { Actor } from '../actor';
 import { authorize, isActiveMembership } from '../authz';
 import {
@@ -182,7 +182,7 @@ export async function updateMemberProfile(
   actor: Actor,
   clubId: string,
   userId: string,
-  patch: z.input<typeof MemberProfileUpdateSchema>,
+  patch: MemberProfileUpdate,
 ): Promise<Member> {
   const access = await accessTo(ctx, actor, clubId);
   authorize(access, 'editMemberProfile', { userId });
