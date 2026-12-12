@@ -12,6 +12,7 @@ import { HERO_AERIAL, type Shot, SHOTS } from '../images';
 import {
   Actions,
   Band,
+  Cta,
   LinkButton,
   Picture,
   Questions,
@@ -21,7 +22,7 @@ import {
   Wrap,
 } from '../layout';
 import { PricingPlans } from '../plans';
-import { GET_THE_APP, HOME_SECTIONS, PAGE_PATHS } from '../routes';
+import { HOME_SECTIONS, PAGE_PATHS } from '../routes';
 
 /** The hero's three facts under the buttons, each with its icon. */
 export const HERO_PROOF = [
@@ -130,7 +131,7 @@ function Hero() {
             check-ins across the property, so the map stays live where your phone has no bars.
           </p>
           <Actions>
-            <LinkButton link={GET_THE_APP} className="h-11 px-5" />
+            <Cta to="beta" className="h-11 px-5" />
             <LinkButton
               link={{ label: 'Set up your club', href: PAGE_PATHS.clubs }}
               variant="outline"

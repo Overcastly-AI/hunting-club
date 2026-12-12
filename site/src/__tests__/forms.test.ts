@@ -19,10 +19,11 @@ import {
   FORM_STATUS_ATTR,
   type FormFetch,
   formValues,
+  presetBetaForm,
   setUpForm,
 } from '../forms/forms';
 import { renderPage } from '../render';
-import { PAGE_PATHS, type SitePath } from '../routes';
+import { CTAS, PAGE_PATHS, SITE_ORIGIN, type SitePath } from '../routes';
 
 const ENDPOINT = 'https://forms.example.test';
 
@@ -224,5 +225,39 @@ describe('the contact form', () => {
     ]);
     expect(doneOf(f).textContent).toBe(SITE_FORM_COPY.contactDone);
     expect(doneOf(f).hidden).toBe(false);
+  });
+});
+
+describe('a beta link landing on the beta list (launch order S1)', () => {
+  const full = () => form('#waitlist-full');
+  const checkedRole = () =>
+    full().querySelector<HTMLInputElement>('[name="role"]:checked')?.value ?? null;
+
+  it('"Join the iPhone beta" puts the cursor in the email field and answers nothing for you', () => {
+    load(PAGE_PATHS.download);
+    presetBetaForm(document, new URL(CTAS.beta.href, SITE_ORIGIN).href);
+    expect(document.activeElement).toBe(field(full(), 'email'));
+    expect(checkedRole()).toBeNull();
+  });
+
+  it('"Get club early access" also answers "I am a" with "Club admin or president"', () => {
+    load(PAGE_PATHS.download);
+    presetBetaForm(document, new URL(CTAS.club.href, SITE_ORIGIN).href);
+    expect(checkedRole()).toBe('club_admin');
+    expect(WAITLIST_ROLES.club_admin).toBe('Club admin or president');
+    expect(document.activeElement).toBe(field(full(), 'email'));
+  });
+
+  it('does nothing without the anchor, and ignores answers the form does not have', () => {
+    load(PAGE_PATHS.download);
+    presetBetaForm(document, `${SITE_ORIGIN}${PAGE_PATHS.download}?role=club_admin`);
+    expect(checkedRole()).toBeNull();
+    expect(document.activeElement).not.toBe(field(full(), 'email'));
+    presetBetaForm(document, `${SITE_ORIGIN}${PAGE_PATHS.download}?role="]x&radio=maybe#beta`);
+    expect(checkedRole()).toBeNull();
+    expect(full().querySelector('[name="radio"]:checked')).toBeNull();
+    // On another page (only the footer's short form): nothing to answer or focus.
+    load(PAGE_PATHS.pricing);
+    expect(() => presetBetaForm(document, new URL(CTAS.club.href, SITE_ORIGIN).href)).not.toThrow();
   });
 });

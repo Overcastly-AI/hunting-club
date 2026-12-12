@@ -4,11 +4,14 @@
 // page here and it is built, linked, served and tested.
 import { themes } from '@huntclub/design';
 import { APP_NAME, CLUB_PRICING, FREE_PARTY_MAX_MEMBERS, LEGAL_DOCS } from '@huntclub/shared';
+import type { WaitlistRole } from '@huntclub/shared/siteForms';
 import {
   ADMIN_PATH,
+  BETA_ANCHOR,
+  BETA_SIGNUP_PATH,
   CHECKOUT_RETURN_PATHS,
   DOWNLOAD_PATH,
-  GET_APP_LABEL,
+  JOIN_BETA_LABEL,
   JOIN_PATH,
   LEGAL_PATHS,
   SUPPORT_EMAIL,
@@ -45,55 +48,63 @@ export const PAGE_PATHS = {
   terms: LEGAL_PATHS.terms,
 } as const;
 
-/** A page's title: what the page is, then the site name ("Contact | Overcastly"). */
-export const siteTitle = (page: string) => `${page} | ${APP_NAME}`;
+/**
+ * A page's title: what the page is, then the site name ("Pricing: … | Overcastly"). Contact ends
+ * with the support address instead (launch order S3).
+ */
+export const siteTitle = (page: string, end: string = APP_NAME) => `${page} | ${end}`;
+
+const { year, month } = intervals;
 
 export const ROUTES = [
+  // Titles and descriptions word for word from the launch lead's order S3 (2026-12-11), with the
+  // name Overcastly, the prices and the party size from their one source.
   {
     path: PAGE_PATHS.home,
-    title: siteTitle('Hunting party map and chat, no cell service'),
-    description: `A live map, chat and check-in for your hunting party over Meshtastic radios, with no cell service. Free for parties of up to ${FREE_PARTY_MAX_MEMBERS}; clubs subscribe.`,
+    title: siteTitle('Hunting Club App, No Cell Service Needed'),
+    description:
+      'See your whole club or hunting party on one live map, with stand check-in, chat and overdue alerts over Meshtastic radios. Free for hunters. iPhone beta.',
   },
   {
     path: PAGE_PATHS.features,
-    title: siteTitle('Features: map, check-in, chat, safety'),
+    title: siteTitle('Offline Hunting App: Map, Check-In, Chat'),
     description:
-      'A live offline map, check-in at a stand, a spot or on the move, radio chat, Ask for a Hand and overdue alerts. What is free and what clubs add.',
+      'A live party map, stand check-in, radio chat, overdue alerts and a harvest log that work with no cell service. See what is free and what clubs add.',
   },
   {
     path: PAGE_PATHS.clubs,
-    title: siteTitle('Hunting club app: stands, roster, board'),
-    description:
-      'Run your hunting club or lease from one app: who is in which stand, who is overdue, the roster and a clubhouse board. Works with no cell service.',
+    title: siteTitle('Hunting Club App: Stand Sign-In Board'),
+    description: `Replace the paper sign-in sheet. Who is in which stand, who is not back, the roster and guest passes, with no cell service. ${year.amount}/yr for the whole club.`,
   },
   {
     path: PAGE_PATHS.pricing,
-    title: siteTitle('Pricing: free app, one plan for clubs'),
-    description: `The app is free for hunters and parties of up to ${FREE_PARTY_MAX_MEMBERS}. Clubs pay ${CLUB_PRICE_LINE}, with a ${trialDays}-day free trial.`,
+    title: siteTitle(`Pricing: Free for Hunters, ${year.amount}/yr per Club`),
+    description: `Hunters and parties of up to ${FREE_PARTY_MAX_MEMBERS} use ${APP_NAME} free. A club pays ${year.amount} a year or ${month.amount} a month, members pay nothing, with a ${trialDays}-day free trial.`,
   },
   {
     path: PAGE_PATHS.download,
-    title: siteTitle('Get the iPhone app'),
-    description: `${APP_NAME} is being tested on iPhone before it goes into the App Store. See what you need: an iPhone and a Meshtastic radio with GPS.`,
+    title: siteTitle('Join the iPhone Beta'),
+    description: `${APP_NAME} is in beta on iPhone. Join the list to hear when testing opens and when it is in the App Store, and see which Meshtastic radio you need.`,
   },
   {
     path: PAGE_PATHS.faq,
-    title: siteTitle('FAQ: cell service, radios and clubs'),
-    description: `Plain answers about ${APP_NAME}: cell service, which radio you need, what is free, what clubs pay for, your data and safety.`,
+    title: siteTitle('FAQ: Cell Service, Meshtastic Radios, Clubs'),
+    description: `Do you need cell service? Which Meshtastic radio? How far does it reach? What does a club pay? Plain answers about ${APP_NAME}.`,
   },
   {
     path: PAGE_PATHS.contact,
-    title: siteTitle('Contact'),
-    description: `How to reach the ${APP_NAME} team with questions about the app, Meshtastic radios, or club plans and billing.`,
+    title: siteTitle(`Contact ${APP_NAME}`, SUPPORT_EMAIL),
+    description: `Questions about the app, Meshtastic radios or club plans? Email ${SUPPORT_EMAIL} or send a message and we will reply by email.`,
   },
   {
     path: PAGE_PATHS.privacy,
     title: siteTitle(LEGAL_DOCS.privacy.title),
-    description: `What ${APP_NAME} does with your information: free hunters have no account, and your location is shared only while you are checked in.`,
+    description:
+      'Free hunters have no account. Your location is shared only with your party or club while you are checked in, and there is no location history.',
   },
   {
     path: PAGE_PATHS.terms,
-    title: siteTitle(LEGAL_DOCS.terms.title),
+    title: siteTitle('Terms of Use'),
     description: `The terms for using ${APP_NAME}: not an emergency service, free for hunting parties, and what a club subscription covers.`,
   },
 ] as const satisfies readonly SiteRoute[];
@@ -133,13 +144,30 @@ export const NAV_LINKS: readonly SiteLink[] = [
   { label: 'FAQ', href: PAGE_PATHS.faq },
 ];
 
-/** The header's main action. */
-export const GET_THE_APP: SiteLink = { label: GET_APP_LABEL, href: PAGE_PATHS.download };
-
 export const SIGN_IN: SiteLink = { label: 'Sign in', href: ADMIN_PATH };
 
-/** A club admin's start: sign in to the club admin, then create the club. */
-export const START_A_CLUB: SiteLink = { label: CLUB_PRICING.cta, href: ADMIN_PATH };
+/**
+ * The beta list form on the download page, with "I am a" answered when `role` is given (the
+ * forms script reads it from the query and focuses the email field).
+ */
+export const betaSignupPath = (role?: WaitlistRole) =>
+  role
+    ? `${DOWNLOAD_PATH}?${new URLSearchParams({ role }).toString()}#${BETA_ANCHOR}`
+    : BETA_SIGNUP_PATH;
+
+/**
+ * The site's two calls to action (launch order S1), the one source of their words and where they
+ * go; layout.tsx `Cta` draws them. The app is in beta, so the hunter's is the beta list. Club
+ * billing is in Stripe test mode, so nobody can buy a club plan yet and "Start your free trial"
+ * would be untrue: the club's is early access, the beta list with "Club admin or president"
+ * chosen. It goes back to CLUB_PRICING.cta (to the admin) when live billing opens.
+ */
+export const CTAS = {
+  beta: { label: JOIN_BETA_LABEL, href: betaSignupPath() },
+  club: { label: 'Get club early access', href: betaSignupPath('club_admin') },
+} as const satisfies Record<string, SiteLink>;
+
+export type CtaKind = keyof typeof CTAS;
 
 /** Footer link groups, each with a heading. */
 export const FOOTER_GROUPS: readonly { heading: string; links: readonly SiteLink[] }[] = [
@@ -185,9 +213,8 @@ export const OG_IMAGE = { dir: 'og', width: 1200, height: 630 } as const;
 export const ogImagePath = (path: string) =>
   `/${OG_IMAGE.dir}/${path === '/' ? 'home' : path.slice(1).replace(/\//g, '-')}.png`;
 
-const SITE_NAME_SUFFIX = new RegExp(` \\| ${APP_NAME}$`);
-/** The headline on a page's card: its title without the site name. */
-export const ogHeadline = (title: string) => title.replace(SITE_NAME_SUFFIX, '');
+/** The headline on a page's card: its title without its end (the site name, or Contact's address). */
+export const ogHeadline = (title: string) => title.replace(/ \| [^|]*$/, '');
 
 /** The logo as a PNG (JSON-LD Organization logo), rendered from the mark at build time. */
 export const SITE_LOGO = { file: 'logo.png', size: 512 } as const;

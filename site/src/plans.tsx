@@ -1,6 +1,6 @@
-// Free and Club, side by side, with the club's billing period switched by tabs that need no
-// script: the default period shows, and the other one's panel shows while it is the URL's
-// :target. One source for the home page's pricing band and the /pricing page.
+// Free and Club, side by side, drawn once, with the club's billing period switched by tabs that
+// need no script: radios, the default period checked, each period's price shown while its radio
+// is. One source for the home page's pricing band and the /pricing page.
 import {
   type BillingInterval,
   CLUB_PRICING,
@@ -9,11 +9,10 @@ import {
 } from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Card } from '@huntclub/ui/components/card';
-import { tabsListClass, tabsTriggerClass } from '@huntclub/ui/components/tabs';
+import { tabsListClass, tabsRadioTriggerClass } from '@huntclub/ui/components/tabs';
 import { cn } from '@huntclub/ui/lib/utils';
 import type { ReactNode } from 'react';
-import { LinkButton, Ticks } from './layout';
-import { GET_THE_APP, START_A_CLUB } from './routes';
+import { Cta, Ticks } from './layout';
 
 const { intervals, defaultInterval } = CLUB_PRICING;
 
@@ -41,9 +40,6 @@ export const clubPrice = (interval: BillingInterval) => ({
   unit: `per ${interval}, per club`,
 });
 
-/** The id of a period's panel: the default has none (it shows with no :target). */
-export const periodId = (id: string, interval: BillingInterval) => `${id}-${interval}`;
-
 function Price(props: { amount: string; unit: string }) {
   return (
     <p className="flex flex-wrap items-baseline gap-x-2 text-price tabular-nums">
@@ -62,68 +58,67 @@ function Plan(props: { title: string; children: ReactNode }) {
   );
 }
 
-/** The tab rows' name; each also names its shown period, as only one is ever visible. */
+/** The tab row's name: the club's billing period, a radio group. */
 export const BILLING_PERIOD_LABEL = 'Club billing period';
 
+/** The period radios' name: one group per plans section. */
+export const periodName = (id: string) => `${id}-period`;
+
 /**
- * The two plans. `id` is the section's own id: the default period's tab links to it, the other
- * period's to its panel. `primary` makes the club's button the page's one orange action; else it
- * is the high-contrast solid button (the home page's orange stays in its hero and header).
+ * Each period's club price shows while its radio is checked, so the plans are drawn once (launch
+ * order S3: no second copy of the cards in the HTML) and switch with no script. Whole class names,
+ * as Tailwind reads them from the source; typed per period, so a new period needs its own.
+ */
+export const SHOWN_WHILE_CHECKED: Record<BillingInterval, string> = {
+  year: 'hidden group-has-[[data-period=year]:checked]:grid',
+  month: 'hidden group-has-[[data-period=month]:checked]:grid',
+};
+
+/**
+ * The two plans. `id` is the section's own id (its radios' name). `primary` makes the club's
+ * button the page's one orange action; else it is the high-contrast solid button (the home
+ * page's orange stays in its hero and header).
  */
 export function PricingPlans(props: { id: string; heading: ReactNode; primary?: boolean }) {
   return (
     <div className="group grid max-w-[55rem] grid-cols-[1fr_auto] items-end gap-6">
       <div className="col-start-1 row-start-1">{props.heading}</div>
-      {PERIODS.map((shown) => (
-        <div
-          key={shown}
-          id={shown === defaultInterval ? undefined : periodId(props.id, shown)}
-          className={
-            shown === defaultInterval
-              ? 'contents group-has-[:target]:hidden'
-              : 'hidden target:contents'
-          }
-        >
-          <nav
-            aria-label={`${BILLING_PERIOD_LABEL}: ${intervals[shown].label}`}
-            className={cn(tabsListClass, 'col-start-2 row-start-1')}
-          >
-            {PERIODS.map((period) => (
-              <a
-                key={period}
-                href={`#${period === defaultInterval ? props.id : periodId(props.id, period)}`}
-                data-state={period === shown ? 'active' : 'inactive'}
-                aria-current={period === shown ? 'true' : undefined}
-                className={tabsTriggerClass}
-              >
-                {intervals[period].label}
-              </a>
-            ))}
-          </nav>
-          <div className="col-span-2 grid gap-4 sm:grid-cols-2">
-            <Plan title="Free">
-              <Price amount={formatUsd(0)} unit="for hunters, no account" />
-              <Ticks items={FREE_TICKS} />
-              <LinkButton link={GET_THE_APP} variant="outline" className="mt-auto w-full" />
-            </Plan>
-            <Plan title="Club">
-              <Price {...clubPrice(shown)} />
-              {intervals[shown].badge ? (
-                <Badge className="-mt-2">{intervals[shown].badge}</Badge>
+      <fieldset className={cn(tabsListClass, 'col-start-2 row-start-1 m-0 border-0')}>
+        <legend className="sr-only">{BILLING_PERIOD_LABEL}</legend>
+        {PERIODS.map((period) => (
+          <label key={period} className={tabsRadioTriggerClass}>
+            <input
+              type="radio"
+              name={periodName(props.id)}
+              value={period}
+              data-period={period}
+              defaultChecked={period === defaultInterval}
+              className="sr-only"
+            />
+            {intervals[period].label}
+          </label>
+        ))}
+      </fieldset>
+      <div className="col-span-2 grid gap-4 sm:grid-cols-2">
+        <Plan title="Free">
+          <Price amount={formatUsd(0)} unit="for hunters, no account" />
+          <Ticks items={FREE_TICKS} />
+          <Cta to="beta" variant="outline" className="mt-auto w-full" />
+        </Plan>
+        <Plan title="Club">
+          {PERIODS.map((period) => (
+            <div key={period} className={cn('gap-2', SHOWN_WHILE_CHECKED[period])}>
+              <Price {...clubPrice(period)} />
+              {intervals[period].badge ? (
+                <Badge className="w-fit">{intervals[period].badge}</Badge>
               ) : null}
-              <Ticks items={CLUB_TICKS} />
-              <div className="mt-auto grid gap-2">
-                <LinkButton
-                  link={START_A_CLUB}
-                  variant={props.primary ? 'default' : 'solid'}
-                  className="w-full"
-                />
-                <p className="text-small text-muted-foreground">{intervals[shown].trial}</p>
-              </div>
-            </Plan>
-          </div>
-        </div>
-      ))}
+              <p className="text-small text-muted-foreground">{intervals[period].trial}</p>
+            </div>
+          ))}
+          <Ticks items={CLUB_TICKS} />
+          <Cta to="club" variant={props.primary ? 'default' : 'solid'} className="mt-auto w-full" />
+        </Plan>
+      </div>
     </div>
   );
 }
