@@ -167,8 +167,22 @@ const FakeCamera = forwardRef<typeof fakeCamera, Record<string, unknown>>(
   },
 );
 
+/**
+ * MapLibre's offline store with nothing saved: a phone whose Saved on this phone list is empty
+ * (screens that list or resume saved areas start; nothing downloads).
+ */
+const fakeOfflineManager = {
+  setTileCountLimit: jest.fn(),
+  getPacks: jest.fn(() => Promise.resolve([])),
+  getPack: jest.fn((id: string) => Promise.reject(new Error(`No offline pack ${id}`))),
+  createPack: jest.fn(() => Promise.reject(new Error('Nothing downloads in tests'))),
+  deletePack: jest.fn(() => Promise.resolve()),
+  addListener: jest.fn(() => Promise.resolve()),
+};
+
 export const fakeMapLibreModule = {
   LocationManager: fakeLocationManager,
+  OfflineManager: fakeOfflineManager,
   Map: drawMap,
   Marker: FakeMarker,
   Camera: FakeCamera,

@@ -14,10 +14,9 @@
 //   NODE_PATH=/opt/node-tools/node_modules node site/scripts/shoot.mjs docs/redesign/shadcn-4/after
 // Writes <page>-<width>-<dark|daylight>.jpg (JPEG quality 80, at most 1280 wide), the home page
 // whole at 1280 and 390 (dark), and home-390-menu-dark.jpg with the menu open.
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, extname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runnerImport } from 'vite';
 
@@ -27,11 +26,9 @@ const { chromium, webkit } = require('playwright');
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = join(SITE, '..');
 const fromRoot = async (file) => (await runnerImport(join(ROOT, file))).module;
-const { contentSecurityPolicy } = await fromRoot('infra/src/security-headers.ts');
 const { UI_MIN_TEXT } = await fromRoot('packages/design/src/ui.ts');
 const { sizes } = await fromRoot('packages/design/src/sizes.ts');
 const { MENU_SHEET_ID, MENU_TOGGLE_ATTR } = await fromRoot('site/src/menu/menu.ts');
-const CSP = contentSecurityPolicy({ name: 'dev' });
 const AXE = readFileSync(
   createRequire(join(ROOT, 'packages/ui/package.json')).resolve('axe-core/axe.min.js'),
   'utf8',
@@ -67,34 +64,8 @@ const PAGES = [
 ];
 const THEMES = { dark: 'dark', daylight: 'light' };
 const CHECK_WIDTHS = [360, 375, 390, 600, 768, 1023, 1024, 1280, 1440, 1920];
-const TYPES = {
-  '.html': 'text/html',
-  '.css': 'text/css',
-  '.js': 'text/javascript',
-  '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.avif': 'image/avif',
-  '.ico': 'image/x-icon',
-};
-
-const server = createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  let file = join(DIST, path);
-  if (!extname(path)) file = join(DIST, path, 'index.html');
-  if (!file.startsWith(DIST) || !existsSync(file) || !statSync(file).isFile()) {
-    res.writeHead(404);
-    return res.end();
-  }
-  res.writeHead(200, {
-    'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-    'content-security-policy': CSP,
-  });
-  createReadStream(file).pipe(res);
-});
-await new Promise((ok) => server.listen(0, ok));
-const origin = `http://localhost:${server.address().port}`;
+const { serveSite } = await fromRoot('site/scripts/serveSite.ts');
+const { server, origin } = await serveSite(DIST);
 mkdirSync(OUT, { recursive: true });
 
 const failures = [];

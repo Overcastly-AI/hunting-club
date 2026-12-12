@@ -7,7 +7,8 @@
     "packages/*",
     "infra",
     "web",
-    "site"
+    "site",
+    "e2e"
   ],
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
@@ -16,7 +17,8 @@
     "format": "prettier --write .",
     "test": "npm test --workspaces --if-present",
     "synth": "npm run build -w @huntclub/web && npm run build -w @huntclub/site && npm run synth -w @huntclub/infra",
-    "smoke": "npm run smoke -w @huntclub/infra --"
+    "smoke": "npm run smoke -w @huntclub/infra --",
+    "test:e2e": "npm run build:kit -w @huntclub/web && npm run build -w @huntclub/site && npm run test:e2e -w @huntclub/e2e"
   },
   "devDependencies": {
     "eslint": "^9.39.5",
