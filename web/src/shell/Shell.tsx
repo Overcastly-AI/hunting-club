@@ -1,5 +1,10 @@
 import { THEME_ATTRIBUTE, type ThemeName } from '@huntclub/design';
-import { DISPLAY_NAME_PURPOSE, MEMBER_ACTIONS, type SignedInUser } from '@huntclub/shared';
+import {
+  atClubLimit,
+  DISPLAY_NAME_PURPOSE,
+  MEMBER_ACTIONS,
+  type SignedInUser,
+} from '@huntclub/shared';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -36,7 +41,7 @@ import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import {
   BILLING_ALERT_LABELS,
@@ -49,12 +54,14 @@ import { STATUSES, StatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toasts';
 import { NameDialog, YOUR_NAME } from '../pages/YourName';
 import { AccountMenu, AccountPanel } from './Account';
-import { ClubRow, ClubSwitcher } from './ClubSwitcher';
+import { ClubRows } from './ClubRows';
+import { ClubSwitcher } from './ClubSwitcher';
+import type { SwitcherState } from './clubIdentity';
 import { listRow } from './listRow';
 import { bleeds, isOperatorPage, PAGES, pageHref, type AdminPage, type PagePath } from './routes';
 import { useOperator } from './useOperator';
 import { MORE_LABEL, MoreIcon, TabMark, TABS, tabClass } from './tabBar';
-import { ShellReloadContext, useShellClub } from './shellClub';
+import { ShellReloadContext, useMyClubs, useShellClub } from './shellClub';
 import { ShellMapSurface } from './mapSurface';
 import { PAGE_COLUMN, SHELL_INSET, SHELL_TOPBAR, TAB_BAR_FRAME, TAB_BAR_ROW } from './layout';
 import { TONE_DOT } from './tones';
@@ -75,7 +82,7 @@ const GROUPS = [
   { label: 'Club plan', pages: PAGES.filter((p) => 'plan' in p) },
   { label: OPERATOR_GROUP, pages: OPERATOR_PAGES, operator: true },
 ] as const;
-/** The More sheet's list of pages; Club settings is the row under the club's own (ClubRow). */
+/** The More sheet's list of pages; Club settings is the row under the club's own (ClubRows). */
 const IN_MORE = PAGES.filter((p) => 'inMore' in p && !('clubRow' in p) && !isOperatorPage(p));
 const CLUB_ROWS = PAGES.filter((p) => 'clubRow' in p);
 
@@ -103,6 +110,9 @@ export function Shell(props: {
   children: ReactNode;
 }) {
   const club = useShellClub(props.api);
+  const myClubs = useMyClubs(props.api);
+  // Each switch to another club: the page mounts afresh on it (its own cached data, if any).
+  const [switches, setSwitches] = useState(0);
   const operator = useOperator(props.api);
   const [moreOpen, setMoreOpen] = useState(false);
   // Your name (the account menu, the More sheet): the first-run name form in a Dialog.
@@ -138,9 +148,33 @@ export function Shell(props: {
     setMoreOpen(false);
     setDeleteOpen(true);
   };
+  // A created, renamed, left or deleted club: the club shown and the list of clubs load again.
+  const { reload: reloadClub } = club;
+  const { reload: reloadClubs } = myClubs;
+  const reloadShell = useCallback(() => {
+    reloadClub();
+    reloadClubs();
+  }, [reloadClub, reloadClubs]);
+  const clubs = myClubs.status === 'ready' ? myClubs.value : [];
+  const shown = club.status === 'ready' ? club.value : null;
+  const switcher: SwitcherState = {
+    shell: shown,
+    loading: club.status === 'loading' && myClubs.status === 'loading',
+    clubs,
+    currentId: shown?.club?.id ?? props.api.currentClubId(),
+    atLimit: atClubLimit(
+      clubs.map((m) => m.club),
+      props.user?.userId,
+    ),
+    // One of the clubs listed: no call, so it works offline. Never touches a radio.
+    onSwitch: (clubId) => {
+      setMoreOpen(false);
+      void props.api.selectClub(clubId).then(() => setSwitches((n) => n + 1));
+    },
+  };
 
   return (
-    <ShellReloadContext.Provider value={club.reload}>
+    <ShellReloadContext.Provider value={reloadShell}>
       <ShellMapSurface.Provider value={setMapSurface}>
         <PortalTheme.Provider value={mapSurface}>
           <TooltipProvider>
@@ -156,7 +190,7 @@ export function Shell(props: {
               </a>
               <Sidebar variant="inset" collapsible="icon">
                 <SidebarHeader>
-                  <ClubSwitcher state={club} />
+                  <ClubSwitcher state={switcher} />
                 </SidebarHeader>
                 <SidebarContent>
                   <nav aria-label={ADMIN_NAV_LABEL}>
@@ -192,10 +226,15 @@ export function Shell(props: {
               </Sidebar>
               <SidebarInset id="main" className={SHELL_INSET}>
                 <Topbar clubName={clubName} page={current} />
+                {/* Keyed by switch: the page mounts afresh on the club just chosen. */}
                 {bleeds(current) ? (
-                  <div className="flex min-h-0 flex-1 flex-col">{props.children}</div>
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <Fragment key={switches}>{props.children}</Fragment>
+                  </div>
                 ) : (
-                  <div className={PAGE_COLUMN}>{props.children}</div>
+                  <div className={PAGE_COLUMN}>
+                    <Fragment key={switches}>{props.children}</Fragment>
+                  </div>
                 )}
               </SidebarInset>
               <TabBar
@@ -219,18 +258,19 @@ export function Shell(props: {
                       >
                         Club
                       </h3>
-                      <ClubRow state={club} />
-                      {clubName
-                        ? CLUB_ROWS.map((page) => (
-                            <MoreLink
-                              key={page.path}
-                              page={page}
-                              current={page.path === props.path}
-                              chevron
-                              onClick={() => setMoreOpen(false)}
-                            />
-                          ))
-                        : null}
+                      <ClubRows
+                        state={switcher}
+                        onLeave={() => setMoreOpen(false)}
+                        settings={CLUB_ROWS.map((page) => (
+                          <MoreLink
+                            key={page.path}
+                            page={page}
+                            current={page.path === props.path}
+                            chevron
+                            onClick={() => setMoreOpen(false)}
+                          />
+                        ))}
+                      />
                     </section>
                     <nav aria-label="More pages">
                       <ul className="m-0 grid list-none p-0">

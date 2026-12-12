@@ -77,6 +77,7 @@ import {
   EDIT_MENU,
   MAP_TILE_ORIGINS,
   isMapStyleChosen,
+  CLUB_SWITCHER,
   DELETE_CLUB,
   LEAVE_CLUB,
   MAP_STYLES,
@@ -1533,6 +1534,37 @@ const clubEnd = (
   ...(act ? { act, windowOnly: true } : {}),
 });
 
+/** Opens the club switcher (job A19): its menu beside the sidebar, or the phone's More sheet. */
+const openClubs = async (page: Page): Promise<'button' | 'menuitem'> => {
+  if (await page.evaluate<boolean>(`matchMedia(${JSON.stringify(TAB_BAR_MEDIA)}).matches`)) {
+    await openMore(page);
+    return 'button';
+  }
+  await page.getByRole('button', { name: new RegExp(`^${CLUB_SWITCHER.label}:`) }).click();
+  await page.waitForTimeout(250);
+  return 'menuitem';
+};
+/** Create another club from the switcher: My club's create form. */
+const createAnother = async (page: Page): Promise<void> => {
+  const role = await openClubs(page);
+  await page.getByRole(role, { name: CLUB_SWITCHER.createAnother }).click();
+  await page.waitForTimeout(400);
+};
+/** Switch clubs or create another club (job A19): the desktop and the SE upright, both themes. */
+const clubSwitch = (
+  name: string,
+  scenario: DemoScenario,
+  act: (page: Page) => Promise<unknown>,
+): Shot => ({
+  name,
+  scenario,
+  hash: '#/settings',
+  viewports: CLUB_END_VIEWPORTS,
+  check: adminChecks,
+  act: async (page) => void (await act(page)),
+  windowOnly: true,
+});
+
 const ALL_SHOTS: readonly Shot[] = [
   // The shell and sign-in (redesign 1b): every SHELL_VIEWPORTS size, both themes, measured.
   ...(
@@ -1859,6 +1891,10 @@ const ALL_SHOTS: readonly Shot[] = [
   clubEnd('club-end-delete', 'canceled', pressDanger(DELETE_CLUB.action, true)),
   clubEnd('club-end-leave-alone', 'alone', pressDanger(LEAVE_CLUB.action)),
   clubEnd('club-end-delete-plan-on', 'trial', pressDanger(DELETE_CLUB.action)),
+  // Job A19: the switcher with the account's clubs, Create another club's form, and the limit.
+  clubSwitch('switch-clubs', 'clubs', openClubs),
+  clubSwitch('switch-clubs-create', 'clubs', createAnother),
+  clubSwitch('switch-clubs-limit', 'clubLimit', openClubs),
   {
     name: 'roster-invite',
     scenario: 'trial',

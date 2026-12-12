@@ -5,6 +5,8 @@
 // keyed to the signed-in account, and sign-out forgets them all (signOutAndForget). Every
 // storage call is guarded: without storage the cache lasts for this visit only.
 
+import { clubCacheScope } from '../api/clubChoiceStore';
+
 /** Where entries are kept in session storage: this prefix, then the account and the query. */
 export const QUERY_CACHE_PREFIX = 'hcm-query:';
 
@@ -34,8 +36,44 @@ function attempt<T>(fn: (s: Storage) => T): T | undefined {
   }
 }
 
-/** The cache key of `query` for the account `userId`. */
-export const queryKey = (userId: string, query: string) => `${userId}:${query}`;
+/** Marks a key's club (`@<club id>:`) or the account as a whole (`*:`): never a query's first character. */
+const CLUB_MARK = '@';
+const ACCOUNT_MARK = '*:';
+
+/**
+ * The cache key of `query` for the account `userId`: for the club it has chosen in the switcher
+ * (clubCacheScope), so each club keeps its own and a switch never shows another club's; for the
+ * account's first club until it chooses one; or for the whole account (`accountWide`).
+ */
+export const queryKey = (userId: string, query: string, accountWide = false) => {
+  if (accountWide) return `${userId}:${ACCOUNT_MARK}${query}`;
+  const club = clubCacheScope(userId);
+  return club ? `${userId}:${CLUB_MARK}${club}:${query}` : `${userId}:${query}`;
+};
+
+/**
+ * The account chooses a club for the first time: what its first club's pages kept (keyed to no
+ * club) is kept for that club, `clubId`, too, so switching back to it shows it, offline as well.
+ */
+export function keepForClub(userId: string, clubId: string): void {
+  const account = `${userId}:`;
+  const unscoped = (key: string) =>
+    key.startsWith(account) &&
+    !key.startsWith(`${account}${CLUB_MARK}`) &&
+    !key.startsWith(`${account}${ACCOUNT_MARK}`);
+  const scoped = (key: string) => `${account}${CLUB_MARK}${clubId}:${key.slice(account.length)}`;
+  for (const [key, entry] of [...memory]) if (unscoped(key)) memory.set(scoped(key), entry);
+  attempt((s) => {
+    const keys = Array.from({ length: s.length }, (_, i) => s.key(i))
+      .filter((key): key is string => key?.startsWith(QUERY_CACHE_PREFIX) ?? false)
+      .map((key) => key.slice(QUERY_CACHE_PREFIX.length))
+      .filter(unscoped);
+    for (const key of keys) {
+      const value = s.getItem(QUERY_CACHE_PREFIX + key);
+      if (value !== null) s.setItem(QUERY_CACHE_PREFIX + scoped(key), value);
+    }
+  });
+}
 
 /** What `key` last loaded, if it is kept. */
 export function readCached<T>(key: string): CachedValue<T> | undefined {

@@ -5,7 +5,13 @@
 // yet is an `it.failing` naming why: it passes while the entry is missing, and fails (to be made
 // an ordinary case) once it is there.
 import { ADMIN_PATH, adminPageHash, APP_NAME, FORMER_APP_NAME } from '@huntclub/shared/app';
-import { ACCOUNT_DELETION, CLUB_SETTINGS, RESET_CLUB_KEY } from '@huntclub/shared';
+import {
+  ACCOUNT_DELETION,
+  CLUB_SETTINGS,
+  CLUB_SWITCHER,
+  CREATE_CLUB,
+  RESET_CLUB_KEY,
+} from '@huntclub/shared';
 import { jobById, readJobs } from '@huntclub/shared/jobs';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -173,6 +179,12 @@ const APP_JOBS: AppJob[] = [
     entry: [titled(clubCopy.section.invite)],
     opens: { url: adminPageHash('roster') },
   },
+  {
+    id: 'A19',
+    tab: 'party',
+    entry: [titled(CLUB_SWITCHER.createAnother)],
+    opens: { text: CREATE_CLUB.description },
+  },
   { id: 'A20', tab: 'party', entry: [titled(clubCopy.section.signOut)] },
   // The club's settings (an admin's Edit club; a member's Club settings), whose danger zone holds
   // Leave club and Delete club (ClubDetailsScreen; leaveOrDeleteClub.test.tsx walks them).
@@ -234,11 +246,6 @@ const NOT_YET: { id: string; entry: RegExp; why: string }[] = [
     id: 'A02',
     entry: /^Start a club/,
     why: 'the Club tab has no "Start a club" row; a club is made on the web admin',
-  },
-  {
-    id: 'A19',
-    entry: /^(Switch club|Create another club)/,
-    why: 'the Club tab has no club switcher or "Create another club"',
   },
 ];
 

@@ -10,6 +10,7 @@ import {
   fakeClubClient,
   fakeCognitoAuth,
   fakeTokens,
+  otherClub,
   sampleData,
   type FakeClubData,
   sampleContactMessages,
@@ -39,6 +40,8 @@ export const DEMO_SCENARIOS = [
   'memberFiveStands',
   'operator',
   'operatorEmpty',
+  'clubs',
+  'clubLimit',
 ] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
@@ -209,6 +212,15 @@ function demoData(scenario: DemoScenario, now: number): FakeClubData {
     case 'operatorEmpty':
       data.operator = true;
       data.contactMessages = [];
+      break;
+    case 'clubs':
+      // Job A19: two more clubs, one as a member and one the sample admin made; one more may be made.
+      data.otherClubs = [otherClub(0, 'member', false, now), otherClub(1, 'admin', true, now)];
+      break;
+    case 'clubLimit':
+      // Job A19: the sample admin made all three of their clubs, the most one account may.
+      data.club = { ...data.club!, createdBy: data.members[0]!.userId };
+      data.otherClubs = [otherClub(0, 'admin', true, now), otherClub(1, 'admin', true, now)];
       break;
     case 'alone':
       // Only the signed-in admin: the roster's empty state.

@@ -3,6 +3,7 @@
 // through visible, labelled controls (getByRole), never a deep link.
 import { fileURLToPath } from 'node:url';
 import { expect, test as base, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { CLUB_SWITCHER } from '@huntclub/shared';
 import { ADMIN_PAGES, ADMIN_PATH, type AdminPagePath } from '@huntclub/shared/app';
 import { jobById, readJobs, type Job, type JobSurface } from '@huntclub/shared/jobs';
 import type { DemoScenario } from '../web/src/demo/demoServices';
@@ -98,6 +99,20 @@ export class Journey {
       await this.click(this.page.getByRole('button', { name: /^Account\b/ }));
       return this.page.getByRole('menu', { name: /^Account\b/ });
     }
+    return this.openMore();
+  }
+
+  /** Opens the club switcher: its menu (W), or the More sheet, whose Club section it is (P). */
+  async openClubs(): Promise<Locator> {
+    if (this.surface === 'P') return this.openMore();
+    await this.click(
+      this.page.getByRole('button', { name: new RegExp(`^${CLUB_SWITCHER.label}:`) }),
+    );
+    return this.page.getByRole('menu');
+  }
+
+  /** The phone's More sheet, from the tab bar's last slot. */
+  private async openMore(): Promise<Locator> {
     const tabBar = this.page.getByRole('navigation', { name: TAB_BAR, exact: true });
     await this.click(tabBar.getByRole('button', { name: MORE }));
     return this.page.getByRole('dialog', { name: 'More' });

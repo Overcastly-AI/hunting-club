@@ -13,6 +13,7 @@ export * from './harvestReport';
 export * from './club';
 export * from './clubChoice';
 export * from './clubSettings';
+export * from './clubSwitcher';
 export * from './api';
 export * from './apiPaths';
 export * from './operator';
