@@ -16,7 +16,7 @@ import {
   JOIN_SCRIPT_ENTRY,
   MENU_SCRIPT_ENTRY,
   PAGE_VIEW_SCRIPT_ENTRY,
-} from '../vite.config';
+} from './buildEntries';
 import { renderJoin, renderNotFound, renderPage } from './render';
 import {
   HASH_FORWARD_SCRIPT,

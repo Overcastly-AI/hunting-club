@@ -16,7 +16,13 @@
   "ignoreBinaries": ["adb"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs"],
+      // run-ts and the coverage ratchet (run by hand after `npm run test:coverage`). coverage.d.cts
+      // is read by TypeScript for coverage.cjs's types (the Vitest configs), never imported.
+      "entry": [
+        "scripts/*.mjs",
+        "scripts/test-coverage/ratchet.cjs",
+        "scripts/test-coverage/coverage.d.cts",
+      ],
     },
     "app": {
       // Expo Router screens, config plugins, Metro's module stand-ins, CI scripts, native modules.
@@ -52,7 +58,7 @@
       "ignoreDependencies": ["axe-core"],
     },
     "site": {
-      // The page scripts and the prerender named as strings in site/vite.config.ts.
+      // The page scripts (named as strings in site/src/buildEntries.ts) and the prerender.
       "entry": ["scripts/*.{ts,mjs}", "src/*/main.ts", "src/prerender.tsx"],
       // site/scripts/shoot.mjs uses the machine's Playwright by design (never installs a browser).
       "ignoreDependencies": ["playwright"],

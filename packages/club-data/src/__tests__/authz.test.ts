@@ -2,7 +2,15 @@
 // kind of caller. The DynamoDB Local tests check the same rules end to end.
 import type { Member, MemberRole } from '@huntclub/shared';
 import { ANONYMOUS, SERVICE, userActor } from '../actor';
-import { type Access, POLICIES, type Policy, authorize, can } from '../authz';
+import {
+  type Access,
+  POLICIES,
+  type Policy,
+  authorize,
+  can,
+  isActiveMembership,
+  requireUser,
+} from '../authz';
 
 const NOW = new Date('2026-11-26T12:00:00.000Z');
 const CLUB = '00000000-0000-4000-8000-000000000001';
@@ -195,5 +203,41 @@ describe('authorize', () => {
     throwsCode(CALLERS.outsider!, 'forbidden'));
   it('passes silently when allowed', () => {
     expect(() => authorize(CALLERS.member!, 'readClub')).not.toThrow();
+  });
+});
+
+describe('guest pass expiry (isActiveMembership, as the repository reads it from authz)', () => {
+  const at = (iso: string) => new Date(iso);
+  const pass = membership('guest', '2026-11-27T00:00:00.000Z');
+
+  it('is active up to its expiry instant and closed from it, with no grace', () => {
+    expect(isActiveMembership(pass, at('2026-11-26T23:59:59.999Z'))).toBe(true);
+    expect(isActiveMembership(pass, at('2026-11-27T00:00:00.000Z'))).toBe(false);
+    const access = (now: string): Access => ({
+      actor: userActor(ME),
+      membership: pass,
+      now: at(now),
+    });
+    expect(can(access('2026-11-26T23:59:59.999Z'), 'readClub')).toBe(true);
+    expect(can(access('2026-11-27T00:00:00.000Z'), 'readClub')).toBe(false);
+  });
+
+  it('never ends for admins and members (no expiry)', () => {
+    expect(isActiveMembership(membership('member'), at('2100-01-01T00:00:00.000Z'))).toBe(true);
+  });
+});
+
+describe('requireUser', () => {
+  it("is the signed-in user's id", () => {
+    expect(requireUser(userActor(ME))).toBe(ME);
+  });
+
+  it.each([
+    ['the service', SERVICE],
+    ['an anonymous caller', ANONYMOUS],
+  ])('refuses %s (no user id to act as) with not_authenticated', (_who, actor) => {
+    expect(() => requireUser(actor)).toThrow(
+      expect.objectContaining({ code: 'not_authenticated' }),
+    );
   });
 });

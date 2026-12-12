@@ -75,3 +75,11 @@ A PR that breaks a MUST rule is not done. SHOULD rules need a one-line reason in
 ## 12. Docs (SHOULD)
 - README: what it is, workspace map (all workspaces), install, run, test, deploy. Each package has a short README (purpose, public API).
 - Architecture decisions recorded in docs/ (ADR style: context, decision, consequences). docs/QUALITY_BAR.md = this file.
+
+## 13. Coverage (MUST)
+- Run: `npm run test:coverage` (every workspace; CI's "Typecheck, lint, test" job runs it). One workspace: `npm test -w @huntclub/api -- --coverage`. Each prints a summary and writes `<workspace>/coverage/coverage-summary.json`. Plain `npm test` collects nothing.
+- Setup: one shared module, `scripts/test-coverage/coverage.cjs` (Jest's built-in coverage; Vitest's v8 provider, `@vitest/coverage-v8`), used by every workspace's test config. Floors: `scripts/test-coverage/floors.json`.
+- What counts: every source file in the workspace, tested or not. Left out only: generated code and build output (`node_modules`, `dist`, `dist-kit`, `coverage`, `cdk.out`, `.run-ts`, `.expo`, native `ios`/`android`, `*.generated.ts`, `*.d.ts`) and tests with their helpers (`__tests__`, `__integration__`, `*.test.*`, `infra/test`, `testing/`, `testing.ts`, `test-utils/`, `memoryClub/` (the shared in-memory club fake: tests and the dev-only demo, never in a production build), `jest.*`, `vitest.config.ts`). Keep this list and `EXCLUDE` in step.
+- Floors: lines, branches, functions and statements per workspace, whole percents rounded down. Critical files (section 8) also have their own floors under `files`, and still count toward their workspace's: `packages/api` `src/billing.ts`, `src/routes/billing.ts`, `src/stripeWebhook.ts`; `packages/club-data` `src/authz.ts`.
+- Floors only go up. After raising coverage, run `node scripts/test-coverage/ratchet.cjs` (it raises floors to the new numbers, never lowers them) and commit floors.json. Never lower a floor, skip a test or exclude a file to get under one. A new critical file starts at 0 under `files`, gets ratcheted, and must reach 80% lines and branches.
+- The DynamoDB Local suites (`test:db`) are not in these numbers: the api and club-data floors are their unit tests'.

@@ -1,4 +1,5 @@
 const { transformIgnorePatterns } = require('jest-expo/jest-preset');
+const { jestCoverage } = require('../scripts/test-coverage/coverage.cjs');
 
 /**
  * Packages shipped as ES modules that Jest must transform. @huntclub/mesh
@@ -7,6 +8,7 @@ const { transformIgnorePatterns } = require('jest-expo/jest-preset');
 const ESM_PACKAGES = ['@meshtastic', '@bufbuild'];
 
 module.exports = {
+  ...jestCoverage(__dirname),
   preset: 'jest-expo',
   setupFiles: ['<rootDir>/jest.setup.ts'],
   // Jest picks lucide-react-native's react-native build, an .mjs file it can't load;

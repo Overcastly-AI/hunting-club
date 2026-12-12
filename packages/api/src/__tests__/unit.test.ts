@@ -1,7 +1,6 @@
 import {
   API_PATHS,
   apiPath,
-  checkoutSubmitMessage,
   CLUB_API_ERRORS,
   DATE_PROBLEMS,
   DAY_MS,
@@ -12,26 +11,17 @@ import {
   memberAddSchemaAt,
   ONE_OUTLINE,
   PropertyUpdateSchema,
-  legalUrl,
   TEXT_PROBLEMS,
 } from '@huntclub/shared';
 import { NOT_ONE_LINE_NAMES, NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
-import type Stripe from 'stripe';
-import { CLUB_STANDARD_PLAN_ID, type ClubData, validate } from '@huntclub/club-data';
+import { type ClubData, validate } from '@huntclub/club-data';
 import { createClubApi } from '../clubApi';
 import { urlEvent } from '../testing/requests';
-import {
-  createCheckout,
-  planForPrice,
-  STRIPE_METADATA,
-  type StripeApi,
-  subscriptionState,
-} from '../billing';
 import { ERROR_STATUS } from '../errors';
 import { operatorSubsFromParameter } from '../secrets';
 import { geocodeAddress, type GeocodeFetch } from '../geocode';
 import { matchRoute, PARAM_SCHEMAS, type Route, routesFor, runRoute } from '../router';
-import { TEST_STRIPE_PRICES, testSubscriptionItem } from '../testing/stripe';
+import { unitDeps } from '../testing/deps';
 
 describe('router', () => {
   const member = {
@@ -141,124 +131,6 @@ describe('errors', () => {
   });
 });
 
-describe('subscriptionState', () => {
-  const { year, month } = TEST_STRIPE_PRICES[CLUB_STANDARD_PLAN_ID];
-  const base = {
-    id: 'sub_1',
-    customer: { id: 'cus_1' },
-    status: 'active',
-    trial_end: null,
-    metadata: { [STRIPE_METADATA.clubId]: 'club', [STRIPE_METADATA.planId]: 'club_standard' },
-    items: { data: [testSubscriptionItem(year, 100), testSubscriptionItem(year, 200)] },
-  };
-  const state = (o: object) =>
-    subscriptionState({ ...base, ...o } as unknown as Stripe.Subscription, TEST_STRIPE_PRICES);
-
-  it('uses the latest item period end as paid-through', () => {
-    expect(state({})).toMatchObject({
-      stripeCustomerId: 'cus_1',
-      paidThrough: new Date(200_000).toISOString(),
-    });
-  });
-
-  it('uses the trial end while trialing', () => {
-    expect(state({ status: 'trialing', trial_end: 300 })).toMatchObject({
-      paidThrough: new Date(300_000).toISOString(),
-    });
-  });
-
-  it('takes the plan and interval from the price, not metadata (a portal plan change)', () => {
-    expect(state({})).toMatchObject({ planId: CLUB_STANDARD_PLAN_ID, interval: 'year' });
-    const switched = { data: [testSubscriptionItem(month, 200)] };
-    const stale = { [STRIPE_METADATA.clubId]: 'club', [STRIPE_METADATA.planId]: 'old_plan' };
-    expect(state({ items: switched, metadata: stale })).toMatchObject({
-      planId: CLUB_STANDARD_PLAN_ID,
-      interval: 'month',
-    });
-    // Metadata without a plan (the club id is all the webhook reads).
-    expect(state({ metadata: { [STRIPE_METADATA.clubId]: 'club' } })).toMatchObject({
-      planId: CLUB_STANDARD_PLAN_ID,
-    });
-  });
-
-  it('grants no plan for a price in no plan config', () => {
-    expect(state({ items: { data: [testSubscriptionItem('price_unknown', 200)] } })).toBe(
-      'unknown_price',
-    );
-    expect(state({ items: { data: [{ current_period_end: 200 }] } })).toBe('unknown_price');
-    expect(state({ items: { data: [] } })).toBe('unknown_price');
-    expect(subscriptionState(base as unknown as Stripe.Subscription, {})).toBe('unknown_price');
-  });
-
-  it('records whether it is set to end, not renew', () => {
-    expect(state({})).toMatchObject({ cancelAtPeriodEnd: false });
-    expect(state({ cancel_at_period_end: true })).toMatchObject({ cancelAtPeriodEnd: true });
-    expect(state({ cancel_at: 200 })).toMatchObject({ cancelAtPeriodEnd: true });
-  });
-
-  it("keeps Stripe's livemode, which marks a test-mode club internal", () => {
-    expect(state({ livemode: false })).toMatchObject({ livemode: false });
-    expect(state({ livemode: true })).toMatchObject({ livemode: true });
-  });
-
-  it('ignores subscriptions without our club metadata', () => {
-    expect(state({ metadata: {} })).toBe('not_ours');
-  });
-});
-
-describe('createCheckout (M4: renewal disclosure and Terms consent before payment)', () => {
-  it.each([
-    ['year', true],
-    ['month', false],
-  ] as const)(
-    'a %s plan, trial %s: requires the Terms and says renewal and refunds',
-    async (interval, trial) => {
-      const createCheckoutSession = jest.fn(async () => ({
-        url: 'https://checkout.stripe.test/s',
-      }));
-      const api = { createCheckoutSession } as unknown as StripeApi;
-      await createCheckout(api, {
-        clubId: 'club-1',
-        planId: CLUB_STANDARD_PLAN_ID,
-        priceId: TEST_STRIPE_PRICES.club_standard[interval],
-        config: {
-          prices: TEST_STRIPE_PRICES,
-          successUrl: 's',
-          cancelUrl: 'c',
-          portalReturnUrl: 'p',
-        },
-        trial,
-        interval,
-      });
-      expect(createCheckoutSession).toHaveBeenCalledWith(
-        expect.objectContaining({
-          consent_collection: { terms_of_service: 'required' },
-          custom_text: {
-            submit: { message: checkoutSubmitMessage(interval, trial) },
-            terms_of_service_acceptance: {
-              message: `I agree to the [Terms](${legalUrl('terms')}) and [Privacy Policy](${legalUrl('privacy')}).`,
-            },
-          },
-        }),
-      );
-      // Stripe's limit for custom text.
-      expect(checkoutSubmitMessage(interval, trial).length).toBeLessThanOrEqual(1200);
-    },
-  );
-});
-
-describe('planForPrice', () => {
-  it('maps each configured price back to its plan and interval', () => {
-    for (const [planId, byInterval] of Object.entries(TEST_STRIPE_PRICES)) {
-      for (const [interval, priceId] of Object.entries(byInterval)) {
-        expect(planForPrice(TEST_STRIPE_PRICES, priceId)).toEqual({ planId, interval });
-      }
-    }
-    expect(planForPrice(TEST_STRIPE_PRICES, 'price_unknown')).toBeUndefined();
-    expect(planForPrice(TEST_STRIPE_PRICES, undefined)).toBeUndefined();
-  });
-});
-
 describe('geocodeAddress', () => {
   afterEach(() => jest.useRealTimers());
 
@@ -288,15 +160,7 @@ describe('geocodeAddress', () => {
 });
 
 /** The club API over `data` (no database), with any token accepted and no Stripe. */
-const unitApi = (data: ClubData) =>
-  createClubApi({
-    data,
-    verifier: { verify: async () => '00000000-0000-4000-8000-0000000000aa' },
-    stripe: async () => {
-      throw new Error('not used');
-    },
-    checkout: { prices: {}, successUrl: '', cancelUrl: '', portalReturnUrl: '' },
-  });
+const unitApi = (data: ClubData) => createClubApi(unitDeps(data));
 
 describe('club API request validation (before any club data is read)', () => {
   // Never reached: every request below is refused first.
