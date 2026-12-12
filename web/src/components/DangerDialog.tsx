@@ -103,7 +103,7 @@ export function DangerDialog(props: {
   const Icon = props.icon;
   return (
     <AlertDialog open={props.open} onOpenChange={setOpen}>
-      <AlertDialogContent className="max-w-[520px]">
+      <AlertDialogContent className="max-w-dialog">
         {block ? (
           <>
             <AlertDialogHeader>

@@ -14,6 +14,7 @@ import { BusyButton } from '../components/BusyButton';
 import { EmptyState } from '../components/EmptyState';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
+import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
 import { formatLocalDay } from '../format';
 import { NotFound } from './NotFound';
@@ -38,7 +39,7 @@ export function Operator(props: { api: ClubApi }) {
   const state = useAsync(
     async () => ((await props.api.isOperator()) ? props.api.listContactMessages() : null),
     [props.api],
-    { what: 'the contact messages' },
+    { cache: QUERIES.contactMessages, accountWide: true, what: 'the contact messages' },
   );
   if (state.status === 'ready' && state.value === null) return <NotFound signedIn />;
   return (
@@ -148,7 +149,7 @@ function MessageEntry(props: { message: ContactMessageRecord }) {
         <a className={replyLink} href={`mailto:${message.email}`}>
           {message.email}
         </a>
-        <p className="m-0 mt-2 max-w-[68ch] text-body break-words whitespace-pre-wrap">
+        <p className="m-0 mt-2 max-w-prose text-body break-words whitespace-pre-wrap">
           {message.message}
         </p>
       </article>

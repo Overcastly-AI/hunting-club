@@ -4,7 +4,7 @@
 // pass days are shared with the app's Members screen (@huntclub/shared memberActions.ts); the club
 // API holds the same rules.
 import { COMPACT_MEDIA } from '@huntclub/design';
-import { nodeId } from '@huntclub/mesh';
+import { nodeId } from '@huntclub/mesh/node-id';
 import {
   GUEST_PASS_DEFAULT_DAYS,
   guestPassDayOf,
@@ -265,7 +265,7 @@ function ChangeRoleDialog(props: DialogProps) {
   const { member } = props;
   return (
     <Dialog open={member !== null} onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <DialogContent className="max-w-[480px]">
+      <DialogContent className="max-w-dialog">
         {member ? <ChangeRoleForm {...props} member={member} /> : null}
       </DialogContent>
     </Dialog>
@@ -337,7 +337,7 @@ function ChangeRoleForm(props: DialogProps & { member: Member }) {
             label={MEMBER_ACTIONS.passEnds}
             hint={MEMBER_ACTIONS.passEndsHint}
             error={checked || day !== '' ? dayProblem : null}
-            className="max-w-[220px]"
+            className="max-w-tag"
           >
             {(field) => (
               <Input
@@ -442,7 +442,7 @@ function RemoveMemberDialog(props: DialogProps) {
   };
   return (
     <AlertDialog open={member !== null} onOpenChange={(open) => (open ? undefined : close())}>
-      <AlertDialogContent className="max-w-[480px]">
+      <AlertDialogContent className="max-w-dialog">
         {member ? (
           <>
             <AlertDialogHeader>

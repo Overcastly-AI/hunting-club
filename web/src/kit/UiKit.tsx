@@ -8,9 +8,9 @@ import { ThemeChoice } from '../shell/Account';
 export function UiKit() {
   return (
     <div className="min-h-svh bg-background px-4 py-8 text-foreground sm:px-8">
-      <div className="mx-auto flex max-w-6xl flex-col">
+      <div className="mx-auto flex max-w-page flex-col">
         <header className="flex flex-wrap items-end justify-between gap-6 border-b border-border pb-8">
-          <div className="flex max-w-xl flex-col gap-2">
+          <div className="flex max-w-column flex-col gap-2">
             <h1 className="m-0 text-page-title">UI kit</h1>
             <p className="m-0 text-body text-muted-foreground">
               The shadcn primitives in packages/ui, sized to the redesign spec. Development only.

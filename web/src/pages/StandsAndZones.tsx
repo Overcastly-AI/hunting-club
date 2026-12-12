@@ -43,6 +43,7 @@ import { Page } from '../components/Page';
 import { SearchInput } from '../components/SearchInput';
 import { standIcon } from '../components/standIcons';
 import { StandStatus } from '../components/StandStatus';
+import { QUERIES } from '../components/queryCache';
 import { isLoading, isOffline, useAsync } from '../components/useAsync';
 import { useClubBasemap, useStoredMapStyle } from '../map/basemap';
 import { ZoneShape as ZoneOutline } from '../map/mapShapes';
@@ -109,7 +110,7 @@ export function StandsAndZones(props: { api: ClubApi }) {
         props.api.listProperties().catch((): Property[] => []),
       ] as const),
     [props.api],
-    { keepLastOn: isOffline, cache: 'places', what: 'the stands and zones' },
+    { keepLastOn: isOffline, cache: QUERIES.places, what: 'the stands and zones' },
   );
   const [links, dispatch] = useReducer(placeLinks, NO_LINKS);
   const ready = places.status === 'ready' ? places.value : null;

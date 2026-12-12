@@ -36,6 +36,7 @@ import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { LabelledField } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
+import { QUERIES } from '../components/queryCache';
 import { isOffline, useAsync } from '../components/useAsync';
 import { Page } from '../components/Page';
 import { toCsv } from '../csv';
@@ -128,7 +129,7 @@ export function Harvests(props: { api: ClubApi }) {
       return { harvests, members, stands, zones };
     },
     [props.api, loadKey],
-    { keepLastOn: isOffline, cache: `harvests:${loadKey}`, what: 'the harvests' },
+    { keepLastOn: isOffline, cache: `${QUERIES.harvests}:${loadKey}`, what: 'the harvests' },
   );
   const seasons = recentSeasons(today, SEASONS_OFFERED);
   const data = club.status === 'ready' ? club.value : null;
@@ -189,7 +190,7 @@ export function Harvests(props: { api: ClubApi }) {
       }
     >
       <div className="mb-6 flex flex-wrap items-end gap-3">
-        <LabelledField label="Season" className="w-[200px]">
+        <LabelledField label="Season" className="w-tag">
           {(field) => (
             <NativeSelect
               {...field}
@@ -224,7 +225,7 @@ export function Harvests(props: { api: ClubApi }) {
           <PopoverContent
             align="start"
             collisionPadding={16}
-            className="grid w-auto max-w-[min(22rem,calc(100vw-2rem))] gap-3"
+            className="grid w-auto max-w-[min(var(--container-hint),calc(100vw-2rem))] gap-3"
             aria-label={SEASON_DATES}
           >
             {/* Changing a date makes the range the admin's own (the Season picker says so). */}
@@ -327,7 +328,7 @@ function UpdatedAgo(props: { at: number }) {
 /** One end of a custom range: a date Input, labelled. */
 function DateField(props: { label: string; value: string; onChange: (day: string) => void }) {
   return (
-    <LabelledField label={props.label} className="w-[180px] max-w-full">
+    <LabelledField label={props.label} className="w-tag max-w-full">
       {(field) => (
         <Input
           {...field}
@@ -466,7 +467,7 @@ const harvestColumns: DataTableColumn<HarvestRow>[] = [
     enableSorting: false,
     meta: { stack: 'none' },
     cell: ({ row: { original: r } }) => (
-      <span className="block max-w-[24ch] truncate text-muted-foreground" title={r.notes}>
+      <span className="block max-w-tag truncate text-muted-foreground" title={r.notes}>
         {r.notes}
       </span>
     ),

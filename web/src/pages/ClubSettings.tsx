@@ -75,14 +75,13 @@ import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import { ClubInvite } from '../components/ClubInvite';
 import { DeleteClubDialog, LeaveClubDialog } from '../components/ClubEndDialogs';
-import { clearQueryCache } from '../components/queryCache';
+import { clearQueryCache, QUERIES } from '../components/queryCache';
 import { useToast } from '../components/Toasts';
 import { isOffline, useAsync } from '../components/useAsync';
 import { editOnMyClub } from '../map/editIntent';
 import { SETTINGS_COLUMN } from '../shell/layout';
 import { listRow } from '../shell/listRow';
 import { HOME_PATH, pageHref } from '../shell/routes';
-import { useReloadShell } from '../shell/shellClub';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
 
 /** What the page reads besides the club; a list that failed to load is undefined. */
@@ -110,7 +109,7 @@ export const rosterSummary = (members: readonly Member[]) =>
  */
 export function ClubSettings(props: { api: ClubApi }) {
   const club = useAsync(() => props.api.getClub(), [props.api], {
-    cache: 'club',
+    cache: QUERIES.club,
     what: 'the club settings',
   });
   const details = useAsync(
@@ -122,11 +121,10 @@ export function ClubSettings(props: { api: ClubApi }) {
       return { members, subscription };
     },
     [props.api],
-    { keepLastOn: isOffline, what: "the club's members and plan" },
+    { keepLastOn: isOffline, cache: QUERIES.settingsDetails, what: "the club's members and plan" },
   );
   const loaded = details.status === 'ready' ? details.value : {};
   const me = useMyMembership(loaded.members);
-  const reloadShell = useReloadShell();
   return (
     <Page title={CLUB_SETTINGS.title}>
       <Loadable state={club} skeleton="settings">
@@ -139,10 +137,8 @@ export function ClubSettings(props: { api: ClubApi }) {
               // Until the roster loads, the page is the admin's (only admins reach the web admin's
               // club); a member who opens it reads it.
               admin={me ? me.role === 'admin' : true}
-              onSaved={(saved) => {
-                club.change(() => saved);
-                reloadShell(); // the switcher and the breadcrumb name the club
-              }}
+              // The switcher and the breadcrumb load again too (MUTATION_TOUCHES).
+              onSaved={(saved) => club.change(() => saved)}
             />
           ) : null
         }
@@ -327,7 +323,7 @@ function ClubDetailsCard(props: {
                 <NativeSelect
                   {...a11y}
                   required
-                  wrapperClassName="max-w-sm"
+                  wrapperClassName="max-w-phone"
                   value={draft.region}
                   onChange={(e) => edit('region')(e.target.value)}
                 >
@@ -550,18 +546,19 @@ function DangerZone(props: { api: ClubApi; club: Club; details: SettingsDetails;
   const [open, setOpen] = useState<'reset' | 'leave' | 'delete' | null>(null);
   const me = useMyMembership(details.members);
   const toast = useToast();
-  const reloadShell = useReloadShell();
   const leaveBlock =
     me && details.members ? leaveClubBlock(details.members, me.userId, new Date()) : null;
   const deleteBlock = planKeepsClub(details.subscription) ? 'planOn' : null;
   const opener = (which: 'reset' | 'leave' | 'delete') => (isOpen: boolean) =>
     setOpen(isOpen ? which : null);
-  /** Gone from the club: say so, forget what the pages kept, and look the clubs up again. */
+  /**
+   * Gone from the club: say so, forget what the pages kept, and look the clubs up again (the
+   * shell's, as the change invalidated them: MUTATION_TOUCHES).
+   */
   const ended = (done: string) => {
     toast({ tone: 'success', title: done });
     clearQueryCache();
     window.location.hash = pageHref(HOME_PATH);
-    reloadShell();
   };
   return (
     <SettingsCard title={CLUB_SETTINGS.dangerZone} danger>

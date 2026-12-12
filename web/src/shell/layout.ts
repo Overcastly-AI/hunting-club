@@ -21,7 +21,7 @@ export const PAGE_GUTTERS = `${PAGE_GUTTER_X} pb-10`;
  * gutters. The shell puts every page but the map pages in it; a map page's own states (loading,
  * no club) and anything that stands in for a page before it loads use it too.
  */
-export const PAGE_COLUMN = `mx-auto w-full max-w-6xl ${PAGE_GUTTERS}`;
+export const PAGE_COLUMN = `mx-auto w-full max-w-page ${PAGE_GUTTERS}`;
 
 /**
  * A one-column settings page (Club settings, UI Director 2026-12-11): 640 at most (the

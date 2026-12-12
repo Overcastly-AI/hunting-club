@@ -2,7 +2,15 @@ import { isNetworkError, loadFailedMessage } from '@huntclub/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoClubAccessError, NoClubError } from '../api/types';
 import { useSignedInUser } from '../signedInUser';
-import { forgetCached, queryKey, readCached, writeCached, type CachedValue } from './queryCache';
+import {
+  forgetCached,
+  onInvalidate,
+  queryKey,
+  readCached,
+  writeCached,
+  type CachedValue,
+  type QueryId,
+} from './queryCache';
 
 export type AsyncState<T> =
   | { status: 'loading' }
@@ -48,9 +56,10 @@ export interface AsyncOptions {
   /**
    * The query's name in the admin's cache (`queryCache`), including whatever else it depends on
    * (a season): the page opens on what it last loaded for the signed-in account, at once, and
-   * loads afresh behind it (stale-while-revalidate). Without a signed-in account, not cached.
+   * loads afresh behind it (stale-while-revalidate), and again whenever a change invalidates it
+   * (invalidateQueries). Without a signed-in account, not cached.
    */
-  cache?: string;
+  cache?: QueryId;
   /**
    * The cached value is the account's, not one club's (the club switcher's list): kept across a
    * switch. Otherwise each club keeps its own (clubCacheScope).
@@ -107,6 +116,9 @@ export function useAsync<T>(
     },
     [key, reload],
   );
+  // A change elsewhere touched this query (the API's MUTATION_TOUCHES): load it again.
+  const query = options.cache;
+  useEffect(() => (query ? onInvalidate(query, reload) : undefined), [query, reload]);
   // Re-runs only when a dependency changes or on reload() (the deps array is the caller's contract).
   useEffect(() => {
     let live = true;

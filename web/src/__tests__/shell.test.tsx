@@ -7,6 +7,8 @@ import {
 } from '@huntclub/design';
 import {
   ADMIN_PATH,
+  CLUB_SWITCHER,
+  CREATE_CLUB,
   emailStandInName,
   LEGAL_DOCS,
   LEGAL_PATHS,
@@ -261,6 +263,13 @@ describe('the club switcher', () => {
     const item = within(menu).getAllByRole('menuitem')[0]!;
     expect(item.getAttribute('href')).toBe(pageHref(PAGES[0].path));
     expect(item.textContent).toContain(club.name);
+  });
+
+  it('sits in a landmark of its own, Create club too before there is a club (#447 axe region)', async () => {
+    await renderSignedIn({ ...sampleData(), club: null });
+    const clubs = screen.getByRole('navigation', { name: CLUB_SWITCHER.clubs });
+    const create = await within(clubs).findByRole('link', { name: CREATE_CLUB.action });
+    expect(create.getAttribute('href')).toBe(pageHref(PAGES[0].path));
   });
 });
 

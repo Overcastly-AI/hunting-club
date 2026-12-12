@@ -10,6 +10,7 @@ import { expect, jobTitle, test } from '../fixtures';
 import { SHIFT_MAX, shifted, watchShifts } from '../layoutShift';
 
 const boxOf = async (target: Locator) => {
+  await target.waitFor();
   const box = (await target.boundingBox())!;
   return { y: Math.round(box.y), height: Math.round(box.height) };
 };
@@ -20,12 +21,14 @@ test.describe(jobTitle('X03'), () => {
       await watchShifts(page);
       await page.goto(`${ADMIN_PATH}?${DEMO_PARAM}=slow${adminPageHash(path)}`);
       const loading = page.locator('[data-slot="loading"]');
-      await expect(loading.locator('[data-slot="skeleton"]').first()).toBeVisible();
-      await expect(page.locator('[data-slot="spinner"]')).toHaveCount(0);
-      // Beside the sidebar: the club's and the account's rows hold their places while /me loads.
+      // Beside the sidebar: the club's and the account's rows hold their places while /me loads,
+      // measured alongside the page's placeholder (/me can answer before that placeholder shows).
       const identities = page.locator('[data-shape="identity"]');
-      const held =
-        surface === 'W' ? await Promise.all([0, 1].map((i) => boxOf(identities.nth(i)))) : [];
+      const [held] = await Promise.all([
+        surface === 'W' ? Promise.all([0, 1].map((i) => boxOf(identities.nth(i)))) : [],
+        expect(loading.locator('[data-slot="skeleton"]').first()).toBeVisible(),
+      ]);
+      await expect(page.locator('[data-slot="spinner"]')).toHaveCount(0);
       await expect(loading).toHaveCount(0, { timeout: 15_000 });
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       if (surface === 'W') {
@@ -58,5 +61,33 @@ test.describe(jobTitle('X03'), () => {
     const harvests = admin.getByRole('heading', { level: 1, name: ADMIN_PAGES.harvests });
     await expect(harvests).toBeFocused();
     expect(await ringed(harvests)).toBe(true);
+  });
+});
+
+// A page opened again: the client cache (queryCache) shows it at once, then refreshes it.
+test.describe(jobTitle('X03'), () => {
+  test('a page opened again shows what it last loaded at once, never its placeholder, and loads again behind it', async ({
+    page,
+  }) => {
+    const open = (path: AdminPagePath) =>
+      page.evaluate((hash) => (window.location.hash = hash), adminPageHash(path));
+    const loading = page.locator('[data-slot="loading"]');
+    const heading = page.getByRole('heading', { level: 1, name: ADMIN_PAGES.roster });
+    await page.goto(`${ADMIN_PATH}?${DEMO_PARAM}=slow${adminPageHash('roster')}`);
+    await expect(loading).toHaveCount(0, { timeout: 15_000 });
+    // The members, by their row menus (a table on a desktop, a list on a phone).
+    const members = page.getByRole('button', { name: /^Actions for / });
+    const rows = await members.count();
+    expect(rows).toBeGreaterThan(1);
+    await open('harvests');
+    await expect(page.getByRole('heading', { level: 1, name: ADMIN_PAGES.harvests })).toBeVisible();
+    await open('roster');
+    await expect(heading).toBeVisible();
+    // On arrival, while the slow club service is still answering: the rows, no placeholder.
+    expect(await loading.count()).toBe(0);
+    expect(await members.count()).toBe(rows);
+    await expect(page.locator('[aria-busy="true"][data-slot="loaded"]')).toHaveCount(0, {
+      timeout: 15_000,
+    });
   });
 });

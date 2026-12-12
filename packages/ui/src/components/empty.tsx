@@ -22,7 +22,7 @@ export function EmptyHeader({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="empty-header"
-      className={cn('flex max-w-sm flex-col items-center gap-2', className)}
+      className={cn('flex max-w-phone flex-col items-center gap-2', className)}
       {...props}
     />
   );
@@ -59,7 +59,7 @@ export function EmptyContent({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="empty-content"
-      className={cn('flex w-full max-w-sm flex-col items-center gap-4', className)}
+      className={cn('flex w-full max-w-phone flex-col items-center gap-4', className)}
       {...props}
     />
   );

@@ -63,7 +63,7 @@ export function PageHeader(props: {
 }
 
 const titleText = 'text-page-title text-foreground';
-const descriptionText = 'max-w-[60ch] text-body text-muted-foreground';
+const descriptionText = 'max-w-measure text-body text-muted-foreground';
 
 /**
  * How many lines a page's description holds: one, or two for a summary that loads and may wrap
@@ -79,7 +79,7 @@ const HELD_LINES: Record<DescriptionLines, string | undefined> = {
 export function DescriptionShape(props: { lines?: DescriptionLines }) {
   const lines = props.lines ?? 1;
   return Array.from({ length: lines }, (_, i) => (
-    <LineShape key={i} className={i && i === lines - 1 ? 'w-2/3' : 'w-full max-w-md'} />
+    <LineShape key={i} className={i && i === lines - 1 ? 'w-2/3' : 'w-full max-w-form'} />
   ));
 }
 

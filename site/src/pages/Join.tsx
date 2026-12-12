@@ -90,7 +90,7 @@ const JOIN_STEPS = [
 export function Join() {
   return (
     <Band wrapClassName="grid items-start gap-10 lg:grid-cols-[1fr_auto] lg:gap-16">
-      <div className="grid max-w-[40rem] gap-5">
+      <div className="grid max-w-section gap-5">
         {/* The heading's place is the tallest of its states' words (unseen copies beside it), so
             it never grows when the script sets the state's words. */}
         <div className={cn(STACK, HEADING)}>
@@ -156,7 +156,7 @@ export function Join() {
       <In states={INVITES} className="hidden lg:pointer-fine:block">
         <Card className="w-fit gap-3 p-6">
           <h2 className="text-title">On a computer?</h2>
-          <p className="max-w-60 text-muted-foreground">Scan this with your phone camera.</p>
+          <p className="max-w-tag text-muted-foreground">Scan this with your phone camera.</p>
           <div
             className="size-60 rounded-md bg-card [&_svg]:block [&_svg]:size-full"
             {...{ [JOIN_HOOKS.qr]: '' }}

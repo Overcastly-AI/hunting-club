@@ -11,8 +11,19 @@ import { CTAS, type CtaKind, type SiteLink } from './routes';
 
 /** The content column: at most 1152 wide, 24 px gutters (16 on a phone). */
 export function Wrap({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('mx-auto w-full max-w-6xl px-4 sm:px-6', className)} {...props} />;
+  return <div className={cn('mx-auto w-full max-w-page px-4 sm:px-6', className)} {...props} />;
 }
+
+/**
+ * A section on a desktop laid out like a page of a field guide: its heading in the margin column
+ * (4 of 12, held in view while its content scrolls), the content beside it (8 of 12). Below the
+ * desktop width the two stack as before.
+ */
+export const MARGIN = {
+  grid: 'lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-12',
+  head: 'lg:sticky lg:top-24 lg:col-span-4',
+  body: 'lg:col-span-8',
+} as const;
 
 /** A band of the page: 72 above and below (64 on a phone), a hairline under it, no fill. */
 export function Band({
@@ -31,7 +42,7 @@ export function Band({
 /** A section's heading (h2) with its one muted line. */
 export function SectionHead(props: { title: ReactNode; lede?: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid max-w-[40rem] gap-2', props.className)}>
+    <div className={cn('grid max-w-section gap-2', props.className)}>
       <h2 className="text-headline text-balance">{props.title}</h2>
       {props.lede ? <p className="text-muted-foreground">{props.lede}</p> : null}
     </div>
@@ -80,7 +91,7 @@ export function PageHead(props: {
 }) {
   return (
     <Band>
-      <div className="grid max-w-3xl gap-4">
+      <div className="grid max-w-head gap-4">
         <h1
           className={cn(
             props.size === 'headline' ? 'text-headline' : 'text-display',
@@ -90,7 +101,7 @@ export function PageHead(props: {
           {props.title}
         </h1>
         {props.lede ? (
-          <p className="max-w-[60ch] text-lede text-muted-foreground">{props.lede}</p>
+          <p className="max-w-measure text-lede text-muted-foreground">{props.lede}</p>
         ) : null}
         {props.children ? <Actions className="mt-2">{props.children}</Actions> : null}
       </div>
@@ -196,7 +207,7 @@ export function Questions(props: { items: readonly QuestionItem[]; className?: s
               className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
             />
           </summary>
-          <p className="max-w-[68ch] pb-4 text-muted-foreground">
+          <p className="max-w-prose pb-4 text-muted-foreground">
             {item.a}
             {item.link ? (
               <>

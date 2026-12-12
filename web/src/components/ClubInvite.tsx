@@ -2,7 +2,7 @@
 // page's Invite members and from Club settings' Make a Club QR code (UI Director A13: it opens
 // the code where it is asked for, never a trip to another page). Also how an invite already made
 // becomes its Club QR code again (Members' Active invites).
-import { encodeJoinUrl, type ChannelSet } from '@huntclub/mesh';
+import type { ChannelSet, encodeJoinUrl } from '@huntclub/mesh';
 import { SHARE_INVITE } from '@huntclub/shared/shareLinks';
 import {
   type Club,
@@ -40,7 +40,7 @@ import { CLUB_QR_SHEET, ClubQrSheet, worksUntil, type ClubQr } from './ClubQrShe
 import { CopyButton } from './CopyButton';
 import { formNote } from './formText';
 import { LabelledField } from './LabelledField';
-import { QrCode } from './QrCode';
+import { loadQrEncoder, QrCode } from './QrCode';
 
 /** How long a new member invite can stay valid, in days (the shared choices; the first is offered). */
 type InviteDays = (typeof INVITE_DAYS)[number];
@@ -82,15 +82,29 @@ export const MEMBER_SIGNS_IN =
 export const SHOW_FULL_SCREEN = 'Show full screen';
 
 /** What every Club QR code of the club carries besides its invite: the radio channel and the club. */
-export type JoinParts = { channelSet: ChannelSet; club: Club | null };
+/** What an invite's link is made from, with the join-link builder (the mesh codec). */
+export type JoinParts = {
+  channelSet: ChannelSet;
+  club: Club | null;
+  encodeJoinUrl: typeof encodeJoinUrl;
+};
 
+/**
+ * The club's channel and details, and the codes they make: the mesh codec and the QR encoder load
+ * here, with the first invite, never with the page.
+ */
 export const joinParts = async (api: ClubApi): Promise<JoinParts> => {
-  const [channelSet, club] = await Promise.all([api.getClubChannelSet(), api.getClub()]);
-  return { channelSet, club };
+  const [channelSet, club, mesh] = await Promise.all([
+    api.getClubChannelSet(),
+    api.getClub(),
+    import('@huntclub/mesh'),
+    loadQrEncoder(),
+  ]);
+  return { channelSet, club, encodeJoinUrl: mesh.encodeJoinUrl };
 };
 
 /** An invite's Club QR code: its join link, the club's name and when it stops working. */
-export function clubQrFor({ channelSet, club }: JoinParts, invite: Invite): ClubQr {
+export function clubQrFor({ channelSet, club, encodeJoinUrl }: JoinParts, invite: Invite): ClubQr {
   // The club's name goes in the link so the invite page can say "Join <club name>".
   const target = {
     kind: 'club',
@@ -149,7 +163,7 @@ function InviteDialog(props: {
   return (
     <Dialog onOpenChange={(open) => (open ? undefined : props.onClose())}>
       <DialogTrigger asChild>{props.trigger}</DialogTrigger>
-      <DialogContent className="max-w-[480px]">
+      <DialogContent className="max-w-dialog">
         <DialogHeader>
           <DialogTitle>{INVITE_TITLE}</DialogTitle>
           <DialogDescription>
@@ -166,7 +180,7 @@ function InviteDialog(props: {
                   {...field}
                   value={props.days}
                   onChange={(e) => props.onDays(Number(e.target.value) as InviteDays)}
-                  wrapperClassName="relative max-w-[200px]"
+                  wrapperClassName="relative max-w-tag"
                 >
                   {INVITE_DAYS.map((d) => (
                     <NativeSelectOption key={d} value={d}>

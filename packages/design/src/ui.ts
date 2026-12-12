@@ -2,6 +2,7 @@
 // source in theme.ts: the web's theme.css (packages/ui/src/theme.css, written by uiThemeCss())
 // and the app's theme object (uiThemes) are both built from here, and a parity test in the app
 // holds the two equal. No React Native or DOM code.
+import { uiContainer } from './containers';
 import { COMPACT_MEDIA, DESKTOP_MEDIA, kebab, PHONE_MEDIA, rem, SHORT_MEDIA } from './css';
 import { LOGO_ATTR, LOGO_LOCKUP } from './logo';
 import { breakpoints, sizes } from './sizes';
@@ -110,7 +111,18 @@ export const UI_BORDER_WIDTH = 1;
 export const UI_RING = { width: 2, offset: 2 } as const;
 
 /** Corner radii in px (redesign spec 1.4). `base` is shadcn's `--radius` (`rounded-lg`). */
-export const uiRadius = { base: 8, sm: 4, md: 6, lg: 8, xl: 12, full: 999 } as const;
+export const uiRadius = {
+  base: 8,
+  sm: 4,
+  md: 6,
+  lg: 8,
+  xl: 12,
+  /** A drawn phone's frame on the site (its screen inside is this less the frame's padding). */
+  device: 48,
+  /** A drawn wall screen's frame (the clubhouse board) on a phone; 8 more from the tablet width. */
+  board: 28,
+  full: 999,
+} as const;
 export type UiRadius = Exclude<keyof typeof uiRadius, 'base'>;
 
 /** Archivo at normal width only (never the `wdth` axis), three weights (redesign spec 2). */
@@ -189,6 +201,8 @@ export const uiTextScale = {
   brand: style(20, 24, semibold, -0.01),
   /** A readout cell's value. */
   stat: style(20, 28, semibold, -0.01, true),
+  /** A typed code (the sign-in code field): the readout's size, its digits spaced apart. */
+  code: style(20, 28, semibold, 0.3, true),
   /** A plan's price figure on the site (redesign spec 6.7; add `tabular-nums`). */
   price: style(36, 40, semibold, -0.02, true),
   body: style(16, 24, normal),
@@ -511,6 +525,7 @@ function tailwindTheme(): Record<string, string> {
     if (name === 'base' || name === 'full') continue;
     t[`--radius-${name}`] = `${px}px`;
   }
+  for (const [name, width] of Object.entries(uiContainer)) t[`--container-${name}`] = width;
   t['--shadow-xs'] = 'var(--ui-shadow-xs)';
   t['--shadow-md'] = 'var(--ui-shadow-md)';
   t['--shadow-lg'] = 'var(--ui-shadow-lg)';
@@ -560,6 +575,7 @@ export function uiThemeCss(): string {
       '--font-weight-*': 'initial',
       '--text-*': 'initial',
       '--radius-*': 'initial',
+      '--container-*': 'initial',
       '--shadow-*': 'initial',
       '--breakpoint-*': 'initial',
     }),

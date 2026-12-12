@@ -149,14 +149,3 @@ export type BillingShapePart = keyof typeof BILLING_SHAPE_PARTS;
 /** Whether the shape `state` draws `part` (shapePartShown). */
 export const billingPartShown = (part: BillingShapePart, state: BillingShapeState) =>
   shapePartShown(BILLING_SHAPE_PARTS[part], { ...state });
-
-/**
- * On <html>, from the first-paint script: the remembered shape's plan, notice and offer (the
- * first visit's when nothing is remembered). On each first-paint part: its name.
- */
-export const BILLING_SHAPE_ATTRIBUTES = {
-  plan: 'data-billing-plan',
-  notice: 'data-billing-notice',
-  offer: 'data-billing-offer',
-} as const satisfies Record<keyof BillingShapeState, string>;
-export const BILLING_PART_ATTRIBUTE = 'data-billing-part';

@@ -12,7 +12,7 @@ export function Faq() {
       />
       <Band>
         {/* Every answer shows: no tapping to read, for hunters in gloves at the truck. */}
-        <dl className="grid max-w-[55rem] border-t border-border">
+        <dl className="grid max-w-table border-t border-border">
           {FAQ.map((item) => (
             <div key={item.q} className="grid gap-1 border-b border-border py-4">
               <dt>
