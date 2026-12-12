@@ -37,6 +37,8 @@ const SHARED_ALLOWED: Readonly<Record<string, string>> = {
     "the club's radio region in Club settings (web, admins) and Edit club (the app, admins only)",
   'clubSettings.ts: CLUB_DETAILS_PROBLEMS':
     'what to fix in the radio region field of Club settings and Edit club, admins only',
+  'memberActions.ts: MEMBER_ACTIONS':
+    'Remove from club, for admins only (web Roster, the app Members screen for admins), names Reset club key',
   'draw.ts: shapeHandleLabel': 'the keyboard’s arrow keys, in the admin shape editor',
   'api.ts: channelKeyBase64Schema': 'a validation message for a bad payload, never shown',
   'fields.ts: channelKeySchema': 'a validation message for bad stored data, never shown',

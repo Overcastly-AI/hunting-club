@@ -58,6 +58,8 @@ export const SEASON_BOUNDS = {
 export const DATE_PROBLEMS = {
   inviteTooLong: `An invite can stay valid for up to ${INVITE_DAYS_MAX} days.`,
   guestPassTooLong: `A guest pass can end up to a year (${GUEST_PASS_DAYS_MAX} days) ahead.`,
+  guestPassDay: 'Pick the day the guest pass ends.',
+  guestPassPast: 'Pick today or a later day for the guest pass to end.',
   harvestAhead: 'The harvest date cannot be in the future.',
   seasonOrder: 'Pick a season end on or after its start.',
   seasonRange: `Pick a season of up to a year, between ${SEASON_BOUNDS.earliest.slice(0, 4)} and ${SEASON_BOUNDS.latest.slice(0, 4)}.`,

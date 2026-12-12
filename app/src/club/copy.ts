@@ -110,6 +110,13 @@ export const clubCopy = {
     empty:
       'No members saved on this phone yet. Tap Update club info on the Club tab when you have signal.',
     done: 'Done',
+    /** A club admin's row opens the member's actions (MemberActionsSheet). */
+    actionsHint: 'Change role, edit name or remove from the club',
+    /** The member's radio signal, from their actions. */
+    signal: 'Radio signal',
+    back: 'Back',
+    /** A guest pass length's last day: "Until Dec 18". */
+    passUntil: (day: string) => `Until ${day}`,
   },
   join: {
     title: 'Join club',
