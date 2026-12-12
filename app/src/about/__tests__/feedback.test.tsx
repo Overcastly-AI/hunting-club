@@ -4,6 +4,7 @@
 import { APP_LABELS } from '@huntclub/shared';
 import { APP_NAME, FORMER_APP_NAME, SUPPORT_EMAIL } from '@huntclub/shared/app';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { Linking } from 'react-native';
 
@@ -11,7 +12,6 @@ import { hitHeight } from '../../test-utils/a11yAudit';
 import { asPhone } from '../../test-utils/platform';
 import { sizes } from '../../theme';
 import { AboutSection } from '../AboutSection';
-import { phoneClipboard } from '../copyText';
 import { feedbackMailUrl, feedbackSubject } from '../feedback';
 import { feedbackCopy } from '../FeedbackRow';
 import { MAIL_SCHEME } from '../mailScheme';
@@ -21,12 +21,11 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 const BUILD = '42';
 /** Every case runs as an iPhone and as an Android phone: equal features on both. */
 const PLATFORMS = ['ios', 'android'] as const;
-const clipboard = phoneClipboard()!;
 
 let fetchSpy: jest.SpiedFunction<typeof fetch>;
 let canOpen: jest.SpiedFunction<typeof Linking.canOpenURL>;
 let openURL: jest.SpiedFunction<typeof Linking.openURL>;
-let setString: jest.SpiedFunction<typeof clipboard.setString>;
+let setString: jest.SpiedFunction<typeof Clipboard.setStringAsync>;
 
 // This build's number, as the stores give it (Jest's expo-constants has none).
 beforeAll(() =>
@@ -40,7 +39,7 @@ beforeEach(() => {
   fetchSpy = jest.spyOn(globalThis, 'fetch');
   canOpen = jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(true);
   openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-  setString = jest.spyOn(clipboard, 'setString').mockImplementation(() => undefined);
+  setString = jest.spyOn(Clipboard, 'setStringAsync').mockResolvedValue(true);
 });
 afterEach(() => {
   // Nothing of Send feedback goes over the network: the mail app sends it, if the hunter does.
@@ -105,9 +104,7 @@ it.each(PLATFORMS)('%s: offers the address too when the mail app will not open',
 it.each(PLATFORMS)('%s: where the phone cannot copy, says to write it down', async (os) => {
   asPhone(os);
   canOpen.mockResolvedValue(false);
-  setString.mockImplementation(() => {
-    throw new Error('no clipboard');
-  });
+  setString.mockRejectedValue(new Error('no clipboard'));
   await sendFeedback();
   await fireEvent.press(await screen.findByRole('button', { name: feedbackCopy.noMail.copy }));
   expect(await screen.findByText(feedbackCopy.noMail.cannotCopy)).toBeVisible();

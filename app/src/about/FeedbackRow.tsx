@@ -65,7 +65,7 @@ function NoMailSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
           variant="default"
           icon={Copy}
           label={words.copy}
-          onPress={() => setCopied(copyText(SUPPORT_EMAIL))}
+          onPress={() => void copyText(SUPPORT_EMAIL).then(setCopied)}
         />
       }
     >
