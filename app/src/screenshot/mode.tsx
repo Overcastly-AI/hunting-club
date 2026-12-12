@@ -37,7 +37,7 @@ import { fixedClubSession } from '../club/fixedSession';
 import { ClubEntitlementContext } from '../club/entitlement';
 import { clubMapPackFile } from '../club/mapPackFiles';
 import { syncClubMapPacks, type MapPackFiles } from '../club/mapPacks';
-import { saveClubSnapshot } from '../club/store';
+import { saveClubSnapshot } from '../club/clubSnapshot';
 import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
 import { openAppDatabase } from '../db';
 import type { SqlDatabase } from '../db/types';

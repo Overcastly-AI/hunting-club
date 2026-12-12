@@ -36,7 +36,8 @@ import {
   type ClubStand,
 } from '../checkin/placement';
 import type { ClubEntitlement } from '../club/entitlement';
-import type { ClubGround, ClubSnapshot } from '../club/store';
+import type { ClubSnapshot } from '../club/clubSnapshot';
+import type { ClubGround } from '../club/store';
 import type { MyProfile } from '../db/appState';
 import { buildMapData, type MapNames, type MapNode } from '../map/meshMapData';
 import { HUNTER_PLACE_MODES, zoneOnlyWords } from '../map/place';

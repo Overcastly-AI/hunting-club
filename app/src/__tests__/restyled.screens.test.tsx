@@ -48,12 +48,12 @@ import { ClubEntitlementContext } from '../club/entitlement';
 import { JoinClubScreen } from '../club/JoinClubScreen';
 import { SignInScreen } from '../club/SignInScreen';
 import { DownloadAreaSheet } from '../map/components/DownloadAreaSheet';
+import { LayersSheet } from '../map/components/LayersSheet';
 import {
   BACK_TO_LAYERS,
-  LayersSheet,
   RESET_LAYERS,
   SAVED_ON_THIS_PHONE,
-} from '../map/components/LayersSheet';
+} from '../map/components/layers/layersWords';
 import { ASK_FOR_A_HAND } from '../safety/wording';
 import { CHANGE_MODE } from '../checkin/modes';
 import { MapBottomSheet } from '../map/components/MapBottomSheet';

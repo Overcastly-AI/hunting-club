@@ -1,7 +1,7 @@
 // The Map layers sheet's line about the club's downloaded map pack.
 import { formatShortDate } from '@huntclub/shared';
 import { CLUB_MAP_TITLE } from '../../club/mapPacks';
-import { clubPackText, savedSummary } from '../components/LayersSheet';
+import { clubPackText, savedSummary } from '../components/layers/layersWords';
 import { formatBytes } from '../tiles';
 
 it('says when the club map was downloaded and how big it is', () => {

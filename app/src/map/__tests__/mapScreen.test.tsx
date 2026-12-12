@@ -123,7 +123,7 @@ import {
   groupSurface,
   RESET_HINT,
 } from '../components/MapControls';
-import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/LayersSheet';
+import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/layers/layersWords';
 import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
 import { NOT_SAVED } from '../components/NotSavedHint';

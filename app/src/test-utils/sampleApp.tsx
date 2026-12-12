@@ -23,7 +23,7 @@ import {
   MEMBERS_ROUTE,
   SIGN_IN_ROUTE,
 } from '../club/routes';
-import * as clubStore from '../club/store';
+import * as clubStore from '../club/clubSnapshot';
 import { PAIR_RADIO_ROUTE } from '../radio/routes';
 import { ADVANCED_RADIO_ROUTE } from '../settings/routes';
 

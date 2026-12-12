@@ -30,10 +30,10 @@ import {
   markClubLeft,
   updateAdminClubKeys,
   saveClubJoinLink,
-  saveClubSnapshot,
   saveJoinedClub,
   saveRadioClubId,
 } from './store';
+import { saveClubSnapshot } from './clubSnapshot';
 
 export class NotAClubLinkError extends Error {
   constructor() {
