@@ -362,7 +362,8 @@ const PUBLIC_LAND_LEGEND: LayerLegend = {
 
 /**
  * The drawn overlays' own words; the rest comes from the tile service each reads: a cached one is
- * saved on the phone with a download, an archive of ours is live only (its row says Needs signal).
+ * saved on the phone with a download, an archive of ours is live only (with no signal, its row
+ * says Needs signal).
  */
 const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
   publicLand: {
@@ -922,18 +923,23 @@ export const OFFLINE_BADGE: LayerBadge = { label: 'Offline', tone: 'success' };
 export const NEEDS_SIGNAL_BADGE: LayerBadge = { label: 'Needs signal', tone: 'warning' };
 
 /**
- * The row's badge in the app: Offline when it works with no signal on this phone, else Needs
- * signal. The web admin shows none (null): it is online by nature, and a warning on every row
- * reads as an error there (UI Director, 2026-12-06).
+ * The row's badge in the app: Offline when it works with no signal on this phone (drawn on the
+ * phone, or saved there). A layer that must be fetched says Needs signal only while the phone has
+ * none (`signal` false); with signal, or before the first look has answered (null), it has no
+ * badge, since it loads as it is (Overcastly Design audit, P0: a warning on 4 of 5 basemaps in
+ * the normal, online state). The web admin shows none (null): it is online by nature, and a
+ * warning on every row reads as an error there (UI Director, 2026-12-06).
  */
 export function layerBadge(
   layer: MapLayer,
   saved: boolean,
   surface: LayerPickerOptions['surface'] = 'app',
+  signal: boolean | null = null,
 ): LayerBadge | null {
   if (surface === 'web') return null;
   if (layer.offline === 'on-device') return OFFLINE_BADGE;
-  return layer.offline === 'pack' && saved ? OFFLINE_BADGE : NEEDS_SIGNAL_BADGE;
+  if (layer.offline === 'pack' && saved) return OFFLINE_BADGE;
+  return signal === false ? NEEDS_SIGNAL_BADGE : null;
 }
 
 /** A row's note on the web for a layer only the app draws (greyed, never hidden). */
@@ -950,7 +956,7 @@ export const NOT_AVAILABLE_YET_NOTE = 'Not available yet';
 export type OverlayRow = {
   layer: OverlayLayer;
   on: boolean;
-  /** Offline or Needs signal (the app's); null on the web. */
+  /** Offline or Needs signal (the app's, `layerBadge`); null on the web, or for none. */
   badge: LayerBadge | null;
   /** The opacity control's step while it is on (null: no control, the layer is drawn whole). */
   opacity: OpacityStep | null;
@@ -990,6 +996,11 @@ export type LayerPickerOptions = {
   hidden?: readonly OverlayId[];
   /** Hosted archives not on the tile host yet (`hostedArchivePresence`): their rows say so. */
   missing?: readonly TileServiceId[];
+  /**
+   * Whether the phone has signal now (`checkTileHost`): false, and a layer it has not saved says
+   * Needs signal; true, or null (not known yet), and it has no badge (`layerBadge`).
+   */
+  signal?: boolean | null;
   /** What Reset to default goes back to (the club map's Hybrid); the catalog's defaults unless set. */
   defaults?: LayerChoices;
 };
@@ -999,6 +1010,7 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
   const saved = options.saved ?? (() => false);
   const hidden = new Set(options.hidden ?? []);
   const missing = new Set(options.missing ?? []);
+  const signal = options.signal ?? null;
   const row = (layer: OverlayLayer): OverlayRow => {
     const unavailable =
       options.surface === 'web' && !layer.web
@@ -1014,6 +1026,7 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
         layer,
         isDrawnOverlay(layer.id) && saved(OVERLAY_SERVICES[layer.id]),
         options.surface,
+        signal,
       ),
       opacity: on && layer.defaultOpacity !== null ? choices.opacity[layer.id] : null,
       unavailable,
@@ -1029,7 +1042,7 @@ export function layerPicker(choices: LayerChoices, options: LayerPickerOptions):
         layer,
         selected: isMapStyleChosen(choices, style),
         // Offline once everything it saves with a download is saved (Hybrid: its elevation too).
-        badge: layerBadge(layer, savedServices(layer).every(saved), options.surface),
+        badge: layerBadge(layer, savedServices(layer).every(saved), options.surface, signal),
       };
     }),
     recent: choices.recent.flatMap((id) => {

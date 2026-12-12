@@ -26,9 +26,13 @@ jest.mock(
       .fakeSentryModule,
 );
 
-// The Layers sheet asks the real tile host whether our hosted archives are up; no test reaches
-// it (src/map/__tests__/missingArchives.test.tsx stands in a host of its own).
-jest.mock('@huntclub/shared/useMissingArchives', () => ({ useMissingArchives: () => [] }));
+// The Layers sheet asks the real tile host whether our hosted archives are up and whether it
+// answers at all; no test reaches it (src/map/__tests__/missingArchives.test.tsx stands in a
+// host of its own). The field's case by default: no signal, so a layer not saved says Needs
+// signal; a test with signal sets its own answer (src/map/__tests__/layerBadges.test.tsx).
+jest.mock('@huntclub/shared/useTileHost', () => ({
+  useTileHost: jest.fn(() => ({ missing: [], signal: false })),
+}));
 
 // Entitlement tokens in tests are signed with a test key (fakeClubApi signs as the club API does):
 // the app trusts that key here instead of the cloud environment's.

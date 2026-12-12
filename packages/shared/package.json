@@ -29,7 +29,7 @@
     "./signInCopy": "./src/signInCopy.ts",
     "./useCooldown": "./src/useCooldown.ts",
     "./useCodeEntry": "./src/useCodeEntry.ts",
-    "./useMissingArchives": "./src/useMissingArchives.ts",
+    "./useTileHost": "./src/useTileHost.ts",
     "./assets/*": "./assets/*"
   },
   "scripts": {

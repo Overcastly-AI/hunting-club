@@ -57,6 +57,7 @@ import {
   PRESET_CONTOURS,
   type LayerChoices,
   type OverlayId,
+  MAP_STYLES,
 } from '../mapLayers';
 import { creditLine, mapCredits } from '../mapCredit';
 import { TILE_HOST, viaTileHost } from '../tileHost';
@@ -164,10 +165,11 @@ describe('the map layer catalog', () => {
     expect(OVERLAY_LAYERS.contours.label).toBe('Contours');
     expect(OVERLAY_LAYERS.contours.label).toBe(TILE_SERVICES.contours.label);
     expect(savedServices(OVERLAY_LAYERS.contours)).toEqual([]);
-    // Our archives badge Needs signal even where everything is saved; cached ones Offline once saved.
-    expect(layerBadge(OVERLAY_LAYERS.publicLand, true)).toBe(NEEDS_SIGNAL_BADGE);
-    expect(layerBadge(OVERLAY_LAYERS.hillshade, true)).toBe(OFFLINE_BADGE);
-    expect(layerBadge(OVERLAY_LAYERS.hillshade, false)).toBe(NEEDS_SIGNAL_BADGE);
+    // With no signal, our archives badge Needs signal even where everything is saved; cached
+    // ones Offline once saved.
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, true, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
+    expect(layerBadge(OVERLAY_LAYERS.hillshade, true, 'app', false)).toBe(OFFLINE_BADGE);
+    expect(layerBadge(OVERLAY_LAYERS.hillshade, false, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layerInfoLines(OVERLAY_LAYERS.publicLand).find((l) => l.term === 'Offline')!.text).toBe(
       'No. It needs signal.',
     );
@@ -289,7 +291,7 @@ describe('public land', () => {
       defaultOn: false,
       defaultOpacity: 'medium',
     });
-    expect(layerBadge(layer, true)).toBe(NEEDS_SIGNAL_BADGE);
+    expect(layerBadge(layer, true, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layer.info.source).toBe(
       `USGS Gap Analysis Project, PAD-US 4.0 (public domain), tiled by ${APP_NAME}`,
     );
@@ -689,7 +691,9 @@ describe('the layer picker model', () => {
 
   it('badges a basemap Offline only when every basemap it draws is saved', () => {
     const saved = (id: string) => id === 'aerial' || id === 'vectors';
-    const badges = layerPicker(choices, { surface: 'app', saved }).basemaps.map((b) => b.badge);
+    const badges = layerPicker(choices, { surface: 'app', saved, signal: false }).basemaps.map(
+      (b) => b.badge,
+    );
     // Hybrid and Topo need the elevation too; the plain aerial is saved.
     expect(badges).toEqual([
       NEEDS_SIGNAL_BADGE,
@@ -703,6 +707,7 @@ describe('the layer picker model', () => {
     const rows = layerPicker(choices, {
       surface: 'app',
       saved: (id) => id === 'dem' || id === 'publicLand',
+      signal: false,
     }).groups.flatMap((g) => g.rows);
     const badge = (id: string) => rows.find((r) => r.layer.id === id)!.badge;
     expect([badge('hillshade'), badge('water'), badge('publicLand')]).toEqual([
@@ -716,8 +721,77 @@ describe('the layer picker model', () => {
     const web = layerPicker(choices, { surface: 'web' });
     expect(web.basemaps.every((b) => b.badge === null)).toBe(true);
     expect(web.groups.flatMap((g) => g.rows).every((r) => r.badge === null)).toBe(true);
-    expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'web')).toBeNull();
-    expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'app')).toBe(NEEDS_SIGNAL_BADGE);
+    expect(
+      layerPicker(choices, { surface: 'web', signal: false }).basemaps.every((b) => !b.badge),
+    ).toBe(true);
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'web', false)).toBeNull();
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
+  });
+
+  // Overcastly Design audit (P0): Needs signal showed on 4 of 5 basemaps in the normal, online
+  // state (only the one the club's pack saved said Offline). It applies only with no signal.
+  describe('Needs signal on each basemap, by what is saved and whether the phone has signal', () => {
+    const ALL = ['hybrid', 'topo', 'aerial', 'nightScout', 'redLight'];
+    const badges = (signal: boolean | null, saved: (id: string) => boolean) =>
+      Object.fromEntries(
+        layerPicker(choices, { surface: 'app', saved, signal }).basemaps.map((b) => [
+          b.style.id,
+          b.badge?.label ?? null,
+        ]),
+      );
+    const nothing = () => false;
+    const aerialOnly = (id: string) => id === 'aerial';
+    const everything = () => true;
+
+    it('lists the five basemaps', () => {
+      expect(MAP_STYLES.map((style) => style.id)).toEqual(ALL);
+    });
+
+    it.each([true, null])(
+      'with signal %s: none says Needs signal, saved ones say Offline',
+      (signal) => {
+        expect(badges(signal, nothing)).toEqual(Object.fromEntries(ALL.map((l) => [l, null])));
+        expect(badges(signal, aerialOnly)).toEqual({
+          hybrid: null,
+          topo: null,
+          aerial: 'Offline',
+          nightScout: null,
+          redLight: null,
+        });
+        expect(badges(signal, everything)).toEqual(
+          Object.fromEntries(ALL.map((l) => [l, 'Offline'])),
+        );
+      },
+    );
+
+    it('with no signal: each one not saved says Needs signal, each saved one Offline', () => {
+      expect(badges(false, nothing)).toEqual(
+        Object.fromEntries(ALL.map((l) => [l, 'Needs signal'])),
+      );
+      expect(badges(false, aerialOnly)).toEqual({
+        hybrid: 'Needs signal',
+        topo: 'Needs signal',
+        aerial: 'Offline',
+        nightScout: 'Needs signal',
+        redLight: 'Needs signal',
+      });
+      expect(badges(false, everything)).toEqual(Object.fromEntries(ALL.map((l) => [l, 'Offline'])));
+    });
+
+    it('treats the overlays the same way: Needs signal only with no signal', () => {
+      const rows = (signal: boolean | null) =>
+        layerPicker(choices, { surface: 'app', signal }).groups.flatMap((g) => g.rows);
+      const needs = (signal: boolean | null) =>
+        rows(signal)
+          .filter((r) => r.badge === NEEDS_SIGNAL_BADGE)
+          .map((r) => r.layer.id);
+      expect(needs(true)).toEqual([]);
+      expect(needs(null)).toEqual([]);
+      expect(needs(false)).toContain('publicLand');
+      // What the phone draws itself says Offline whatever the signal.
+      for (const signal of [true, false, null])
+        expect(rows(signal).find((r) => r.layer.id === 'hunters')!.badge).toBe(OFFLINE_BADGE);
+    });
   });
 
   it('greys the app-only layers on the web, never hiding them, and leaves them out of Recent', () => {
