@@ -7,7 +7,7 @@ import { focusRing, textLink, touchHit } from '@huntclub/ui/lib/styles';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import type { Shot } from './images';
-import type { SiteLink } from './routes';
+import { CTAS, type CtaKind, type SiteLink } from './routes';
 
 /** The content column: at most 1152 wide, 24 px gutters (16 on a phone). */
 export function Wrap({ className, ...props }: ComponentProps<'div'>) {
@@ -57,6 +57,17 @@ export function LinkButton({
       <a href={link.href}>{link.label}</a>
     </Button>
   );
+}
+
+/**
+ * A call to action (routes.ts CTAS): "Join the iPhone beta" or "Get club early access", the same
+ * words and destination wherever it is. The variant says how loud it is on that page.
+ */
+export function Cta({
+  to,
+  ...props
+}: Omit<ComponentProps<typeof LinkButton>, 'link'> & { to: CtaKind }) {
+  return <LinkButton link={CTAS[to]} {...props} />;
 }
 
 /** A page's head: the h1, its lede and the page's actions, in a band of its own. */

@@ -4,8 +4,8 @@ import { assets } from './fixtures';
 import { channelSetWithKey, decodeJoinUrl, encodeJoinUrl, type JoinTarget } from '@huntclub/mesh';
 import { renderJoin } from '../render';
 import { showInvite } from '../join/show';
-import { JOIN_HOOKS, JOIN_QR_LABEL, JOIN_STATES } from '../join/states';
-import { JOIN_INVALID_HEADING, JOIN_INVALID_NEXT_STEP } from '../pages/Join';
+import { JOIN_HOOKS, JOIN_INVALID_HEADING, JOIN_QR_LABEL, JOIN_STATES } from '../join/states';
+import { JOIN_GENERIC_HEADING, JOIN_INVALID_NEXT_STEP } from '../pages/Join';
 import { CLUB_NAME_MAX } from '@huntclub/shared/limits';
 import { JOIN_PAGE } from '../routes';
 
@@ -29,11 +29,10 @@ function open(href: string) {
   document.documentElement.innerHTML = html.replace(/^<!doctype html><html[^>]*>|<\/html>$/g, '');
   const state = showInvite(document, href);
   const visible = (el: Element) => !el.closest('[hidden]');
-  const heading = [...document.querySelectorAll('h1 [data-join-state]')].find(visible);
   const openLink = document.querySelector<HTMLAnchorElement>(`[${JOIN_HOOKS.open}]`)!;
   return {
     state,
-    heading: heading?.textContent,
+    heading: document.querySelector('h1')?.textContent,
     open: visible(openLink) ? openLink.getAttribute('href') : null,
     qr: document.querySelector(`[${JOIN_HOOKS.qr}] svg`),
     text: visibleText(document.body),
@@ -61,8 +60,19 @@ describe('the /join page', () => {
   });
 
   it('has the content for every state, with the general invite shown before the script runs', () => {
-    for (const state of JOIN_STATES) expect(html).toContain(`data-join-state="${state}"`);
+    document.documentElement.innerHTML = html.replace(/^<!doctype html><html[^>]*>|<\/html>$/g, '');
+    const shownIn = [...document.querySelectorAll(`[${JOIN_HOOKS.state}]`)].flatMap((el) =>
+      el.getAttribute(JOIN_HOOKS.state)!.split(' '),
+    );
+    for (const state of JOIN_STATES) expect(shownIn).toContain(state);
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+  });
+
+  it('puts only the shown state in its one H1 (launch order S3), never every state run together', () => {
+    document.documentElement.innerHTML = html.replace(/^<!doctype html><html[^>]*>|<\/html>$/g, '');
+    const h1 = document.querySelector('h1')!;
+    expect(h1.textContent).toBe(JOIN_GENERIC_HEADING);
+    expect(h1.children).toHaveLength(0);
   });
 });
 
@@ -164,9 +174,6 @@ describe('the /join script when only the URL fragment changes', () => {
     expect(text).toContain(JOIN_INVALID_NEXT_STEP);
     expect(text).not.toContain('Oak Ridge');
     expect(document.querySelector(`[${JOIN_HOOKS.qr}] svg`)).toBeNull();
-    expect(
-      [...document.querySelectorAll('h1 [data-join-state]')].find((el) => !el.closest('[hidden]'))
-        ?.textContent,
-    ).toBe(JOIN_INVALID_HEADING);
+    expect(document.querySelector('h1')?.textContent).toBe(JOIN_INVALID_HEADING);
   });
 });

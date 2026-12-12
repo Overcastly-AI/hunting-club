@@ -10,7 +10,16 @@ import {
   MINUTE_MS,
   SAFETY_NOTE,
 } from '@huntclub/shared';
-import { ADMIN_PATH, APP_NAME, SUPPORT_EMAIL, VIEWPORT_META } from '@huntclub/shared/app';
+import {
+  ADMIN_PATH,
+  APP_NAME,
+  BETA_ANCHOR,
+  DOWNLOAD_PATH,
+  JOIN_BETA_LABEL,
+  SUPPORT_EMAIL,
+  VIEWPORT_META,
+} from '@huntclub/shared/app';
+import { WAITLIST_ROLES } from '@huntclub/shared/siteForms';
 import { CLOUD_ENVIRONMENTS } from '@huntclub/shared/cloud';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { filesMatching, sourceFiles, TOKEN_RULES } from '@huntclub/ui/testing/tokensOnly';
@@ -21,7 +30,7 @@ import { SITE_FORMS_URL } from '../forms/SiteForms';
 import { FAQ, FAQ_PREVIEW } from '../faq';
 import { CONDITIONS, FEATURE_GROUPS } from '../features';
 import { HERO_AERIAL, SHOTS } from '../images';
-import { BETA_POINTS } from '../pages/Download';
+import { BETA_POINTS, IPHONE_ONLY_LINE } from '../pages/Download';
 import { HERO_PROOF, STEPS, TILES } from '../pages/Home';
 import { COMPARISON } from '../pages/Pricing';
 import {
@@ -29,15 +38,16 @@ import {
   CLUB_TICKS,
   clubPrice,
   FREE_TICKS,
-  periodId,
+  periodName,
   PERIODS,
+  SHOWN_WHILE_CHECKED,
 } from '../plans';
 import { assets, CSS, domOf, FONT, FORMS_SCRIPT, FORWARD_SCRIPT, MENU_SCRIPT } from './fixtures';
 import {
   canonicalUrl,
   CLUB_PRICE_LINE,
+  CTAS,
   FOOTER_LINKS,
-  GET_THE_APP,
   HASH_FORWARD_SCRIPT,
   HOME_SECTIONS,
   NAV_LINKS,
@@ -51,12 +61,13 @@ import {
   SIGN_IN,
   SITE_ORIGIN,
   sitemapXml,
-  START_A_CLUB,
   SUPPORT_EMAIL_LINK,
   THEME_COLOR,
 } from '../routes';
-import { MENU_MEDIA, MESHTASTIC_ATTRIBUTION } from '../Shell';
+import { MESHTASTIC_ATTRIBUTION } from '../Footer';
+import { MENU_MEDIA } from '../Shell';
 import { MENU_SHEET_ID, MENU_TOGGLE_ATTR } from '../menu/menu';
+import { STRUCTURED_DATA } from '../structuredData';
 
 const pages = ROUTES.map((r) => ({ route: r, html: renderPage(r.path, assets) }));
 const notFound = renderNotFound(assets);
@@ -313,12 +324,50 @@ describe('header and links', () => {
       ADMIN_PATH,
       SUPPORT_EMAIL_LINK.href,
     ]);
-    for (const link of [...NAV_LINKS, GET_THE_APP, SIGN_IN, START_A_CLUB, ...FOOTER_LINKS]) {
+    for (const link of [...NAV_LINKS, SIGN_IN, ...FOOTER_LINKS]) {
       expect(allowed.has(link.href)).toBe(true);
     }
   });
 
-  it('show the nav, Sign in and the orange Get the free app in the header from the desktop width', () => {
+  it('send both calls to action to the beta list form, the club one with "Club admin or president" (S1)', () => {
+    expect(CTAS.beta).toEqual({ label: JOIN_BETA_LABEL, href: `${DOWNLOAD_PATH}#${BETA_ANCHOR}` });
+    expect(CTAS.beta.label).toBe('Join the iPhone beta');
+    expect(CTAS.club.label).toBe('Get club early access');
+    const club = new URL(CTAS.club.href, SITE_ORIGIN);
+    expect([club.pathname, club.hash]).toEqual([DOWNLOAD_PATH, `#${BETA_ANCHOR}`]);
+    expect(WAITLIST_ROLES[club.searchParams.get('role') as keyof typeof WAITLIST_ROLES]).toBe(
+      'Club admin or president',
+    );
+    // The anchor is the email field of the download page's whole beta list form.
+    const email = domOf(page(DOWNLOAD_PATH)).getElementById(BETA_ANCHOR)!;
+    expect(email.getAttribute('name')).toBe('email');
+    const form = email.closest('form[data-site-form="waitlist"]')!;
+    expect(form.querySelector('input[name="role"]')).not.toBeNull();
+  });
+
+  it('say "Join the iPhone beta" and "Get club early access" on every page, never the old false ones', () => {
+    for (const { html } of allPages) {
+      const text = textOf(html);
+      expect(text).not.toMatch(/Get the free app|Get the app\b/);
+      // Club billing is in Stripe test mode: no page offers to start the trial (the admin's
+      // Billing page does, once live billing opens).
+      expect(text).not.toContain(CLUB_PRICING.cta);
+      for (const a of domOf(html).querySelectorAll('a')) {
+        if (a.textContent === CTAS.beta.label) expect(a.getAttribute('href')).toBe(CTAS.beta.href);
+        if (a.textContent === CTAS.club.label) expect(a.getAttribute('href')).toBe(CTAS.club.href);
+      }
+    }
+    const ctas = (path: string, cta: (typeof CTAS)[keyof typeof CTAS]) =>
+      domOf(page(path)).querySelectorAll(`main a[href="${cta.href}"]`).length;
+    for (const path of ['/', PAGE_PATHS.features, PAGE_PATHS.pricing]) {
+      expect(ctas(path, CTAS.beta)).toBeGreaterThan(0);
+    }
+    for (const path of ['/', PAGE_PATHS.clubs, PAGE_PATHS.pricing]) {
+      expect(ctas(path, CTAS.club)).toBeGreaterThan(0);
+    }
+  });
+
+  it('show the nav, Sign in and the orange Join the iPhone beta in the header from the desktop width', () => {
     const nav = header.querySelector('nav[aria-label="Main"]')!;
     expect(classesOf(nav)).toEqual(expect.arrayContaining(['hidden', 'lg:flex']));
     for (const link of NAV_LINKS) {
@@ -326,9 +375,9 @@ describe('header and links', () => {
     }
     const signIn = header.querySelector(`a[href="${SIGN_IN.href}"]`)!;
     expect(signIn.getAttribute('data-variant')).toBe('ghost');
-    const getApp = header.querySelector(`a[href="${GET_THE_APP.href}"]`)!;
-    expect([getApp.textContent, getApp.getAttribute('data-variant')]).toEqual([
-      GET_THE_APP.label,
+    const beta = header.querySelector(`a[href="${CTAS.beta.href}"]`)!;
+    expect([beta.textContent, beta.getAttribute('data-variant')]).toEqual([
+      CTAS.beta.label,
       'default',
     ]);
   });
@@ -345,7 +394,7 @@ describe('header and links', () => {
     expect(sheet.tagName).toBe('DIALOG');
     expect(sheet.hasAttribute('open')).toBe(false);
     expect(header.contains(sheet)).toBe(false);
-    for (const link of [...NAV_LINKS, SIGN_IN, GET_THE_APP]) {
+    for (const link of [...NAV_LINKS, SIGN_IN, CTAS.beta]) {
       expect(sheet.querySelector(`a[href="${link.href}"]`)?.textContent).toBe(link.label);
     }
   });
@@ -375,7 +424,8 @@ describe('page content', () => {
     for (const { html } of pages) {
       for (const href of hrefs(html)) {
         if (href.startsWith('mailto:')) continue;
-        const [path = '', id] = href.split('#');
+        const [pathAndQuery = '', id] = href.split('#');
+        const path = pathAndQuery.split('?')[0]!;
         if (id) {
           // An anchor: on this page, or on a registered page that has that id.
           if (path) expect(page(path)).toContain(`id="${id}"`);
@@ -394,24 +444,22 @@ describe('page content', () => {
       expect(pricing).toContain(CLUB_PRICING.intervals[period].trial);
     }
     expect(clubPrice('year')).toEqual({ amount: '$100', unit: 'per year, per club' });
-    expect(pricing).toContain(CLUB_PRICING.cta);
+    expect(pricing).toContain(CTAS.club.label);
     expect(pricing).toContain('$0');
     const clubs = textOf(page(PAGE_PATHS.clubs));
     expect(clubs).toContain(`One price per club: ${CLUB_PRICE_LINE}`);
     expect(clubs).toContain(CLUB_PRICING.terms);
-    // The start-a-club button is orange on Pricing and at the head of Clubs.
+    // The club's button is orange on Pricing and at the head of Clubs.
     for (const path of [PAGE_PATHS.pricing, PAGE_PATHS.clubs]) {
       const main = domOf(page(path)).querySelector('main')!;
-      const starts = [...main.querySelectorAll(`a[href="${ADMIN_PATH}"]`)];
-      expect(starts.map((a) => a.textContent)).toContain(CLUB_PRICING.cta);
+      const starts = [...main.querySelectorAll(`a[href="${CTAS.club.href}"]`)];
+      expect(starts.map((a) => a.textContent)).toContain(CTAS.club.label);
       expect(starts.some((a) => a.getAttribute('data-variant') === 'default')).toBe(true);
     }
     // On the home page's band (its orange is in the hero and header): the solid, never the
     // washed-out secondary. The price figure is 36 px in tabular figures (text-price).
     const home = domOf(page('/')).querySelector('main')!;
-    const trial = [...home.querySelectorAll(`a[href="${ADMIN_PATH}"]`)].filter(
-      (a) => a.textContent === CLUB_PRICING.cta,
-    );
+    const trial = [...home.querySelectorAll(`a[href="${CTAS.club.href}"]`)];
     expect(trial.length).toBeGreaterThan(0);
     for (const a of trial) expect(a.getAttribute('data-variant')).toBe('solid');
     const figures = [...home.querySelectorAll('p.text-price')];
@@ -419,28 +467,39 @@ describe('page content', () => {
     for (const p of figures) expect(p.classList.contains('tabular-nums')).toBe(true);
   });
 
-  it('switches the club period with tabs that need no script: the default, then the :target', () => {
+  it('draws the plans once and switches the club period with radios that need no script (S3)', () => {
     for (const [path, id] of [
       ['/', HOME_SECTIONS.pricing],
       [PAGE_PATHS.pricing, 'plans'],
     ] as const) {
       const doc = domOf(page(path));
-      expect(doc.getElementById(id)?.tagName).toBe('SECTION');
-      const defaultPanel = doc.querySelector(`#${id} .group-has-\\[\\:target\\]\\:hidden`)!;
-      expect(classesOf(defaultPanel)).toContain('contents');
-      for (const period of PERIODS.slice(1)) {
-        const panel = doc.getElementById(periodId(id, period))!;
-        expect(classesOf(panel)).toEqual(expect.arrayContaining(['hidden', 'target:contents']));
+      const section = doc.getElementById(id)!;
+      expect(section.tagName).toBe('SECTION');
+      // One Free card and one Club card in the HTML: no second copy for the other period.
+      expect([...section.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+        'Free',
+        'Club',
+      ]);
+      expect(section.querySelectorAll(`a[href="${CTAS.club.href}"]`)).toHaveLength(1);
+      // The period radios: one group, named, the default (Yearly, the owner's) checked.
+      const group = section.querySelector('fieldset')!;
+      expect(group.querySelector('legend')!.textContent).toBe(BILLING_PERIOD_LABEL);
+      const radios = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+      expect(radios.map((r) => [r.name, r.value, r.checked])).toEqual(
+        PERIODS.map((p) => [periodName(id), p, p === CLUB_PRICING.defaultInterval]),
+      );
+      expect(radios.map((r) => r.labels![0]!.textContent)).toEqual(
+        PERIODS.map((p) => CLUB_PRICING.intervals[p].label),
+      );
+      // Each period's price shows only while its radio is checked.
+      for (const period of PERIODS) {
+        const price = [...section.querySelectorAll('p.text-price')].find(
+          (p) => p.firstChild?.textContent === clubPrice(period).amount,
+        )!;
+        expect(price.parentElement!.className).toContain(SHOWN_WHILE_CHECKED[period]);
+        expect(SHOWN_WHILE_CHECKED[period]).toContain(`[data-period=${period}]:checked`);
+        expect(radios.find((r) => r.value === period)!.dataset.period).toBe(period);
       }
-      // Each panel's tab row marks its own period, and links to the other one.
-      const navs = [...doc.querySelectorAll(`#${id} nav[aria-label^="${BILLING_PERIOD_LABEL}: "]`)];
-      expect(navs).toHaveLength(PERIODS.length);
-      navs.forEach((nav, i) => {
-        const current = nav.querySelector('[aria-current]')!;
-        expect(current.getAttribute('data-state')).toBe('active');
-        expect(current.textContent).toBe(CLUB_PRICING.intervals[PERIODS[i]!].label);
-      });
-      // Yearly first (the owner's default).
       expect(PERIODS[0]).toBe(CLUB_PRICING.defaultInterval);
     }
     // The home page's one orange button is the hero's: the plans' are outline and secondary.
@@ -484,7 +543,7 @@ describe('page content', () => {
   it('says plainly on Download what beta means and offers the beta list, with no store links', () => {
     const html = page(PAGE_PATHS.download);
     const download = textOf(html);
-    expect(download).toMatch(/is in beta for iPhone\. It is not in the App Store yet/);
+    expect(download).toContain('It is not in the App Store yet');
     expect(download).toContain('What beta means');
     for (const point of BETA_POINTS) expect(download).toContain(point);
     expect(download).not.toContain('Ask on the contact page');
@@ -557,17 +616,22 @@ describe('page content', () => {
     }
   });
 
-  it('says iPhone only: no Android in any title, meta or structured data, one "Android later" line', () => {
-    for (const { html } of allPages) {
-      expect(html.slice(0, html.indexOf('<body'))).not.toMatch(/android|google play/i);
+  it('says iPhone only: no Android on any page, in any title, meta or JSON-LD, and links the beta', () => {
+    // Every built page whole: visible text, hidden states, head, meta, Open Graph and JSON-LD.
+    for (const { name, html } of allPages) {
+      expect(html.match(/android/i)?.[0], name).toBeUndefined();
     }
-    for (const route of ROUTES)
+    for (const route of ROUTES) {
       expect(`${route.title} ${route.description}`).not.toMatch(/android/i);
-    const mentions = allPages.flatMap(({ name, html }) =>
-      [...bodyText(html).matchAll(/[^.]*\bAndroid\b[^.]*\./gi)].map((m) => [name, m[0].trim()]),
-    );
-    expect(mentions).toEqual([[PAGE_PATHS.download, 'Android is coming later.']]);
-    expect(BETA_POINTS[0]).toMatch(/Android is coming later\.$/);
+    }
+    expect(JSON.stringify(Object.values(STRUCTURED_DATA))).not.toMatch(/android/i);
+    const download = domOf(page(PAGE_PATHS.download));
+    const lede = [...download.querySelectorAll('main p')].find((p) =>
+      p.textContent.startsWith(IPHONE_ONLY_LINE),
+    )!;
+    expect(lede.textContent).toBe(`${IPHONE_ONLY_LINE} ${CTAS.beta.label}.`);
+    expect(IPHONE_ONLY_LINE).toBe(`${APP_NAME} is iPhone-only for now.`);
+    expect(lede.querySelector('a')!.getAttribute('href')).toBe(CTAS.beta.href);
   });
 
   it('points every form at the dev site-forms Function URL', () => {
@@ -637,7 +701,7 @@ describe('home page', () => {
     );
     const buttons = [...hero.querySelectorAll('a')];
     expect(buttons.map((a) => [a.textContent, a.getAttribute('data-variant')])).toEqual([
-      [GET_THE_APP.label, 'default'],
+      [CTAS.beta.label, 'default'],
       ['Set up your club', 'outline'],
     ]);
     expect([...hero.querySelectorAll('li')].map((li) => li.textContent)).toEqual(
@@ -683,5 +747,84 @@ describe('home page', () => {
 
   it('says sunrise and sunset only: no legal or derived shooting times', () => {
     expect(bodyText(html)).not.toMatch(/first light|last light|legal hunting|shooting/i);
+  });
+});
+
+describe('headings and meta (launch order S3)', () => {
+  it('gives every page the exact title and description the launch lead set', () => {
+    // Word for word from order S3 (2026-12-11), with the name Overcastly (2026-12-11 rename).
+    const meta = Object.fromEntries(ROUTES.map((r) => [r.path, [r.title, r.description]]));
+    expect(meta).toEqual({
+      '/': [
+        'Hunting Club App, No Cell Service Needed | Overcastly',
+        'See your whole club or hunting party on one live map, with stand check-in, chat and overdue alerts over Meshtastic radios. Free for hunters. iPhone beta.',
+      ],
+      '/clubs': [
+        'Hunting Club App: Stand Sign-In Board | Overcastly',
+        'Replace the paper sign-in sheet. Who is in which stand, who is not back, the roster and guest passes, with no cell service. $100/yr for the whole club.',
+      ],
+      '/features': [
+        'Offline Hunting App: Map, Check-In, Chat | Overcastly',
+        'A live party map, stand check-in, radio chat, overdue alerts and a harvest log that work with no cell service. See what is free and what clubs add.',
+      ],
+      '/pricing': [
+        'Pricing: Free for Hunters, $100/yr per Club | Overcastly',
+        'Hunters and parties of up to 3 use Overcastly free. A club pays $100 a year or $10 a month, members pay nothing, with a 14-day free trial.',
+      ],
+      '/download': [
+        'Join the iPhone Beta | Overcastly',
+        'Overcastly is in beta on iPhone. Join the list to hear when testing opens and when it is in the App Store, and see which Meshtastic radio you need.',
+      ],
+      '/faq': [
+        'FAQ: Cell Service, Meshtastic Radios, Clubs | Overcastly',
+        'Do you need cell service? Which Meshtastic radio? How far does it reach? What does a club pay? Plain answers about Overcastly.',
+      ],
+      '/contact': [
+        'Contact Overcastly | hello@overcastly.com',
+        'Questions about the app, Meshtastic radios or club plans? Email hello@overcastly.com or send a message and we will reply by email.',
+      ],
+      '/privacy': [
+        'Privacy Policy | Overcastly',
+        'Free hunters have no account. Your location is shared only with your party or club while you are checked in, and there is no location history.',
+      ],
+      '/terms': [
+        'Terms of Use | Overcastly',
+        'The terms for using Overcastly: not an emergency service, free for hunting parties, and what a club subscription covers.',
+      ],
+    });
+    for (const [title, description] of Object.values(meta)) {
+      expect(title!.length).toBeLessThanOrEqual(60);
+      expect(description!.length).toBeLessThanOrEqual(155);
+    }
+  });
+
+  it('gives Features, FAQ and Download their new H1s', () => {
+    const h1 = (path: string) => domOf(page(path)).querySelector('h1')!.textContent;
+    expect(h1(PAGE_PATHS.features)).toBe('Offline hunting app features');
+    expect(h1(PAGE_PATHS.faq)).toBe(`${APP_NAME} FAQ: cell service, radios and clubs`);
+    expect(h1(PAGE_PATHS.download)).toBe(`Join the ${APP_NAME} iPhone beta`);
+  });
+
+  it.each(allPages)(
+    '$name: the H1 is the first heading, and the footer columns are not headings',
+    ({ html }) => {
+      const doc = domOf(html);
+      expect(doc.querySelector('h1, h2, h3, h4, h5, h6')!.tagName).toBe('H1');
+      expect(doc.querySelectorAll('footer nav :is(h1, h2, h3, h4, h5, h6)')).toHaveLength(0);
+      // The menu sheet keeps its name (the dialog's label) without being a heading.
+      const sheet = doc.getElementById(MENU_SHEET_ID)!;
+      const name = doc.getElementById(sheet.getAttribute('aria-labelledby')!);
+      expect([name?.tagName, name?.textContent]).toEqual(['P', 'Menu']);
+    },
+  );
+
+  it('never repeats a heading on a page (one pricing render)', () => {
+    for (const { name, html } of allPages) {
+      const headings = [...domOf(html).querySelectorAll('h1, h2, h3')].map((h) => h.textContent);
+      expect(
+        headings.filter((h, i) => headings.indexOf(h) !== i),
+        name,
+      ).toEqual([]);
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { breakpoints, FAVICON_LINKS, LOGO_ATTR, logoMarkSvg } from '@huntclub/design';
-import { APP_NAME, SAFETY_NOTE, VIEWPORT_META } from '@huntclub/shared';
+import { APP_NAME, VIEWPORT_META } from '@huntclub/shared';
 import { Button, buttonVariants } from '@huntclub/ui/components/button';
 import {
   Sheet,
@@ -12,24 +12,11 @@ import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { Menu as MenuIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { LinkButton, Wrap } from './layout';
-import { WaitlistForm } from './forms/SiteForms';
+import { Cta, LinkButton, Wrap } from './layout';
+import { Footer } from './Footer';
 import { MENU_LABEL, MENU_SHEET_ID, MENU_TOGGLE_ATTR } from './menu/menu';
 import { jsonLd } from './structuredData';
-import {
-  canonicalUrl,
-  FOOTER_GROUPS,
-  GET_THE_APP,
-  NAV_LINKS,
-  JOIN_PAGE,
-  OG_IMAGE,
-  PAGE_PATHS,
-  SIGN_IN,
-  THEME_COLOR,
-} from './routes';
-
-/** Meshtastic's trademark notice: required wherever the name is used. */
-export const MESHTASTIC_ATTRIBUTION = `Meshtastic® is a registered trademark of Meshtastic LLC. ${APP_NAME} is not affiliated with or endorsed by the Meshtastic project.`;
+import { canonicalUrl, NAV_LINKS, JOIN_PAGE, OG_IMAGE, SIGN_IN, THEME_COLOR } from './routes';
 
 export interface PageAssets {
   /** The fingerprinted Archivo WOFF2 (preloaded; the stylesheet's @font-face). */
@@ -182,7 +169,7 @@ function Header(props: { current: string | undefined }) {
         </nav>
         <div className="ml-auto hidden items-center gap-2 lg:flex">
           <LinkButton link={SIGN_IN} variant="ghost" size="sm" />
-          <LinkButton link={GET_THE_APP} size="sm" />
+          <Cta to="beta" size="sm" />
         </div>
         {/*
           Phones and tablets: the brand and this one button. The menu script (./menu, a
@@ -221,7 +208,10 @@ function MenuSheet() {
     <Sheet defaultOpen>
       <SheetContent id={MENU_SHEET_ID} side="top" closeLabel="Close menu" data-state="closed">
         <SheetHeader className="pb-0">
-          <SheetTitle>{MENU_LABEL}</SheetTitle>
+          {/* The dialog's name, not a heading: the page's first heading is its H1 (order S3). */}
+          <SheetTitle asChild>
+            <p>{MENU_LABEL}</p>
+          </SheetTitle>
         </SheetHeader>
         <nav aria-label="Main menu" className="px-2">
           <ul>
@@ -235,74 +225,9 @@ function MenuSheet() {
           </ul>
         </nav>
         <SheetFooter className="pt-0">
-          <LinkButton link={GET_THE_APP} className="w-full" />
+          <Cta to="beta" className="w-full" />
         </SheetFooter>
       </SheetContent>
     </Sheet>
-  );
-}
-
-/** A footer link: 14 on a desktop (16 on touch), 48 tall rows on touch. */
-const FOOTER_LINK = cn(
-  'inline-flex min-h-8 items-center text-foreground hover:underline touch:min-h-hit',
-  touchHit,
-  focusRing,
-);
-
-/**
- * Pages without the footer's form: the download page has the whole form, and the /join invite
- * page loads only its own script (its URL holds an invite).
- */
-const NO_FOOTER_FORM: readonly string[] = [PAGE_PATHS.download, JOIN_PAGE.path];
-
-/**
- * The footer's short beta list form: the email and the box. Not on the download page, which has
- * the whole form.
- */
-function FooterSignUp() {
-  return (
-    <section aria-labelledby="footer-beta" className="grid max-w-2xl gap-3 text-foreground">
-      <div className="grid gap-1">
-        <h2 id="footer-beta" className="text-title">
-          Beta news by email
-        </h2>
-        <p className="text-muted-foreground">
-          We'll email you when the beta opens and when the app is in the App Store.
-        </p>
-      </div>
-      <WaitlistForm variant="short" />
-    </section>
-  );
-}
-
-function Footer(props: { current: string | undefined }) {
-  return (
-    <footer className="text-label text-muted-foreground">
-      <Wrap className="grid gap-8 pt-8 pb-12">
-        {props.current !== undefined && NO_FOOTER_FORM.includes(props.current) ? null : (
-          <FooterSignUp />
-        )}
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-4">
-          {FOOTER_GROUPS.map((group) => (
-            <div key={group.heading}>
-              <h2 className="text-section-head text-muted-foreground">{group.heading}</h2>
-              <ul aria-label={group.heading} className="mt-2">
-                {group.links.map((link) => (
-                  <li key={link.href}>
-                    <a href={link.href} className={FOOTER_LINK}>
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
-        <div className="grid max-w-[72ch] gap-2 text-small">
-          <p>{SAFETY_NOTE}</p>
-          <p>{MESHTASTIC_ATTRIBUTION}</p>
-        </div>
-      </Wrap>
-    </footer>
   );
 }

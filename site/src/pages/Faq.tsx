@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared';
 import { FAQ } from '../faq';
 import { Band, PageHead, TextLink } from '../layout';
 import { PAGE_PATHS } from '../routes';
@@ -6,7 +7,7 @@ export function Faq() {
   return (
     <>
       <PageHead
-        title="Questions"
+        title={`${APP_NAME} FAQ: cell service, radios and clubs`}
         lede="Plain answers about cell service, radios, what is free and what clubs pay for."
       />
       <Band>

@@ -6,9 +6,9 @@ import {
   CLUB_MAP_LAYER_CHOICES,
   CLUB_PRICING,
   type ClubApiClient,
-  DOWNLOAD_PATH,
+  BETA_SIGNUP_PATH,
   emailCodeRules,
-  GET_APP_LABEL,
+  JOIN_BETA_LABEL,
   INITIALS_MAX,
   LEGAL_DOCS,
   LEGAL_PATHS,
@@ -263,8 +263,8 @@ describe('sign in', () => {
     ).toBeTruthy();
     // A hunter with no club gets the free app, which needs no account.
     expect(screen.getByText(signInCopy.freeApp)).toBeTruthy();
-    expect(screen.getByRole('link', { name: GET_APP_LABEL }).getAttribute('href')).toBe(
-      DOWNLOAD_PATH,
+    expect(screen.getByRole('link', { name: JOIN_BETA_LABEL }).getAttribute('href')).toBe(
+      BETA_SIGNUP_PATH,
     );
     // M5/M6: the shared agreement, each document a link with a 48 px touch target (`hit`).
     const agreement = screen.getByText(

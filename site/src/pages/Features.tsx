@@ -1,9 +1,8 @@
-import { APP_NAME } from '@huntclub/shared';
 import { cn } from '@huntclub/ui/lib/utils';
 import { FEATURE_GROUPS, type FeatureGroup } from '../features';
 import type { Shot } from '../images';
-import { Band, LinkButton, PageHead, Picture, SHOT_FRAME } from '../layout';
-import { GET_THE_APP, PAGE_PATHS } from '../routes';
+import { Band, Cta, LinkButton, PageHead, Picture, SHOT_FRAME } from '../layout';
+import { PAGE_PATHS } from '../routes';
 
 /** A feature's picture: a real capture of the app or the club admin. */
 function FeatureShot(props: { shot: Shot }) {
@@ -38,10 +37,10 @@ export function Features() {
   return (
     <>
       <PageHead
-        title={`What ${APP_NAME} does`}
+        title="Offline hunting app features"
         lede="Everything that works over the radio is free, always. Clubs add the shared setup and admin tools."
       >
-        <LinkButton link={GET_THE_APP} />
+        <Cta to="beta" />
         <LinkButton
           link={{ label: 'Compare Free and Club', href: PAGE_PATHS.pricing }}
           variant="outline"

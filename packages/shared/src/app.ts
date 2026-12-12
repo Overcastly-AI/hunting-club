@@ -103,8 +103,16 @@ export const legalUrl = (doc: keyof typeof LEGAL_PATHS) => `${LEGAL_ORIGIN}${LEG
  * from the admin wherever it sends someone to the app.
  */
 export const DOWNLOAD_PATH = '/download';
-/** The words of every link to DOWNLOAD_PATH (the site's header, web sign-in). */
-export const GET_APP_LABEL = 'Get the free app';
+/** The beta list form's anchor on DOWNLOAD_PATH: `/download#beta`. */
+export const BETA_ANCHOR = 'beta';
+/** Where every "Join the iPhone beta" link goes: the beta list form on DOWNLOAD_PATH. */
+export const BETA_SIGNUP_PATH = `${DOWNLOAD_PATH}#${BETA_ANCHOR}`;
+/**
+ * The words of every link to the beta sign-up (the site's calls to action, web sign-in). Launch
+ * order S1: the app is in beta, so nothing says "Get the free app". When the App Store listing
+ * exists this becomes "Download on the App Store".
+ */
+export const JOIN_BETA_LABEL = 'Join the iPhone beta';
 
 /** Path of the join page that club and party invite links open. */
 export const JOIN_PATH = '/join';
