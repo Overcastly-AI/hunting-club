@@ -25,11 +25,13 @@ export {
 } from './http';
 export { errorFields, log, type LogFields, type LogLevel } from './log';
 export { operatorSubsFromParameter, readOptionalParameter, readSecureParameter } from './secrets';
+export { productEventsFromParameters, type ProductEventParameters } from './productEvents';
 export { createSiteForms, siteFormFailure, type SiteFormsDeps } from './siteForms';
 export { pageViewStoreForTable, siteFormStoreForTable } from '@huntclub/club-data';
 export { createStripeWebhook, type StripeWebhookDeps, type ThinEvent } from './stripeWebhook';
 export { clubDataForTable } from '@huntclub/club-data';
 export {
+  cognitoProfiles,
   cognitoUsers,
   connectStripe,
   mapPackFileStore,

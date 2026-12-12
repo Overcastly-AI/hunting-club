@@ -60,6 +60,20 @@ export const RATE_SALT_PREFIXES = {
   salt: 'RATE_SALT#',
 } as const;
 
+/**
+ * Partition-key prefixes of the product events (product order items 1, 2 and 5; productEvents.ts):
+ * one partition per UTC day holding the events of that day; each account's marker (its first
+ * request was counted, and whether it is internal), keyed by its userHash; and the "first per club"
+ * markers. Every item that carries a userHash is also on GSI1 under `EVENT_USER#<userHash>`, so
+ * deleting an account deletes them all (one Query). All expire by TTL with the events; the club
+ * API and the map-pack builder write them.
+ */
+export const PRODUCT_EVENT_PREFIXES = {
+  day: 'EVENTS#',
+  user: 'EVENT_USER#',
+  once: 'EVENT_ONCE#',
+} as const;
+
 /** Every key attribute above is a string ('S' in DynamoDB and CDK's AttributeType). */
 export const KEY_ATTRIBUTE_TYPE = 'S';
 

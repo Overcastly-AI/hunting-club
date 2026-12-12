@@ -34,6 +34,7 @@ import {
 import { ClubDataError } from '../errors';
 import { epochSeconds, keys, readExpiry, withExpiry } from '../items';
 import { removePackFiles } from '../packFiles';
+import { emitEvent } from '../productEvents';
 import { TTL_ATTRIBUTE } from '../table';
 import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
 import { activeProperties, getProperty, readClubItem } from './properties';
@@ -130,18 +131,33 @@ export async function startMapPackBuild(
   return pack;
 }
 
-/** Service: a building pack is now ready to download. */
-export function finishMapPack(
+/**
+ * Service: a building pack is now ready to download. `requestedBy`: the admin who asked for it
+ * (map_pack_built is theirs; a build asked for before it was passed on records none).
+ */
+export async function finishMapPack(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
   id: string,
   input: MapPackReady,
+  requestedBy?: string,
 ): Promise<MapPack> {
-  return settle(ctx, actor, clubId, id, () => ({
+  const pack = await settle(ctx, actor, clubId, id, () => ({
     status: 'ready',
     ...validate(MapPackReadySchema, input),
   }));
+  if (pack.status === 'ready') {
+    await emitEvent(ctx, {
+      event: 'map_pack_built',
+      userId: requestedBy,
+      clubId,
+      at: pack.builtAt,
+      scope: id,
+      extras: { sizeBytes: pack.sizeBytes },
+    });
+  }
+  return pack;
 }
 
 /** Service: a build failed; `reason` is a short sentence for admins (no stack traces). */

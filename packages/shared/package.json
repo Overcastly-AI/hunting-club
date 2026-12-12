@@ -39,6 +39,7 @@
     "./errorCopy": "./src/errorCopy.ts",
     "./siteAnalytics": "./src/siteAnalytics.ts",
     "./siteAnalyticsSchema": "./src/siteAnalyticsSchema.ts",
+    "./productEvents": "./src/productEvents.ts",
     "./shareLinks": "./src/shareLinks.ts",
     "./sample": "./src/sample.ts",
     "./signInCopy": "./src/signInCopy.ts",

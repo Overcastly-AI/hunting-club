@@ -1,39 +1,12 @@
 // The rate-limit key (rateKey.ts) on an in-memory table: an HMAC of the caller's IP under the
 // day's salt, so the same IP keys differently each UTC day and never as its plain hash.
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { type DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { createHmac } from 'node:crypto';
 import { createCtx } from '../db';
 import { createRateKeyer, RATE_SALT_ATTRIBUTE } from '../rateKey';
 import { keyHash } from '../siteForms';
+import { memoryTable } from '../testing/memoryTable';
 
 const IP = '203.0.113.9';
-
-/** A table as a Map (GetItem, and PutItem with attribute_not_exists), counting calls. */
-function memoryTable() {
-  const items = new Map<string, Record<string, unknown>>();
-  const calls = { get: 0, put: 0 };
-  const id = (key: Record<string, unknown>) => `${String(key.PK)}|${String(key.SK)}`;
-  const client = {
-    send: async (command: unknown) => {
-      if (command instanceof GetCommand) {
-        calls.get += 1;
-        return { Item: items.get(id(command.input.Key!)) };
-      }
-      if (command instanceof PutCommand) {
-        calls.put += 1;
-        const item = command.input.Item!;
-        if (items.has(id(item))) {
-          throw new ConditionalCheckFailedException({ message: 'exists', $metadata: {} });
-        }
-        items.set(id(item), item);
-        return {};
-      }
-      throw new Error('unexpected command');
-    },
-  } as unknown as DynamoDBDocumentClient;
-  return { client, items, calls };
-}
 
 function keyer(clock: { at: number }, table = memoryTable(), salts?: () => Uint8Array) {
   const ctx = createCtx({ client: table.client, tableName: 't', now: () => new Date(clock.at) });
@@ -59,7 +32,7 @@ describe('rate-limit key', () => {
     clock.at = Date.parse('2026-12-12T23:59:59.000Z');
     expect(await key(IP)).toBe(first);
     expect(await key('198.51.100.7')).not.toBe(first);
-    expect(table.calls).toEqual({ get: 2, put: 1 });
+    expect(table.calls).toMatchObject({ get: 2, put: 1 });
   });
 
   it('gives the same IP a different key on a different UTC day', async () => {

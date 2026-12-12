@@ -11,6 +11,7 @@
  *   (deleteClubItems; its billing records stay).
  * - In every other club: the harvests it logged there, the invites it made, any removal record
  *   about it, then its membership (the seat counters move with it).
+ * - Its product events (productEvents.ts deleteUserEvents): every row with its userHash.
  * - Last, its own record across clubs (keys.user: clubs created, the free trial).
  *
  * Idempotent: sent again (after a failure part way, or once done), it carries on or finds
@@ -31,6 +32,7 @@ import { authorize } from '../authz';
 import { type Ctx, get, queryAll, removeIfExists } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
+import { deleteUserEvents } from '../accountEvents';
 import { deleteClubItems } from './clubs';
 import { queryClubCollection, fromItem, getEntity, getMember } from './common';
 import { clubInviteItems } from './invites';
@@ -82,6 +84,7 @@ export async function deleteAccount(
       done.clubsLeft += 1;
     }
   }
+  await deleteUserEvents(ctx, userId);
   await removeIfExists(ctx, keys.user(userId));
   return done;
 }

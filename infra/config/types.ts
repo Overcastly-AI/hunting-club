@@ -6,27 +6,44 @@ export const PROJECT = 'hunt-club-mesh';
  * Secrets each Lambda may read. Values live only in SSM Parameter Store as SecureString
  * parameters (standard tier, free; encrypted with the default aws/ssm key).
  */
-export type SecretKey = 'stripeWebhookSecret' | 'stripeApiKey' | 'entitlementSigningKey';
+export type SecretKey =
+  'stripeWebhookSecret' | 'stripeApiKey' | 'entitlementSigningKey' | 'eventUserKey';
 
 const SECRET_SLUGS: Record<SecretKey, string> = {
   stripeWebhookSecret: 'stripe-webhook-secret',
   stripeApiKey: 'stripe-api-key',
   /** Ed25519 private key (PKCS#8 PEM) that signs club entitlements; its public key is in cloud.ts. */
   entitlementSigningKey: 'entitlement-signing-key',
+  /**
+   * The key of the product events' userHash (HMAC-SHA256 of an account's Cognito sub; club-data
+   * productEvents.ts): at least 32 characters, e.g. `openssl rand -base64 32`. Unset: no events.
+   */
+  eventUserKey: 'event-user-key',
 };
 
 /** Secrets the Stripe webhook Lambda may read (docs/research/stripe-and-auth.md §4). */
 export const STRIPE_WEBHOOK_SECRETS: readonly SecretKey[] = ['stripeWebhookSecret', 'stripeApiKey'];
 
 /**
- * Secrets the club API may read: the Stripe key, only for creating Checkout Sessions, and the
- * key that signs entitlements.
+ * Secrets the club API may read: the Stripe key, only for creating Checkout Sessions, the key
+ * that signs entitlements, and the product events' userHash key.
  */
-export const CLUB_API_SECRETS: readonly SecretKey[] = ['stripeApiKey', 'entitlementSigningKey'];
+export const CLUB_API_SECRETS: readonly SecretKey[] = [
+  'stripeApiKey',
+  'entitlementSigningKey',
+  'eventUserKey',
+];
 
-/** Env var that carries a secret's parameter NAME (never its value), e.g. STRIPE_WEBHOOK_SECRET_PARAM. */
+/** Secrets the map-pack builder may read: the userHash key (its map_pack_built event). */
+export const MAP_PACK_BUILDER_SECRETS: readonly SecretKey[] = ['eventUserKey'];
+
+/** Env var that carries a parameter's NAME (never its value), e.g. STRIPE_WEBHOOK_SECRET_PARAM. */
+const parameterEnvVar = (key: string) =>
+  `${key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}_PARAM`;
+
+/** Env var that carries a secret's parameter NAME (never its value). */
 export function secretParameterEnvVar(key: SecretKey): string {
-  return `${key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}_PARAM`;
+  return parameterEnvVar(key);
 }
 
 /** Environment variable names the API Lambdas read; the stacks set them from here. */
@@ -46,8 +63,6 @@ export const API_ENV = {
   /** The tile bucket (TileJSON copy, our archives) and the tile host's https origin. */
   tileBucket: 'TILE_BUCKET',
   tileHost: 'TILE_HOST',
-  /** Name of the operator allow-list's SSM parameter (configParameterName 'operatorSubs'). */
-  operatorSubsParam: 'OPERATOR_SUBS_PARAM',
 } as const;
 
 /**
@@ -77,15 +92,27 @@ export function secretParameterName(env: string, key: SecretKey): string {
  * parameters created outside CDK (values stay out of the repo; infra/README.md says how).
  * - operatorSubs: the Cognito subs of the operator (product owner) accounts, club-data
  *   isOperator. Missing or empty: nobody is an operator.
+ * - internalAccounts: the internal and test accounts left out of product metrics (club-data
+ *   productEvents.ts): Cognito subs, club ids and emails, comma separated. Missing or empty:
+ *   nobody is internal but the +uitest and +huntclubuat addresses (INTERNAL_EMAIL_TAGS).
  */
-export type ConfigParameterKey = 'operatorSubs';
+export type ConfigParameterKey = 'operatorSubs' | 'internalAccounts';
 
 const CONFIG_PARAMETER_SLUGS: Record<ConfigParameterKey, string> = {
   operatorSubs: 'operator-subs',
+  internalAccounts: 'internal-accounts',
 };
 
-/** Plain settings the club API reads (the operator allow-list). */
-export const CLUB_API_CONFIG: readonly ConfigParameterKey[] = ['operatorSubs'];
+/**
+ * Plain settings every Lambda with club data reads (the club API and the map-pack builder): the operator allow-list (an operator
+ * is internal too, and so is a club one made) and the internal accounts.
+ */
+export const CLUB_DATA_CONFIG: readonly ConfigParameterKey[] = ['operatorSubs', 'internalAccounts'];
+
+/** Env var that carries a plain setting's parameter NAME, e.g. OPERATOR_SUBS_PARAM. */
+export function configParameterEnvVar(key: ConfigParameterKey): string {
+  return parameterEnvVar(key);
+}
 
 /** SSM parameter name for a plain setting, e.g. `/hunt-club-mesh/dev/operator-subs`. */
 export function configParameterName(env: string, key: ConfigParameterKey): string {
