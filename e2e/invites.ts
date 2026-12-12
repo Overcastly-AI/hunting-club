@@ -1,19 +1,17 @@
-// Sample invite links for the job tests (./make-invites.ts, run once through the repo's
-// TypeScript runner): the https link /join opens for a party invite and for a club invite.
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+// Sample invite links for the job tests: the https link /join opens for a party invite and for a
+// club invite. ./global-setup.ts makes them once (./make-invites.ts) and passes them in this env.
+export const SAMPLE_INVITES_ENV = 'E2E_SAMPLE_INVITES';
 
-const E2E = fileURLToPath(new URL('.', import.meta.url));
+type InviteKind = 'party' | 'club';
 
-export const SAMPLE_INVITES = JSON.parse(
-  execFileSync('node', ['../scripts/run-ts.mjs', 'make-invites.ts'], { cwd: E2E, encoding: 'utf8' })
-    .trim()
-    .split('\n')
-    .at(-1)!,
-) as Record<'party' | 'club', string>;
+const sampleInvites = (): Record<InviteKind, string> => {
+  const json = process.env[SAMPLE_INVITES_ENV];
+  if (!json) throw new Error(`${SAMPLE_INVITES_ENV} is unset: run through playwright.config.ts`);
+  return JSON.parse(json) as Record<InviteKind, string>;
+};
 
 /** An invite's fragment (`#cs=…`), as /join gets it. */
-export const inviteFragment = (kind: keyof typeof SAMPLE_INVITES) => {
-  const url = SAMPLE_INVITES[kind];
+export const inviteFragment = (kind: InviteKind) => {
+  const url = sampleInvites()[kind];
   return url.slice(url.indexOf('#'));
 };

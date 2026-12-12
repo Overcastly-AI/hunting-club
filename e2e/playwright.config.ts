@@ -24,6 +24,7 @@ const projects = (Object.keys(SERVERS) as ServerName[]).flatMap((server) =>
 
 export default defineConfig<JobOptions>({
   projects,
+  globalSetup: './global-setup.ts',
   forbidOnly: true,
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,
