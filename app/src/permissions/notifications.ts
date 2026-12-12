@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import {
   getPermissionsAsync,
   IosAuthorizationStatus,
@@ -15,10 +16,9 @@ import { askPermission, type PermissionCopy } from './askPermission';
  */
 export const NOTIFICATIONS_PERMISSION_COPY: PermissionCopy = {
   askTitle: 'Alerts from your party?',
-  askBody:
-    'Hunt Club shows an alert when someone in your party or club asks for a hand, or when someone is overdue after dark, even if the app is in the background.',
+  askBody: `${APP_NAME} shows an alert when someone in your party or club asks for a hand, or when someone is overdue after dark, even if the app is in the background.`,
   deniedTitle: 'Alerts are off',
-  deniedBody: 'To get alerts, allow notifications for Hunt Club in your phone’s Settings.',
+  deniedBody: `To get alerts, allow notifications for ${APP_NAME} in your phone’s Settings.`,
 };
 
 /**

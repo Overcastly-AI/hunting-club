@@ -5,6 +5,7 @@
 // vector, contour and public land STYLE_TILES); the MapLibre style of a set of choices is built from
 // this catalog by mapStyle.ts, one style for the app and the web.
 
+import { APP_NAME } from './app';
 import {
   basemapPalettes,
   THEME_NAMES,
@@ -373,7 +374,7 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
       shows:
         'Land owned by federal, state and local agencies, tribes and conservation groups, shaded by who manages it.',
       why: 'Find public ground near you and where it meets private land, then look up the rules of the agency that manages it.',
-      source: `USGS Gap Analysis Project, ${PADUS_RELEASE.name} (public domain), tiled by Hunt Club Mesh`,
+      source: `USGS Gap Analysis Project, ${PADUS_RELEASE.name} (public domain), tiled by ${APP_NAME}`,
       accuracy:
         "Lines come from each agency and can be off by tens of feet or more; small tracts and easements may be missing. The access categories are approximate, and many local parks are unreviewed. Shading does not mean you may hunt there: check the managing agency's rules.",
     },
@@ -420,8 +421,7 @@ const DRAWN_OVERLAYS: Record<DrawnOverlayId, DrawnOverlayEntry> = {
       shows:
         "Lines of equal height every 40 ft, with a heavier line and its elevation every 200 ft (2,200'). Zoomed in close, every 20 ft and 100 ft. Closer together where it is steep.",
       why: 'Read ridges, saddles and draws, and plan a walk in that keeps the wind and the climb right.',
-      source:
-        'USGS 3D Elevation Program, from the AWS Terrain Tiles (Tilezen); the lines drawn by Hunt Club Mesh',
+      source: `USGS 3D Elevation Program, from the AWS Terrain Tiles (Tilezen); the lines drawn by ${APP_NAME}`,
       accuracy:
         'Drawn from about 10 m elevation, so a small rise or ditch may not show. They need signal on the phone, and show once the map is zoomed in to about a county.',
     },

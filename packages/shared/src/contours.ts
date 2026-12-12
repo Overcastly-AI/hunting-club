@@ -4,6 +4,7 @@
 // host and cut into each club's map pack. The one source for the build, the map-pack builder
 // and the style (mapStyle.ts).
 
+import { APP_NAME } from './app';
 import { TILE_COVERAGE } from './tileCoverage';
 import { CONTOURS_PREFIX, hostedArchiveUrl, type HostedArchive } from './tileOrigin';
 
@@ -59,8 +60,7 @@ export const CONTOURS = {
    */
   version: TILE_COVERAGE.versions.contours,
   credit: 'Contours from Tilezen',
-  attribution:
-    'Contours drawn by Hunt Club Mesh from the AWS Terrain Tiles (Mapzen, Tilezen; in the United States, USGS 3DEP).',
+  attribution: `Contours drawn by ${APP_NAME} from the AWS Terrain Tiles (Mapzen, Tilezen; in the United States, USGS 3DEP).`,
 } as const;
 
 /** The tile zoom from which a line at `eleFt` is in the archive (null: never; not a 20 ft line). */

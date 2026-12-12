@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import { LocationManager, type GeolocationPosition } from '@maplibre/maplibre-react-native';
 import type { LatLon, PhonePosition } from '@huntclub/mesh';
 import { PermissionsAndroid, Platform } from 'react-native';
@@ -21,7 +22,7 @@ export const LOCATION_PERMISSION_COPY: PermissionCopy = {
   askTitle: 'Show where you are?',
   askBody: PERMISSION_REASONS.location,
   deniedTitle: 'Location is off',
-  deniedBody: 'To use your location, allow location for Hunt Club in your phone’s Settings.',
+  deniedBody: `To use your location, allow location for ${APP_NAME} in your phone’s Settings.`,
 };
 
 /**

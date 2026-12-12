@@ -83,7 +83,7 @@ describe('PartyStep', () => {
       expect(radio.adminLog).toEqual([]); // the radio is left alone
     });
 
-    it('explains a code that is not a Hunt Club code', async () => {
+    it('explains a code that is not a code from the app', async () => {
       await scan('https://example.com/menu');
       expect(await screen.findByText(partyCopy.scan.notACode)).toBeTruthy();
     });

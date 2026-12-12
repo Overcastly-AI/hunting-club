@@ -1,3 +1,4 @@
+import { APP_NAME } from '../app';
 import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
 
 import { BASEMAPS, STYLE_TILES, TILE_SERVICES, USGS_BASEMAP_ORIGIN } from '../maps';
@@ -290,7 +291,7 @@ describe('public land', () => {
     });
     expect(layerBadge(layer, true)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layer.info.source).toBe(
-      'USGS Gap Analysis Project, PAD-US 4.0 (public domain), tiled by Hunt Club Mesh',
+      `USGS Gap Analysis Project, PAD-US 4.0 (public domain), tiled by ${APP_NAME}`,
     );
     expect(layer.vintage).toBe('PAD-US 4.0, published April 2024');
   });

@@ -63,7 +63,7 @@ const ROWS: readonly Row[] = [
 ];
 
 /**
- * Android only, last: leave Hunt Club out of battery optimisation, so the radio link (and texts and
+ * Android only, last: leave the app out of battery optimisation, so the radio link (and texts and
  * alerts) last with the screen off. iOS has no such switch; its Bluetooth background mode keeps
  * the link, so the outcome is the same on both.
  */

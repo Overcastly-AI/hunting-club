@@ -1,6 +1,6 @@
-# Hunt Club Mesh
+# Overcastly
 
-An off-grid hunting app. Phones pair over Bluetooth LE with stock [Meshtastic](https://meshtastic.org) LoRa radios to share a live map, texts and check-ins with no cell service. Hunters and parties of up to 3 use it free; hunting clubs pay a subscription for the cloud and admin layer.
+Overcastly is an off-grid hunting club app (formerly Hunt Club Mesh; the repo, bundle ID and internal resource names keep the old name). Phones pair over Bluetooth LE with stock [Meshtastic](https://meshtastic.org) LoRa radios to share a live map, texts and check-ins with no cell service. Hunters and parties of up to 3 use it free; hunting clubs pay a subscription for the cloud and admin layer.
 
 - Spec (source of truth): [`docs/SPEC.md`](docs/SPEC.md)
 - Agent rules: [`CLAUDE.md`](CLAUDE.md) and [`docs/AGENTS.md`](docs/AGENTS.md)

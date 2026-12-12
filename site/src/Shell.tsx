@@ -1,4 +1,4 @@
-import { breakpoints, FAVICON_ICO, FAVICON_SVG, logoMarkSvg } from '@huntclub/design';
+import { breakpoints, FAVICON_LINKS, LOGO_ATTR, logoMarkSvg } from '@huntclub/design';
 import { APP_NAME, SAFETY_NOTE, VIEWPORT_META } from '@huntclub/shared';
 import { Button, buttonVariants } from '@huntclub/ui/components/button';
 import {
@@ -110,8 +110,9 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
           content={THEME_COLOR.light}
           media="(prefers-color-scheme: light)"
         />
-        <link rel="icon" href={`/${FAVICON_ICO.file}`} sizes="48x48" />
-        <link rel="icon" type="image/svg+xml" href={`/${FAVICON_SVG}`} />
+        {FAVICON_LINKS.map((link) => (
+          <link key={`${link.rel}${link.href}`} {...link} />
+        ))}
         <link rel="preload" as="font" type="font/woff2" href={assets.fontUrl} crossOrigin="" />
         <link rel="stylesheet" href={assets.cssUrl} />
         {meta.blockingScriptSrc ? <script src={meta.blockingScriptSrc} /> : null}
@@ -146,8 +147,8 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
   );
 }
 
-/** The mark, transparent, painted with the theme (it shows in both). */
-const MARK = { __html: logoMarkSvg({ background: 'none' }) };
+/** The bare mark (no plate), its lines in the theme's text color: it shows in both themes. */
+const MARK = { __html: logoMarkSvg({ variant: 'small', bare: true }) };
 
 /** The header's links: 14/500 muted in 32 tall, the current page on `--accent`. */
 const NAV_LINK = cn(
@@ -163,16 +164,9 @@ function Header(props: { current: string | undefined }) {
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-border bg-background/85 backdrop-blur-md">
       <Wrap className="flex h-full items-center gap-6">
-        <a
-          href="/"
-          className={cn(
-            'flex shrink-0 items-center gap-2.5 text-brand [&_circle]:fill-foreground [&_circle:first-of-type]:fill-primary [&_g]:stroke-muted-foreground [&_svg]:size-6',
-            touchHit,
-            focusRing,
-          )}
-        >
-          <span aria-hidden="true" dangerouslySetInnerHTML={MARK} />
-          {APP_NAME}
+        <a href="/" {...{ [LOGO_ATTR]: 'lockup' }} className={cn('shrink-0', touchHit, focusRing)}>
+          <span {...{ [LOGO_ATTR]: 'mark' }} aria-hidden="true" dangerouslySetInnerHTML={MARK} />
+          <span>{APP_NAME}</span>
         </a>
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {NAV_LINKS.map((link) => (
