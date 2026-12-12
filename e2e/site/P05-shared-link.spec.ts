@@ -7,7 +7,7 @@
 // The count only runs on the site's own domain, so the test opens the build under that name: the
 // browser asks the dev host, and the test answers from the local build (page.route), with the
 // site-forms endpoint stubbed (nothing reaches AWS). And axe in both themes, at both widths.
-import { APP_NAME, WEB_DOMAINS } from '@huntclub/shared/app';
+import { APP_NAME } from '@huntclub/shared/app';
 import { PAGE_VIEW_PATH } from '@huntclub/shared/siteAnalytics';
 import { expect, test, type Page } from '@playwright/test';
 import { SITE_FORMS_URL } from '../../site/src/endpoints';
@@ -18,18 +18,16 @@ import {
   ogImagePath,
   PAGE_PATHS,
   ROUTES,
+  SITE_ORIGIN,
 } from '../../site/src/routes';
 import { axeViolations } from '../axe';
 import { inviteFragment } from '../invites';
 import { jobTitle } from '../fixtures';
 import { originOf } from '../servers';
 
-const DEV = `http://${WEB_DOMAINS.dev}`;
-const fragmentOf = inviteFragment;
-
 /** Serves the local build under the dev host, and keeps the page views the page sends. */
 async function onDevHost(page: Page): Promise<unknown[]> {
-  await page.route(`${DEV}/**`, async (route) => {
+  await page.route(`${SITE_ORIGIN}/**`, async (route) => {
     const url = new URL(route.request().url());
     const response = await route.fetch({ url: `${originOf('site')}${url.pathname}${url.search}` });
     await route.fulfill({ response });
@@ -57,7 +55,7 @@ test.describe(jobTitle('P05'), () => {
     request,
   }) => {
     const views = await onDevHost(page);
-    await page.goto(`${DEV}/?ref=share`);
+    await page.goto(`${SITE_ORIGIN}/?ref=share`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect.poll(() => views).toEqual([{ path: '/', share: 'share' }]);
 
@@ -79,7 +77,7 @@ test.describe(jobTitle('P05'), () => {
     page,
   }) => {
     const views = await onDevHost(page);
-    await page.goto(`${DEV}${PAGE_PATHS.pricing}?ref=newsletter&utm_source=x`);
+    await page.goto(`${SITE_ORIGIN}${PAGE_PATHS.pricing}?ref=newsletter&utm_source=x`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect.poll(() => views).toEqual([{ path: PAGE_PATHS.pricing }]);
   });
@@ -93,8 +91,8 @@ test.describe(jobTitle('P05'), () => {
       request,
     }) => {
       const views = await onDevHost(page);
-      const fragment = fragmentOf(kind);
-      await page.goto(`${DEV}${JOIN_PAGE.path}${fragment}`);
+      const fragment = inviteFragment(kind);
+      await page.goto(`${SITE_ORIGIN}${JOIN_PAGE.path}${fragment}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect.poll(() => views).toEqual([{ path: JOIN_PAGE.path }]);
 
@@ -117,7 +115,7 @@ test.describe(jobTitle('P05'), () => {
       const getApp = page.getByRole('link', { name: 'How to get the app' });
       const href = await getApp.getAttribute('href');
       expect(href).toBe(`${PAGE_PATHS.download}?ref=${ref}#beta`);
-      await page.goto(`${DEV}${href}`);
+      await page.goto(`${SITE_ORIGIN}${href}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect
         .poll(() => views)
@@ -130,7 +128,7 @@ test.describe(`${jobTitle('P05')}: axe`, () => {
   test.use({ bypassCSP: true });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    for (const path of ['/?ref=share', `${JOIN_PAGE.path}${fragmentOf('party')}`]) {
+    for (const path of ['/?ref=share', `${JOIN_PAGE.path}${inviteFragment('party')}`]) {
       test(`${path.split('#')[0]} has no axe violations (${colorScheme})`, async ({ page }) => {
         await page.emulateMedia({ colorScheme });
         await page.goto(path);

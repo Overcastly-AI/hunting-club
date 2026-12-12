@@ -3,7 +3,7 @@
  * the same values the app and infra use.
  */
 import {
-  CLOUD_ENVIRONMENTS,
+  BUILD_CLOUD,
   ClubSession,
   createClubApiClient,
   createCognitoAuth,
@@ -14,8 +14,8 @@ import { adminApi } from './api/admin';
 import type { ClubApi } from './api/types';
 import { browserTokenStore } from './tokenStore';
 
-/** The web admin talks to dev until a production environment exists. */
-const ENVIRONMENT: CloudEnvironment = CLOUD_ENVIRONMENTS.dev;
+/** The web admin talks to the builds' environment (dev until a production one exists). */
+const ENVIRONMENT: CloudEnvironment = BUILD_CLOUD;
 
 const webFetch: FetchLike = (url, init) => fetch(url, init);
 

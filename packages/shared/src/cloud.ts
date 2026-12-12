@@ -2,6 +2,8 @@
 // the web admin and infra. None of these are secrets (Cognito app clients have no
 // secret; the API is public behind token checks).
 
+import { BUILD_ENVIRONMENT } from './app';
+
 export interface CloudEnvironment {
   readonly region: string;
   readonly userPoolId: string;
@@ -42,3 +44,7 @@ export const CLOUD_ENVIRONMENTS = {
 } as const satisfies Record<string, CloudEnvironment>;
 
 export type CloudEnvironmentName = keyof typeof CLOUD_ENVIRONMENTS;
+
+/** The builds' environment (BUILD_ENVIRONMENT in app.ts), which must be a cloud environment too. */
+export const BUILD_CLOUD: CloudEnvironment =
+  CLOUD_ENVIRONMENTS[BUILD_ENVIRONMENT satisfies CloudEnvironmentName];

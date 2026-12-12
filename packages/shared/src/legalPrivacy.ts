@@ -5,7 +5,7 @@
 import { APP_NAME, SUPPORT_EMAIL } from './app';
 import { CRASH_REPORTS_SETTING_PATH, DELETE_ACCOUNT_APP_PATH } from './appWords';
 import { ACCOUNT_DELETION } from './accountDeletion';
-import { CLOUD_ENVIRONMENTS } from './cloud';
+import { BUILD_CLOUD } from './cloud';
 import {
   CONTACT_SECTION,
   FIRST_VERSION,
@@ -27,7 +27,7 @@ import { SHARE_REFS } from './shareLinks';
 import { SITE_ANALYTICS_RETENTION_DAYS } from './siteAnalytics';
 
 /** Where club data is stored (the one cloud environment so far). */
-const CLUB_DATA_REGION = CLOUD_ENVIRONMENTS.dev.region;
+const CLUB_DATA_REGION = BUILD_CLOUD.region;
 const AWS_HOSTED = `Amazon Web Services (AWS) in their ${CLUB_DATA_REGION} data centers`;
 
 const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;

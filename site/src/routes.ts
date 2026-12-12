@@ -15,12 +15,12 @@ import {
   JOIN_PATH,
   SITE_PAGE_PATHS,
   SUPPORT_EMAIL,
-  WEB_DOMAINS,
+  BUILD_WEB_ORIGIN,
   WEB_PAGE_PATHS,
 } from '@huntclub/shared/app';
 
-/** Where the site is served. Dev only so far; a production domain is added here. */
-export const SITE_ORIGIN = `https://${WEB_DOMAINS.dev}`;
+/** Where the site is served: the builds' environment's web origin (@huntclub/shared/app). */
+export const SITE_ORIGIN = BUILD_WEB_ORIGIN;
 
 export interface SiteRoute {
   /** Absolute path, no trailing slash except the home page. */
