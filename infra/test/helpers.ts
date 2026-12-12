@@ -13,12 +13,17 @@ export const SITE_DIST_FIXTURE = join(__dirname, 'fixtures', 'site-dist');
 /** The feature flags `cdk deploy` uses (cdk.json), so tests synthesize what deploys. */
 export const CDK_CONTEXT = cdkJson.context;
 
-/** Synthesizes every stack for a config (dev by default) and returns their templates. */
-export function synthTemplates(overrides: Partial<EnvConfig> = {}) {
-  const { stacks } = buildApp({ ...dev, ...overrides }, new App({ context: CDK_CONTEXT }), {
+/** Builds every stack for a config (dev by default), as `cdk deploy` would. */
+export function synthStacks(overrides: Partial<EnvConfig> = {}) {
+  return buildApp({ ...dev, ...overrides }, new App({ context: CDK_CONTEXT }), {
     webDistPath: WEB_DIST_FIXTURE,
     siteDistPath: SITE_DIST_FIXTURE,
-  });
+  }).stacks;
+}
+
+/** Synthesizes every stack for a config (dev by default) and returns their templates. */
+export function synthTemplates(overrides: Partial<EnvConfig> = {}) {
+  const stacks = synthStacks(overrides);
   return {
     web: Template.fromStack(stacks.web),
     api: Template.fromStack(stacks.api),

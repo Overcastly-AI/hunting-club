@@ -1,0 +1,20 @@
+# Secret scan (SEC-015): gitleaks' default rules, run in CI over the whole history
+# (.github/workflows/ci.yml). Each allowance below is one known fixture that is not a secret, scoped
+# to its file and to the one rule it trips, so any other kind of secret in that file still fails.
+
+[extend]
+useDefault = true
+
+# Screenshot mode's sample entitlement: a token signed by a key thrown away after signing it, and
+# that key's PUBLIC half. Only screenshot mode trusts it, and production builds have no screenshot
+# mode (app/src/screenshot/index.ts; app/src/screenshot/__tests__/productionGate.test.ts).
+[[allowlists]]
+description = "Screenshot mode sample entitlement (public key and a token from a discarded key)"
+targetRules = ["generic-api-key"]
+paths = ['''^app/src/screenshot/sample\.ts$''']
+
+# A made-up JWT (its signature is the word "signature" in base64) that the crash scrubber must remove.
+[[allowlists]]
+description = "Crash scrubber test fixture JWT"
+targetRules = ["jwt"]
+paths = ['''^app/src/crash/__tests__/scrub\.test\.ts$''']

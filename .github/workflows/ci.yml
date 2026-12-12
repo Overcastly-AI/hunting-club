@@ -28,6 +28,10 @@ jobs:
       - name: Install
         run: npm ci
 
+      # SEC-010: no high or critical advisory in what ships (dev tooling is tracked separately).
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -39,6 +43,27 @@ jobs:
 
       - name: CDK synth (no AWS credentials needed)
         run: npm run synth
+
+  secrets:
+    # SEC-015: gitleaks' default rules over every commit; known fixtures are allowed in
+    # .gitleaks.toml, each scoped to its file and rule. Built from the Go module proxy at a pinned
+    # version (verified against the Go checksum database), so no third-party action is needed.
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: v8.30.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+
+      - name: Scan the history
+        run: |
+          "$(go env GOPATH)/bin/gitleaks" git --no-banner --redact --config .gitleaks.toml .
 
   android:
     # Native Android debug build. iOS native builds run on EAS (see README).
