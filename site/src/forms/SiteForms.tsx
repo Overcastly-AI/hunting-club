@@ -32,8 +32,8 @@ import {
 
 /**
  * Where the forms send (the site is served from dev so far, like SITE_ORIGIN): the site-forms
- * Function URL once it is deployed and listed in CLOUD_ENVIRONMENTS. Until then the forms say
- * they are not open yet.
+ * Function URL listed in CLOUD_ENVIRONMENTS. An environment without one gets forms that say they
+ * are not open yet.
  */
 export const SITE_FORMS_URL = (CLOUD_ENVIRONMENTS.dev as CloudEnvironment).siteFormsUrl ?? '';
 

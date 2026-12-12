@@ -11,6 +11,7 @@ import {
   GET_APP_LABEL,
   JOIN_PATH,
   LEGAL_PATHS,
+  SUPPORT_EMAIL,
   WEB_DOMAINS,
   WEB_PAGE_PATHS,
 } from '@huntclub/shared/app';
@@ -69,9 +70,9 @@ export const ROUTES = [
   },
   {
     path: PAGE_PATHS.download,
-    title: 'Get Hunt Club Mesh for iPhone and Android',
+    title: 'Get Hunt Club Mesh for iPhone',
     description:
-      'Hunt Club Mesh is being tested on iPhone and Android before it goes into the stores. See what you need: a phone and a Meshtastic radio with GPS.',
+      'Hunt Club Mesh is being tested on iPhone before it goes into the App Store. See what you need: an iPhone and a Meshtastic radio with GPS.',
   },
   {
     path: PAGE_PATHS.faq,
@@ -120,6 +121,12 @@ export interface SiteLink {
   readonly href: string;
 }
 
+/** The support email as a link (Contact, Download and the footer). */
+export const SUPPORT_EMAIL_LINK: SiteLink = {
+  label: SUPPORT_EMAIL,
+  href: `mailto:${SUPPORT_EMAIL}`,
+};
+
 /** Header navigation, in order. */
 export const NAV_LINKS: readonly SiteLink[] = [
   { label: 'Features', href: PAGE_PATHS.features },
@@ -151,7 +158,10 @@ export const FOOTER_GROUPS: readonly { heading: string; links: readonly SiteLink
     heading: 'Clubs',
     links: [{ label: 'For clubs', href: PAGE_PATHS.clubs }, SIGN_IN],
   },
-  { heading: 'Company', links: [{ label: 'Contact', href: PAGE_PATHS.contact }] },
+  {
+    heading: 'Company',
+    links: [{ label: 'Contact', href: PAGE_PATHS.contact }, SUPPORT_EMAIL_LINK],
+  },
   {
     heading: 'Legal',
     links: [
