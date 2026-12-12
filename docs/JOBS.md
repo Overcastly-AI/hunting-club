@@ -3,8 +3,9 @@
 The UI Director's jobs: what each person comes to do, where they start, the labelled controls that lead in, and how many clicks (taps in the app) it may take. **This table is the source of truth.** A new feature adds its job row here and its test in the same PR.
 
 - **Budget** is clicks to start / clicks to finish. A click is a press on a button, link, tab or menu item, or on the map; typing and choosing in a form (a text field, radio button or select) is input, not a click. "Start" is the clicks until the job's entry control or form is on screen; "finish" counts every click, the start's included, to the job done (or to the confirm step, for destructive and billing jobs). `W 1, P 2, A 2 / 4` gives each surface its own start.
-- **Surfaces:** W the web admin at 1280 x 800, P the web admin at 375 x 667, A the phone app. P01 and P02 are the public site at both widths.
+- **Surfaces:** W the web admin at 1280 x 800, P the web admin at 375 x 667, A the phone app. P01 and P02 are the public site at both widths; X01 covers the web admin and the public site at both widths, and the app.
 - **Tests:** the web end-to-end tests are in `e2e/` (Playwright, one spec per job, named after its ID); every app job has a row in the app's entry-point test (React Native Testing Library, within 2 taps of the landing tab). The tests read the budgets from this table (`parseJobs` in `packages/shared/src/jobs.ts`), and `packages/shared/src/__tests__/jobs.test.ts` checks that every test listed here exists.
+- **X jobs** are checks across every screen rather than one control: X01 (the rename to Overcastly, owner decision 2026-12-11) holds the former name to zero hits. Its app case renders each tab and the onboarding and permission words.
 - A job that does not pass yet keeps its row and has a `test.fixme` (web) or `it.failing` (app) naming the job and why.
 
 | ID | Role | Job | Start | Entry | Budget | Surfaces | API | Tests |
@@ -41,3 +42,4 @@ The UI Director's jobs: what each person comes to do, where they start, the labe
 | H08 | Any | Notifications: allow them and understand alerts | Club tab, or the first alert | "Notifications are off" row with its Settings link | 2 / 3 | A | — | [app](../app/src/navigation/__tests__/jobEntryPoints.test.tsx) |
 | P01 | Visitor | Join the beta list | Public site /download | The beta list form: inline errors, focus to the first error | — | W P | Site forms | [P01](../e2e/site/P01-join-beta-list.spec.ts) |
 | P02 | Visitor | Send a contact message | Public site /contact | The contact form: inline errors, focus to the first error | — | W P | Site forms | [P02](../e2e/site/P02-contact.spec.ts) |
+| X01 | Any | No "Hunt Club Mesh" visible anywhere: every screen, page, title, meta tag, Open Graph and JSON-LD says Overcastly | Any page or screen | — (nothing to click: checked on arrival) | 0 / 0 | W P A | — | [X01](../e2e/web/X01-no-former-name.spec.ts), [site](../e2e/site/X01-no-former-name.spec.ts), [app](../app/src/navigation/__tests__/jobEntryPoints.test.tsx) |

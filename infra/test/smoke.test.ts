@@ -1,4 +1,4 @@
-import { ADMIN_PATH, API_PATHS, BUILD_VERSION_URL, WEB_PAGE_PATHS } from '@huntclub/shared';
+import { ADMIN_PATH, API_PATHS, APP_NAME, BUILD_VERSION_URL, WEB_PAGE_PATHS } from '@huntclub/shared';
 import {
   JOIN_PAGE,
   NAV_LINKS,
@@ -35,7 +35,7 @@ const CLOUD = { ...cloudFor(dev), siteFormsUrl: FORMS };
 const FORMS_WAITLIST = `${FORMS}${SITE_FORM_PATHS.waitlist}`;
 /** The head the site's Shell writes, then one H1. */
 const HOME = [
-  '<!doctype html><head><title>Hunt Club Mesh</title>',
+  `<!doctype html><head><title>${APP_NAME}</title>`,
   '<meta name="description" content="Off-grid hunting.">',
   `<meta name="theme-color" content="${THEME_COLOR.dark}" media="(prefers-color-scheme: dark)">`,
   '<link rel="icon" href="/favicon.ico" sizes="48x48">',
@@ -43,7 +43,7 @@ const HOME = [
   `<meta property="og:image" content="${SITE}/og/home.png"/>`,
   '<script type="application/ld+json">{"@type":"SoftwareApplication"}</script>',
   '<script src="/assets/forward-abc.js"></script>',
-  '</head><body><h1>Hunt Club Mesh</h1></body>',
+  `</head><body><h1>${APP_NAME}</h1></body>`,
 ].join('');
 /** The admin's page (web/dist index.html under ADMIN_PATH). */
 const ADMIN = '<!doctype html><head><title>Club admin</title></head><div id="root"></div>';

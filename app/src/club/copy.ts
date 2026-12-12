@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import {
   ADMIN_PAGES,
   APP_LABELS,
@@ -133,6 +134,6 @@ export const clubCopy = {
     saveFailed: 'Could not save the club on this phone. Try again.',
     done: 'Done',
     notClub: `This QR code is for a hunting party. Scan it from ${partyCopy.entry.title} on the ${tabTitle('party')} tab to join the party.`,
-    badLink: 'This QR code is not a Hunt Club code.',
+    badLink: `This QR code isn’t a code for ${APP_NAME}.`,
   },
 };

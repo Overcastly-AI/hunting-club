@@ -2,7 +2,7 @@
   "name": "@huntclub/infra",
   "version": "0.0.0",
   "private": true,
-  "description": "AWS CDK code for Hunt Club Mesh (S3 + CloudFront web, Lambda Function URLs, EventBridge Scheduler). Code only: deploys are done by the owner's operator.",
+  "description": "AWS CDK code for Overcastly (S3 + CloudFront web, Lambda Function URLs, EventBridge Scheduler). Code only: deploys are done by the owner's operator.",
   "scripts": {
     "synth": "cdk synth --quiet",
     "typecheck": "tsc --noEmit",

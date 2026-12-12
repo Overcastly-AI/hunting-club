@@ -11,7 +11,7 @@ import {
   yourClubSees,
   zoneOccupiedLabel,
 } from '@huntclub/shared';
-import { URL_SCHEME } from '@huntclub/shared/app';
+import { APP_NAME, URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { act, render, screen } from '@testing-library/react-native';
 import { Linking, Text } from 'react-native';
@@ -819,7 +819,7 @@ describe('the Expo dev client on screen', () => {
 
   it('finds its menu (the runtime version, Go home) and its Tools button', () => {
     const menu = dump(
-      text('Hunt Club Mesh'),
+      text(APP_NAME),
       text('Runtime version: exposdk:58.0.0'),
       text('Go home'),
     );

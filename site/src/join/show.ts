@@ -8,7 +8,7 @@ export function joinStateOf(hash: string): JoinState {
 }
 
 /**
- * Shows the state for this invite, points "Open in Hunt Club Mesh" at the app link and
+ * Shows the state for this invite, points "Open in <app>" at the app link and
  * draws the QR code for a phone camera (main.ts runs it again whenever the fragment changes). Reads the URL only; never sends or logs it (the
  * fragment holds the radio channel key).
  */
