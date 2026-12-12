@@ -26,7 +26,25 @@ runs:
 
     # One ABI (x86_64, the emulator ABI) instead of all four: the native
     # C++ build dominates the job time, and one ABI proves the build works.
+    # Maven Central answers 429 Too Many Requests under load. Gradle retries 429 and 5xx, then
+    # disables the repository for the rest of the build, but by default gives up after 3 tries
+    # 1 s and 2 s apart. These internal Gradle properties (ErrorHandlingModuleComponentRepository)
+    # raise that to 6 tries from 2 s, doubling (about a minute). They go on the command line
+    # because prebuild regenerates android/. If the build still fails on a 429 or a disabled
+    # repository, it runs once more after 60 s; any other failure fails at once.
     - name: Assemble debug APK
       shell: bash
-      run: ./gradlew assembleDebug --no-daemon --build-cache -PreactNativeArchitectures=x86_64
+      run: |
+        set -o pipefail
+        log="$RUNNER_TEMP/gradle-assemble.log"
+        assemble() {
+          ./gradlew assembleDebug --no-daemon --build-cache -PreactNativeArchitectures=x86_64 \
+            -Dorg.gradle.internal.repository.max.tentatives=6 \
+            -Dorg.gradle.internal.repository.initial.backoff=2000 2>&1 | tee "$log"
+        }
+        if assemble; then exit 0; fi
+        if ! grep -qE 'Too Many Requests|is disabled due to earlier error' "$log"; then exit 1; fi
+        echo "::warning::Maven repository rate-limited or disabled; retrying the Gradle build once in 60 s"
+        sleep 60
+        assemble
       working-directory: app/android
