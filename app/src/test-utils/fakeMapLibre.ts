@@ -51,34 +51,34 @@ const drawChildren = ({ children, testID }: { children?: ReactNode; testID?: str
 const LIBRARY = require
   .resolve('@maplibre/maplibre-react-native/package.json')
   .replace(/package\.json$/, 'lib/commonjs/');
-const { useFrozenId } = jest.requireActual(`${LIBRARY}hooks/useFrozenId`) as {
+const { useFrozenId } = jest.requireActual<{
   useFrozenId: (id?: string) => string;
-};
-const { cloneReactChildrenWithProps } = jest.requireActual(`${LIBRARY}utils`) as {
+}>(`${LIBRARY}hooks/useFrozenId`);
+const { cloneReactChildrenWithProps } = jest.requireActual<{
   cloneReactChildrenWithProps: (children: ReactNode, props: Record<string, string>) => ReactNode;
-};
+}>(`${LIBRARY}utils`);
 /**
  * How MapLibre turns a layer's paint, layout and filter into what it hands the native map, in
  * JavaScript, as the layer draws (`Layer`): a property it doesn't know, or a value it can't pass
  * (null, undefined), throws there and stops the screen. The fake layer runs the same.
  */
-const { mergeStyleProps } = jest.requireActual(`${LIBRARY}utils/convertStyleSpec`) as {
+const { mergeStyleProps } = jest.requireActual<{
   mergeStyleProps: (paint?: unknown, layout?: unknown, style?: undefined) => unknown;
-};
-const { transformStyle } = jest.requireActual(`${LIBRARY}utils/StyleValue`) as {
+}>(`${LIBRARY}utils/convertStyleSpec`);
+const { transformStyle } = jest.requireActual<{
   transformStyle: (style: unknown) => unknown;
-};
-const { getNativeFilter } = jest.requireActual(`${LIBRARY}utils/getNativeFilter`) as {
+}>(`${LIBRARY}utils/StyleValue`);
+const { getNativeFilter } = jest.requireActual<{
   getNativeFilter: (filter: unknown) => unknown;
-};
+}>(`${LIBRARY}utils/getNativeFilter`);
 
 /**
  * The MapLibre style spec MapLibre React Native is built against (its own dependency, by path:
  * no new package), for tests that check the app's styles as the phone's map reads them.
  */
-export const mapLibreStyleSpec = jest.requireActual(
-  require.resolve('@maplibre/maplibre-gl-style-spec', { paths: [LIBRARY] }),
-) as typeof import('@maplibre/maplibre-gl-style-spec');
+export const mapLibreStyleSpec = jest.requireActual<
+  typeof import('@maplibre/maplibre-gl-style-spec')
+>(require.resolve('@maplibre/maplibre-gl-style-spec', { paths: [LIBRARY] }));
 
 /** A marker: its children, under the id MapLibre freezes. */
 const FakeMarker = ({ id, ...props }: { id?: string; children?: ReactNode; testID?: string }) => {

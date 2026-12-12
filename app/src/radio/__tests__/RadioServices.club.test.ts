@@ -15,8 +15,8 @@ import {
   AppMessageType,
   CheckInMode,
   LOCATION_SHARE_CODES,
-  Protobufs,
   generatePartyChannelSet,
+  PORT,
 } from '@huntclub/mesh';
 import type { Polygon } from '@huntclub/shared';
 import { collect, connectedMesh, seededRandom, tick } from '@huntclub/mesh/testing';
@@ -40,8 +40,6 @@ import {
   RadioServices,
   type RadioServicesOptions,
 } from '../RadioServices';
-
-const { Portnums } = Protobufs;
 
 // Simulated time: the radio writes' pacing (200 ms each) passes instantly.
 beforeEach(() => jest.useFakeTimers());
@@ -589,9 +587,7 @@ describe('Zone only (Location privacy)', () => {
     expect(sent).not.toHaveProperty('name');
     expect(s.checkIns.sharingLocation).toBe(false);
     await tick(10 * MINUTE_MS);
-    expect(air.log.filter((p) => Number(p.data.portnum) === Portnums.PortNum.POSITION_APP)).toEqual(
-      [],
-    );
+    expect(air.log.filter((p) => Number(p.data.portnum) === PORT.position)).toEqual([]);
   });
 
   it('on the move, the phone says a new zone once it has held for the dwell', async () => {

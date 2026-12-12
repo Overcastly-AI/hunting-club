@@ -42,6 +42,8 @@ export const SEND_PROBLEMS = [
 export type SendProblem = (typeof SEND_PROBLEMS)[number];
 
 const E = Mesh.Routing_Error;
+/** A routing code arrives as a plain number: compared as one. */
+const NO_CHANNEL: number = E.NO_CHANNEL;
 
 const ROUTING_PROBLEMS: Partial<Record<Mesh.Routing_Error, SendProblem>> = {
   [E.NO_ROUTE]: 'no-answer',
@@ -63,7 +65,7 @@ const ROUTING_PROBLEMS: Partial<Record<Mesh.Routing_Error, SendProblem>> = {
  * NO_CHANNEL means our radio has no such channel, not that the destination could not read it.
  */
 export function routingProblem(code: number, fromOurRadio = false): SendProblem {
-  if (fromOurRadio && code === E.NO_CHANNEL) return 'radio';
+  if (fromOurRadio && code === NO_CHANNEL) return 'radio';
   return ROUTING_PROBLEMS[code as Mesh.Routing_Error] ?? 'radio';
 }
 

@@ -154,7 +154,7 @@ describe('the club map', () => {
     expect(mapChrome.labels.text.size + 2 * mapChrome.labels.text.halo).toBeLessThanOrEqual(
       mapChrome.labels.maxHeight,
     );
-    const names = stands.map((s) => s.querySelector(slot('standLabel'))!.textContent!);
+    const names = stands.map((s) => s.querySelector(slot('standLabel'))!.textContent);
     expect(names[0]).toBe(WEST.name);
     expect(names[1]).toMatch(/^East Ridge .*…$/);
   });

@@ -104,7 +104,7 @@ export function EditorGround({
       />
       {edit && edit.kind !== 'stand' ? (
         <>
-          <DrawnShape state={edit.draw} onLight={layers.onLight} />
+          <DrawnShape state={edit.draw} />
           <CornerHandles
             state={edit.draw}
             frame={frame}

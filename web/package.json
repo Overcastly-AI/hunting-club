@@ -10,6 +10,7 @@
     "build:kit": "vite build --configLoader runner --mode kit --outDir dist-kit",
     "preview": "vite preview --configLoader runner",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "test": "vitest run --configLoader runner"
   },
   "dependencies": {

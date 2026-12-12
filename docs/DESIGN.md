@@ -256,3 +256,5 @@ The freshness ring with its label: "Creek Stand / Dale B., 2 min ago". It is the
   `makeUiStyles`, `uiText`; UI review 2026-12-03, MF4): the old `makeStyles`, `textStyles`,
   `radii` and `theme` exports are deleted from `app/src/theme` (makeUiStyles memoises per
   UiTheme itself), and `__tests__/no-hardcoded-colors.test.ts` keeps them out of all of `app/src`. The one tap minimum is `sizes.minTapTarget` (the web's `--ui-hit`).
+
+Related: [Art direction for brand and site artwork](ART_DIRECTION.md)

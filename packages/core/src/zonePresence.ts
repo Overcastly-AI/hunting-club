@@ -42,14 +42,14 @@ export class ZonePresenceSender {
   private readonly config: CoreConfig['zonePresence'];
   private readonly off: Unsubscribe;
   private readonly locate: ZonePresenceOptions['locate'];
-  private locateTimer: TimerHandle | undefined;
+  private locateTimer?: TimerHandle;
   /** The CheckIn our keep-alive counts from (a new one restarts it). */
   private checkInId: number | undefined;
   /** A new place the fixes have given, not said yet. */
   private candidate: { where: ZoneWhere; since: number; fixes: number } | null = null;
   private lastFixAt: number | undefined;
-  private dwellTimer: TimerHandle | undefined;
-  private keepAliveTimer: TimerHandle | undefined;
+  private dwellTimer?: TimerHandle;
+  private keepAliveTimer?: TimerHandle;
 
   constructor(ctx: CoreContext, opts: ZonePresenceOptions) {
     this.ctx = resolveContext(ctx);

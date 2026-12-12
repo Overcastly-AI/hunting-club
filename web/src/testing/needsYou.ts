@@ -11,7 +11,6 @@ export async function needsYou() {
     .queryAllByRole('listitem')
     .map((row) => ({
       text: row.querySelector(slot('needsYouText'))!.textContent,
-      to:
-        row.querySelector('a')?.getAttribute('href') ?? row.textContent!.match(/In the app$/)?.[0],
+      to: row.querySelector('a')?.getAttribute('href') ?? row.textContent.match(/In the app$/)?.[0],
     }));
 }

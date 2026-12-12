@@ -16,7 +16,7 @@ import {
   isEncodable,
   type HelpReply,
 } from '@huntclub/mesh';
-import { LOCATION_POLICIES } from '@huntclub/shared';
+import { LOCATION_POLICIES, promised } from '@huntclub/shared';
 import {
   checkInHeard,
   placementProblem,
@@ -329,13 +329,15 @@ export class MemorySafetyStore implements SafetyStore {
   saves = 0;
   constructor(private snapshot: SafetySnapshot | null = null) {}
 
-  async load(): Promise<SafetySnapshot | null> {
-    return this.snapshot && jsonCopy(this.snapshot);
+  load(): Promise<SafetySnapshot | null> {
+    return promised(() => this.snapshot && jsonCopy(this.snapshot));
   }
 
-  async save(snapshot: SafetySnapshot): Promise<void> {
-    this.saves++;
-    this.snapshot = jsonCopy(snapshot);
+  save(snapshot: SafetySnapshot): Promise<void> {
+    return promised(() => {
+      this.saves++;
+      this.snapshot = jsonCopy(snapshot);
+    });
   }
 }
 

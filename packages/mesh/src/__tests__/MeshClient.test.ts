@@ -1,5 +1,6 @@
 import { create, toBinary } from '@bufbuild/protobuf';
 import { Channel, Mesh, Portnums } from '../protobufs';
+import { PORT } from '../codec/ports';
 import { MeshClient, TEXT_SPACING_MARGIN_MS, WRITE_RETRY } from '../MeshClient';
 import { backoffDelay } from '../runtime';
 import { FIRMWARE_TEXT_RATE_LIMIT_MS } from '../firmware';
@@ -238,10 +239,10 @@ describe('two radios over the air', () => {
     );
     return {
       air,
-      aliceRadio: radios[0]!,
-      bobRadio: radios[1]!,
-      alice: clients[0]!,
-      bob: clients[1]!,
+      aliceRadio: radios[0],
+      bobRadio: radios[1],
+      alice: clients[0],
+      bob: clients[1],
     };
   }
 
@@ -990,7 +991,7 @@ describe('who is on the channel', () => {
     const h = alice.sendNodeInfo({ wantResponse: true });
     await tick(1000);
     await expect(h.result).resolves.toEqual({ status: 'sent' });
-    const replies = heard.filter((e) => e.portnum === Portnums.PortNum.NODEINFO_APP);
+    const replies = heard.filter((e) => e.portnum === PORT.nodeInfo);
     expect(replies.map((e) => e.from).sort()).toEqual([BOB, CAROL].sort());
     expect(alice.nodes.get(BOB)?.user?.longName).toBe('Bob');
   });

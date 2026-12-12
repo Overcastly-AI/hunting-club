@@ -146,7 +146,8 @@ function Pulse() {
       Animated.timing(progress, {
         toValue: 1,
         duration: PULSE_MS,
-        easing: Easing.out(Easing.ease),
+        // React Native types Easing's curves as methods: called through Easing, not passed bare.
+        easing: Easing.out((t) => Easing.ease(t)),
         useNativeDriver: true,
       }),
     );

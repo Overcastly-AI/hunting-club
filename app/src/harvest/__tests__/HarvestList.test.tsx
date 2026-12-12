@@ -11,7 +11,7 @@ import {
   type HarvestSetup,
 } from '../../test-utils/harvestFixtures';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
-import { HarvestList } from '../HarvestList';
+import { HarvestList, sharedWithLabel } from '../HarvestList';
 import { insertHarvest, listHarvests } from '../harvests';
 import { SHARE_FAILED, SHARE_HARVEST } from '../ShareHarvestSheet';
 
@@ -58,8 +58,8 @@ describe('My harvests: Share', () => {
     expect(tabs()).toEqual(['Party', 'Club']);
     await fireEvent.press(screen.getByRole('tab', { name: 'Club' }));
     await fireEvent.press(screen.getAllByRole('button', { name: SHARE_HARVEST }).at(-1)!);
-    expect(await screen.findByText('Shared with club')).toBeTruthy();
-    expect(screen.queryByText('Shared with party')).toBeNull();
+    expect(await screen.findByText(sharedWithLabel('club'))).toBeTruthy();
+    expect(screen.queryByText(sharedWithLabel('party'))).toBeNull();
     expect(s.sent.filter((m) => m.type === AppMessageType.HarvestShare)).toHaveLength(1);
     expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'club' });
     // Shared: no Share button any more.
@@ -69,7 +69,7 @@ describe('My harvests: Share', () => {
   it('says party when it went to the party', async () => {
     await show(harvestSetup());
     await shareWith('Party');
-    expect(await screen.findByText('Shared with party')).toBeTruthy();
+    expect(await screen.findByText(sharedWithLabel('party'))).toBeTruthy();
     expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'party' });
   });
 

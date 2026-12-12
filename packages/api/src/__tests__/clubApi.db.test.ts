@@ -94,7 +94,7 @@ async function call(
       headers: token ? { authorization: `Bearer ${token}` } : {},
     }),
   );
-  return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as any) : undefined };
+  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : undefined };
 }
 
 describe('authentication', () => {
@@ -298,7 +298,7 @@ describe('clubs and roster', () => {
 });
 
 describe('input rules on names and dates (refused on the way in, stored data still read)', () => {
-  const refused = (res: { status: number; body: any }, words: string) =>
+  const refused = (res: { status: number; body: unknown }, words: string) =>
     expect(res).toEqual({ status: 400, body: { error: { code: 'invalid', message: words } } });
 
   it('refuses a name with a line break or control character, never echoing it', async () => {
@@ -365,6 +365,19 @@ describe('input rules on names and dates (refused on the way in, stored data sti
       DATE_PROBLEMS.harvestAhead,
     );
     expect((await call('DELETE', harvest, { as: 'max' })).status).toBe(204);
+  });
+
+  it("saves a phone's harvest upload once under its own id, however often it is sent", async () => {
+    const harvests = `/clubs/${oak()}/harvests`;
+    const id = '0e7a5b3c-2d4f-4a6b-9c8d-0e1f2a3b4c5d';
+    const body = { id, species: 'Deer', harvestedAt: w.clock.inDays(0) };
+    const first = await call('POST', harvests, { as: 'max', body });
+    expect(first).toMatchObject({ status: 201, body: { id, userId: w.user('max') } });
+    const again = await call('POST', harvests, { as: 'max', body });
+    expect(again).toMatchObject({ status: 201, body: first.body });
+    const listed = (await call('GET', harvests, { as: 'ada' })).body as { id: string }[];
+    expect(listed.filter((h) => h.id === id)).toHaveLength(1);
+    expect((await call('DELETE', `${harvests}/${id}`, { as: 'max' })).status).toBe(204);
   });
 
   it('refuses an invite that stays valid longer than the longest offered', async () => {
@@ -1054,7 +1067,7 @@ describe('street address search (geocode)', () => {
         headers: as ? { authorization: `Bearer ${pool.accessToken(w.user(as))}` } : {},
       }),
     );
-    return { status: res.statusCode, headers: res.headers, body: JSON.parse(res.body) as any };
+    return { status: res.statusCode, headers: res.headers, body: JSON.parse(res.body) };
   };
 
   it("answers a club member with only each match's label and point, cached privately", async () => {

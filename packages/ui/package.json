@@ -15,6 +15,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "test": "vitest run",
     "theme": "node ../../scripts/run-ts.mjs scripts/theme.ts"
   },

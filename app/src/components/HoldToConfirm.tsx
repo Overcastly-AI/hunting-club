@@ -57,7 +57,8 @@ export function HoldToConfirm({
     Animated.timing(progress, {
       toValue: 1,
       duration: holdMs,
-      easing: Easing.linear,
+      // React Native types Easing's curves as methods: called through Easing, not passed bare.
+      easing: (t) => Easing.linear(t),
       useNativeDriver: false,
     }).start();
     timer.current = setTimeout(() => {

@@ -9,11 +9,11 @@ import { planBounds, VIEW_ZOOM } from '../map/plan';
 import { SAMPLE_LINES, SAMPLE_PLAN } from '../map/sampleProperty';
 import { TooltipProvider } from '@huntclub/ui/components/tooltip';
 import { EditPill } from '../map/MapPill';
-import { MAP_H, MAP_W, translateOf, usePointerEvents } from '../testing/mapPointer';
+import { MAP_H, MAP_W, translateOf, stubPointerEvents } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 import { liveGround } from '../testing/fakeGround';
 
-usePointerEvents();
+stubPointerEvents();
 
 const LABEL = 'Club';
 const ground = () => screen.getByRole('application', { name: new RegExp(`^${LABEL}`) });
@@ -239,11 +239,9 @@ describe('fitting the property for drawing', () => {
       map({ key: 'line', bounds: planBounds({ lines: SAMPLE_LINES, zones: [], stands: [] })! }),
     );
     // Where MapLibre draws the property line's corners.
-    const points = polygonRings(SAMPLE_LINES[0]!)[0]!.map((at) =>
-      liveGround()!.project(at as [number, number]),
-    );
-    const xs = points.map((p) => p[0]!);
-    const ys = points.map((p) => p[1]!);
+    const points = polygonRings(SAMPLE_LINES[0]!)[0]!.map((at) => liveGround()!.project(at));
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
     const bottom = height - (footer + FOOTER_ROW);
     // Inside the open map, and filling it on the side that binds (here its height).
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(DRAW_PADDING - 0.5);
@@ -253,7 +251,7 @@ describe('fitting the property for drawing', () => {
     const corners = points.slice(0, -1);
     for (const [i, a] of corners.entries())
       for (const b of corners.slice(i + 1))
-        expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+        expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(sizes.minTapTarget);
   });
 });
 

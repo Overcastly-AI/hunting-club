@@ -6,7 +6,6 @@ import {
   isWithinBudget,
   encodeAppMessage,
   WRITE_RETRY,
-  type MeshClient,
 } from '@huntclub/mesh';
 import { collect, createClient, failNextWrites, seededRandom, tick } from '@huntclub/mesh/testing';
 import { HelpRequester } from '../help';

@@ -10,6 +10,7 @@ import { AppMessageType, CheckInMode, SharedShapeKind, type AppMessage } from '.
 import { generatePartyChannelSet } from '../codec/channelUrl';
 import { inEditTransaction, planFromChannelSet } from '../provisioning';
 import { Admin, Config, Mesh, Portnums } from '../protobufs';
+import { PORT } from '../codec/ports';
 import { seededRandom } from '../testing/seededRandom';
 import {
   SIM_ENABLED,
@@ -246,7 +247,7 @@ suite('meshtasticd --sim', () => {
         const from = a().myNodeNum;
         const positions: string[] = [];
         const off = b().on('heard', (h) => {
-          if (h.from === from && h.portnum === Portnums.PortNum.POSITION_APP)
+          if (h.from === from && h.portnum === PORT.position)
             positions.push(`ch${h.channel}:${h.packetId.toString(16)}`);
         });
         // A position the radio could share: the phone's fix sent to its own radio only (firmware

@@ -75,7 +75,7 @@ describe('Settings at the app’s own 200 % Text size, the phone at 100 %', () =
       );
       expect(await screen.findByText('Text size')).toBeTruthy();
       expect(a11yProblems(view.container, { textFactor: factor })).toEqual([]);
-      view.unmount();
+      await view.unmount();
     }
   });
 });

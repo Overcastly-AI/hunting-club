@@ -41,7 +41,7 @@ export class StreamTransport implements Transport {
   private readonly reconnect: { initialMs: number; maxMs: number } | false;
   private readonly wake: boolean;
   private closedByUser = false;
-  private retryTimer: TimerHandle | undefined;
+  private retryTimer?: TimerHandle;
   private retryDelay: number;
   private offs: Unsubscribe[] = [];
 

@@ -372,7 +372,9 @@ describe('a table while it loads', () => {
         'true',
       );
       expect(container.querySelector('[data-shape="table"]')).toBeNull();
-      act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+      act(() => {
+        vi.advanceTimersByTime(SKELETON_DELAY_MS);
+      });
       expect(container.querySelector('[data-shape="table"]')).toBeTruthy();
       expect(screen.queryByRole('table')).toBeNull();
       expect(tabStops(container)).toEqual([]);
@@ -404,7 +406,9 @@ describe('the loading placeholder on a phone', () => {
     vi.useFakeTimers();
     try {
       const { container } = render(<Loading layout={layout} />);
-      act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+      act(() => {
+        vi.advanceTimersByTime(SKELETON_DELAY_MS);
+      });
       const root = container.querySelector<HTMLElement>('[data-slot="loading"]')!;
       // The placeholder's own boxes: a page's own frame in it (a Card, the header's place:
       // billingCards.tsx, PageHeaderShape) is the page's layout, measured in the browser at 375
@@ -445,7 +449,9 @@ describe('a run of placeholders', () => {
     vi.useFakeTimers();
     const SHAPES = '[data-slot="skeleton"]';
     const first = render(<Loading layout="table" heading />);
-    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    act(() => {
+      vi.advanceTimersByTime(SKELETON_DELAY_MS);
+    });
     expect(first.container.querySelector('[data-shape="heading"]')).toBeTruthy();
     first.unmount();
     // The page's data placeholder takes over straight from its code's: no blank frame between.
@@ -453,10 +459,14 @@ describe('a run of placeholders', () => {
     expect(next.container.querySelector(SHAPES)).toBeTruthy();
     next.unmount();
     // A later load (a quick one that may never need them) starts its own delay.
-    act(() => vi.advanceTimersByTime(RUN_GAP_MS + 1));
+    act(() => {
+      vi.advanceTimersByTime(RUN_GAP_MS + 1);
+    });
     const later = render(<Loading layout="table" />);
     expect(later.container.querySelector(SHAPES)).toBeNull();
-    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    act(() => {
+      vi.advanceTimersByTime(SKELETON_DELAY_MS);
+    });
     expect(later.container.querySelector(SHAPES)).toBeTruthy();
   });
 
@@ -465,7 +475,9 @@ describe('a run of placeholders', () => {
     (page) => {
       vi.useFakeTimers();
       const { container } = render(<Loading layout={page.skeleton} heading />);
-      act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+      act(() => {
+        vi.advanceTimersByTime(SKELETON_DELAY_MS);
+      });
       expect(container.querySelector('[data-slot="loading"]')!.getAttribute('data-layout')).toBe(
         page.skeleton,
       );

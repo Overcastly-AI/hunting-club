@@ -137,6 +137,7 @@ export function useAsync<T>(
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the caller's deps say when to load again; load, options and cached are new each render
   }, [...deps, key, attempt]);
   return { ...state, reload, change };
 }

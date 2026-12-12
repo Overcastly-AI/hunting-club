@@ -35,18 +35,18 @@ const expired = (alert: IncomingAlert, now: number) =>
   alert.kind !== 'help' && now - alert.heardAt >= ALERT_PIN_TTL_MS;
 
 export type AlertStore = {
-  getSnapshot(): readonly IncomingAlert[];
-  subscribe(listener: () => void): () => void;
+  getSnapshot: () => readonly IncomingAlert[];
+  subscribe: (listener: () => void) => () => void;
   /**
    * Adds an alert; a repeat of the same key keeps its `seen` state (or takes `seen: true`) and
    * updates the rest.
    */
-  add(alert: Omit<IncomingAlert, 'seen'> & { seen?: boolean }): void;
-  markSeen(key: string): void;
+  add: (alert: Omit<IncomingAlert, 'seen'> & { seen?: boolean }) => void;
+  markSeen: (key: string) => void;
   /** Takes alerts off (an Ask for a Hand ended or closed). */
-  retain(keep: (alert: IncomingAlert) => boolean): void;
+  retain: (keep: (alert: IncomingAlert) => boolean) => void;
   /** Drops overdue alerts older than the pin lifetime (an Ask for a Hand goes when it ends). */
-  expire(now: number): void;
+  expire: (now: number) => void;
 };
 
 export function createAlertStore(): AlertStore {

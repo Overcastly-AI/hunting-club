@@ -16,7 +16,8 @@
  * ids, port numbers, sizes and states.
  */
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
-import { Admin, Channel, Config, Mesh, ModuleConfig, Portnums } from './protobufs';
+import { Admin, Channel, Config, Mesh, Portnums } from './protobufs';
+import { PORT } from './codec/ports';
 import {
   BROADCAST_ADDR,
   PUBLIC_KEY_BYTES,
@@ -368,7 +369,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private _state: ClientState = 'disconnected';
   private linkUp = false;
   private configNonce = 0;
-  private handshakeTimer: TimerHandle | undefined;
+  private handshakeTimer?: TimerHandle;
   private subscriptions: Unsubscribe[] = [];
 
   private _myNodeNum = 0;
@@ -410,7 +411,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private openTxn: number | undefined;
   /** A commit was written: the radio is about to reboot. Cleared by the next config dump. */
   private rebootPending = false;
-  private rebootTimer: TimerHandle | undefined;
+  private rebootTimer?: TimerHandle;
   private settleWaiters: (() => void)[] = [];
   private settingsChain: Promise<unknown> = Promise.resolve();
   /** Our radio's owner as its last config dump gave it (our node record may run ahead). */
@@ -430,7 +431,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private linkLosses = 0;
   /** Writes in a row the link failed (reset by a write that went through, or a new link). */
   private writeFailures = 0;
-  private pumpTimer: TimerHandle | undefined;
+  private pumpTimer?: TimerHandle;
 
   constructor(opts: MeshClientOptions) {
     super();
@@ -973,7 +974,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     // Admin requests our radio took earlier, whose Routing reply never came (a commit drops the
     // link at once): the radio has them.
     for (const item of [...this.awaitingAck.values()]) {
-      if (item.portnum === Portnums.PortNum.ADMIN_APP && item.to === this._myNodeNum) {
+      if (item.portnum === PORT.admin && item.to === this._myNodeNum) {
         this.finish(item, { status: 'sent' });
       }
     }
@@ -1050,7 +1051,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         break;
       }
       case 'moduleConfig': {
-        const c = (v.value as ModuleConfig.ModuleConfig).payloadVariant;
+        const c = v.value.payloadVariant;
         if (c.case) this.moduleConfig[c.case] = c.value;
         break;
       }
@@ -1156,17 +1157,17 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     }
 
     switch (data.portnum as number) {
-      case Portnums.PortNum.ROUTING_APP:
+      case PORT.routing:
         this.handleRouting(p, data);
         break;
-      case Portnums.PortNum.TEXT_MESSAGE_APP:
+      case PORT.text:
         this.emit('text', {
           ...meta,
           text: decodeUtf8(data.payload),
           isDirect: p.to !== BROADCAST_ADDR && p.to === this._myNodeNum,
         });
         break;
-      case Portnums.PortNum.POSITION_APP: {
+      case PORT.position: {
         const position = safeDecode(Mesh.PositionSchema, data.payload);
         if (!position) return;
         this.updateNode(p.from, (n) => {
@@ -1183,7 +1184,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         this.emit('position', ev);
         break;
       }
-      case Portnums.PortNum.TELEMETRY_APP: {
+      case PORT.telemetry: {
         const metrics = decodeDeviceMetrics(data.payload);
         if (!metrics) return;
         // Our radio's own telemetry for the phone may come with from = 0.
@@ -1195,7 +1196,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         });
         break;
       }
-      case Portnums.PortNum.NODEINFO_APP: {
+      case PORT.nodeInfo: {
         const user = safeDecode(Mesh.UserSchema, data.payload);
         if (!user) break;
         this.updateNode(p.from, (n) => {
@@ -1207,7 +1208,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         });
         break;
       }
-      case Portnums.PortNum.TRACEROUTE_APP:
+      case PORT.traceroute:
         this.handleTraceroute(p, data);
         break;
       case HUNTCLUB_PORT: {
@@ -1326,7 +1327,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     this.awaitingQueueStatus.delete(item.id);
     if (item.timer !== undefined) this.timers.clearTimeout(item.timer);
     item.timer = undefined;
-    if (item.portnum === Portnums.PortNum.ADMIN_APP && item.to === this._myNodeNum) {
+    if (item.portnum === PORT.admin && item.to === this._myNodeNum) {
       this.finish(item, { status: 'sent' });
     } else {
       this.onAccepted(item);
@@ -1393,10 +1394,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     // Firmware drops a text sent too soon after the last one: let other packets
     // go first, and hold texts (in order) until the window has passed.
     const textWait = this.lastTextWriteAt + this.textSpacingMs - this.now();
-    const index =
-      textWait > 0
-        ? this.queue.findIndex((i) => i.portnum !== Portnums.PortNum.TEXT_MESSAGE_APP)
-        : 0;
+    const index = textWait > 0 ? this.queue.findIndex((i) => i.portnum !== PORT.text) : 0;
     const wait = Math.max(this.lastWriteAt + this.pacingMs - this.now(), index < 0 ? textWait : 0);
     if (wait > 0) {
       this.pumpTimer = this.timers.setTimeout(() => {
@@ -1421,7 +1419,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     const losses = this.linkLosses;
     this.lastWriteAt = this.now();
     const textBefore = this.lastTextWriteAt;
-    if (item.portnum === Portnums.PortNum.TEXT_MESSAGE_APP) this.lastTextWriteAt = this.lastWriteAt;
+    if (item.portnum === PORT.text) this.lastTextWriteAt = this.lastWriteAt;
     this.awaitingQueueStatus.set(item.id, item);
     this.log('tx.write', { id: item.id, portnum: item.portnum });
     this.transport.write(item.bytes).then(
@@ -1485,7 +1483,7 @@ const withCurrent = (plan: ProvisioningPlan, current: CurrentRadioConfig): Provi
 
 function safeDecode<T extends Parameters<typeof fromBinary>[0]>(schema: T, bytes: Uint8Array) {
   try {
-    return fromBinary(schema, bytes) as ReturnType<typeof fromBinary<T>>;
+    return fromBinary<T>(schema, bytes);
   } catch {
     return undefined;
   }
