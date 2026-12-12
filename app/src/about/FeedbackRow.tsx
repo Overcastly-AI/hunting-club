@@ -1,5 +1,5 @@
 import { APP_LABELS } from '@huntclub/shared';
-import { SUPPORT_EMAIL } from '@huntclub/shared/app';
+import { FEEDBACK_EMAIL } from '@huntclub/shared/app';
 import { Copy, Mail } from 'lucide-react-native';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -12,7 +12,7 @@ import { openFeedbackMail } from './feedback';
 /** Every word of Send feedback, in one place. */
 export const feedbackCopy = {
   title: APP_LABELS.sendFeedback,
-  detail: `Email ${SUPPORT_EMAIL}`,
+  detail: `Email ${FEEDBACK_EMAIL.to}`,
   noMail: {
     title: 'No mail app on this phone',
     description: 'Copy our address and write to us from any mail app or computer.',
@@ -25,8 +25,8 @@ export const feedbackCopy = {
 
 /**
  * Club tab → About → Send feedback, for every hunter (no account, no network): a new email to us
- * in the phone's mail app, its subject naming the app and the build (./feedback). With no mail
- * app, a sheet offers the address to copy and says once it is copied.
+ * in the phone's mail app, its subject and body template naming the app, version and build
+ * (./feedback). With no mail app, a sheet offers the address to copy and says once it is copied.
  */
 export function FeedbackRow() {
   const [noMail, setNoMail] = useState(false);
@@ -65,13 +65,13 @@ function NoMailSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
           variant="default"
           icon={Copy}
           label={words.copy}
-          onPress={() => void copyText(SUPPORT_EMAIL).then(setCopied)}
+          onPress={() => void copyText(FEEDBACK_EMAIL.to).then(setCopied)}
         />
       }
     >
       <View style={styles.body}>
         <Text selectable style={styles.address}>
-          {SUPPORT_EMAIL}
+          {FEEDBACK_EMAIL.to}
         </Text>
         {copied === null ? null : (
           <Alert variant={copied ? 'success' : 'warning'} live>

@@ -1,8 +1,9 @@
-// Send feedback (Club tab → About), on iOS and Android alike, for a hunter with no account: a new
-// email to SUPPORT_EMAIL in the phone's mail app, its subject the app's name and this build; no
-// mail app, the address to copy with a confirmation; never a network call.
+// Send feedback (Club tab → About), on iOS and Android alike, for free and club hunters with no
+// account needed: a new email to FEEDBACK_EMAIL.to in the phone's mail app, its subject the app's
+// name and this build, its body the template with this version and build; no mail app, the
+// address to copy with a confirmation; never a network request.
 import { APP_LABELS } from '@huntclub/shared';
-import { APP_NAME, FORMER_APP_NAME, SUPPORT_EMAIL } from '@huntclub/shared/app';
+import { APP_NAME, FEEDBACK_EMAIL, FORMER_APP_NAME } from '@huntclub/shared/app';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
@@ -12,7 +13,8 @@ import { hitHeight } from '../../test-utils/a11yAudit';
 import { asPhone } from '../../test-utils/platform';
 import { sizes } from '../../theme';
 import { AboutSection } from '../AboutSection';
-import { feedbackMailUrl, feedbackSubject } from '../feedback';
+import { appBuild } from '../../crash/sentry';
+import { feedbackMailUrl } from '../feedback';
 import { feedbackCopy } from '../FeedbackRow';
 import { MAIL_SCHEME } from '../mailScheme';
 
@@ -55,24 +57,30 @@ async function sendFeedback() {
   await fireEvent.press(row);
 }
 
-it('names the app and this build in the subject, never the former name', () => {
-  expect(feedbackSubject()).toBe(`${APP_NAME} feedback (build ${BUILD})`);
-  expect(feedbackSubject()).not.toContain(FORMER_APP_NAME);
-  expect(feedbackMailUrl()).toBe(
-    `${MAIL_SCHEME}:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} feedback (build ${BUILD})`)}`,
-  );
+it('names the app and this build in the subject, the version and build in the body, never the former name', () => {
+  const { version } = appBuild();
+  const url = new URL(feedbackMailUrl());
+  const subject = url.searchParams.get('subject');
+  const body = url.searchParams.get('body');
+  expect(subject).toBe(`${APP_NAME} feedback (build ${BUILD})`);
+  expect(body).toBe(FEEDBACK_EMAIL.body({ version, build: BUILD }));
+  expect(body).toContain('What happened?');
+  expect(body).toContain('What did you expect to happen?');
+  expect(body).toContain(`${APP_NAME} ${version} (build ${BUILD})`);
+  for (const words of [subject, body]) expect(words).not.toContain(FORMER_APP_NAME);
   expect(APP_LABELS.sendFeedback).toBe(feedbackCopy.title);
 });
 
 it.each(PLATFORMS)('%s: opens a new email to us in the mail app', async (os) => {
   asPhone(os);
   await sendFeedback();
-  expect(canOpen).toHaveBeenCalledWith(feedbackMailUrl(BUILD));
+  expect(canOpen).toHaveBeenCalledWith(feedbackMailUrl());
   expect(openURL).toHaveBeenCalledTimes(1);
   const url = new URL(openURL.mock.calls[0]![0]);
   expect(url.protocol).toBe(`${MAIL_SCHEME}:`);
-  expect(url.pathname).toBe(SUPPORT_EMAIL);
-  expect(url.searchParams.get('subject')).toBe(`${APP_NAME} feedback (build ${BUILD})`);
+  expect(url.pathname).toBe(FEEDBACK_EMAIL.to);
+  expect(url.searchParams.get('subject')).toBe(FEEDBACK_EMAIL.subject(BUILD));
+  expect(url.searchParams.get('body')).toContain(`(build ${BUILD})`);
   expect(screen.queryByText(feedbackCopy.noMail.title)).toBeNull();
 });
 
@@ -84,12 +92,12 @@ it.each(PLATFORMS)(
     await sendFeedback();
     expect(openURL).not.toHaveBeenCalled();
     expect(await screen.findByText(feedbackCopy.noMail.title)).toBeVisible();
-    expect(screen.getByText(SUPPORT_EMAIL)).toBeVisible();
+    expect(screen.getByText(FEEDBACK_EMAIL.to)).toBeVisible();
     expect(screen.queryByText(feedbackCopy.noMail.copied)).toBeNull();
     const copy = screen.getByRole('button', { name: feedbackCopy.noMail.copy });
     expect(hitHeight(copy)).toBeGreaterThanOrEqual(sizes.minTapTarget);
     await fireEvent.press(copy);
-    expect(setString).toHaveBeenCalledWith(SUPPORT_EMAIL);
+    expect(setString).toHaveBeenCalledWith(FEEDBACK_EMAIL.to);
     expect(await screen.findByText(feedbackCopy.noMail.copied)).toBeVisible();
   },
 );
@@ -108,5 +116,5 @@ it.each(PLATFORMS)('%s: where the phone cannot copy, says to write it down', asy
   await sendFeedback();
   await fireEvent.press(await screen.findByRole('button', { name: feedbackCopy.noMail.copy }));
   expect(await screen.findByText(feedbackCopy.noMail.cannotCopy)).toBeVisible();
-  expect(screen.getByText(SUPPORT_EMAIL)).toBeVisible();
+  expect(screen.getByText(FEEDBACK_EMAIL.to)).toBeVisible();
 });
