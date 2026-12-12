@@ -3,15 +3,14 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import {
-  Crosshair,
   Globe,
   KeyRound,
   LogIn,
   LogOut,
   Map as MapIcon,
-  MapPinned,
   Radio,
   RefreshCw,
+  Settings,
   ShieldCheck,
   Tablet,
   UserPlus,
@@ -23,32 +22,28 @@ import { makeUiStyles, spacing, uiText } from '../theme';
 import { useClub, useClubMapBehind, useClubMapPacks, usePropertySelection } from './ClubProvider';
 import { clubCopy } from './copy';
 import {
-  LOCATION_POLICIES,
+  CLUB_SETTINGS,
   RESET_CLUB_KEY,
   formatBytes,
   hasClubFeatures,
   propertyLabel,
-  type LocationPolicy,
 } from '@huntclub/shared';
 import { adminToolsOpen, entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
 import { ResetClubKeySheet } from './ResetClubKeySheet';
+import { LocationSharing } from './LocationSharing';
 import { boardCopy } from '../board/copy';
-import { BOARD_ROUTE, CLUB_MAP_ROUTE, MEMBERS_ROUTE, SIGN_IN_ROUTE } from './routes';
+import {
+  BOARD_ROUTE,
+  CLUB_DETAILS_ROUTE,
+  CLUB_MAP_ROUTE,
+  MEMBERS_ROUTE,
+  SIGN_IN_ROUTE,
+} from './routes';
 import type { LocalClub, PlanProperty } from './store';
 import type { InviteRefusal } from './sync';
-import {
-  Alert,
-  Badge,
-  ListGroup,
-  ListGroupBody,
-  ListRow,
-  ListRowIcon,
-  RadioGroup,
-  RadioGroupItem,
-  Switch,
-} from '../ui';
+import { Alert, Badge, ListGroup, ListRow, ListRowIcon } from '../ui';
 import { openWebAdmin } from './webAdmin';
 
 const copy = clubCopy.section;
@@ -163,7 +158,8 @@ type ClubOnRadio = 'on' | 'needsCode' | 'off';
  * one club, whether the radio hunts with it (or a row to make it so); Members for
  * everyone once the club has synced, and for a signed-in admin Invite hunters and Web admin (both open the club admin in
  * the browser: the Club QR code, billing and map packs are made there), Edit club map, Clubhouse
- * board (Board mode) and Reset club key (ResetClubKeySheet).
+ * board (Board mode) and Reset club key (ResetClubKeySheet). A signed-in admin's first row is
+ * Edit club (ClubDetailsScreen).
  */
 function ClubEntry({
   club,
@@ -210,6 +206,22 @@ function ClubEntry({
         </View>
         {synced && featuresOn ? <Text style={styles.status}>{copy.featuresOpen}</Text> : null}
       </View>
+      {/* Its own settings first, so an admin finds them in two taps (UI Director, 2026-12-11). */}
+      {admin ? (
+        <ListGroup>
+          <ListRow
+            key="editClub"
+            leading={<ListRowIcon icon={Settings} />}
+            title={CLUB_SETTINGS.open}
+            detail={CLUB_SETTINGS.openHint}
+            chevron
+            accessibilityLabel={`${CLUB_SETTINGS.open}. ${CLUB_SETTINGS.openHint}`}
+            onPress={() =>
+              router.push({ pathname: CLUB_DETAILS_ROUTE, params: { clubId: club.id } })
+            }
+          />
+        </ListGroup>
+      ) : null}
       {club.pendingInvite ? <PendingInvite signedIn={signedIn} refusal={refusal} /> : null}
       {offRoster ? <Alert variant="info">{copy.notOnRoster}</Alert> : null}
       {radio === 'needsCode' ? <Alert variant="warning">{copy.clubCodeNeeded}</Alert> : null}
@@ -354,91 +366,6 @@ function ClubProperties({ club, onRadio }: { club: LocalClub; onRadio: boolean }
         );
       })}
     </ListGroup>
-  );
-}
-
-const locationCopy = clubCopy.location;
-
-/**
- * Location sharing: the club's policy (Exact location or Zone only). A signed-in admin picks it
- * (needs signal; Zone only waits until every member's app knows it); a member reads it. Under
- * Zone only, every hunter has their own Show my exact location (on this phone, works offline).
- */
-function LocationSharing({ club, admin }: { club: LocalClub; admin: boolean }) {
-  const { setLocationPolicy, setShowExact } = useClub();
-  const [saving, setSaving] = useState<LocationPolicy | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  // Just switched to Zone only: Reset club key is recommended, so codes from before stop working.
-  const [askReset, setAskReset] = useState(false);
-  const policy = saving ?? club.locationPolicy;
-  const choose = async (next: LocationPolicy) => {
-    if (next === club.locationPolicy || saving) return;
-    setSaving(next);
-    setProblem(null);
-    try {
-      const outcome = await setLocationPolicy(club.id, next);
-      if (outcome.status === 'refused') setProblem(outcome.reason);
-      if (outcome.status === 'offline') setProblem(locationCopy.offline);
-      if (outcome.status === 'saved' && next === 'zone') setAskReset(true);
-    } finally {
-      setSaving(null);
-    }
-  };
-  return (
-    <>
-      <ListGroup title={locationCopy.title}>
-        {admin ? (
-          <ListGroupBody>
-            <RadioGroup value={policy} onValueChange={(next) => void choose(next)}>
-              {LOCATION_POLICIES.map((option) => (
-                <RadioGroupItem
-                  key={option}
-                  value={option}
-                  icon={option === 'exact' ? Crosshair : MapPinned}
-                  label={locationCopy.labels[option]}
-                  detail={saving === option ? locationCopy.saving : locationCopy.hints[option]}
-                  disabled={saving !== null}
-                />
-              ))}
-            </RadioGroup>
-          </ListGroupBody>
-        ) : (
-          <ListRow
-            key="policy"
-            leading={<ListRowIcon icon={club.locationPolicy === 'exact' ? Crosshair : MapPinned} />}
-            title={locationCopy.labels[club.locationPolicy]}
-            detail={`${locationCopy.hints[club.locationPolicy]} ${locationCopy.setByAdmin}`}
-          />
-        )}
-        {club.locationPolicy === 'zone' ? (
-          <ListRow
-            key="showExact"
-            title={locationCopy.showExact}
-            detail={locationCopy.showExactHint}
-            action={
-              <Switch
-                checked={club.showExact}
-                onCheckedChange={(on) => void setShowExact(club.id, on)}
-                accessibilityLabel={locationCopy.showExact}
-              />
-            }
-          />
-        ) : null}
-      </ListGroup>
-      {problem ? (
-        <Alert variant="warning" live>
-          {problem}
-        </Alert>
-      ) : null}
-      {admin ? (
-        <ResetClubKeySheet
-          clubId={club.id}
-          ask="zoneOnly"
-          visible={askReset}
-          onClose={() => setAskReset(false)}
-        />
-      ) : null}
-    </>
   );
 }
 

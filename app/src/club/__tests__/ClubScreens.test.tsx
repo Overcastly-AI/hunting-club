@@ -1,6 +1,8 @@
 // Club mode on the Club tab and the join screen, on an in-memory database and a
 // fake club API (no network, no native modules).
 import {
+  CLUB_DETAILS_PROBLEMS,
+  CLUB_SETTINGS,
   ClubApiRequestError,
   LOCATION_POLICY_LABELS,
   LOCATION_POLICY_SET_BY_ADMIN,
@@ -29,6 +31,7 @@ import { uiThemes } from '@huntclub/design';
 import { router } from 'expo-router';
 
 import { boardCopy } from '../../board/copy';
+import { ClubDetailsScreen } from '../ClubDetailsScreen';
 import { ClubSection } from '../ClubSection';
 import { useClub } from '../ClubProvider';
 import { useClubEntitlement } from '../entitlement';
@@ -41,7 +44,7 @@ import { queueStand } from '../edits';
 import { queueNameSync } from '../nameSync';
 import { loadOutbox } from '../outbox';
 import { loadRefusedEdits, NOT_KEPT, recordRefusal, REFUSAL_DISMISS } from '../refusals';
-import { SIGN_IN_ROUTE } from '../routes';
+import { CLUB_DETAILS_ROUTE, SIGN_IN_ROUTE } from '../routes';
 import { loadAdminClubKeys, loadClubs, saveRadioClubId } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
@@ -134,6 +137,8 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
     expect(screen.queryByText(clubCopy.section.signIn)).toBeNull();
     await screen.findByText(clubCopy.section.memberCount(1));
     expect(accountRows()).toEqual([
+      // Edit club first, under the club's header (UI Director, 2026-12-11).
+      `${CLUB_SETTINGS.open}. ${CLUB_SETTINGS.openHint}`,
       `${clubCopy.section.members}. ${clubCopy.section.memberCount(1)}`,
       `${clubCopy.section.invite}. ${clubCopy.section.inviteHint}`,
       `${clubCopy.section.webAdmin}. ${clubCopy.section.webAdminHint}`,
@@ -737,5 +742,88 @@ describe('Reset club key (admins)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: RESET_CLUB_KEY.confirm }));
     expect(await screen.findByText(RESET_CLUB_KEY.failed)).toBeTruthy();
     expect(screen.getByRole('button', { name: RESET_CLUB_KEY.confirm })).toBeTruthy();
+  });
+});
+
+describe('Edit club (UI Director, 2026-12-11)', () => {
+  const PAID = '2027-02-01T00:00:00.000Z';
+  const words = CLUB_SETTINGS.details;
+  const editRow = `${CLUB_SETTINGS.open}. ${CLUB_SETTINGS.openHint}`;
+  async function open(api: ReturnType<typeof fakeClubApi>) {
+    const view = await setup({
+      session: fakeSession(true),
+      api,
+      secrets: memorySecureStorage(),
+      random: seededRandom(13),
+    });
+    await render(view.wrap(<ClubSection now={() => NOW} />));
+    await screen.findByRole('header', { name: 'Oak Ridge' });
+    return view;
+  }
+
+  it('is the first row under the club header for an admin, and opens Club details', async () => {
+    await open(fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID }));
+    const [first] = screen.getAllByRole('button');
+    expect(first?.props.accessibilityLabel).toBe(editRow);
+    await fireEvent.press(first!);
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: CLUB_DETAILS_ROUTE,
+      params: { clubId: CLUB_ID },
+    });
+  });
+
+  it('is not offered to a member', async () => {
+    await open(fakeClubApi({ onRoster: true, featuresUntil: PAID }));
+    expect(screen.queryByRole('button', { name: editRow })).toBeNull();
+    expect(screen.queryByText(CLUB_SETTINGS.open)).toBeNull();
+  });
+
+  /** The Club details screen for CLUB_ID on a synced phone; `done` is called after a save. */
+  async function details(api: ReturnType<typeof fakeClubApi>) {
+    const view = await setup({
+      session: fakeSession(true),
+      api,
+      secrets: memorySecureStorage(),
+      random: seededRandom(14),
+    });
+    const done = jest.fn();
+    await syncClub(view.db, api, CLUB_ID, NOW);
+    await render(view.wrap(<ClubDetailsScreen clubId={CLUB_ID} onDone={done} />));
+    const name = await screen.findByDisplayValue('Oak Ridge');
+    return { ...view, done, name };
+  }
+  const save = () => fireEvent.press(screen.getByRole('button', { name: words.save }));
+
+  it('shows the name, radio region, overdue alert and Location sharing', async () => {
+    await details(fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID }));
+    for (const label of [words.name, words.region, words.overdue])
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    expect(
+      screen.getByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
+    ).toBeTruthy();
+  });
+
+  it('checks by the shared rules and saves nothing until they pass', async () => {
+    const { db, name, done } = await details(
+      fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID }),
+    );
+    await fireEvent.changeText(name, '  ');
+    await fireEvent.changeText(screen.getByDisplayValue('30'), '9999');
+    await save();
+    expect(await screen.findByText(CLUB_DETAILS_PROBLEMS.name)).toBeTruthy();
+    expect(screen.getByText(CLUB_DETAILS_PROBLEMS.overdueGraceMinutes)).toBeTruthy();
+    expect(await loadOutbox(db, ['club'])).toEqual([]);
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it('with no signal saves on the phone at once and queues the change for the next sync', async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    const { db, name, done } = await details(api);
+    api.updateClub.mockRejectedValue(new ClubApiRequestError('network', 0));
+    await fireEvent.changeText(name, 'Oak Ridge North');
+    await save();
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect((await loadOutbox(db, ['club'])).map((row) => row.key)).toEqual([`club:${CLUB_ID}`]);
+    expect((await loadClubs(db))[0]?.name).toBe('Oak Ridge North');
   });
 });

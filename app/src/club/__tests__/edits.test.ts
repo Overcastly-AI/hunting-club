@@ -24,6 +24,7 @@ import {
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
   isQueued,
+  queueClubDetails,
   queueZone,
   queueZoneDelete,
   queueProperty,
@@ -36,7 +37,7 @@ import {
 } from '../edits';
 import { loadOutbox, putInOutbox } from '../outbox';
 import { dismissRefusedEdit, loadRefusedEdits, NOT_KEPT, refusalNotice } from '../refusals';
-import { loadClubZones, loadClubPlan, loadClubStands } from '../store';
+import { loadClubs, loadClubZones, loadClubPlan, loadClubStands } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -56,6 +57,42 @@ async function adminPhone(cloud = fakeClubApi({ admin: true })) {
   await syncClub(db, cloud, CLUB_ID, NOW);
   return db;
 }
+
+describe('club details (Edit club, UI Director 2026-12-11)', () => {
+  const DETAILS = { name: 'Oak Ridge North', region: 'EU_868', overdueGraceMinutes: 45 };
+
+  it('saves offline on the phone at once and queues it; a download keeps it; sent with signal', async () => {
+    const api = fakeClubApi({ admin: true });
+    const db = await adminPhone(api);
+    const key = await queueClubDetails(db, CLUB_ID, DETAILS, NOW);
+    expect(key).toBe(`club:${CLUB_ID}`);
+    expect((await loadOutbox(db, ['club'])).map((row) => row.key)).toEqual([key]);
+    const saved = { name: DETAILS.name, region: DETAILS.region, graceMinutes: 45 };
+    expect((await loadClubs(db))[0]).toMatchObject(saved);
+    // No signal: still queued, still on the phone.
+    expect(
+      await sendQueuedEdits(db, fakeClubApi({ admin: true, offline: true }), NOW),
+    ).toMatchObject({ failed: 1 });
+    expect(await isQueued(db, key)).toBe(true);
+    // A download (the cloud still has the old name) keeps the edit on the phone until sent.
+    await syncClub(db, api, CLUB_ID, NOW);
+    await reapplyQueuedEdits(db, NOW);
+    expect((await loadClubs(db))[0]).toMatchObject(saved);
+    // Signal: sent once, out of the outbox, and the cloud has the new name.
+    await sendQueuedEdits(db, api, NOW);
+    expect(api.updateClub).toHaveBeenCalledWith(CLUB_ID, DETAILS);
+    expect(await isQueued(db, key)).toBe(false);
+    await syncClub(db, api, CLUB_ID, NOW);
+    expect((await loadClubs(db))[0]).toMatchObject(saved);
+  });
+
+  it('drops club details the club API refuses (no longer an admin)', async () => {
+    const db = await adminPhone();
+    const key = await queueClubDetails(db, CLUB_ID, DETAILS, NOW);
+    expect(await sendQueuedEdits(db, fakeClubApi(), NOW)).toMatchObject({ failed: 0, refused: 1 });
+    expect(await isQueued(db, key)).toBe(false);
+  });
+});
 
 describe('properties', () => {
   const HOME = { name: 'Home Farm', boundary: LINE };

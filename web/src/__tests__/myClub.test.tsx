@@ -1,13 +1,8 @@
 import {
-  APP_FEATURE_LEVEL,
   BASEMAPS,
+  CLUB_SETTINGS,
   DAY_MS,
-  LOCATION_POLICY_LABELS,
-  LOCATION_POLICY_SET_BY_ADMIN,
-  RESET_CLUB_KEY,
-  ZONE_ONLY_RESET_PROMPT,
-  zoneOnlyWaitsFor,
-  ZONE_ONLY_WAITING_TITLE,
+  LOCATION_SHARING_TITLE,
   MAP_TILE_ORIGINS,
   READOUT_LABELS,
   type MapPack,
@@ -264,124 +259,23 @@ describe('My club', () => {
   });
 });
 
-describe('Location sharing (Milestone 17)', () => {
-  const zoneChoice = () =>
-    screen.findByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) });
-
-  it("waits for Zone only until every member's app knows it, naming who from the roster", async () => {
-    const data = sampleData();
-    data.members = data.members.map((m, i) =>
-      i === 0 ? { ...m, appLevel: APP_FEATURE_LEVEL } : m,
-    );
-    await renderSignedIn(data);
-    fireEvent.click(await zoneChoice());
-    const words = await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz']));
-    expect(data.club?.locationPolicy ?? 'exact').toBe('exact');
-    // Information, not an error (UI review 2026-12-08): a neutral status with its heading,
-    // never the red alert of a failure.
-    const notice = words.closest('[data-slot="alert"]')!;
-    expect(notice.getAttribute('role')).toBe('status');
-    expect(within(notice as HTMLElement).getByText(ZONE_ONLY_WAITING_TITLE)).toBeTruthy();
-    expect(notice.className).not.toMatch(/destructive/);
-    expect(screen.queryByRole('alert')).toBeNull();
+describe('the club header (UI Director, 2026-12-11)', () => {
+  it("opens Club settings from Edit club, and keeps the club's settings off the panel", async () => {
+    await renderSignedIn(sampleData());
+    const edit = await screen.findByRole('link', { name: CLUB_SETTINGS.open });
+    expect(edit.getAttribute('href')).toBe('#/settings');
+    // Location sharing and Club QR codes moved to Club settings: one place, not two.
+    expect(screen.queryByRole('heading', { name: LOCATION_SHARING_TITLE })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Club QR codes' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Zone only/ })).toBeNull();
   });
 
-  it('calls the admin reading it "you", never by their own name (UI review 2026-12-09)', async () => {
-    const data = sampleData();
-    const me = data.members[0]!;
-    await renderSignedIn(data);
-    fireEvent.click(await zoneChoice());
-    const words = await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz'], true));
-    expect(words.textContent).toMatch(/Waiting for you, Ruth Keller and Sam Ortiz:/);
-    expect(words.textContent).not.toContain(me.displayName);
-  });
-
-  it('an admin sets Zone only once every member is up to date', async () => {
-    const data = sampleData();
-    data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
-    await renderSignedIn(data);
-    fireEvent.click(await zoneChoice());
-    await waitFor(() => expect(data.club?.locationPolicy).toBe('zone'));
-    await waitFor(async () =>
-      expect((await zoneChoice()).getAttribute('aria-checked')).toBe('true'),
-    );
-  });
-
-  it('recommends resetting the club key after the switch; Not now keeps the key', async () => {
-    const data = sampleData();
-    data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
-    await renderSignedIn(data);
-    fireEvent.click(await zoneChoice());
-    const prompt = await screen.findByRole('alertdialog', { name: ZONE_ONLY_RESET_PROMPT.title });
-    expect(data.club?.locationPolicy).toBe('zone');
-    expect(within(prompt).getByText(ZONE_ONLY_RESET_PROMPT.body)).toBeTruthy();
-    fireEvent.click(within(prompt).getByRole('button', { name: ZONE_ONLY_RESET_PROMPT.later }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(data.keyVersion ?? 1).toBe(1);
-  });
-
-  it('Reset key now from the Zone only prompt resets the club key', async () => {
-    const data = sampleData();
-    data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
-    await renderSignedIn(data);
-    fireEvent.click(await zoneChoice());
-    const prompt = await screen.findByRole('alertdialog', { name: ZONE_ONLY_RESET_PROMPT.title });
-    fireEvent.click(within(prompt).getByRole('button', { name: ZONE_ONLY_RESET_PROMPT.reset }));
-    await waitFor(() => expect(data.keyVersion).toBe(2));
-    expect(await screen.findByText(RESET_CLUB_KEY.done)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  });
-
-  it('a member reads the policy and cannot change it', async () => {
+  it('offers no Edit club to a member', async () => {
     const data = sampleData();
     data.members[0] = { ...data.members[0]!, role: 'member' };
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data);
-    expect(await screen.findByText(new RegExp(LOCATION_POLICY_SET_BY_ADMIN))).toBeTruthy();
-    expect(
-      screen.queryByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
-    ).toBeNull();
-    // Nor is the club key theirs to reset.
-    expect(screen.queryByRole('button', { name: RESET_CLUB_KEY.action })).toBeNull();
-  });
-});
-
-describe('Reset club key', () => {
-  const openReset = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: RESET_CLUB_KEY.action }));
-    return screen.findByRole('alertdialog', { name: RESET_CLUB_KEY.title });
-  };
-
-  it('says plainly what a reset means before it resets, and Keep the key changes nothing', async () => {
-    const data = sampleData();
-    await renderSignedIn(data);
-    const dialog = await openReset();
-    for (const effect of RESET_CLUB_KEY.effects)
-      expect(within(dialog).getByText(effect)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: RESET_CLUB_KEY.cancel }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(data.keyVersion ?? 1).toBe(1);
-  });
-
-  it('resets the key on confirm and says to show members the new code', async () => {
-    const data = sampleData();
-    const { client } = await renderSignedIn(data);
-    const resetClubKey = vi.spyOn(client, 'resetClubKey');
-    const dialog = await openReset();
-    fireEvent.click(within(dialog).getByRole('button', { name: RESET_CLUB_KEY.confirm }));
-    await waitFor(() => expect(data.keyVersion).toBe(2));
-    expect(resetClubKey).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(RESET_CLUB_KEY.done)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  });
-
-  it('keeps the dialog open with a plain reason when the reset fails', async () => {
-    const data = sampleData();
-    const { client } = await renderSignedIn(data);
-    vi.spyOn(client, 'resetClubKey').mockRejectedValue(new Error('offline'));
-    const dialog = await openReset();
-    fireEvent.click(within(dialog).getByRole('button', { name: RESET_CLUB_KEY.confirm }));
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(RESET_CLUB_KEY.failed);
-    expect(screen.getByRole('alertdialog', { name: RESET_CLUB_KEY.title })).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Stands and zones' });
+    expect(screen.queryByRole('link', { name: CLUB_SETTINGS.open })).toBeNull();
   });
 });

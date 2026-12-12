@@ -426,3 +426,28 @@ describe('migration 29: club map packs by pack id', () => {
     ]);
   });
 });
+
+describe('migration 30: club details edits in the club outbox', () => {
+  it('keeps every edit waiting, and takes club details edits', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 29));
+    const insert = (key: string, kind: string) =>
+      db.raw
+        .prepare(
+          `INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
+           VALUES (?, ?, 'c', '{}', 7)`,
+        )
+        .run(key, kind);
+    insert('stand:c:s', 'stand');
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    insert('club:c', 'club');
+    const rows = db.raw.prepare('SELECT key, kind FROM pending_club_sync ORDER BY key').all();
+    expect(rows).toEqual([
+      { key: 'club:c', kind: 'club' },
+      { key: 'stand:c:s', kind: 'stand' },
+    ]);
+    expect(() => insert('x', 'nope')).toThrow(/CHECK/);
+  });
+});

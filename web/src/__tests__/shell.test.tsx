@@ -227,7 +227,8 @@ describe('the club switcher', () => {
     expect(trigger.querySelector('[data-slot="club-status-dot"]')).toBeTruthy();
     pressMenuTrigger(trigger);
     const menu = await screen.findByRole('menu');
-    const item = within(menu).getByRole('menuitem');
+    // The club first (its actions follow, clubSettings.test.tsx).
+    const item = within(menu).getAllByRole('menuitem')[0]!;
     expect(item.getAttribute('href')).toBe(pageHref(PAGES[0].path));
     expect(item.textContent).toContain(club.name);
   });

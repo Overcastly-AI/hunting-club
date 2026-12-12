@@ -244,6 +244,8 @@ export const uiControl = {
   /** The sidebar, open and collapsed to its icon rail. */
   sidebar: both(240),
   sidebarRail: both(48),
+  /** A one-column settings page's width at most (Club settings), in the page's gutters. */
+  settingsColumn: both(640),
   /** The phone tab bar (above the safe area). */
   tabBar: both(56),
   /** Switch track and knob. */
