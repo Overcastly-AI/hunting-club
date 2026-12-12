@@ -56,7 +56,9 @@ describe('comp-plans Lambda', () => {
     expect(rules[0]!.Properties.ScheduleExpression).toBe('rate(1 hour)');
     expect(JSON.stringify(rules[0]!.Properties.Targets)).toContain(id);
   });
+});
 
+describe('comp-plans Lambda access', () => {
   it('is invoked by the club API, which knows its name', () => {
     const invokers = Object.values(t.findResources('AWS::IAM::Policy'))
       .flatMap((p) => p.Properties.PolicyDocument.Statement as Statement[])

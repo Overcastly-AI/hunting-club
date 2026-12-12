@@ -15,7 +15,15 @@ import { SIGNED_IN } from './auth';
 export type { MemoryClubData } from './data';
 export { keptOrCounted, recordId } from './data';
 export { fakeCognitoAuth, fakeIdToken, fakeTokens, SIGNED_IN, testCode } from './auth';
-export { OTHER_CLUBS, otherClub, packFields, sampleData, sampleUserId } from './sampleClub';
+export {
+  OTHER_CLUBS,
+  otherClub,
+  packFields,
+  SAMPLE_COMP_DAYS,
+  sampleData,
+  samplePilotPlan,
+  sampleUserId,
+} from './sampleClub';
 export { sampleContactMessages, sampleSiteVisits, siteVisitsReport } from './operatorSamples';
 
 /** The calls about no one club: answered over the account's clubs, never routed by club id. */

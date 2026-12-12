@@ -68,7 +68,9 @@ describe('who may grant one', () => {
     );
     expect(await subscription()).toBeNull();
   });
+});
 
+describe('what a grant refuses, and what it follows', () => {
   it('refuses a club that pays through Stripe, a past day, a day too far and an unknown club', async () => {
     await expectCode(grant(dayIn(-1)), 'invalid');
     await expectCode(grant(dayIn(800)), 'invalid');
@@ -137,7 +139,9 @@ describe('the plan and its lapse', () => {
     expect(await w.data.listProperties(w.as('pam'), club)).toHaveLength(1);
     expect(await w.data.listCompPlans(owner())).toEqual([]);
   });
+});
 
+describe('moving and listing grants', () => {
   it('moves its end: the old end is dropped, the new one is what lapses', async () => {
     await grant(dayIn(5));
     await grant(dayIn(20));

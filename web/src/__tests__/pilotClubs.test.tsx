@@ -63,7 +63,9 @@ describe('Pilot clubs', () => {
     expect((field(PILOT_COPY.clubId) as HTMLInputElement).value).toBe('');
     expect(await axeViolations(container)).toEqual([]);
   });
+});
 
+describe('Pilot clubs refusals', () => {
   it('names the field to fix before sending a bad ID or a day past the limit', async () => {
     await openPilotClubs(asOperator(null));
     const { max } = compPlanDays(Date.now());

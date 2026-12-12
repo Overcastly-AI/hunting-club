@@ -1,7 +1,7 @@
 import { compPaidThrough, compPlanDays, DAY_MS, formatLongDate } from '@huntclub/shared';
 import { jobById } from '@huntclub/shared/jobs';
+import { SAMPLE_COMP_DAYS } from '@huntclub/shared/memoryClub';
 import { COMP_PLAN } from '../../web/src/pages/billingCopy';
-import { DEMO_COMP_DAYS } from '../../web/src/demo/demoServices';
 import { expect, JOBS, Journey, jobTest, test } from '../fixtures';
 
 /** Stripe's hosted pages: the test stops here, before Stripe, with a stand-in page. */
@@ -22,7 +22,7 @@ test.describe('on a pilot plan', () => {
 
   test('Billing says Complimentary until its last day', async ({ admin, surface }) => {
     await new Journey(admin, jobById(JOBS, 'A17'), surface).openPage('billing');
-    const day = compPlanDays(Date.now() + DEMO_COMP_DAYS * DAY_MS).min;
+    const day = compPlanDays(Date.now() + SAMPLE_COMP_DAYS * DAY_MS).min;
     const plan = admin.getByRole('main');
     await expect(plan.getByText(COMP_PLAN.until, { exact: true })).toBeVisible();
     await expect(
