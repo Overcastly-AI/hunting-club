@@ -5,7 +5,8 @@ import {
   CLUB_PRICING,
   FRESHNESS_THRESHOLDS_MS,
   LEGAL_DOCS,
-  LEGAL_DRAFT_NOTICE,
+  effectiveLine,
+  REFUND_POLICY,
   MINUTE_MS,
   SAFETY_NOTE,
 } from '@huntclub/shared';
@@ -504,17 +505,27 @@ describe('page content', () => {
     expect(textOf(page(PAGE_PATHS.pricing))).toContain(CONDITIONS);
   });
 
-  it('shows Privacy and Terms from the shared copy, marked as drafts', () => {
+  it('shows Privacy and Terms from the shared copy, under their version line, not as drafts', () => {
     for (const [path, doc] of [
       [PAGE_PATHS.privacy, LEGAL_DOCS.privacy],
       [PAGE_PATHS.terms, LEGAL_DOCS.terms],
     ] as const) {
       const dom = domOf(page(path));
       expect(dom.querySelector('h1')!.textContent).toBe(doc.title);
-      expect(dom.querySelector('[role="note"]')!.textContent).toBe(LEGAL_DRAFT_NOTICE);
+      expect(textOf(page(path))).toContain(effectiveLine(doc));
+      expect(textOf(page(path))).not.toMatch(/Draft, pending/);
       const headings = [...dom.querySelectorAll('main h2')].map((h) => h.textContent);
       for (const section of doc.sections) expect(headings).toContain(section.heading);
     }
+  });
+
+  it('answers Pricing\'s "Can I cancel?" with the refund terms and a Terms link (M4)', () => {
+    const dom = domOf(page(PAGE_PATHS.pricing));
+    const answer = [...dom.querySelectorAll('details')].find((d) =>
+      d.querySelector('summary')!.textContent!.startsWith('Can I cancel?'),
+    )!;
+    expect(answer.textContent).toContain(REFUND_POLICY);
+    expect(answer.querySelector(`a[href="${PAGE_PATHS.terms}"]`)).not.toBeNull();
   });
 
   it('gives Contact a message form and the support email', () => {

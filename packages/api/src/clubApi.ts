@@ -426,6 +426,7 @@ function routes(data: ClubData): Route<Ctx>[] {
           priceId,
           config: c.deps.checkout,
           trial,
+          interval,
           // A club subscribing again stays one Stripe customer (one portal, one history).
           ...(current ? { customerId: current.stripeCustomerId } : {}),
         });
