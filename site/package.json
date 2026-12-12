@@ -7,6 +7,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build --configLoader runner --mode client && vite build --configLoader runner && node dist/.server/prerender.js",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "test": "vitest run --configLoader runner"
   },
   "dependencies": {

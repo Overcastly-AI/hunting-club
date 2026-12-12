@@ -120,7 +120,8 @@ export function DetentSheet(props: Props) {
   useEffect(() => {
     settle(props.detent, shownDetent.current !== props.detent);
     shownDetent.current = props.detent;
-  }, [props.detent, heights, props.reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- settle is new each render; this moves only on a new detent, map size or motion setting
+  }, [props.detent, heights, props.reduceMotion]);
 
   const { detent, onDetent } = props;
   // Made again when the detent or the map's size changes (never during a drag).
@@ -142,7 +143,7 @@ export function DetentSheet(props: Props) {
       },
       onPanResponderTerminate: () => settle(detent),
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- settle is new each render; the responder is made again only on a new detent or map size, never mid-drag
   }, [translate, heights, detent, onDetent, props.reduceMotion]);
 
   const step = (event: AccessibilityActionEvent) => {

@@ -1,6 +1,6 @@
 // Archives written here are read back with the reference reader (`pmtiles`, test-only).
 import { gunzipSync } from 'node:zlib';
-import { PMTiles, type Source, zxyToTileId as referenceTileId } from 'pmtiles';
+import { Compression, PMTiles, type Source, zxyToTileId as referenceTileId } from 'pmtiles';
 import { TILE_TYPE, writePmtiles, zxyToTileId } from '../writer';
 import { BOUNDS, scatteredTiles, tilesAround } from './fixtures';
 
@@ -17,7 +17,7 @@ function bufferSource(buf: Buffer): Source {
 }
 const reader = (buf: Buffer) =>
   new PMTiles(bufferSource(buf), undefined, async (data, compression) =>
-    compression === 2 ? exactBuffer(gunzipSync(Buffer.from(data))) : data,
+    compression === Compression.Gzip ? exactBuffer(gunzipSync(Buffer.from(data))) : data,
   );
 
 it('numbers tiles exactly like the reference implementation', () => {

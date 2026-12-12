@@ -23,6 +23,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
+    "lint": "eslint .",
     "test": "jest",
     "icons": "node ../../scripts/run-ts.mjs scripts/icons.ts",
     "dawn:preview": "node ../../scripts/run-ts.mjs scripts/dawnPreview.ts",

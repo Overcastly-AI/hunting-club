@@ -43,7 +43,7 @@ const attr = (node: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).
 export function dumpNodes(xml: string): DumpNode[] {
   return [...xml.matchAll(/<node\s[^>]*>/g)].map(([node]) => {
     const box = /^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/.exec(attr(node, 'bounds') ?? '');
-    const [x0, y0, x1, y1] = (box?.slice(1).map(Number) ?? []) as number[];
+    const [x0, y0, x1, y1] = box?.slice(1).map(Number) ?? [];
     return {
       id: attr(node, 'resource-id') || undefined,
       text: attr(node, 'text') || undefined,

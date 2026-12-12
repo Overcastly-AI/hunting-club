@@ -1,6 +1,7 @@
 import { CONTOUR_ARCHIVE, CONTOUR_ARCHIVE_URL, CONTOURS, contourMinTileZoom } from '../contours';
 import { mapPackFilesPrefix, mapPackKey, STYLE_TILES, TILE_SERVICES } from '../maps';
 import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE, PUBLIC_LAND_ARCHIVE_URL } from '../publicLand';
+import { fetchedUrl } from '../testing';
 import {
   ARCHIVE_SERVICES,
   hostedArchiveKey,
@@ -139,7 +140,7 @@ describe('whether a hosted archive is up', () => {
   /** A tile host answering `status` for each archive URL (or failing for `null`: offline). */
   const host = (status: (url: string) => number | null) =>
     jest.fn(async (input: string | URL | Request) => {
-      const code = status(String(input));
+      const code = status(fetchedUrl(input));
       if (code === null) throw new TypeError('offline');
       return new Response(code === 206 ? 'P' : null, { status: code });
     });

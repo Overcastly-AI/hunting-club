@@ -60,6 +60,7 @@ const SESSION = SECURE_KEYS.webClubRefreshToken;
 /** Runs the first-paint script at `url`, as the browser does in <head>. */
 function boot(url: string) {
   history.replaceState(null, '', url);
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the generated inline script, as the browser does
   new Function(firstPaintJs())();
 }
 
@@ -87,7 +88,7 @@ describe('first paint markup', () => {
   });
 
   it('puts the tab bar’s real words in, and names no map style (the script puts it on <html>)', () => {
-    const tabs = host.querySelector('[data-slot="shell-skeleton-tabs"]')!.textContent!;
+    const tabs = host.querySelector('[data-slot="shell-skeleton-tabs"]')!.textContent;
     for (const word of [...TABS.map((t) => t.label), MORE_LABEL]) expect(tabs).toContain(word);
     const map = host.querySelector(`[${FIRST_PAINT_PAGE_ATTRIBUTE}="club"] [data-shape="map"]`)!;
     expect(map.hasAttribute(MAP_STYLE_ATTRIBUTE)).toBe(false);

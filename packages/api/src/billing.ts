@@ -58,11 +58,11 @@ const SUBSCRIPTION_EVENTS: Record<
 > = {
   'v1.checkout.session.completed': async (api, id) =>
     idOf((await api.retrieveCheckoutSession(id)).subscription),
-  'v1.customer.subscription.created': async (_api, id) => id,
-  'v1.customer.subscription.updated': async (_api, id) => id,
-  'v1.customer.subscription.deleted': async (_api, id) => id,
-  'v1.customer.subscription.paused': async (_api, id) => id,
-  'v1.customer.subscription.resumed': async (_api, id) => id,
+  'v1.customer.subscription.created': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.updated': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.deleted': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.paused': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.resumed': (_api, id) => Promise.resolve(id),
   'v1.invoice.paid': async (api, id) =>
     idOf((await api.retrieveInvoice(id)).parent?.subscription_details?.subscription),
   'v1.invoice.payment_failed': async (api, id) =>

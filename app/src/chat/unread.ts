@@ -22,15 +22,15 @@ export type UnreadConversation = {
  */
 export type UnreadStore = {
   /** Unread messages in every conversation. */
-  total(): number;
+  total: () => number;
   /** Unread messages in one conversation. */
-  count(conversation: ConversationKey): number;
+  count: (conversation: ConversationKey) => number;
   /** Every conversation with unread, oldest unread first (the same array until it changes). */
-  list(): readonly UnreadConversation[];
+  list: () => readonly UnreadConversation[];
   /** The conversation now on screen (null: none); showing one reads it. */
-  view(conversation: ConversationKey | null): void;
-  subscribe(listener: () => void): () => void;
-  dispose(): void;
+  view: (conversation: ConversationKey | null) => void;
+  subscribe: (listener: () => void) => () => void;
+  dispose: () => void;
 };
 
 /** Oldest unread first; the same time keeps the order they arrived in. */

@@ -19,8 +19,8 @@ export function toFoundRadio(p: Peripheral): FoundRadio {
 }
 
 export type ScanCallbacks = {
-  onFound(radio: FoundRadio): void;
-  onDone(): void;
+  onFound: (radio: FoundRadio) => void;
+  onDone: () => void;
 };
 
 /**

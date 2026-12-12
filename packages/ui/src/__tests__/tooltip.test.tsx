@@ -7,9 +7,9 @@ import { Button } from '../components/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/tooltip';
 import { focusQuietly, markQuiet } from '../lib/focus';
 import { matchMediaOnly } from '../testing/media';
-import { usePointerEvents } from '../testing/pointer';
+import { stubPointerEvents } from '../testing/pointer';
 
-usePointerEvents();
+stubPointerEvents();
 
 function renderLayers() {
   render(

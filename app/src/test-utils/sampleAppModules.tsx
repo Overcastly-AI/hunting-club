@@ -13,9 +13,9 @@ export const screenshotModeOn = {
   get screenshotMode() {
     return (
       sampleMode ??
-      (sampleMode = (
-        jest.requireActual('../screenshot/mode') as typeof import('../screenshot/mode')
-      ).startScreenshotMode())
+      (sampleMode = jest
+        .requireActual<typeof import('../screenshot/mode')>('../screenshot/mode')
+        .startScreenshotMode())
     );
   },
 };

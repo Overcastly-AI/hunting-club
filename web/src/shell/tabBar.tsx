@@ -3,7 +3,7 @@
 import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { Ellipsis } from 'lucide-react';
-import { TAB_PAGES, type PagePath } from './routes';
+import { TAB_PAGES } from './routes';
 
 /** The phone tab bar's last slot, which opens the More sheet. */
 export const MORE_LABEL = 'More';
@@ -13,7 +13,7 @@ export const MoreIcon = Ellipsis;
 
 /** The tab bar's tabs before More: each page's icon and the start of its name. */
 export const TABS = TAB_PAGES.map((page) => ({
-  path: page.path as PagePath,
+  path: page.path,
   icon: page.icon,
   label: 'shortLabel' in page ? page.shortLabel : page.label,
 }));

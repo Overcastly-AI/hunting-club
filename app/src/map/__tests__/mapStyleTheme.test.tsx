@@ -25,7 +25,7 @@ describe('on Night Scout in a daylight app', () => {
         'light',
       ),
     );
-    const { color, halo } = basemapPalettes.nightScout.zone!;
+    const { color, halo } = basemapPalettes.nightScout.zone;
     expect((await screen.findByTestId('zone')).props.children).toBe(`${color} ${halo}`);
   });
 

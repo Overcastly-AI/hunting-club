@@ -33,7 +33,7 @@ const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
  * The shape being drawn: closed, it is the property line; open, a dashed line through its
  * corners (mapChrome.draw.line, as on the web).
  */
-export function DrawnShape({ state, onLight }: { state: DrawState; onLight: boolean }) {
+export function DrawnShape({ state }: { state: DrawState }) {
   const picture = useStylePicture();
   const open = useMemo<GeoJSON.Feature>(
     () => ({

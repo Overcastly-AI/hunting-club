@@ -28,6 +28,7 @@ Source of truth: docs/SPEC.md. Read it before starting any milestone.
 - Generate instead of retyping where a definition crosses a boundary (for example database types generated from the SQL schema, theme values from the token file).
 - Before writing anything new, search the repo for an existing helper and reuse or extend it.
 - Duplication is a review blocker, including "temporary" copies and copy-pasted tests; use shared fixtures and helpers.
+- Code quality bar: docs/QUALITY_BAR.md (owner's code quality director).
 
 ## Workflow
 - Work one milestone at a time; list what you will build and the test, then build.

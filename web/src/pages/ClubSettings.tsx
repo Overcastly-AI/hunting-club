@@ -269,7 +269,7 @@ function ClubDetailsCard(props: {
   const disabled = !props.admin;
   return (
     <SettingsCard title={words.title}>
-      <form ref={form} className="grid gap-4" onSubmit={submit} noValidate>
+      <form ref={form} className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <LabelledField label={words.name} error={invalid.name}>
           {(a11y) => (
             <Input

@@ -6,7 +6,7 @@ import { findLoaded } from './app';
 
 /** The header's Build map pack. */
 export const buildButton = () =>
-  screen.getByRole('button', { name: BUILD_MAP_PACK }) as HTMLButtonElement;
+  screen.getByRole<HTMLButtonElement>('button', { name: BUILD_MAP_PACK });
 
 /** Opens the build Dialog; resolves to it. */
 export async function openBuildDialog(): Promise<HTMLElement> {

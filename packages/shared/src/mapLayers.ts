@@ -189,7 +189,7 @@ export const OVERLAY_IDS = [
   'water',
   'contours',
   'hillshade',
-] as const satisfies readonly (string | DrawnOverlayId)[];
+] as const satisfies readonly string[];
 export type OverlayId = (typeof OVERLAY_IDS)[number];
 
 /** Whether an overlay is one the map draws (with an opacity, counted by OVERLAY_LIMIT). */

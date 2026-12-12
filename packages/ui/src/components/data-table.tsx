@@ -38,6 +38,9 @@ import {
   TableRow,
 } from './table';
 
+/** No meta on a column until one sets it: typed, so the features carry its shape. */
+const columnMeta: DataTableColumnMeta = {};
+
 /** The table features every DataTable has: sorting and a text filter on one column. */
 export const dataTableFeatures = tableFeatures({
   rowSortingFeature,
@@ -46,7 +49,7 @@ export const dataTableFeatures = tableFeatures({
   filteredRowModel: createFilteredRowModel(),
   sortFns,
   filterFns,
-  columnMeta: {} as DataTableColumnMeta,
+  columnMeta,
 });
 
 export type DataTableColumn<TData extends RowData> = ColumnDef<typeof dataTableFeatures, TData>;
@@ -103,7 +106,7 @@ export function DataTable<TData extends RowData>({
   const table = useTable({
     features: dataTableFeatures,
     columns,
-    data: data as TData[],
+    data: data,
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
     state: {
       sorting,

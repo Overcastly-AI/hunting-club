@@ -101,13 +101,11 @@ describe('which request an answer is for', () => {
   });
 
   it('keeps who answered, what, and when', () => {
-    expect(responseOf(reply as Extract<AppMessage, { type: AppMessageType.HelpReply }>, 7)).toEqual(
-      {
-        member: SAM,
-        answer: HelpAnswer.Coming,
-        time: 50,
-        heardAt: 7,
-      },
-    );
+    expect(responseOf(reply, 7)).toEqual({
+      member: SAM,
+      answer: HelpAnswer.Coming,
+      time: 50,
+      heardAt: 7,
+    });
   });
 });

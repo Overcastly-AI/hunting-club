@@ -50,13 +50,13 @@ import {
   tap,
   touchTap,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
 
-usePointerEvents();
+stubPointerEvents();
 
 const W = MAP_W;
 const H = MAP_H;
@@ -163,7 +163,7 @@ describe("the map's ground", () => {
     // The stands, names and your dot take the dark theme's tokens: light words on a dark halo.
     expect(ground().getAttribute(THEME_ATTRIBUTE)).toBe('dark');
     // The zones' fill, dashes and band from the style, never the light band of Topo and the aerial.
-    const nightZone = basemapPalettes.nightScout.zone!;
+    const nightZone = basemapPalettes.nightScout.zone;
     const paint = (id: string) =>
       liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.zones}-${id}`)!.paint!;
     expect(paint('wash')['fill-color']).toBe(nightZone.color);
@@ -344,7 +344,7 @@ describe('drawing the property line on My club', () => {
     // A new club's first property is named after the club, its acres its line's.
     expect(created.name).toBe(PROPERTY);
     expect(created.acreage).toBeUndefined();
-    const boundary = created.boundary as Polygon;
+    const boundary = created.boundary;
     expect(boundary.type).toBe('Polygon');
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();
@@ -376,9 +376,9 @@ describe('drawing the property line on My club', () => {
     expect(y2).toBeCloseTo(y + 40, 0);
     fireEvent.keyDown(corners().getByRole('button', { name: 'Corner 3 of 3' }), { key: 'Delete' });
     expect(corners().getAllByRole('button')).toHaveLength(2);
-    expect(
-      (screen.getByRole('button', { name: 'Close shape' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Close shape' }).disabled).toBe(
+      true,
+    );
     add();
     fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -499,7 +499,7 @@ const points = () =>
     .getAllByRole('button')
     .map((c) => cornerAt(c));
 const handle = () => screen.getByRole('button', { name: /^Move the whole property/ });
-const tool = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const tool = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 
 describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhone)', () => {
   it('drags the whole line by its middle handle with a finger, and one Undo puts it back', async () => {

@@ -99,7 +99,7 @@ export class BleTransport extends Emitter<BleTransportEvents> implements Transpo
   private bluetoothDown = false;
   private status: LinkStatus = 'disconnected';
   private reconnectAttempt = 0;
-  private reconnectTimer: TimerHandle | undefined;
+  private reconnectTimer?: TimerHandle;
   private gatt133Count = 0;
   /** Writes failed in a row on this link. */
   private writeFailures = 0;

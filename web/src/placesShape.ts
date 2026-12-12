@@ -6,13 +6,7 @@
 // the app and in index.html's first paint, whose script reads it: firstPaintBuild.tsx). Only the
 // role and the two counts are kept. A club this device has not seen draws the first-visit shape
 // (an admin's, PLACES_SHAPE_ROWS rows each): its cards may move once, on that first load only.
-import {
-  fieldOf,
-  rememberClubShape,
-  rememberedClubShape,
-  shapePartShown,
-  type ShapePartWhen,
-} from './clubShape';
+import { fieldOf, rememberClubShape, rememberedClubShape, shapePartShown } from './clubShape';
 
 export interface PlacesShapeState {
   /** An admin's page: Add stand, Draw zone, and Add stand in the Stands empty state. */
@@ -95,7 +89,7 @@ export type PlacesShapePart = keyof typeof PLACES_SHAPE_PARTS;
 
 /** Whether `shape` draws `part`. */
 export const placesPartShown = (part: PlacesShapePart, shape: PlacesShapeState) =>
-  shapePartShown(PLACES_SHAPE_PARTS[part] as ShapePartWhen, { ...placesPartAxes(shape) });
+  shapePartShown(PLACES_SHAPE_PARTS[part], { ...placesPartAxes(shape) });
 
 /**
  * On <html>, from the first-paint script: the kept shape's role and whether each table has rows

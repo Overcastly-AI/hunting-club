@@ -39,7 +39,7 @@ export class ChannelHeard {
     // that knows ours: it never proves the sender is on that channel (as PartyService.onHeard).
     if (e.from === this.ctx.client.myNodeNum || e.pkiEncrypted) return;
     let nodes = this.heard.get(e.channel);
-    if (!nodes) this.heard.set(e.channel, (nodes = new Map()));
+    if (!nodes) this.heard.set(e.channel, (nodes = new Map<number, number>()));
     nodes.set(e.from, this.ctx.now());
   }
 }

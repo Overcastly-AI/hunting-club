@@ -129,7 +129,7 @@ export function NameForm(props: {
   };
 
   return (
-    <form className={formColumn} onSubmit={submit} noValidate>
+    <form className={formColumn} onSubmit={(e) => void submit(e)} noValidate>
       {props.note ? <p className={formNote}>{props.note}</p> : null}
       <LabelledField
         label={words.nameLabel}

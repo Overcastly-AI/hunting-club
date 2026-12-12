@@ -25,10 +25,10 @@ export function StyleLayer({ layer }: { layer: MapStyleLayer }) {
   return (
     <Layer
       id={layer.id}
-      type={layer.type as 'fill' | 'line'}
+      type={layer.type}
       {...(layer.filter ? { filter: layer.filter as FilterSpecification } : {})}
       {...(layer.layout ? { layout: layer.layout } : {})}
-      paint={layer.paint as never}
+      paint={layer.paint}
     />
   );
 }
@@ -64,7 +64,7 @@ export function ZonesLayer({
       features: zones.map((zone) => ({
         type: 'Feature' as const,
         properties: { name: zone.name, [ZONE_OCCUPIED_PROP]: occupied?.has(zone.id) ?? false },
-        geometry: zone.boundary as unknown as GeoJSON.Geometry,
+        geometry: zone.boundary,
       })),
     }),
     [zones, occupied],

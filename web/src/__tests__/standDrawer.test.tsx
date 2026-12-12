@@ -30,7 +30,7 @@ async function openMyClub(data: FakeClubData, stand: Stand) {
 const facts = (drawer: HTMLElement) =>
   [...drawer.querySelectorAll(slot('standFact'))].map(
     (row) =>
-      `${row.querySelector('dt')!.textContent}: ${row.querySelector('dd')!.textContent!.trim()}`,
+      `${row.querySelector('dt')!.textContent}: ${row.querySelector('dd')!.textContent.trim()}`,
   );
 
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

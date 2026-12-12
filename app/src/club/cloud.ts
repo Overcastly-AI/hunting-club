@@ -15,8 +15,13 @@ import { appMapPackFiles } from './mapPackFiles';
 import { secureTokenStore } from './secureTokenStore';
 
 /** The club API URL; until it's deployed, club sign-in shows "not available yet". */
-export const CLUB_API_URL: string | undefined =
-  ENVIRONMENT.clubApiUrl ?? process.env.EXPO_PUBLIC_CLUB_API_URL;
+export const CLUB_API_URL: string | undefined = ENVIRONMENT.clubApiUrl ?? envClubApiUrl();
+
+/** The build's EXPO_PUBLIC_CLUB_API_URL (Expo types process.env loosely: narrowed here). */
+function envClubApiUrl(): string | undefined {
+  const url: unknown = process.env.EXPO_PUBLIC_CLUB_API_URL;
+  return typeof url === 'string' ? url : undefined;
+}
 
 const appFetch: FetchLike = (url, init) => fetch(url, init);
 

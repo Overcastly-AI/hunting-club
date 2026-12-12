@@ -9,12 +9,15 @@ import {
   siteFormFailure,
   siteFormStoreForTable,
 } from '@huntclub/api';
+import { promised } from '@huntclub/shared';
 import { API_ENV } from '../../config/types';
 
 const REQUIRED_ENV = [API_ENV.envName, API_ENV.tableName];
 
-const run = lazyHandler(async () =>
-  createSiteForms({ store: siteFormStoreForTable(process.env[API_ENV.tableName] ?? '') }),
+const run = lazyHandler(() =>
+  promised(() =>
+    createSiteForms({ store: siteFormStoreForTable(process.env[API_ENV.tableName] ?? '') }),
+  ),
 );
 
 export const handler = async (event: FunctionUrlEvent) => {
