@@ -1,9 +1,8 @@
 // Checkout source tagging (product order item 3): the one rule the web admin and the club API keep
 // a link's `src` by, and the app's tagged links.
-import { adminUrl, WEB_DOMAINS } from '../app';
+import { adminUrl, CHECKOUT_SOURCE_PARAM, WEB_DOMAINS } from '../app';
 import { CheckoutRequestSchema } from '../api';
 import {
-  CHECKOUT_SOURCE_PARAM,
   CHECKOUT_SOURCES,
   checkoutSource,
   checkoutSourceOf,

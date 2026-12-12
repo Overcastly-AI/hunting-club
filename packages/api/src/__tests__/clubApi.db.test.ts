@@ -753,10 +753,16 @@ describe('billing', () => {
       createCheckoutSession.mockClear();
       const res = await call('POST', `/clubs/${lapsed}/checkout`, {
         as: 'lou',
-        body: { planId: 'club_standard', ...choice },
+        body: { planId: 'club_standard', source: 'pricing_cta', ...choice },
       });
       expect(res).toEqual({ status: 200, body: { url: 'https://checkout.stripe.test/s' } });
-      const metadata = { club_id: lapsed, plan_id: 'club_standard' };
+      const interval = 'interval' in choice ? choice.interval : 'year';
+      const metadata = {
+        club_id: lapsed,
+        plan_id: 'club_standard',
+        source: 'pricing_cta',
+        interval,
+      };
       expect(createCheckoutSession).toHaveBeenCalledWith(
         expect.objectContaining({
           mode: 'subscription',
@@ -789,7 +795,12 @@ describe('billing', () => {
     expect(createCheckoutSession).toHaveBeenCalledWith(
       expect.not.objectContaining({ customer: expect.anything() }),
     );
-    const metadata = { club_id: created.body.id, plan_id: 'club_standard' };
+    const metadata = {
+      club_id: created.body.id,
+      plan_id: 'club_standard',
+      source: 'direct',
+      interval: 'year',
+    };
     expect(createCheckoutSession).toHaveBeenCalledWith(
       expect.objectContaining({
         subscription_data: { metadata, trial_period_days: CLUB_PRICING.trialDays },
@@ -814,7 +825,9 @@ describe('billing', () => {
     ).toBe(200);
     expect(createCheckoutSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        subscription_data: { metadata: { club_id: id, plan_id: 'club_standard' } },
+        subscription_data: {
+          metadata: { club_id: id, plan_id: 'club_standard', source: 'direct', interval: 'year' },
+        },
       }),
     );
   });

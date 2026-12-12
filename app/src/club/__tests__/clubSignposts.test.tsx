@@ -116,7 +116,8 @@ describe('Club tab rows', () => {
   it("Invite hunters opens the web admin's Roster, Web admin its home, in the browser", async () => {
     const { wrap } = await syncedClub({ admin: true });
     await render(wrap(<ClubSection now={() => NOW} />));
-    const home = `https://${WEB_DOMAINS.dev}${ADMIN_PATH}`;
+    // Tagged as the app's links (src=app), so a Checkout started there says where it came from.
+    const home = `https://${WEB_DOMAINS.dev}${ADMIN_PATH}?src=app`;
     await fireEvent.press(await screen.findByText(copy.invite));
     expect(Linking.openURL).toHaveBeenLastCalledWith(`${home}#/roster`);
     await fireEvent.press(screen.getByText(copy.webAdmin));

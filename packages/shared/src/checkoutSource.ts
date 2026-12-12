@@ -4,8 +4,7 @@
 // on checkout_started. One rule for both (checkoutSource), so the web and the API never disagree.
 // Plain code, no zod: the app and the site's links import it too.
 
-/** The admin link's query parameter that names the source. */
-export const CHECKOUT_SOURCE_PARAM = 'src';
+import { CHECKOUT_SOURCE_PARAM } from './app';
 
 /** The sources our own links set (a site CTA sets its own id). */
 export const CHECKOUT_SOURCES = {
