@@ -257,3 +257,15 @@ describe('map packs of a property', () => {
     await expectCode(w.data.startMapPackBuild(w.as('ada'), oak(), start), 'not_found');
   });
 });
+
+describe('a club rename (UI Director, 2026-12-11)', () => {
+  it('renames the properties still named after the club, and only those', async () => {
+    await add('Oak Ridge', box(-89.95, 40, 0.01));
+    await w.data.updateClub(w.as('ada'), oak(), { name: 'Oak Ridge Hunt Club' });
+    const names = (await w.data.listProperties(SERVICE, oak())).map((p) => p.name).sort();
+    expect(names).toEqual(['Home Farm', 'Oak Ridge Hunt Club']);
+    // Only a name change renames: another field leaves the properties as they are.
+    await w.data.updateClub(w.as('ada'), oak(), { overdueGraceMinutes: 40 });
+    expect((await w.data.listProperties(SERVICE, oak())).map((p) => p.name).sort()).toEqual(names);
+  });
+});

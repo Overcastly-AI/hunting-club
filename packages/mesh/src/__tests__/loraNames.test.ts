@@ -1,4 +1,5 @@
 import { create } from '@bufbuild/protobuf';
+import { LORA_REGION_CODES } from '@huntclub/shared';
 
 import { DEFAULT_CHANNEL_NAME } from '../codec/channelUrl';
 import { channelDisplayName, presetName, regionName, roleName } from '../loraNames';
@@ -40,5 +41,15 @@ describe('LoRa names (Advanced radio settings)', () => {
     expect(channelDisplayName('', longFast)).toBe('LongFast');
     expect(channelDisplayName('Party', longFast)).toBe('Party');
     expect(channelDisplayName('', undefined)).toBe('');
+  });
+});
+
+describe('the regions a club can pick (shared LORA_REGIONS)', () => {
+  it('are every one a stock firmware region code, so a club region goes onto radios unchanged', () => {
+    for (const code of LORA_REGION_CODES) {
+      const value = Region[code as keyof typeof Region];
+      expect([code, typeof value]).toEqual([code, 'number']);
+      expect(value).not.toBe(Region.UNSET);
+    }
   });
 });

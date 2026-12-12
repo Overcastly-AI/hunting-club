@@ -9,14 +9,16 @@ import {
   ZONE_ONLY_RESET_PROMPT,
   zoneOnlyWaitsFor,
   ZONE_ONLY_WAITING_TITLE,
+  ADMIN_PAGES,
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { slot } from '../map/slots';
 import { CLUB_LABEL, SWITCHER_MENU } from '../shell/ClubSwitcher';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
+import { CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
 import { go, renderSignedIn } from '../testing/app';
-import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
+import { asMember, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { pressMenuTrigger } from '../testing/shell';
 
 /** Club settings' route. */
@@ -143,8 +145,7 @@ describe('Club settings: the page', () => {
       CLUB_SETTINGS.propertyLine.title,
       LOCATION_SHARING_TITLE,
       RESET_CLUB_KEY.section,
-      CLUB_SETTINGS.members.title,
-      CLUB_SETTINGS.plan.title,
+      CLUB_SETTINGS.summary.title,
       CLUB_SETTINGS.dangerZone,
     ]);
     const danger = screen.getByRole('region', { name: CLUB_SETTINGS.dangerZone });
@@ -155,25 +156,61 @@ describe('Club settings: the page', () => {
     expect(danger.parentElement!.className).toMatch(/gap-6/);
   });
 
-  it('shows the acreage, the roster and the plan, each linked to where it is changed', async () => {
+  it('shows the acreage, and the members and plan in one card, each row linked to where it is changed', async () => {
     await renderSignedIn(sampleData(), SETTINGS);
     const line = screen.getByRole('region', { name: CLUB_SETTINGS.propertyLine.title });
     expect(within(line).getByText(SAMPLE_CLUB_ACRES)).toBeTruthy();
-    const roster = within(
-      screen.getByRole('region', { name: CLUB_SETTINGS.members.title }),
-    ).getByRole('link');
-    expect(roster.textContent).toMatch(/^3 members, 1 admin/);
-    expect(roster.getAttribute('href')).toBe('#/roster');
-    const plan = within(screen.getByRole('region', { name: CLUB_SETTINGS.plan.title })).getByRole(
-      'link',
+    const summary = await screen.findByRole('region', { name: CLUB_SETTINGS.summary.title });
+    // Named where it goes, then what it shows, with no stray period (UI Director, 2026-12-11).
+    // (jsdom puts a space between the name's parts where a browser does not.)
+    const members = await within(summary).findByRole('link', {
+      name: /^Open Members ?: 3 members, 1 admin$/,
+    });
+    expect(members.textContent).toBe(
+      `${CLUB_SETTINGS.summary.open} ${ADMIN_PAGES.roster}: 3 members, 1 admin`,
     );
-    expect(plan.textContent).toMatch(/^Active/);
+    expect(members.getAttribute('href')).toBe('#/roster');
+    const plan = within(summary).getByRole('link', { name: /^Open Billing ?: Active$/ });
     expect(plan.getAttribute('href')).toBe('#/billing');
-    const codes = within(screen.getByRole('region', { name: RESET_CLUB_KEY.section })).getByRole(
-      'link',
-      { name: CLUB_SETTINGS.qrCodes.open },
+  });
+
+  it('Make a Club QR code opens the invite here, never a trip to Members (A13)', async () => {
+    await renderSignedIn(sampleData(), SETTINGS);
+    const codes = screen.getByRole('region', { name: RESET_CLUB_KEY.section });
+    fireEvent.click(within(codes).getByRole('button', { name: CLUB_SETTINGS.qrCodes.open }));
+    const dialog = await screen.findByRole('dialog', { name: INVITE_TITLE });
+    fireEvent.click(within(dialog).getByRole('button', { name: CREATE_INVITE }));
+    expect(await within(dialog).findByRole('img', { name: 'Club invite QR code' })).toBeTruthy();
+    expect(window.location.hash).toBe(SETTINGS);
+  });
+
+  it('picks the radio region in plain words, the code small under it, offering where the property is', async () => {
+    const data = sampleData();
+    data.club = { ...data.club!, region: 'EU_868' };
+    await renderSignedIn(data, SETTINGS);
+    const region = await screen.findByLabelText<HTMLSelectElement>(words.region);
+    expect(region.tagName).toBe('SELECT');
+    expect(region.selectedOptions[0]!.textContent).toBe('Europe and the UK (868 MHz)');
+    expect(screen.getByText(words.regionCode('EU_868'))).toBeTruthy();
+    // The sample property is in the United States: offered, never switched silently.
+    expect(screen.getByText(words.regionAway('United States and Canada (915 MHz)'))).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: words.useRegion('United States and Canada') }),
     );
-    expect(codes.getAttribute('href')).toBe('#/roster');
+    expect(region.value).toBe('US');
+    expect(screen.queryByText(/Your property line is in/)).toBeNull();
+  });
+
+  it('a renamed club renames the property still named after it, so the map says the new name', async () => {
+    const data = sampleData();
+    data.properties = data.properties.map((p, i) =>
+      i === 0 ? { ...p, name: data.club!.name } : p,
+    );
+    await renderSignedIn(data, SETTINGS);
+    type(words.name, 'Cedar Hollow Hunt Club');
+    fireEvent.click(screen.getByRole('button', { name: words.save }));
+    expect(await screen.findByText(words.saved)).toBeTruthy();
+    expect(data.properties[0]!.name).toBe('Cedar Hollow Hunt Club');
   });
 
   it("Edit on the map opens My club's property editor", async () => {
@@ -189,7 +226,7 @@ describe('Club settings: the page', () => {
     expect(field(words.name).value).toBe(data.club!.name);
     expect(field(words.overdue).value).toBe(String(data.club!.overdueGraceMinutes));
     type(words.name, 'Cedar Hollow Hunt Club');
-    type(words.region, 'eu_868');
+    type(words.region, 'EU_868');
     type(words.overdue, '60');
     fireEvent.click(screen.getByRole('button', { name: words.save }));
     expect(await screen.findByText(words.saved)).toBeTruthy();
@@ -275,6 +312,11 @@ describe('Location sharing (Milestone 17)', () => {
     await waitFor(async () =>
       expect((await zoneChoice()).getAttribute('aria-checked')).toBe('true'),
     );
+    // It saves the moment it is picked: said under the heading, and toasted (one save model).
+    expect(screen.getByText(CLUB_SETTINGS.locationSharing.savesAtOnce)).toBeTruthy();
+    expect(
+      await screen.findByText(CLUB_SETTINGS.locationSharing.saved(LOCATION_POLICY_LABELS.zone)),
+    ).toBeTruthy();
   });
 
   it('recommends resetting the club key after the switch; Not now keeps the key', async () => {
@@ -304,7 +346,7 @@ describe('Location sharing (Milestone 17)', () => {
 
   it('a member reads the policy and cannot change it', async () => {
     const data = sampleData();
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data, SETTINGS);
     expect(await screen.findByText(new RegExp(LOCATION_POLICY_SET_BY_ADMIN))).toBeTruthy();

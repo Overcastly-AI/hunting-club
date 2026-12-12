@@ -232,7 +232,8 @@ export const RESET_CLUB_KEY = {
   /** Where it sits: with the club's QR codes, which it replaces. */
   section: 'Club QR codes',
   action: 'Reset club key',
-  hint: 'Old Club QR codes stop working. Members scan the new one.',
+  /** What it does, plainly (UI Director, 2026-12-11): the radio side first, then the fix. */
+  hint: "Makes a new club radio key. Every member's radio drops off the club channel until they scan the new Club QR code.",
   title: 'Reset the club key?',
   /** What happens, one point each, in the order a hunter needs them. */
   effects: [

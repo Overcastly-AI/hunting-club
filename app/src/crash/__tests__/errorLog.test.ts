@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import {
   clearErrorLog,
@@ -75,7 +76,7 @@ describe('error log', () => {
     recordError(new Error('first'), { fatal: false, at: 0 });
     recordError(new Error('second'), { fatal: true, at: 60_000 });
     const text = formatErrorLog(readErrorLog(), { version: '0.1.0', build: '4' });
-    expect(text.split('\n')[0]).toBe('Hunt Club Mesh 0.1.0 (4)');
+    expect(text.split('\n')[0]).toBe(`${APP_NAME} 0.1.0 (4)`);
     expect(text.indexOf('second')).toBeLessThan(text.indexOf('first'));
     expect(text).toContain('1970-01-01T00:01:00.000Z FATAL');
   });

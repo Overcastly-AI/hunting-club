@@ -10,7 +10,7 @@ export type JoinState = (typeof JOIN_STATES)[number];
 export const JOIN_HOOKS = {
   /** Space-separated states an element is shown in; hidden in every other state. */
   state: 'data-join-state',
-  /** The "Open in Hunt Club Mesh" link: its href is set to the app link. */
+  /** The "Open in <app>" link: its href is set to the app link. */
   open: 'data-join-open',
   /** Where the invite QR code is drawn (shown on wide screens). */
   qr: 'data-join-qr',

@@ -1,9 +1,10 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import { PERMISSION_FIXES } from '../permissions/reasons';
 
 /** Words for the onboarding flow (docs/SPEC.md, Screens → 5. Onboarding). */
 export const onboardingCopy = {
   welcome: {
-    title: 'Welcome to Hunt Club Mesh',
+    title: `Welcome to ${APP_NAME}`,
     body: 'Text your party and see each other on the map with no cell service. First, pair the radio you carry.',
     start: 'Get started',
   },
@@ -13,7 +14,7 @@ export const onboardingCopy = {
   },
   permissions: {
     title: 'Allow access',
-    body: 'Hunt Club needs these to work in the woods. You can change them any time in your phone’s Settings.',
+    body: `${APP_NAME} needs these to work in the woods. You can change them any time in your phone’s Settings.`,
     location: 'Location',
     bluetooth: 'Bluetooth',
     notifications: 'Alerts',

@@ -15,7 +15,6 @@ import { adminApi } from '../api/admin';
 import { NoClubAccessError } from '../api/types';
 import { App } from '../App';
 import { NO_ACCESS_TITLE } from '../components/NoClub';
-import { LOAD_ERROR } from '../components/useAsync';
 import {
   fakeClubClient,
   fakeCognitoAuth,
@@ -25,6 +24,9 @@ import {
 } from '../testing/fakeClubApi';
 import { go } from '../testing/app';
 import { signIn, signOutFromMenu } from '../testing/shell';
+
+/** Any load failure's words (loadFailedMessage). */
+const LOAD_FAILED = /couldn't load|problem loading/i;
 
 const B_USER: SignedInUser = {
   userId: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3cb0',
@@ -102,7 +104,7 @@ describe('switching accounts on one browser', () => {
       go(hash);
       await screen.findByRole('heading', { level: 1 });
     }
-    expect(screen.queryByText(LOAD_ERROR)).toBeNull();
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull();
     const afterSignOut = requested.slice(fromSignOut);
     expect(afterSignOut).toContain(B_CLUB);
     expect(afterSignOut).not.toContain(a.club!.id);
@@ -153,7 +155,7 @@ describe('the selected club', () => {
     expect(listMyClubs).toHaveBeenCalledTimes(3);
   });
 
-  it('shows the no-access state on a 403, not "Could not load this."', async () => {
+  it('shows the no-access state on a 403, not a load failure', async () => {
     const session = new ClubSession(fakeCognitoAuth(), memoryTokenStore(tokensFor(SIGNED_IN)));
     const data = sampleData();
     const client = fakeClubClient(data);
@@ -168,7 +170,7 @@ describe('the selected club', () => {
     window.location.hash = '#/stands';
     render(<App session={session} api={adminApi(client, session)} />);
     expect(await screen.findByRole('heading', { name: NO_ACCESS_TITLE })).toBeTruthy();
-    expect(screen.queryByText(LOAD_ERROR)).toBeNull();
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     const start = screen.getByRole('link', { name: 'Start a club' });
     expect(start.getAttribute('href')).toBe('#/club');

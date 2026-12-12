@@ -56,7 +56,7 @@ describe('ScanCodeRow (Club tab)', () => {
     expect(await screen.findByText(copy.needsRadio)).toBeTruthy();
   });
 
-  it('explains a code that is not a Hunt Club code', async () => {
+  it('explains a code that is not a code from the app', async () => {
     await renderRow();
     await scanWith(SCAN_ROW_LABEL, 'https://example.com/menu');
     expect(await screen.findByText(copy.notACode)).toBeTruthy();

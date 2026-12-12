@@ -55,13 +55,8 @@ import { CLUB_LIMIT_REACHED } from '../pages/MyClub';
 import { SEASON_AT_A_GLANCE } from '../pages/Harvests';
 import { DRAW_LINE_FIRST, PLAN_NEEDED, START_BUILD } from '../pages/MapPacks';
 import { buildButton, openBuildDialog, packCards, packList, startBuild } from '../testing/mapPacks';
-import {
-  COPY_INVITE,
-  CREATE_INVITE,
-  INVITE_TITLE,
-  NO_OTHER_MEMBERS,
-  NO_RADIO,
-} from '../pages/Roster';
+import { NO_OTHER_MEMBERS, NO_RADIO } from '../pages/Roster';
+import { COPY_INVITE, CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
 import { DATA_TABLE_STACK_MEDIA } from '@huntclub/ui/components/data-table';
@@ -156,7 +151,7 @@ describe('sign in', () => {
     fireEvent.change(screen.getByLabelText(signInCopy.code('signIn')), {
       target: { value: testCode() },
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Roster' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Members' })).toBeTruthy();
   });
 
   it.each(['signUp', 'signIn'] as const)(
@@ -262,9 +257,10 @@ describe('sign in', () => {
     await screen.findByLabelText(signInCopy.email);
     expect(screen.getByText(APP_NAME)).toBeTruthy();
     expect(screen.getByText(signInCopy.intro)).toBeTruthy();
-    expect(document.querySelector('[data-slot="brand"] img')?.getAttribute('src')).toMatch(
-      /^data:image\/svg\+xml,/,
-    );
+    // The bare mark beside the wordmark, its lines in the page's text color.
+    expect(
+      document.querySelector('[data-slot="brand"] [data-logo="mark"] svg')?.getAttribute('viewBox'),
+    ).toBeTruthy();
     // A hunter with no club gets the free app, which needs no account.
     expect(screen.getByText(signInCopy.freeApp)).toBeTruthy();
     expect(screen.getByRole('link', { name: GET_APP_LABEL }).getAttribute('href')).toBe(
@@ -295,7 +291,7 @@ describe('club pages', () => {
       await screen.findByRole('heading', { level: 1, name: 'Oak Ridge Hunt Club' }),
     ).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
-    const labels = ['My club', 'Roster', 'Stands and zones', 'Harvests', 'Map packs', 'Billing'];
+    const labels = ['My club', 'Members', 'Stands and zones', 'Harvests', 'Map packs', 'Billing'];
     for (const label of labels) {
       expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
     }
@@ -400,13 +396,13 @@ describe('club pages', () => {
     await signIn();
     go('#/nope');
     const heading = await screen.findByRole('heading', { name: 'Page not found' });
-    // A crossed-out map pin, then links to My club and Roster.
+    // A crossed-out map pin, then links to My club and Members.
     expect(heading.closest('section')!.querySelector('[data-slot="empty-media"] svg')).toBeTruthy();
     const main = screen.getByRole('main');
     expect(within(main).getByRole('link', { name: 'My club' }).getAttribute('href')).toBe(
       `${ADMIN_PATH}#/club`,
     );
-    expect(within(main).getByRole('link', { name: 'Roster' }).getAttribute('href')).toBe(
+    expect(within(main).getByRole('link', { name: 'Members' }).getAttribute('href')).toBe(
       `${ADMIN_PATH}#/roster`,
     );
     await vi.waitFor(() =>
@@ -964,7 +960,7 @@ describe('errors, empty states and navigation', () => {
     go('#/stands');
     expect(within(await standsList()).getByText('Big Oak Ladder')).toBeTruthy();
     go('#/roster');
-    await screen.findByRole('heading', { level: 1, name: 'Roster' });
+    await screen.findByRole('heading', { level: 1, name: 'Members' });
     // Back on Stands with the club service slow: the last list shows at once, no placeholder.
     let answer!: (stands: Awaited<ReturnType<typeof client.listStands>>) => void;
     const [first, ...rest] = await client.listStands(sampleData().club!.id);

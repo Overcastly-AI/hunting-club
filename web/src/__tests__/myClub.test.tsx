@@ -24,7 +24,7 @@ import { MAP_EMPTY, NEEDS_YOU_EMPTY, NO_LINE, OUT_NOW_EMPTY, overdueLine } from 
 import { renderSignedIn } from '../testing/app';
 import { needsYou } from '../testing/needsYou';
 import { atTime } from '../testing/clock';
-import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
+import { asMember, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { ground, openAddMenu } from '../testing/mapPointer';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { nodeGunzip, packArchive, packFetch, tileBytes } from '../testing/packArchive';
@@ -100,7 +100,7 @@ describe('My club', () => {
   it('tells a member the map is empty, with no way to draw', async () => {
     const data = sampleData();
     // The signed-in person is a member; the club's admin is someone else.
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn({ ...data, properties: [], zones: [], stands: [] });
     const map = (await screen.findByRole('heading', { level: 3, name: MAP_EMPTY.title })).closest(
@@ -272,7 +272,7 @@ describe('the club header (UI Director, 2026-12-11)', () => {
 
   it('offers no Edit club to a member', async () => {
     const data = sampleData();
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data);
     await screen.findByRole('heading', { name: 'Stands and zones' });

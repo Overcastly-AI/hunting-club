@@ -199,6 +199,13 @@ export const canClose = (state: DrawState) =>
 export const closesShape = (state: DrawState, index: number) => index === 0 && canClose(state);
 
 /**
+ * The shape as Done leaves it (UI Director, A07): an open shape of three or more corners is
+ * closed by Done itself, with no Close shape step first. Fewer corners stay as they are.
+ */
+export const closedForDone = (state: DrawState): DrawState =>
+  !state.closed && canClose(state) ? drawReducer(state, { type: 'close' }) : state;
+
+/**
  * What a tap (not a drag) on a corner does: the first corner closes a shape that can close;
  * any other tap selects the corner.
  */

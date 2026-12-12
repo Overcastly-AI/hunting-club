@@ -98,7 +98,7 @@ import { join, resolve } from 'node:path';
 import { DEMO_SMALL_ZONE, type DemoScenario } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
-import { SHOW_FULL_SCREEN } from '../src/pages/Roster';
+import { SHOW_FULL_SCREEN } from '../src/components/ClubInvite';
 import {
   APP_STYLE_ATTRIBUTE,
   FIRST_PAINT_ATTRIBUTE,
