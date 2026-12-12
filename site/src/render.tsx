@@ -36,10 +36,11 @@ export function renderNotFound(assets: PageAssets): string {
 
 /**
  * The /join invite page, with its self-hosted script: noindex with no canonical, no
- * referrer, and one generic preview card (social scrapers never see the fragment).
+ * referrer, and one generic preview ("You're invited to hunt with <app>", its card), the same for
+ * every invite: social scrapers never see the fragment, and nothing of an invite is in the head.
  */
 export function renderJoin(assets: PageAssets, scriptSrc: string): string {
-  const { path, title, description } = JOIN_PAGE;
+  const { path, title, description, ogHeadline } = JOIN_PAGE;
   const meta = { path, title, description, scriptSrc, noindex: true, noReferrer: true };
-  return html({ ...meta, ogImage: ogImagePath(path) }, assets, <Join />);
+  return html({ ...meta, ogTitle: ogHeadline, ogImage: ogImagePath(path) }, assets, <Join />);
 }

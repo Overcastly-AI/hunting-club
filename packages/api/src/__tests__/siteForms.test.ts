@@ -1,6 +1,7 @@
 // The site-forms handler with in-memory stores: what it answers, what it stores, and what it
 // logs (the route and the status only), for the forms and for page views (POST /pageview). The
 // stores' DynamoDB keys and TTLs are tested in club-data.
+import { SHARE_REFS } from '@huntclub/shared/shareLinks';
 import type {
   ContactEntry,
   PageViewStore,
@@ -294,9 +295,19 @@ describe('site forms: page views (POST /pageview)', () => {
     expect(views).toEqual([{ day: '2026-12-11', path: '/features', ref: 'www.google.com' }]);
   });
 
-  it('counts /join bare: no referrer is kept even when one is sent', async () => {
+  it("counts a shared link's allow-listed tag with the view (B3)", async () => {
     const { send, views } = setUp();
-    expect((await send(view({ path: '/join', ref: 'example.com' }))).status).toBe(204);
+    for (const share of SHARE_REFS) {
+      expect((await send(view({ path: '/', share }))).status).toBe(204);
+    }
+    expect(views).toEqual(SHARE_REFS.map((share) => ({ day: '2026-12-11', path: '/', share })));
+  });
+
+  it('counts /join bare: no referrer or tag is kept even when one is sent', async () => {
+    const { send, views } = setUp();
+    expect((await send(view({ path: '/join', ref: 'example.com', share: 'invite' }))).status).toBe(
+      204,
+    );
     expect(views).toEqual([{ day: '2026-12-11', path: '/join' }]);
   });
 
@@ -325,6 +336,9 @@ describe('site forms: page views (POST /pageview)', () => {
       { path: '/features?x=1' },
       { path: '/features', ref: 'not a host' },
       { path: '/features', ref: 'https://example.com/page' },
+      // A tag not on the allow-list (B3): refused, never stored.
+      { path: '/', share: 'newsletter' },
+      { path: '/', share: 'Share' },
       [],
       'nope',
       JSON.stringify({ path: '/', pad: 'x'.repeat(PAGE_VIEW_LIMITS.bodyMaxBytes) }),

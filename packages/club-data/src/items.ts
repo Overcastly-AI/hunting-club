@@ -3,6 +3,7 @@
  * table documents the same layout; change both together.
  */
 import type { SiteFormKind } from '@huntclub/shared/siteForms';
+import type { ShareRef } from '@huntclub/shared/shareLinks';
 import {
   GSIS,
   PARTITION_PREFIXES,
@@ -112,6 +113,9 @@ export const keys = {
   /** A day's views linked from one site (a counter, by its host). */
   pageViewRef: (day: string, host: string) =>
     key(siteAnalyticsDay(day), `${PAGE_VIEW_SORT.ref}${host}`),
+  /** A day's opens of shared links with one source tag (a counter, by its allow-listed tag). */
+  pageViewShare: (day: string, share: ShareRef) =>
+    key(siteAnalyticsDay(day), `${PAGE_VIEW_SORT.share}${share}`),
   siteAnalyticsDay: (day: string) => siteAnalyticsDay(day),
   /** The rate-limit salt of one UTC day (rateKey.ts); expires (TTL). */
   rateSalt: (day: string) => key(`${RATE_SALT_PREFIXES.salt}${day}`, 'SALT'),
@@ -120,8 +124,8 @@ export const keys = {
     key(`${SITE_ANALYTICS_PREFIXES.rate}${addressHash}`, `WINDOW#${windowStartIso}`),
 };
 
-/** Sort-key prefixes inside a day's visit counts: a page's counter, a linking site's. */
-export const PAGE_VIEW_SORT = { path: 'PATH#', ref: 'REF#' } as const;
+/** Sort-key prefixes inside a day's visit counts: a page's counter, a linking site's, a share tag's. */
+export const PAGE_VIEW_SORT = { path: 'PATH#', ref: 'REF#', share: 'SHARE#' } as const;
 function siteAnalyticsDay(day: string) {
   return `${SITE_ANALYTICS_PREFIXES.day}${day}`;
 }

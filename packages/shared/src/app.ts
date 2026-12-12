@@ -46,6 +46,9 @@ export const WEB_DOMAINS = {
   dev: 'huntclub-dev.jaycobjones.com',
 } as const;
 
+/** An environment's web origin, `https://<domain>`: the public site, the admin and the join links. */
+export const webOrigin = (env: keyof typeof WEB_DOMAINS) => `https://${WEB_DOMAINS[env]}`;
+
 /**
  * Where the club admin (the web app) is served: its Vite base and the public site's
  * "Sign in" link. Its pages are hash routes under it, e.g. /app/#/roster.
@@ -77,7 +80,7 @@ export const adminPageHash = (path: AdminPagePath) => `#/${path}`;
  * from outside it (the app's Club tab).
  */
 export function adminUrl(env: keyof typeof WEB_DOMAINS, page?: AdminPagePath): string {
-  return `https://${WEB_DOMAINS[env]}${ADMIN_PATH}${page ? adminPageHash(page) : ''}`;
+  return `${webOrigin(env)}${ADMIN_PATH}${page ? adminPageHash(page) : ''}`;
 }
 
 /**
@@ -95,7 +98,7 @@ export const LEGAL_PATHS = { privacy: '/privacy', terms: '/terms' } as const;
  * stays live and linked until the owner approves overcastly.com). The one config value for their
  * absolute links (Stripe Checkout's agreement line); change it here to move them.
  */
-export const LEGAL_ORIGIN = `https://${WEB_DOMAINS.dev}`;
+export const LEGAL_ORIGIN = webOrigin('dev');
 
 /** A legal document's absolute address: `https://<LEGAL_ORIGIN>/terms`. */
 export const legalUrl = (doc: keyof typeof LEGAL_PATHS) => `${LEGAL_ORIGIN}${LEGAL_PATHS[doc]}`;

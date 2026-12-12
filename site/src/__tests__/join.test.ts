@@ -4,10 +4,17 @@ import { assets } from './fixtures';
 import { channelSetWithKey, decodeJoinUrl, encodeJoinUrl, type JoinTarget } from '@huntclub/mesh';
 import { renderJoin } from '../render';
 import { showInvite } from '../join/show';
-import { JOIN_HOOKS, JOIN_INVALID_HEADING, JOIN_QR_LABEL, JOIN_STATES } from '../join/states';
-import { JOIN_GENERIC_HEADING, JOIN_INVALID_NEXT_STEP } from '../pages/Join';
+import {
+  JOIN_HOOKS,
+  JOIN_INVALID_HEADING,
+  JOIN_QR_LABEL,
+  JOIN_SHARE_REFS,
+  JOIN_STATES,
+} from '../join/states';
+import { JOIN_BETA_LINK, JOIN_GENERIC_HEADING, JOIN_INVALID_NEXT_STEP } from '../pages/Join';
+import { shareRefOf, withShareRef } from '@huntclub/shared/shareLinks';
 import { CLUB_NAME_MAX } from '@huntclub/shared/limits';
-import { JOIN_PAGE } from '../routes';
+import { CTAS, JOIN_PAGE } from '../routes';
 
 const SCRIPT = '/assets/join-test.js';
 const html = renderJoin(assets, SCRIPT);
@@ -112,6 +119,41 @@ describe('the /join script', () => {
       (el) => !el.closest('[hidden]'),
     );
     expect(visibleLinks).toEqual([]);
+  });
+});
+
+describe('the links from /join on to the site (B3)', () => {
+  /** The hrefs of the page's links on to the site, shown or not. */
+  const siteLinks = () =>
+    [...document.querySelectorAll<HTMLAnchorElement>(`[${JOIN_HOOKS.site}]`)].map((a) =>
+      a.getAttribute('href'),
+    );
+
+  it('go to the beta list tagged invite before the script runs', () => {
+    document.documentElement.innerHTML = html.replace(/^<!doctype html><html[^>]*>|<\/html>$/g, '');
+    expect(JOIN_BETA_LINK.href).toBe(withShareRef(CTAS.beta.href, 'invite'));
+    expect(siteLinks().length).toBeGreaterThan(0);
+    for (const href of siteLinks()) expect(href).toBe(JOIN_BETA_LINK.href);
+  });
+
+  it.each(TARGETS)("carry the $kind invite's tag and nothing from the invite itself", (target) => {
+    const web = encodeJoinUrl({ channelSet, target }, { form: 'web' });
+    open(web);
+    const ref = JOIN_SHARE_REFS[target.kind];
+    expect(ref).toBe(target.kind === 'party' ? 'party' : 'invite');
+    const fragment = web.slice(web.indexOf('#') + 1);
+    for (const href of siteLinks()) {
+      expect(href).toBe(withShareRef(CTAS.beta.href, ref));
+      expect(shareRefOf(new URL(href!, 'https://example.com').search)).toBe(ref);
+      for (const [, value] of new URLSearchParams(fragment)) expect(href).not.toContain(value);
+    }
+  });
+
+  it('keep one tag when the fragment changes again', () => {
+    const party = encodeJoinUrl({ channelSet, target: TARGETS[0]! }, { form: 'web' });
+    open(party);
+    showInvite(document, encodeJoinUrl({ channelSet, target: TARGETS[1]! }, { form: 'web' }));
+    for (const href of siteLinks()) expect(href).toBe(withShareRef(CTAS.beta.href, 'invite'));
   });
 });
 

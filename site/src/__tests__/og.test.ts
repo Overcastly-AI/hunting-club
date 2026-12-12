@@ -3,16 +3,14 @@ import { APP_NAME } from '@huntclub/shared/app';
 import { colors } from '@huntclub/design';
 import { pngSize } from '@huntclub/design/pngSize';
 import { ogImageSvg, OG_FONT_FILE, renderPng, wrapText } from '../og';
-import { JOIN_PAGE, OG_IMAGE, ogHeadline, ogImagePath, ROUTES } from '../routes';
+import { JOIN_PAGE, OG_CARDS, OG_IMAGE, ogHeadline, ogImagePath, ROUTES } from '../routes';
 
 const FONT = join(__dirname, '..', '..', '..', OG_FONT_FILE);
-const cards = [
-  ...ROUTES.map((r) => ({ path: r.path, headline: ogHeadline(r.title), subline: r.description })),
-  { path: JOIN_PAGE.path, headline: JOIN_PAGE.ogHeadline, subline: JOIN_PAGE.description },
-];
+const cards = OG_CARDS;
 
 describe('Open Graph cards', () => {
   it('have one file per page, the generic one for /join', () => {
+    expect(cards.map((c) => c.path)).toEqual([...ROUTES.map((r) => r.path), JOIN_PAGE.path]);
     const files = cards.map((c) => ogImagePath(c.path));
     expect(new Set(files).size).toBe(files.length);
     expect(ogImagePath('/')).toBe(`/${OG_IMAGE.dir}/home.png`);

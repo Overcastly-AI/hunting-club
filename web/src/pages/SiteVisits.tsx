@@ -140,6 +140,7 @@ function Report(props: { report: SiteVisitsReport }) {
         />
       </div>
       <Referrers report={report} />
+      <ShareLinks report={report} />
     </div>
   );
 }
@@ -221,6 +222,50 @@ function Referrers(props: { report: SiteVisitsReport }) {
         getRowId={(r) => r.host}
         initialSorting={[{ id: 'views', desc: true }]}
         empty={<p className="m-0 text-body text-muted-foreground">{OPERATOR_COPY.noReferrers}</p>}
+      />
+    </section>
+  );
+}
+
+type ShareLinkRow = SiteVisitsReport['shareLinks'][number];
+
+const shareLinkColumns: DataTableColumn<ShareLinkRow>[] = [
+  {
+    accessorKey: 'share',
+    header: OPERATOR_COPY.sharedFrom,
+    meta: { stack: 'title' },
+    cell: ({ row: { original: r } }) => (
+      <span className="font-medium">{OPERATOR_COPY.shareSources[r.share]}</span>
+    ),
+  },
+  {
+    accessorKey: 'views',
+    header: OPERATOR_COPY.views,
+    meta: { stack: 'end' },
+    cell: ({ row: { original: r } }) => (
+      <span className="font-semibold tabular-nums">{count(r.views)}</span>
+    ),
+  },
+];
+
+/** Views from shared links over the span, by where the link was shared (launch order B3). */
+function ShareLinks(props: { report: SiteVisitsReport }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="grid gap-1">
+      <h3 id={headingId} className="m-0 text-title">
+        {OPERATOR_COPY.shareLinks}
+      </h3>
+      <p className="m-0 max-w-[68ch] text-label text-muted-foreground">
+        {OPERATOR_COPY.shareLinksNote}
+      </p>
+      <DataTable
+        className="mt-2"
+        caption={OPERATOR_COPY.shareLinksCaption}
+        columns={shareLinkColumns}
+        data={props.report.shareLinks}
+        getRowId={(r) => r.share}
+        initialSorting={[{ id: 'views', desc: true }]}
       />
     </section>
   );

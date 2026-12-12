@@ -3,7 +3,7 @@
 // and downloads, the web admin's map, and the club map-pack builder Lambda. The MapLibre styles
 // drawn from them are built in mapStyle.ts.
 
-import { WEB_DOMAINS } from './app';
+import { webOrigin, type WEB_DOMAINS } from './app';
 import { CONTOUR_ARCHIVE_URL, CONTOURS } from './contours';
 import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE_URL } from './publicLand';
 
@@ -474,7 +474,7 @@ export function mapPackPath(pack: { s3Key: string }): string {
 
 /** Where a phone downloads a ready club map pack: the web domain plus mapPackPath. */
 export function mapPackUrl(env: keyof typeof WEB_DOMAINS, pack: { s3Key: string }): string {
-  return `https://${WEB_DOMAINS[env]}${mapPackPath(pack)}`;
+  return `${webOrigin(env)}${mapPackPath(pack)}`;
 }
 
 /** A ring of [lon, lat] points. */

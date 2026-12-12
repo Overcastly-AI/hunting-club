@@ -1186,6 +1186,11 @@ describe('operator routes (read-only, operators only)', () => {
     expect(SiteVisitsReportSchema.parse(owner.body).days).toHaveLength(7);
     expect(owner.body.days.at(-1)).toEqual({ day, paths: [{ path: '/pricing', views: 1 }] });
     expect(owner.body.referrers).toEqual([{ host: 'forum.example.org', views: 1 }]);
+    expect(owner.body.shareLinks).toEqual([
+      { share: 'share', views: 0 },
+      { share: 'party', views: 0 },
+      { share: 'invite', views: 0 },
+    ]);
     // The default span.
     const all = await operatorCall('owner', API_PATHS.operatorSiteVisits);
     expect(all.body.days).toHaveLength(SITE_VISITS_REPORT.defaultDays);

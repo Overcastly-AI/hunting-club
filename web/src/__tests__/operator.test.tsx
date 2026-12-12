@@ -139,6 +139,18 @@ describe('Site visits', () => {
     expect(referrerRows.map((r) => r.textContent)).toEqual(
       report.referrers.map((r) => `${r.host}${r.views.toLocaleString('en-US')}`),
     );
+    // Shared links (launch order B3): every source tag, said as where it was shared, most first.
+    const shared = within(section).getByRole('table', { name: OPERATOR_COPY.shareLinksCaption });
+    expect(
+      within(shared)
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.textContent),
+    ).toEqual(
+      [...report.shareLinks]
+        .sort((a, b) => b.views - a.views)
+        .map((r) => `${OPERATOR_COPY.shareSources[r.share]}${r.views}`),
+    );
     // Read-only: no button inside but the tables' sort headers.
     for (const button of within(section).queryAllByRole('button')) {
       expect(button.closest('th')).not.toBeNull();

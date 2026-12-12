@@ -1,6 +1,7 @@
 import { defaultRandom } from '@huntclub/mesh';
 import { fakeIdToken, refuseOverClubLimit, routeClubCalls } from '@huntclub/shared/testing';
 import { type CountedPath, utcDaySpan } from '@huntclub/shared/siteAnalytics';
+import { SHARE_REFS, type ShareRef } from '@huntclub/shared/shareLinks';
 import {
   SAMPLE_CLUB_ID,
   SAMPLE_PROPERTY,
@@ -788,13 +789,15 @@ function oneClubClient(data: FakeClubData): ClubApiClient {
 
 /**
  * A visit-count report for the `days` UTC days ending on `at`'s day: each day's page views from
- * `viewsOn` (most first), and `referrers` as given.
+ * `viewsOn` (most first), and `referrers` as given, and the shared links' views by tag (`shares`,
+ * none by default: every tag at zero, as the route reports it).
  */
 export function siteVisitsReport(
   at: Date,
   days: number,
   viewsOn: (day: number) => { path: CountedPath; views: number }[],
   referrers: SiteVisitsReport['referrers'] = [],
+  shares: Partial<Record<ShareRef, number>> = {},
 ): SiteVisitsReport {
   const span = utcDaySpan(at, days);
   return {
@@ -807,6 +810,7 @@ export function siteVisitsReport(
         .sort((a, b) => b.views - a.views),
     })),
     referrers,
+    shareLinks: SHARE_REFS.map((share) => ({ share, views: shares[share] ?? 0 })),
   };
 }
 
@@ -851,6 +855,7 @@ export function sampleSiteVisits(at: Date, days: number = SITE_VISITS_REPORT.def
       { host: 'forum.example.org', views: 23 },
       { host: 'duckduckgo.com', views: 11 },
     ],
+    { share: 57, party: 18, invite: 31 },
   );
 }
 

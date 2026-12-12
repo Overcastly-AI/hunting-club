@@ -14,10 +14,11 @@ import {
   utcDay,
   utcDaySpan,
 } from '../siteAnalytics';
+import { SHARE_REFS } from '../shareLinks';
 import { PageViewSchema } from '../siteAnalyticsSchema';
 
 const HOST = WEB_DOMAINS.dev;
-const PAGE = { pathname: '/features', host: HOST, referrer: '' };
+const PAGE = { pathname: '/features', search: '', host: HOST, referrer: '' };
 const NO_SIGNALS = {};
 
 describe('tracking signals', () => {
@@ -91,14 +92,51 @@ describe('what the page-view script sends', () => {
     ).toEqual({ path: JOIN_PATH });
   });
 
+  it("sends a shared link's tag only when it is allow-listed (B3), and never on /join", () => {
+    for (const share of SHARE_REFS) {
+      expect(pageViewFor({ ...PAGE, pathname: '/', search: `?ref=${share}` }, NO_SIGNALS)).toEqual({
+        path: '/',
+        share,
+      });
+    }
+    // With the referrer and other query parameters: only the tag, never the rest of the query.
+    expect(
+      pageViewFor(
+        {
+          ...PAGE,
+          search: '?utm_source=x&ref=share&email=a%40b.c',
+          referrer: 'https://m.facebook.com/',
+        },
+        NO_SIGNALS,
+      ),
+    ).toEqual({ path: '/features', ref: 'm.facebook.com', share: 'share' });
+    for (const search of [
+      '?ref=Share',
+      '?ref=newsletter',
+      '?ref=',
+      '?ref=a%40b.c',
+      '?share=share',
+      '',
+    ]) {
+      expect(pageViewFor({ ...PAGE, search }, NO_SIGNALS)).toEqual({ path: '/features' });
+    }
+    expect(pageViewFor({ ...PAGE, pathname: JOIN_PATH, search: '?ref=invite' }, {})).toEqual({
+      path: JOIN_PATH,
+    });
+    expect(pageViewFor({ ...PAGE, search: '?ref=share' }, { doNotTrack: '1' })).toBeUndefined();
+  });
+
   it('checks a view: a counted path and an optional host only', () => {
     expect(PageViewSchema.safeParse({ path: '/', ref: 'example.com' }).success).toBe(true);
+    expect(PageViewSchema.safeParse({ path: '/', share: 'invite' }).success).toBe(true);
     for (const bad of [
       { path: '/admin' },
       { path: '/', ref: 'Example.com' },
       { path: '/', ref: 'https://example.com' },
       { path: '/', ref: `${'a'.repeat(250)}.com` },
       { ref: 'example.com' },
+      { path: '/', share: 'newsletter' },
+      { path: '/', share: 'SHARE' },
     ]) {
       expect(PageViewSchema.safeParse(bad).success).toBe(false);
     }
@@ -135,10 +173,15 @@ describe('what is stored for a view (the allow-list)', () => {
     expect(utcDay(new Date('2026-12-12T00:00:00.000Z'))).toBe('2026-12-12');
   });
 
-  it('keeps no referrer for /join, whatever was sent', () => {
-    expect(pageViewRecord({ path: JOIN_PATH, ref: 'example.com' }, AT)).toEqual({
+  it('keeps no referrer or tag for /join, whatever was sent', () => {
+    expect(pageViewRecord({ path: JOIN_PATH, ref: 'example.com', share: 'invite' }, AT)).toEqual({
       day: '2026-12-11',
       path: JOIN_PATH,
     });
+  });
+
+  it("keeps a shared link's allow-listed tag with the page (B3)", () => {
+    const sent = PageViewSchema.parse({ path: '/', share: 'party', campaign: 'x' });
+    expect(pageViewRecord(sent, AT)).toEqual({ day: '2026-12-11', path: '/', share: 'party' });
   });
 });

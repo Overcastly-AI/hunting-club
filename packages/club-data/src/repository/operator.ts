@@ -16,6 +16,7 @@ import {
   SiteVisitsDaysSchema,
   type SiteVisitsReport,
 } from '@huntclub/shared';
+import { isShareRef, SHARE_REFS, type ShareRef } from '@huntclub/shared/shareLinks';
 import { COUNTED_PATHS, type CountedPath, utcDaySpan } from '@huntclub/shared/siteAnalytics';
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { z } from 'zod';
@@ -99,8 +100,9 @@ const isCountedPath = (path: string): path is CountedPath =>
 /**
  * Operators: the site's visit counts for the last `days` UTC days (today included; the query
  * parameter as given, default SITE_VISITS_REPORT.defaultDays): each day's views per page, most
- * viewed first, and the sites that linked here most over the span. Days with no views are listed
- * empty, so the report has every day.
+ * viewed first, the sites that linked here most over the span, and the views from shared links by
+ * source tag over the span (every tag, zero included). Days with no views are listed empty, so the
+ * report has every day.
  */
 export async function getSiteVisits(
   ctx: Ctx,
@@ -111,6 +113,7 @@ export async function getSiteVisits(
   const count = validate(SiteVisitsDaysSchema, days ?? SITE_VISITS_REPORT.defaultDays);
   const span = utcDaySpan(ctx.now(), count);
   const referrers = new Map<string, number>();
+  const shareLinks = new Map<ShareRef, number>(SHARE_REFS.map((share) => [share, 0]));
   const report = await Promise.all(
     span.map(async (day) => {
       const items = await queryAll(ctx, {
@@ -128,6 +131,9 @@ export async function getSiteVisits(
         } else if (sort.startsWith(PAGE_VIEW_SORT.ref)) {
           const host = sort.slice(PAGE_VIEW_SORT.ref.length);
           referrers.set(host, (referrers.get(host) ?? 0) + views);
+        } else if (sort.startsWith(PAGE_VIEW_SORT.share)) {
+          const share = sort.slice(PAGE_VIEW_SORT.share.length);
+          if (isShareRef(share)) shareLinks.set(share, shareLinks.get(share)! + views);
         }
       }
       paths.sort((a, b) => b.views - a.views || a.path.localeCompare(b.path));
@@ -142,5 +148,6 @@ export async function getSiteVisits(
       .map(([host, views]) => ({ host, views }))
       .sort((a, b) => b.views - a.views || a.host.localeCompare(b.host))
       .slice(0, SITE_VISITS_REPORT.topReferrers),
+    shareLinks: [...shareLinks].map(([share, views]) => ({ share, views })),
   };
 }

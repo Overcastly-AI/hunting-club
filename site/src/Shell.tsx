@@ -16,7 +16,15 @@ import { Cta, LinkButton, Wrap } from './layout';
 import { Footer } from './Footer';
 import { MENU_LABEL, MENU_SHEET_ID, MENU_TOGGLE_ATTR } from './menu/menu';
 import { jsonLd } from './structuredData';
-import { canonicalUrl, NAV_LINKS, JOIN_PAGE, OG_IMAGE, SIGN_IN, THEME_COLOR } from './routes';
+import {
+  canonicalUrl,
+  NAV_LINKS,
+  JOIN_PAGE,
+  OG_IMAGE,
+  OG_LOCALE,
+  SIGN_IN,
+  THEME_COLOR,
+} from './routes';
 
 export interface PageAssets {
   /** The fingerprinted Archivo WOFF2 (preloaded; the stylesheet's @font-face). */
@@ -47,6 +55,8 @@ export interface PageMeta {
   readonly noindex?: boolean;
   /** The Open Graph card's path (ogImagePath): a large preview when shared. */
   readonly ogImage?: string;
+  /** The preview's title, when it is not the page's <title> (/join: the card's own headline). */
+  readonly ogTitle?: string;
   /** schema.org JSON-LD for the page (structuredData.ts). */
   readonly structuredData?: readonly object[];
   /**
@@ -65,6 +75,7 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
   const { meta, assets } = props;
   const url = meta.path === undefined ? undefined : canonicalUrl(meta.path);
   const indexed = url !== undefined && !meta.noindex;
+  const ogTitle = meta.ogTitle ?? meta.title;
   return (
     <html lang="en">
       <head>
@@ -78,7 +89,8 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
           <>
             <meta property="og:type" content="website" />
             <meta property="og:site_name" content={APP_NAME} />
-            <meta property="og:title" content={meta.title} />
+            <meta property="og:locale" content={OG_LOCALE} />
+            <meta property="og:title" content={ogTitle} />
             <meta property="og:description" content={meta.description} />
             <meta property="og:url" content={url} />
             {meta.ogImage ? (
@@ -87,7 +99,7 @@ export function Document(props: { meta: PageMeta; assets: PageAssets; children: 
                 <meta property="og:image:type" content="image/png" />
                 <meta property="og:image:width" content={String(OG_IMAGE.width)} />
                 <meta property="og:image:height" content={String(OG_IMAGE.height)} />
-                <meta property="og:image:alt" content={meta.title} />
+                <meta property="og:image:alt" content={ogTitle} />
               </>
             ) : null}
             <meta name="twitter:card" content={meta.ogImage ? 'summary_large_image' : 'summary'} />

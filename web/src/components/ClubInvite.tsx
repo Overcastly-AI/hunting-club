@@ -3,6 +3,7 @@
 // the code where it is asked for, never a trip to another page). Also how an invite already made
 // becomes its Club QR code again (Members' Active invites).
 import { encodeJoinUrl, type ChannelSet } from '@huntclub/mesh';
+import { SHARE_INVITE } from '@huntclub/shared/shareLinks';
 import {
   CLUB_QR_SCAN_PATH,
   clubLocationPolicy,
@@ -30,6 +31,7 @@ import { Input } from '@huntclub/ui/components/input';
 import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
 import { Spinner } from '@huntclub/ui/components/spinner';
 import { CircleAlert, CreditCard, Info, Link2, Maximize } from 'lucide-react';
+import { ShareButton } from './ShareButton';
 import { useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
 import { pageHref } from '../shell/routes';
@@ -218,10 +220,21 @@ function InviteDialog(props: {
                 <div className="w-40 rounded-md bg-white p-3">
                   <QrCode value={state.qr.joinUrl} label="Club invite QR code" />
                 </div>
-                <Button variant="outline" onClick={() => props.onFullScreen(state.qr)}>
-                  <Maximize aria-hidden />
-                  {SHOW_FULL_SCREEN}
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button variant="outline" onClick={() => props.onFullScreen(state.qr)}>
+                    <Maximize aria-hidden />
+                    {SHOW_FULL_SCREEN}
+                  </Button>
+                  {/* The phone's (or computer's) own share sheet, where the browser has one. */}
+                  <ShareButton
+                    label={SHARE_INVITE.action}
+                    data={{
+                      title: SHARE_INVITE.title(state.qr.clubName),
+                      text: SHARE_INVITE.text(state.qr.clubName),
+                      url: state.qr.joinUrl,
+                    }}
+                  />
+                </div>
               </div>
               <LabelledField label="Or send this link" hint={worksUntil(state.qr.expiresAt)}>
                 {(field) => (

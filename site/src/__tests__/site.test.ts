@@ -33,6 +33,7 @@ import { BEFORE_AFTER, ONE_PRICE_LINE } from '../pages/Clubs';
 import { CONDITIONS, FEATURE_GROUPS } from '../features';
 import { HERO_AERIAL, SHOTS } from '../images';
 import { BETA_POINTS, IPHONE_ONLY_LINE } from '../pages/Download';
+import { JOIN_BETA_LINK } from '../pages/Join';
 import { HERO_PROOF, STEPS, TILES } from '../pages/Home';
 import { COMPARISON } from '../pages/Pricing';
 import {
@@ -61,6 +62,7 @@ import {
   FOOTER_LINKS,
   HASH_FORWARD_SCRIPT,
   HOME_SECTIONS,
+  JOIN_PAGE,
   NAV_LINKS,
   NOINDEX_PATHS,
   NOT_FOUND_PAGE,
@@ -86,7 +88,7 @@ const notFound = renderNotFound(assets);
 const allPages = [
   ...pages.map((p) => ({ name: p.route.path, html: p.html })),
   { name: '404.html', html: notFound },
-  { name: 'join/index.html', html: renderJoin(assets, '/assets/join-test.js') },
+  { name: JOIN_PAGE.file, html: renderJoin(assets, '/assets/join-test.js') },
 ];
 const page = (path: string) => pages.find((p) => p.route.path === path)!.html;
 const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).length;
@@ -360,14 +362,17 @@ describe('header and links', () => {
   });
 
   it('say "Join the iPhone beta" and "Get club early access" on every page, never the old false ones', () => {
-    for (const { html } of allPages) {
+    for (const { name, html } of allPages) {
       const text = textOf(html);
       expect(text).not.toMatch(/Get the free app|Get the app\b/);
       // Club billing is in Stripe test mode: no page offers to start the trial (the admin's
       // Billing page does, once live billing opens).
       expect(text).not.toContain(CLUB_PRICING.cta);
       for (const a of domOf(html).querySelectorAll('a')) {
-        if (a.textContent === CTAS.beta.label) expect(a.getAttribute('href')).toBe(CTAS.beta.href);
+        // /join's own tells the beta list which kind of invite sent the visitor (B3: ?ref=invite).
+        const beta =
+          name === JOIN_PAGE.file && a.closest('main') ? JOIN_BETA_LINK.href : CTAS.beta.href;
+        if (a.textContent === CTAS.beta.label) expect(a.getAttribute('href')).toBe(beta);
         if (a.textContent === CTAS.club.label) expect(a.getAttribute('href')).toBe(CTAS.club.href);
       }
     }

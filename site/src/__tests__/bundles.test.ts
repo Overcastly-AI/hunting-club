@@ -44,8 +44,22 @@ describe('client scripts', () => {
     chunks = await clientChunks();
   }, 60_000);
 
-  it('are four scripts (the header menu, the forms, the visit count and /join) and the constants the forms and the count share', () => {
-    expect(chunks.map((c) => c.name).sort()).toEqual(['app', 'forms', 'join', 'menu', 'pageview']);
+  it('are four scripts (the header menu, the forms, the visit count and /join), the constants the forms and the count share, and the share tags the count and /join share', () => {
+    expect(chunks.map((c) => c.name).sort()).toEqual([
+      'app',
+      'forms',
+      'join',
+      'menu',
+      'pageview',
+      'shareLinks',
+    ]);
+    // The share tags (B3): the allow-list and how a tag is read or written, a few hundred bytes.
+    const tags = chunk('shareLinks');
+    expect(tags.isEntry).toBe(false);
+    expect(tags.moduleIds.every((id) => /\/packages\/shared\/src\/shareLinks\.ts$/.test(id))).toBe(
+      true,
+    );
+    expect(gzipSync(tags.code).length).toBeLessThanOrEqual(MAX_MENU_SCRIPT_GZIP);
     // The shared chunk is the app constants only (paths and domains), a few hundred bytes.
     const shared = chunk('app');
     expect(shared.isEntry).toBe(false);

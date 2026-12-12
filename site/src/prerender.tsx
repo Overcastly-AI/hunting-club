@@ -22,7 +22,7 @@ import {
   HASH_FORWARD_SCRIPT,
   JOIN_PAGE,
   NOT_FOUND_PAGE,
-  ogHeadline,
+  OG_CARDS,
   ogImagePath,
   outputFile,
   ROUTES,
@@ -94,17 +94,13 @@ writeFileSync(join(DIST, FAVICON_SVG), logoMarkSvg(FAVICON_SVG_MARK));
 console.log(`${NOT_FOUND_PAGE.file}, ${SITEMAP_FILE}, ${FAVICON_SVG}`);
 // Open Graph cards (every page, and one generic /join card) and the logo PNG.
 const FONT = join(DIST, '..', '..', OG_FONT_FILE);
-const cards = [
-  ...ROUTES.map((r) => ({ path: r.path, headline: ogHeadline(r.title), subline: r.description })),
-  { path: JOIN_PAGE.path, headline: JOIN_PAGE.ogHeadline, subline: JOIN_PAGE.description },
-];
-for (const card of cards) {
+for (const card of OG_CARDS) {
   const file = join(DIST, ogImagePath(card.path));
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, renderPng(ogImageSvg(card), FONT));
 }
 writeFileSync(join(DIST, SITE_LOGO.file), renderPng(logoMarkSvg(), FONT, SITE_LOGO.size));
-console.log(`${cards.length} Open Graph cards, ${SITE_LOGO.file}`);
+console.log(`${OG_CARDS.length} Open Graph cards, ${SITE_LOGO.file}`);
 
 // The Node bundle and the manifest are build tools, not part of the site.
 rmSync(join(DIST, '.server'), { recursive: true, force: true });

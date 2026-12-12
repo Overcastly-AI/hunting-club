@@ -1,8 +1,9 @@
 import { APP_NAME } from '@huntclub/shared';
 import { Card } from '@huntclub/ui/components/card';
 import type { ReactNode } from 'react';
-import { INITIAL_JOIN_STATE, JOIN_HOOKS, type JoinState } from '../join/states';
-import { Actions, Band, Cta, LinkButton, TextLink } from '../layout';
+import { withShareRef } from '@huntclub/shared/shareLinks';
+import { INITIAL_JOIN_STATE, JOIN_HOOKS, JOIN_SHARE_REFS, type JoinState } from '../join/states';
+import { Actions, Band, LinkButton, TextLink } from '../layout';
 import { CTAS, PAGE_PATHS } from '../routes';
 
 /** Content shown only in the given states (the page script picks one; see join/states.ts). */
@@ -17,6 +18,16 @@ function In(props: { states: readonly JoinState[]; children: ReactNode; classNam
 
 const INVITES: readonly JoinState[] = ['club', 'party'];
 
+/**
+ * The beta list, tagged with where the visitor came from (launch order B3): the state the page
+ * opens in, which the script retags for the invite it reads (JOIN_SHARE_REFS).
+ */
+export const JOIN_BETA_LINK = {
+  ...CTAS.beta,
+  href: withShareRef(CTAS.beta.href, JOIN_SHARE_REFS[INITIAL_JOIN_STATE]),
+};
+const SITE_LINK = { [JOIN_HOOKS.site]: '' };
+
 /** The H1 before the script runs (and with no script): a general invite. */
 export const JOIN_GENERIC_HEADING = `Hunt with ${APP_NAME}`;
 
@@ -29,7 +40,11 @@ const JOIN_STEPS = [
     title: 'Install the app',
     text: (
       <>
-        Skip this if you have it. <TextLink href={CTAS.beta.href}>How to get the app</TextLink>.
+        Skip this if you have it.{' '}
+        <TextLink href={JOIN_BETA_LINK.href} {...SITE_LINK}>
+          How to get the app
+        </TextLink>
+        .
       </>
     ),
   },
@@ -89,7 +104,12 @@ export function Join() {
               className="h-11 px-5"
               {...{ [JOIN_HOOKS.open]: '' }}
             />
-            <Cta to="beta" variant="outline" className="h-11 px-5" />
+            <LinkButton
+              link={JOIN_BETA_LINK}
+              variant="outline"
+              className="h-11 px-5"
+              {...SITE_LINK}
+            />
           </Actions>
         </In>
       </div>
