@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { MAIL_SCHEME } from '../about/mailScheme';
 import { DATABASE_NAME } from '../db';
 import { BLUETOOTH_PERMISSION_COPY_BY_OS } from '../permissions/bluetooth';
 import { CAMERA_PERMISSION_COPY } from '../permissions/camera';
@@ -100,6 +101,32 @@ describe('app.config.ts in plain Node', () => {
     expect(
       BLUETOOTH_PERMISSION_COPY_BY_OS.android.askBody.startsWith(PERMISSION_REASONS.bluetooth),
     ).toBe(true);
+  }, 60_000);
+
+  it('lets Send feedback ask for the mail app on iOS and Android alike', () => {
+    const out = inPlainNode(
+      '{ ios: m.default.ios.infoPlist.LSApplicationQueriesSchemes, plugins: m.default.plugins }',
+    ) as { ios: string[]; plugins: unknown[] };
+    expect(out.ios).toEqual([MAIL_SCHEME]);
+    expect(out.plugins).toContainEqual(['./plugins/withMailQuery', { scheme: MAIL_SCHEME }]);
+    // The Android manifest's <queries>: the SENDTO mail intent, declared once however often run.
+    const { addMailQuery } = jest.requireActual<{
+      addMailQuery: (manifest: Record<string, unknown>, scheme: string) => unknown;
+    }>('../../plugins/withMailQuery');
+    const manifest = {};
+    addMailQuery(manifest, MAIL_SCHEME);
+    expect(addMailQuery(manifest, MAIL_SCHEME)).toEqual({
+      queries: [
+        {
+          intent: [
+            {
+              action: [{ $: { 'android:name': 'android.intent.action.SENDTO' } }],
+              data: [{ $: { 'android:scheme': MAIL_SCHEME } }],
+            },
+          ],
+        },
+      ],
+    });
   }, 60_000);
 
   it('words the iOS one-time precise location prompt from the same source', () => {

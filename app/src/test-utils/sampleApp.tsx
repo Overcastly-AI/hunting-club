@@ -23,6 +23,7 @@ import {
   MEMBERS_ROUTE,
   SIGN_IN_ROUTE,
 } from '../club/routes';
+import * as clubStore from '../club/store';
 import { PAIR_RADIO_ROUTE } from '../radio/routes';
 import { ADVANCED_RADIO_ROUTE } from '../settings/routes';
 
@@ -41,6 +42,14 @@ const OPENED_ROUTES = [
 
 /** What a stand-in screen says: the route it stands in for. */
 export const routeStandIn = (route: string) => `Screen ${route}`;
+
+/**
+ * The sample app as on a first sign-in before any club (job A02): this hunter signed in, but no
+ * club saved on the phone. Before renderSampleApp; undone by jest.restoreAllMocks.
+ */
+export function withNoClubYet(): void {
+  jest.spyOn(clubStore, 'saveClubSnapshot').mockResolvedValue(undefined);
+}
 
 /** Renders the sample app on its landing tab (Map). */
 export async function renderSampleApp(): Promise<void> {
