@@ -2,11 +2,7 @@
 // a link's `src` by, and the app's tagged links.
 import { adminUrl, CHECKOUT_SOURCE_PARAM, WEB_DOMAINS } from '../app';
 import { CheckoutRequestSchema } from '../api';
-import {
-  CHECKOUT_SOURCES,
-  checkoutSource,
-  checkoutSourceOf,
-} from '../checkoutSource';
+import { CHECKOUT_SOURCES, checkoutSource, checkoutSourceOf } from '../checkoutSource';
 
 describe('checkoutSource', () => {
   it.each(['pricing_cta', 'web_admin', 'app', 'hero-cta-2', 'a'.repeat(40)])('keeps %s', (src) =>
