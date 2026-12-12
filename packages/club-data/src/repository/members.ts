@@ -22,7 +22,6 @@ import {
   get,
   type Item,
   NOT_EXISTS,
-  queryAll,
   setFields,
   transact,
   TransactionFailed,
@@ -30,7 +29,7 @@ import {
   update,
 } from '../db';
 import { ClubDataError } from '../errors';
-import { ATTR, CLUB_COLLECTIONS, gsi1Keys, keys, notExpired, withExpiry } from '../items';
+import { ATTR, gsi1Keys, keys, notExpired, withExpiry } from '../items';
 import {
   accessTo,
   authorizeClub,

@@ -13,7 +13,7 @@ const meta = { $metadata: {}, message: 'from the test' };
 
 it('deletes the user by sub in its own pool, with AdminDeleteUser', async () => {
   const send = jest.fn(async (_command: unknown) => ({}));
-  await cognitoUsers(POOL, { send } as never).deleteUser(SUB);
+  await cognitoUsers(POOL, { send }).deleteUser(SUB);
   expect(send).toHaveBeenCalledTimes(1);
   const command = send.mock.calls[0]![0];
   expect(command).toBeInstanceOf(AdminDeleteUserCommand);
@@ -24,14 +24,14 @@ it('treats a user already deleted as done (the request sent again)', async () =>
   const send = jest.fn(async () => {
     throw new UserNotFoundException(meta);
   });
-  await expect(cognitoUsers(POOL, { send } as never).deleteUser(SUB)).resolves.toBeUndefined();
+  await expect(cognitoUsers(POOL, { send }).deleteUser(SUB)).resolves.toBeUndefined();
 });
 
 it('lets any other failure through, so the request can be sent again', async () => {
   const send = jest.fn(async () => {
     throw new InternalErrorException(meta);
   });
-  await expect(cognitoUsers(POOL, { send } as never).deleteUser(SUB)).rejects.toBeInstanceOf(
+  await expect(cognitoUsers(POOL, { send }).deleteUser(SUB)).rejects.toBeInstanceOf(
     InternalErrorException,
   );
 });

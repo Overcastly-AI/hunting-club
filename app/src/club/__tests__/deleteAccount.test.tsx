@@ -36,7 +36,7 @@ async function open(api: ReturnType<typeof fakeClubApi>, signedIn = true) {
     isSignedIn: async () => on,
     user: async () => (on ? base.user() : undefined),
     signOut,
-  } as typeof base;
+  } as unknown as typeof base;
   const secrets = memorySecureStorage();
   const view = await clubWrapper({ session, api, secrets }, () => NOW);
   await render(view.wrap(<ClubSection now={() => NOW} />));

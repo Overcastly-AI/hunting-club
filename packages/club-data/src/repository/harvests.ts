@@ -19,7 +19,6 @@ import {
   type Ctx,
   EXISTS,
   NOT_EXISTS,
-  queryAll,
   remove,
   setFields,
   transact,
@@ -28,7 +27,7 @@ import {
   type TxItem,
 } from '../db';
 import { ClubDataError } from '../errors';
-import { ATTR, CLUB_COLLECTIONS, keys, notExpired } from '../items';
+import { ATTR, keys, notExpired } from '../items';
 import { accessTo, clubCollectionItems, fromItem, getEntity, notFound, validate } from './common';
 import { createOnce } from './places';
 

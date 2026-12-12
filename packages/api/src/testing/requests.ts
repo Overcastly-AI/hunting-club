@@ -37,6 +37,6 @@ export async function callApi(
       headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {},
     }),
   );
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests read any field
-  return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as any) : undefined };
+   
+  return { status: res.statusCode, body: res.body ? (JSON.parse(res.body)) : undefined };
 }
