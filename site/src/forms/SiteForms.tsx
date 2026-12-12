@@ -10,6 +10,7 @@ import {
   type SiteFormKind,
   WAITLIST_ROLES,
   WAITLIST_STATES,
+  type WaitlistRole,
 } from '@huntclub/shared/siteForms';
 import { Button } from '@huntclub/ui/components/button';
 import { Input } from '@huntclub/ui/components/input';
@@ -72,13 +73,15 @@ function TextField(props: {
 
 /**
  * One question with a few answers: native radios, each answer its own 48 px row with a hairline
- * edge that turns to the foreground when chosen. Optional: no answer is fine.
+ * edge that turns to the foreground when chosen. Optional: no answer is fine. `chosen` is the
+ * answer already ticked when the page loads (the visitor can change it).
  */
 function Choices(props: {
   form: string;
   name: string;
   legend: string;
   choices: Readonly<Record<string, string>>;
+  chosen?: string;
 }) {
   return (
     <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0">
@@ -95,6 +98,7 @@ function Choices(props: {
               type="radio"
               name={props.name}
               value={value}
+              defaultChecked={value === props.chosen}
               aria-describedby={described(props.form, props.name)}
               className="size-check shrink-0 accent-foreground outline-none"
             />
@@ -205,6 +209,9 @@ function EmailField(props: { form: string; label: string; className?: string; id
   );
 }
 
+/** The beta list form's name for a screen reader, unless a page gives one of its own. */
+export const WAITLIST_FORM_LABEL = 'Join the beta list';
+
 /**
  * The beta list sign-up. `full` (the download page): the email, who you are, whether you have a
  * radio, your state and the box. `short` (the footer): the email and the box. One schema
@@ -217,21 +224,33 @@ export function WaitlistForm(props: {
    * puts the cursor there, with no script (the download page's BETA_ANCHOR).
    */
   anchor?: string;
+  /** "I am a", already answered (the clubs page's forms: "Club admin or president"). */
+  role?: WaitlistRole;
+  /** Where on the page, when it has more than one full form: keeps ids and names apart. */
+  place?: string;
+  /** The form's name for a screen reader, when the page has more than one. */
+  label?: string;
 }) {
-  const form = `waitlist-${props.variant}`;
+  const form = ['waitlist', props.variant, props.place].filter(Boolean).join('-');
   const full = props.variant === 'full';
   return (
     <SiteForm
       id={form}
       kind="waitlist"
-      label="Join the beta list"
+      label={props.label ?? WAITLIST_FORM_LABEL}
       done={SITE_FORM_COPY.waitlistDone}
       compact={!full}
     >
       {full ? (
         <>
           <EmailField form={form} label="Email" id={props.anchor} />
-          <Choices form={form} name="role" legend="I am a" choices={WAITLIST_ROLES} />
+          <Choices
+            form={form}
+            name="role"
+            legend="I am a"
+            choices={WAITLIST_ROLES}
+            chosen={props.role}
+          />
           <Choices
             form={form}
             name="radio"
