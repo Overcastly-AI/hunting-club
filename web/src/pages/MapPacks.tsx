@@ -111,7 +111,7 @@ export function MapPacks(props: { api: ClubApi }) {
       return [active, packs, clubPlanState(subscription, Date.now())] as const;
     },
     [props.api],
-    { keepLastOn: isOffline, cache: 'mapPacks' },
+    { keepLastOn: isOffline, cache: 'mapPacks', what: 'the map packs' },
   );
   // A build was just asked for: it counts as building until the next list (which shows it).
   const [requested, setRequested] = useState(false);

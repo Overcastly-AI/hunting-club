@@ -1,7 +1,9 @@
 import { ClubSession, CognitoAuthError, SECURE_KEYS, signInCopy } from '@huntclub/shared';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App, SESSION_EXPIRED } from '../App';
+import { ACCOUNT_LABEL, NO_CLUB_YET } from '../shell/Account';
+import { ADMIN_TITLE } from '../title';
 import { browserTokenStore } from '../tokenStore';
 import { fakeIdToken } from '@huntclub/shared/testing';
 import { fakeClubClient, fakeCognitoAuth, SIGNED_IN, sampleData } from '../testing/fakeClubApi';
@@ -178,7 +180,11 @@ describe('pages before there is a club', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
     expect(await screen.findByText(/Create your club first/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to My club' }).getAttribute('href')).toBe('#/club');
-    expect(screen.queryByText(/Could not load this/)).toBeNull();
+    expect(screen.queryByText(/couldn't load|problem loading/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Invite members' })).toBeNull();
+    // The account row never calls someone with no club a club admin (UI Director, 2026-12-11).
+    const account = screen.getByRole('button', { name: new RegExp(`^${ACCOUNT_LABEL}\\b`) });
+    await waitFor(() => expect(account.textContent).toContain(NO_CLUB_YET));
+    expect(account.textContent).not.toContain(ADMIN_TITLE);
   });
 });

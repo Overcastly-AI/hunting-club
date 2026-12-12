@@ -107,7 +107,7 @@ export function StandsAndZones(props: { api: ClubApi }) {
         props.api.listProperties().catch((): Property[] => []),
       ] as const),
     [props.api],
-    { keepLastOn: isOffline, cache: 'places' },
+    { keepLastOn: isOffline, cache: 'places', what: 'the stands and zones' },
   );
   const [links, dispatch] = useReducer(placeLinks, NO_LINKS);
   const ready = places.status === 'ready' ? places.value : null;

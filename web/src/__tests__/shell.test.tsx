@@ -30,7 +30,7 @@ const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
 const tabs = () => screen.getByRole('navigation', { name: TAB_BAR_LABEL });
 
 describe('navigation', () => {
-  it('lists every page in the sidebar in order, in its Club and Account groups, and marks the current one', async () => {
+  it('lists every page in the sidebar in order, in its Club and Club plan groups, and marks the current one', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
     const links = within(nav()).getAllByRole('link');
     expect(links.map((a) => a.textContent)).toEqual(PAGES.map((p) => p.label));
@@ -43,7 +43,8 @@ describe('navigation', () => {
     expect(current.getAttribute('data-active')).toBe('true');
     expect(current.className).not.toMatch(/primary/);
     expect(within(nav()).getByText('Club')).toBeTruthy();
-    expect(within(nav()).getByText('Account')).toBeTruthy();
+    expect(within(nav()).getByText('Club plan')).toBeTruthy();
+    expect(within(nav()).queryByText('Account')).toBeNull();
   });
 
   it('gives the phone a tab bar of the main pages and a More tab', async () => {

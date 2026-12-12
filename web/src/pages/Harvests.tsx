@@ -75,6 +75,7 @@ export const EXPORT_CSV = 'Export CSV';
  */
 export const EXPORT_UNAVAILABLE = {
   loading: 'The harvests are still loading.',
+  failed: "The harvests didn't load.",
   none: 'No shared harvests in this season to export.',
 } as const;
 
@@ -127,7 +128,7 @@ export function Harvests(props: { api: ClubApi }) {
       return { harvests, members, stands, zones };
     },
     [props.api, loadKey],
-    { keepLastOn: isOffline, cache: `harvests:${loadKey}` },
+    { keepLastOn: isOffline, cache: `harvests:${loadKey}`, what: 'the harvests' },
   );
   const seasons = recentSeasons(today, SEASONS_OFFERED);
   const data = club.status === 'ready' ? club.value : null;
@@ -148,6 +149,23 @@ export function Harvests(props: { api: ClubApi }) {
       'text/csv;charset=utf-8',
     );
 
+  // No club (or none this account may read): only the header and what to do first, never a
+  // season picker, Export or Refresh for harvests that cannot exist (UI Director, 2026-12-11).
+  const clubless = club.status === 'noClub' || club.status === 'noAccess';
+  // The season's range is refused: said once, inside the dates' Popover while it is open (so it
+  // never hides the words), else on the page (UAT 2026-12-11).
+  const rangeAlert = rangeProblem ? (
+    <Alert variant="destructive" role="alert">
+      <CircleAlert aria-hidden />
+      <AlertDescription>{rangeProblem}</AlertDescription>
+    </Alert>
+  ) : null;
+  if (clubless)
+    return (
+      <Page title="Harvests" description="Harvests that members shared with the club.">
+        <Loadable state={club}>{() => null}</Loadable>
+      </Page>
+    );
   return (
     <Page
       title="Harvests"
@@ -157,13 +175,15 @@ export function Harvests(props: { api: ClubApi }) {
         <ExportButton
           onExport={exportCsv}
           unavailable={
-            !data
-              ? EXPORT_UNAVAILABLE.loading
-              : !report
-                ? rangeProblem
-                : report.total === 0
-                  ? EXPORT_UNAVAILABLE.none
-                  : null
+            club.status === 'error'
+              ? EXPORT_UNAVAILABLE.failed
+              : !data
+                ? EXPORT_UNAVAILABLE.loading
+                : !report
+                  ? rangeProblem
+                  : report.total === 0
+                    ? EXPORT_UNAVAILABLE.none
+                    : null
           }
         />
       }
@@ -201,7 +221,12 @@ export function Harvests(props: { api: ClubApi }) {
               {rangeLabel(season)}
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="grid w-auto gap-3" aria-label={SEASON_DATES}>
+          <PopoverContent
+            align="start"
+            collisionPadding={16}
+            className="grid w-auto max-w-[min(22rem,calc(100vw-2rem))] gap-3"
+            aria-label={SEASON_DATES}
+          >
             {/* Changing a date makes the range the admin's own (the Season picker says so). */}
             <DateField
               label="Season starts"
@@ -219,6 +244,7 @@ export function Harvests(props: { api: ClubApi }) {
                 setSeason((s) => ({ ...s, to }));
               }}
             />
+            {rangeOpen ? rangeAlert : null}
           </PopoverContent>
         </Popover>
         <div className="ml-auto flex items-center gap-2">
@@ -238,11 +264,8 @@ export function Harvests(props: { api: ClubApi }) {
         {(loaded) =>
           report ? (
             <Report report={report} data={loaded} names={names} />
-          ) : (
-            <Alert variant="destructive" role="alert">
-              <CircleAlert aria-hidden />
-              <AlertDescription>{rangeProblem}</AlertDescription>
-            </Alert>
+          ) : rangeOpen ? null : (
+            rangeAlert
           )
         }
       </Loadable>

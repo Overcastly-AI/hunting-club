@@ -61,6 +61,21 @@ import { DeadlinePassed, type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadl
 /** What the app and the web admin say when a club API call failed with `network`. */
 export const NO_CONNECTION = 'No connection. Try again when you are online.';
 
+/**
+ * Why something did not load, naming what (UI Director, 2026-12-11: say what failed and why,
+ * never "Could not load this."): no connection, the club service's own fault, or neither.
+ * `what` reads in a sentence: "the roster", "your club".
+ */
+export function loadFailedMessage(what: string, error: unknown): string {
+  if (error instanceof ClubApiRequestError) {
+    if (error.code === 'network')
+      return `No connection, so ${what} couldn't load. Reconnect and try again.`;
+    if (error.status >= 500 || error.code === 'bad_response')
+      return `The club service had a problem loading ${what}. Try again.`;
+  }
+  return `Couldn't load ${what}. Try again.`;
+}
+
 /** A failed API call: the server's error code, or `network` / `bad_response`. */
 export class ClubApiRequestError extends Error {
   constructor(

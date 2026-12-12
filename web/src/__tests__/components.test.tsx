@@ -94,7 +94,7 @@ describe('PageHeader', () => {
         />
       </main>,
     );
-    const h1 = screen.getByRole('heading', { level: 1, name: 'Members' });
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Roster' });
     expect(h1.tabIndex).toBe(-1);
     expect(tabStops(container)).toEqual([
       screen.getByRole('link', { name: 'My club' }),

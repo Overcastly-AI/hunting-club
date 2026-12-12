@@ -1,5 +1,11 @@
 import { THEME_LABEL, type ThemePreference } from '@huntclub/design';
-import { emailStandInName, LEGAL_PATHS, type Member, type SignedInUser } from '@huntclub/shared';
+import {
+  emailStandInName,
+  LEGAL_PATHS,
+  MEMBER_ROLE_LABELS,
+  type Member,
+  type SignedInUser,
+} from '@huntclub/shared';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,7 +50,9 @@ const SIGN_OUT = 'Sign out';
 /** Who is signed in: the account, and their membership of the club when there is one. */
 export interface AccountProps {
   user: SignedInUser | undefined;
-  me: Pick<Member, 'displayName' | 'initials'> | null;
+  me: (Pick<Member, 'displayName' | 'initials'> & Partial<Pick<Member, 'role'>>) | null;
+  /** Signed in with no club yet: the account row says so, never "Club admin". */
+  noClub?: boolean;
   onSignOut: () => void;
   /** Opens Your name (the first-run name form, in a Dialog); only with a club membership. */
   onYourName?: (() => void) | undefined;
@@ -69,12 +77,22 @@ export function accountIdentity(props: Pick<AccountProps, 'user' | 'me'>): {
   return { name: undefined, avatar: { name: email ? emailStandInName(email) : '' } };
 }
 
+/** Said under the account's name with no club yet (UI Director, 2026-12-11). */
+export const NO_CLUB_YET = 'No club yet';
+
+/** The account row's second line: the person's part in the club, or that there is none yet. */
+export function accountRole(props: Pick<AccountProps, 'me' | 'noClub'>): string {
+  if (props.noClub) return NO_CLUB_YET;
+  const role = props.me?.role;
+  return role && role !== 'admin' ? MEMBER_ROLE_LABELS[role] : ADMIN_TITLE;
+}
+
 /** The avatar with the name (or the email) over a second line: the account row and the menus. */
-function Who(props: Pick<AccountProps, 'user' | 'me'> & { second: 'role' | 'email' }) {
+function Who(props: Pick<AccountProps, 'user' | 'me' | 'noClub'> & { second: 'role' | 'email' }) {
   const { name, avatar } = accountIdentity(props);
   const email = props.user?.email;
   const first = name ?? email;
-  const second = props.second === 'role' ? ADMIN_TITLE : name ? email : undefined;
+  const second = props.second === 'role' ? accountRole(props) : name ? email : undefined;
   return (
     <>
       <InitialsAvatar {...avatar} />
@@ -95,7 +113,7 @@ function Who(props: Pick<AccountProps, 'user' | 'me'> & { second: 'role' | 'emai
 
 /**
  * The sidebar's footer (redesign spec 6.1): the account row (48 tall, round 32 avatar, name
- * 14/600, "Club admin" 13 muted) opening the account menu: who is signed in, Theme (System /
+ * 14/600, "Club admin", "Member" or "No club yet" 13 muted) opening the account menu: who is signed in, Theme (System /
  * Dark / Light), Your name, Privacy, Terms and Sign out. Sign out lives only here and in the
  * phone's More sheet.
  */
@@ -109,7 +127,7 @@ export function AccountMenu(props: AccountProps) {
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton size="lg" className="text-foreground data-[state=open]:bg-accent">
               <span className="sr-only">{ACCOUNT_LABEL} </span>
-              <Who user={props.user} me={props.me} second="role" />
+              <Who user={props.user} me={props.me} noClub={props.noClub} second="role" />
               <ChevronsUpDown className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>

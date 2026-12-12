@@ -68,7 +68,8 @@ describe('stand details on the club map', () => {
     const data = sampleData();
     const stand = sampleStand(data, 'Creek Stand');
     const { marker } = await openMyClub(data, stand);
-    expect(marker.getAttribute('tabindex')).toBe('0');
+    // Out of the Tab order (the Stands and zones list is the keyboard's way in), still a button.
+    expect(marker.getAttribute('tabindex')).toBe('-1');
 
     for (const key of ['Enter', ' ']) {
       marker.focus();

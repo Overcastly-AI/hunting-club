@@ -27,6 +27,8 @@ export function Loadable<T>(props: {
   noClub?: ReactNode;
   padded?: boolean;
   skeleton?: LoadingLayout;
+  /** False: the page says a failed reload itself (My club, over its map). */
+  staleNotice?: boolean;
 }) {
   const { state } = props;
   const pad = (node: ReactNode) =>
@@ -53,13 +55,36 @@ export function Loadable<T>(props: {
   // A box of its own only for aria-busy: `contents` leaves the page's layout as it was.
   return (
     <div data-slot="loaded" className="contents" aria-busy={isLoading(state) || undefined}>
-      {state.stale ? (
-        <Alert variant="warning" className="mb-4">
-          <WifiOff aria-hidden />
-          <AlertDescription>{STALE_NOTICE}</AlertDescription>
-        </Alert>
+      {state.stale && props.staleNotice !== false ? (
+        <StaleNotice state={state} className="mb-4" />
       ) : null}
       {props.children(state.value)}
     </div>
+  );
+}
+
+/**
+ * Said over what was last loaded while a reload failed: no connection (it comes back by itself),
+ * or what went wrong, with Try again.
+ */
+export function StaleNotice(props: {
+  state: Pick<Extract<AsyncState<unknown>, { status: 'ready' }>, 'problem'> & {
+    reload: () => void;
+  };
+  className?: string;
+}) {
+  const { problem } = props.state;
+  return (
+    <Alert variant="warning" {...(problem ? { role: 'alert' } : {})} className={props.className}>
+      {problem ? <CircleAlert aria-hidden /> : <WifiOff aria-hidden />}
+      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+        <span>{problem ? `Showing what was last loaded. ${problem}` : STALE_NOTICE}</span>
+        {problem ? (
+          <Button variant="outline" size="sm" onClick={props.state.reload}>
+            Try again
+          </Button>
+        ) : null}
+      </AlertDescription>
+    </Alert>
   );
 }

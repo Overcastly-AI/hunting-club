@@ -153,6 +153,7 @@ export function Roster(props: { api: ClubApi }) {
   const members = useAsync(() => props.api.listMembers(), [props.api], {
     keepLastOn: isOffline,
     cache: 'members',
+    what: 'the members',
   });
   // Only admins invite: anyone else is never offered it (the club API would refuse them).
   const me = useMyMembership(members.status === 'ready' ? members.value : undefined);
@@ -161,7 +162,7 @@ export function Roster(props: { api: ClubApi }) {
   const invites = useAsync(
     () => (admin ? props.api.listInvites() : Promise.resolve([])),
     [props.api, admin],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, what: 'the invites' },
   );
   // The Club QR code shown over the whole window (Show full screen, or an active invite's).
   const [shown, setShown] = useState<ClubQr | null>(null);
@@ -271,7 +272,14 @@ function Members(props: { list: readonly Member[]; onOpen: OpenMemberAction | nu
         </div>
         {/* Every tab has its panel (each trigger controls one); only the shown one holds the table. */}
         {FILTERS.map((f) => (
-          <TabsContent key={f.value} value={f.value} forceMount hidden={f.value !== filter}>
+          // Not a Tab stop of its own: the table's scroll region is the one stop, with its ring.
+          <TabsContent
+            key={f.value}
+            value={f.value}
+            forceMount
+            hidden={f.value !== filter}
+            tabIndex={-1}
+          >
             {f.value === filter ? (
               <DataTable
                 caption="Club members"

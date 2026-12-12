@@ -406,7 +406,7 @@ describe('drawing the property line on My club', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('cancels with nothing saved, back to the club pill', async () => {
+  it('cancels with nothing saved, back to the club (no sun pill while nothing is on the map)', async () => {
     const { save } = await noLineYet();
     tap(330, 170);
     tap(630, 170);
@@ -416,7 +416,8 @@ describe('drawing the property line on My club', () => {
     expect(screen.queryByRole('group', { name: 'Property line corners' })).toBeNull();
     await openAddMenu();
     expect(screen.getByRole('menuitem', { name: 'Add property' })).toBeTruthy();
-    expect(document.querySelector(slot('pill'))).toBeTruthy();
+    // Nothing on the map yet: no sun times, so no pill of dashes (UI Director, 2026-12-11).
+    expect(document.querySelector(slot('pill'))).toBeNull();
     expect(ground().querySelectorAll(slot('propertyLine'))).toHaveLength(0);
   });
 

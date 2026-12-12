@@ -100,7 +100,10 @@ export const rosterSummary = (members: readonly Member[]) =>
  * danger zone at the bottom.
  */
 export function ClubSettings(props: { api: ClubApi }) {
-  const club = useAsync(() => props.api.getClub(), [props.api], { cache: 'club' });
+  const club = useAsync(() => props.api.getClub(), [props.api], {
+    cache: 'club',
+    what: 'the club settings',
+  });
   const details = useAsync(
     async (): Promise<SettingsDetails> => {
       const [members, subscription] = await Promise.all([
@@ -110,7 +113,7 @@ export function ClubSettings(props: { api: ClubApi }) {
       return { members, subscription };
     },
     [props.api],
-    { keepLastOn: isOffline },
+    { keepLastOn: isOffline, what: "the club's members and plan" },
   );
   const loaded = details.status === 'ready' ? details.value : {};
   const me = useMyMembership(loaded.members);
