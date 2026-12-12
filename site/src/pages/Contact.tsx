@@ -1,4 +1,4 @@
-import { ContactForm } from '../forms/SiteForms';
+import { ContactForm } from '../forms/ContactForm';
 import { Band, PageHead, TextLink } from '../layout';
 import { PAGE_PATHS, SUPPORT_EMAIL_LINK } from '../routes';
 

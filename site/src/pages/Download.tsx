@@ -1,6 +1,6 @@
 import { APP_NAME } from '@huntclub/shared';
 import { BETA_ANCHOR } from '@huntclub/shared/app';
-import { WaitlistForm } from '../forms/SiteForms';
+import { WaitlistForm } from '../forms/WaitlistForm';
 import { Band, PageHead, Rows, SectionHead, TextLink } from '../layout';
 import { CTAS, SUPPORT_EMAIL_LINK } from '../routes';
 

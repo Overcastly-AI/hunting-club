@@ -1,8 +1,8 @@
 /**
  * The phone header's menu: a ghost icon button that opens the site links in the kit's Sheet,
  * a native <dialog> opened with showModal() (packages/ui lib/modal.tsx: no injected styles under
- * the strict CSP, the page behind inert and not scrolling). Shared by the header (Shell.tsx
- * renders the hooks) and the self-hosted script (./main.ts); never inline.
+ * the strict CSP, the page behind inert and not scrolling). Shared by the header (Header.tsx
+ * and MenuSheet.tsx render the hooks) and the self-hosted script (./main.ts); never inline.
  */
 
 /** The sheet's id: the toggle's aria-controls. */

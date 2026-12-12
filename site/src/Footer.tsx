@@ -3,7 +3,7 @@
 import { APP_NAME, SAFETY_NOTE } from '@huntclub/shared';
 import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { WaitlistForm } from './forms/SiteForms';
+import { WaitlistForm } from './forms/WaitlistForm';
 import { Wrap } from './layout';
 import { FOOTER_GROUPS, JOIN_PAGE, PAGE_PATHS } from './routes';
 
