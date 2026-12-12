@@ -44,6 +44,7 @@ import {
   memberAddSchemaAt,
   MemberProfileUpdateSchema,
   OPERATOR_PAGING,
+  SITE_VISITS_REPORT,
   PropertyCreateSchema,
   PropertyUpdateSchema,
   RedeemInviteRequestSchema,
@@ -508,6 +509,13 @@ function routes(data: ClubData): Route<Ctx>[] {
       headers: NO_STORE,
       handle: (c) =>
         data.listContactMessages(c.actor, c.query.get(OPERATOR_PAGING.cursorParam) ?? undefined),
+    }),
+    route({
+      method: 'GET',
+      path: API_PATHS.operatorSiteVisits,
+      headers: NO_STORE,
+      handle: (c) =>
+        data.getSiteVisits(c.actor, c.query.get(SITE_VISITS_REPORT.daysParam) ?? undefined),
     }),
   ];
 }

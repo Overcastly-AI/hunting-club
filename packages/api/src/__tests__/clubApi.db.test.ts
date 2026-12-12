@@ -4,6 +4,7 @@
 import { POLYGON, World, box, expectCode, keyOf } from '@huntclub/club-data/testing';
 import { SERVICE } from '@huntclub/club-data';
 import {
+  API_PATHS,
   APP_FEATURE_LEVEL,
   CLUB_PRICING,
   CLUBS_PER_USER_MAX,
@@ -25,6 +26,8 @@ import {
   propertyLinePolygon,
   REQUEST_BODY_MAX_BYTES,
   SHAPE_LIMITS,
+  SITE_VISITS_REPORT,
+  SiteVisitsReportSchema,
   TEXT_PROBLEMS,
   ZONE_ONLY_UPDATE_TO_JOIN,
   hasClubFeatures,
@@ -1172,8 +1175,42 @@ describe('operator routes (read-only, operators only)', () => {
     expect(res.body.error.code).toBe('invalid');
   });
 
+  it('GET /operator/site-visits reports the visit counts to operators, 403 for anyone else', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    await w.pageViews().countPageView({ day, path: '/pricing', ref: 'forum.example.org' });
+    const owner = await operatorCall('owner', API_PATHS.operatorSiteVisits, {
+      [SITE_VISITS_REPORT.daysParam]: '7',
+    });
+    expect(owner.status).toBe(200);
+    expect(owner.headers['cache-control']).toBe('no-store');
+    expect(SiteVisitsReportSchema.parse(owner.body).days).toHaveLength(7);
+    expect(owner.body.days.at(-1)).toEqual({ day, paths: [{ path: '/pricing', views: 1 }] });
+    expect(owner.body.referrers).toEqual([{ host: 'forum.example.org', views: 1 }]);
+    // The default span.
+    const all = await operatorCall('owner', API_PATHS.operatorSiteVisits);
+    expect(all.body.days).toHaveLength(SITE_VISITS_REPORT.defaultDays);
+
+    const admin = await operatorCall('max', API_PATHS.operatorSiteVisits);
+    expect(admin.status).toBe(403);
+    expect(admin.body.error.code).toBe('forbidden');
+    // Not even a bad span tells a non-operator anything but 403.
+    const badSpan = await operatorCall('max', API_PATHS.operatorSiteVisits, {
+      [SITE_VISITS_REPORT.daysParam]: '999',
+    });
+    expect(badSpan.status).toBe(403);
+  });
+
+  it('refuses a site-visits span outside 1 to 90 days with 400', async () => {
+    const res = await operatorCall('owner', API_PATHS.operatorSiteVisits, {
+      [SITE_VISITS_REPORT.daysParam]: String(SITE_VISITS_REPORT.maxDays + 1),
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('invalid');
+  });
+
   it('needs a token (401)', async () => {
     expect((await call('GET', '/operator/me')).status).toBe(401);
     expect((await call('GET', '/operator/contact-messages')).status).toBe(401);
+    expect((await call('GET', API_PATHS.operatorSiteVisits)).status).toBe(401);
   });
 });

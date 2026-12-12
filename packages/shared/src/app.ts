@@ -105,6 +105,23 @@ export const legalUrl = (doc: keyof typeof LEGAL_PATHS) => `${LEGAL_ORIGIN}${LEG
  * from the admin wherever it sends someone to the app.
  */
 export const DOWNLOAD_PATH = '/download';
+/**
+ * The public site's pages, by name: the one list of their paths. site/src/routes.ts registers each
+ * (title, description, prerender), and the site's visit counts (./siteAnalytics) count only these
+ * and /join.
+ */
+export const SITE_PAGE_PATHS = {
+  home: '/',
+  features: '/features',
+  clubs: '/clubs',
+  pricing: '/pricing',
+  download: DOWNLOAD_PATH,
+  faq: '/faq',
+  contact: '/contact',
+  privacy: LEGAL_PATHS.privacy,
+  terms: LEGAL_PATHS.terms,
+} as const;
+
 /** The beta list form's anchor on DOWNLOAD_PATH: `/download#beta`. */
 export const BETA_ANCHOR = 'beta';
 /** Where every "Join the iPhone beta" link goes: the beta list form on DOWNLOAD_PATH. */

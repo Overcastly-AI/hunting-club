@@ -1,5 +1,5 @@
 // The Operator area (operators only, GET /operator/me): where it shows in the shell, and its
-// contact messages, read-only, newest first, a page at a time.
+// contact messages, read-only, newest first, a page at a time; and the site's visit counts.
 import { formatClockTime, OPERATOR_PAGING } from '@huntclub/shared';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -9,7 +9,13 @@ import { formatLocalDay } from '../format';
 import { ADMIN_NAV_LABEL, OPERATOR_GROUP, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
 import { renderSignedIn } from '../testing/app';
-import { type FakeClubData, sampleContactMessages, sampleData } from '../testing/fakeClubApi';
+import {
+  type FakeClubData,
+  sampleContactMessages,
+  sampleData,
+  sampleSiteVisits,
+  siteVisitsReport,
+} from '../testing/fakeClubApi';
 
 const AT = Date.parse('2026-12-11T15:00:00.000Z');
 const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
@@ -92,5 +98,74 @@ describe('Contact messages', () => {
     expect(screen.getByRole('heading', { name: OPERATOR_COPY.emptyTitle })).toBeTruthy();
     expect(screen.getByText(OPERATOR_COPY.empty)).toBeTruthy();
     expect(screen.queryByRole('button', { name: OPERATOR_COPY.older })).toBeNull();
+  });
+});
+
+describe('Site visits', () => {
+  const visitsSection = () => screen.getByRole('region', { name: OPERATOR_COPY.visits });
+
+  it('shows each page’s views over the span, most first, its days as a strip, and the sites that sent visitors', async () => {
+    const report = sampleSiteVisits(new Date(AT));
+    const totals = new Map<string, number>();
+    for (const day of report.days) {
+      for (const { path, views } of day.paths) totals.set(path, (totals.get(path) ?? 0) + views);
+    }
+    const ranked = [...totals].sort((a, b) => b[1] - a[1]);
+    const { container } = await renderSignedIn(
+      { ...asOperator(), siteVisits: report },
+      '#/operator',
+    );
+    const section = await screen.findByRole('region', { name: OPERATOR_COPY.visits });
+    expect(within(section).getByText(OPERATOR_COPY.visitsNote)).toBeTruthy();
+    const pages = within(section).getByRole('table', { name: OPERATOR_COPY.pagesCaption });
+    const rows = within(pages).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(totals.size);
+    // Most viewed first, with its total.
+    const [topPath, topViews] = ranked[0]!;
+    expect(within(rows[0]!).getByText(topPath)).toBeTruthy();
+    expect(within(rows[0]!).getByText(topViews.toLocaleString('en-US'))).toBeTruthy();
+    // A strip of every day in the span, named for a screen reader.
+    const strip = within(rows[0]!).getByRole('img');
+    expect(strip.getAttribute('aria-label')).toMatch(/^Busiest day /);
+    expect(strip.querySelectorAll('rect')).toHaveLength(report.days.length);
+    // The invite page is a count only.
+    expect(within(pages).getByText(OPERATOR_COPY.invitePage)).toBeTruthy();
+    // The sum of every page.
+    const sum = [...totals.values()].reduce((a, b) => a + b, 0);
+    expect(within(section).getByText(sum.toLocaleString('en-US'))).toBeTruthy();
+
+    const referrers = within(section).getByRole('table', { name: OPERATOR_COPY.referrersCaption });
+    const referrerRows = within(referrers).getAllByRole('row').slice(1);
+    expect(referrerRows.map((r) => r.textContent)).toEqual(
+      report.referrers.map((r) => `${r.host}${r.views.toLocaleString('en-US')}`),
+    );
+    // Read-only: no button inside but the tables' sort headers.
+    for (const button of within(section).queryAllByRole('button')) {
+      expect(button.closest('th')).not.toBeNull();
+    }
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it('says what will show there when nothing has been counted yet', async () => {
+    const { container } = await renderSignedIn(
+      { ...asOperator(), siteVisits: siteVisitsReport(new Date(AT), 30, () => []) },
+      '#/operator',
+    );
+    await waitFor(() => visitsSection());
+    expect(
+      within(visitsSection()).getByRole('heading', { name: OPERATOR_COPY.emptyVisitsTitle }),
+    ).toBeTruthy();
+    expect(within(visitsSection()).getByText(OPERATOR_COPY.emptyVisits)).toBeTruthy();
+    expect(within(visitsSection()).queryByRole('table')).toBeNull();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it('is not shown to anyone else who types the address', async () => {
+    await renderSignedIn(
+      { ...sampleData(), siteVisits: sampleSiteVisits(new Date(AT)) },
+      '#/operator',
+    );
+    await screen.findByRole('heading', { level: 1, name: NOT_FOUND_TITLE });
+    expect(screen.queryByRole('region', { name: OPERATOR_COPY.visits })).toBeNull();
   });
 });

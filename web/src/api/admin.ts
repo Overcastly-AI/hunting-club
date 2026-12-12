@@ -185,5 +185,6 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     // Not about a club: an operator may run none.
     isOperator: async () => (await client.getOperatorStatus()).operator,
     listContactMessages: (cursor) => client.listContactMessages(cursor),
+    getSiteVisits: (days) => client.getSiteVisits(days),
   };
 }

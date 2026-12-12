@@ -62,7 +62,13 @@ import {
 } from './club';
 import { CLUB_API_ERRORS, type ClubApiError } from './enums';
 import { GEOCODE, GeocodeResponseSchema } from './geocode';
-import { ContactMessagePageSchema, OPERATOR_PAGING, OperatorStatusSchema } from './operator';
+import {
+  ContactMessagePageSchema,
+  OPERATOR_PAGING,
+  OperatorStatusSchema,
+  SITE_VISITS_REPORT,
+  SiteVisitsReportSchema,
+} from './operator';
 import { DeadlinePassed, type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadline } from './http';
 
 /** What the app and the web admin say when a club API call failed with `network`. */
@@ -379,6 +385,16 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         ContactMessagePageSchema,
         undefined,
         cursor === undefined ? undefined : { [OPERATOR_PAGING.cursorParam]: cursor },
+      ),
+    /** Operators only: the site's visit counts for the last `days` UTC days, and top referrers. */
+    getSiteVisits: (days?: number) =>
+      call(
+        'GET',
+        API_PATHS.operatorSiteVisits,
+        {},
+        SiteVisitsReportSchema,
+        undefined,
+        days === undefined ? undefined : { [SITE_VISITS_REPORT.daysParam]: String(days) },
       ),
     redeemInvite: async (request: RedeemInviteRequest) =>
       call(

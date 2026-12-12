@@ -27,6 +27,7 @@ import { keys } from '../items';
 import type { PackFileStore } from '../packFiles';
 import { CLUB_STANDARD_PLAN_ID } from '../plans';
 import { createTableInput } from '../localTable';
+import { createPageViewStore, type PageViewStore } from '../siteAnalytics';
 import { createSiteFormStore, type SiteFormStore } from '../siteForms';
 
 export const DYNAMODB_ENDPOINT = process.env.DYNAMODB_ENDPOINT ?? 'http://localhost:8000';
@@ -140,6 +141,15 @@ export class World {
       tableName: this.tableName,
       now: this.clock.now,
       ...(newId ? { newId } : {}),
+    });
+  }
+
+  /** The site's visit-count store on this world's table and clock (the site-forms Lambda's). */
+  pageViews(): PageViewStore {
+    return createPageViewStore({
+      client: this.raw,
+      tableName: this.tableName,
+      now: this.clock.now,
     });
   }
 

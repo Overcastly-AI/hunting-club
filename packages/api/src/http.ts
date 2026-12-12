@@ -9,7 +9,7 @@ export interface FunctionUrlEvent {
   readonly body?: string;
   readonly isBase64Encoded?: boolean;
   readonly requestContext?: {
-    /** `sourceIp`: the caller's address (the site forms' rate limit hashes it; never logged). */
+    /** `sourceIp`: the caller's address (the rate limits key it with the day's salt; never stored or logged). */
     readonly http?: { readonly method?: string; readonly sourceIp?: string };
   };
 }

@@ -27,7 +27,7 @@ import { filesMatching, sourceFiles, TOKEN_RULES } from '@huntclub/ui/testing/to
 import { renderJoin, renderNotFound, renderPage } from '../render';
 import { cspViolations } from '../csp';
 import { FORM_ENDPOINT_ATTR, FORM_KIND_ATTR } from '../forms/forms';
-import { SITE_FORMS_URL } from '../forms/SiteForms';
+import { SITE_FORMS_URL } from '../endpoints';
 import { CLUB_FAQ, FAQ, FAQ_PREVIEW } from '../faq';
 import { BEFORE_AFTER, ONE_PRICE_LINE } from '../pages/Clubs';
 import { CONDITIONS, FEATURE_GROUPS } from '../features';
@@ -44,7 +44,16 @@ import {
   PERIODS,
   SHOWN_WHILE_CHECKED,
 } from '../plans';
-import { assets, CSS, domOf, FONT, FORMS_SCRIPT, FORWARD_SCRIPT, MENU_SCRIPT } from './fixtures';
+import {
+  assets,
+  CSS,
+  domOf,
+  FONT,
+  FORMS_SCRIPT,
+  FORWARD_SCRIPT,
+  MENU_SCRIPT,
+  PAGE_VIEW_SCRIPT,
+} from './fixtures';
 import {
   canonicalUrl,
   CLUB_PRICE_LINE,
@@ -132,7 +141,7 @@ describe.each(pages)('page $route.path', ({ route, html }) => {
     }
   });
 
-  it('ships no JavaScript but the header menu, the forms and the home bookmark forward (no analytics)', () => {
+  it('ships no JavaScript but the header menu, the forms, the visit count and the home bookmark forward (no third-party analytics)', () => {
     const home = route.path === '/';
     const data = count(html, /<script type="application\/ld\+json">/g);
     const classic = html.match(/<script src="[^"]*"><\/script>/g) ?? [];
@@ -141,6 +150,7 @@ describe.each(pages)('page $route.path', ({ route, html }) => {
     expect(modules).toEqual([
       `<script type="module" src="${MENU_SCRIPT}"></script>`,
       `<script type="module" src="${FORMS_SCRIPT}"></script>`,
+      `<script type="module" src="${PAGE_VIEW_SCRIPT}"></script>`,
     ]);
     expect(count(html, /<script/gi)).toBe(classic.length + modules.length + data);
   });
@@ -278,10 +288,12 @@ describe('404 page', () => {
       'Go to the home page',
     );
     expect(main.querySelector(`a[href="${ADMIN_PATH}"]`)).not.toBeNull();
-    // Only the header menu's script and the footer form's.
+    // Only the header menu's script, the footer form's and the visit count's (which counts
+    // nothing here: a missing page is not a counted path).
     expect(notFound.match(/<script[^>]*>/g)).toEqual([
       `<script type="module" src="${MENU_SCRIPT}">`,
       `<script type="module" src="${FORMS_SCRIPT}">`,
+      `<script type="module" src="${PAGE_VIEW_SCRIPT}">`,
     ]);
   });
 });
