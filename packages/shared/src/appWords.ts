@@ -22,10 +22,12 @@ export const APP_LABELS = {
   clubAccount: 'Club account',
   /** Its row (and the web admin's account menu item) that deletes the club account. */
   deleteAccount: 'Delete account',
-  /** The Club tab's last group: Privacy, Terms, crash reports and the error log. */
+  /** The Club tab's last group: Privacy, Terms, Send feedback, crash reports and the error log. */
   about: 'About',
   /** The About group's switch for crash reports (named in the Privacy Policy). */
   sendCrashReports: 'Send crash reports',
+  /** The About group's row that writes to us from the phone's mail app (no account, no network). */
+  sendFeedback: 'Send feedback',
 } as const;
 
 /** What a screen says when something fails for a reason it cannot name (app and web alike). */

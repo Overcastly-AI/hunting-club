@@ -48,16 +48,15 @@ import {
   get,
   type Item,
   NOT_EXISTS,
-  queryAll,
   setFields,
   transact,
   TransactionFailed,
   type TxItem,
 } from '../db';
 import { ClubDataError } from '../errors';
-import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys } from '../items';
+import { ATTR, keys } from '../items';
 import { removePackFiles } from '../packFiles';
-import { authorizeClub, fromItem, notFound, validate } from './common';
+import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
 import { authorizeOpenClub } from './openPlan';
 import { createOnce, writeNewPlace } from './places';
 
@@ -70,20 +69,9 @@ const MAX_ATTEMPTS = 5;
 /** DynamoDB's limit on the items of one transaction. */
 const TRANSACTION_MAX = 100;
 
-/** Every item of one collection in the club's partition. */
-export const clubItems = (ctx: Ctx, clubId: string, collection: ClubCollection) =>
-  queryAll(ctx, {
-    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
-    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
-    ExpressionAttributeValues: {
-      ':pk': keys.clubPartition(clubId)[ATTR.PK],
-      ':prefix': CLUB_COLLECTIONS[collection],
-    },
-  });
-
 /** The club's properties, first first (the lowest mesh id: counted ids come before derived). */
 async function readProperties(ctx: Ctx, clubId: string): Promise<Property[]> {
-  const items = await clubItems(ctx, clubId, 'property');
+  const items = await queryClubCollection(ctx, clubId, 'property');
   return items.map((i) => fromItem(PropertySchema, i)).sort((a, b) => a.meshId - b.meshId);
 }
 
@@ -111,7 +99,7 @@ async function migrateClubLine(ctx: Ctx, clubId: string, item: Item): Promise<vo
     createdAt: now,
     updatedAt: now,
   };
-  const packs = (await clubItems(ctx, clubId, 'mapPack')).filter((p) => !p.propertyId);
+  const packs = (await queryClubCollection(ctx, clubId, 'mapPack')).filter((p) => !p.propertyId);
   const packUpdate = (pack: Item): TxItem => ({
     update: { [ATTR.PK]: String(pack[ATTR.PK]), [ATTR.SK]: String(pack[ATTR.SK]) },
     set: 'SET propertyId = :propertyId',
@@ -218,7 +206,9 @@ export async function readGround(ctx: Ctx, clubId: string) {
   if (!item) throw notFound();
   const [properties, stored] = await Promise.all([
     readProperties(ctx, clubId),
-    clubItems(ctx, clubId, 'zone').then((items) => items.map((i) => fromItem(ZoneSchema, i))),
+    queryClubCollection(ctx, clubId, 'zone').then((items) =>
+      items.map((i) => fromItem(ZoneSchema, i)),
+    ),
   ]);
   const zones = await migrateZones(ctx, clubId, properties, stored);
   const version = typeof item[VERSION] === 'number' ? item[VERSION] : 0;
@@ -415,7 +405,9 @@ export async function deleteProperty(
       propertyFailure(e);
     }
   });
-  const packs = (await clubItems(ctx, clubId, 'mapPack')).filter((p) => p.propertyId === id);
+  const packs = (await queryClubCollection(ctx, clubId, 'mapPack')).filter(
+    (p) => p.propertyId === id,
+  );
   for (const pack of packs) {
     const packId = String(pack.id);
     await removePackFiles(ctx, clubId, packId);

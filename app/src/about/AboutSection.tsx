@@ -5,6 +5,7 @@ import { ScrollText, Share2 } from 'lucide-react-native';
 
 import { CrashRows } from '../crash/CrashRows';
 import { ListGroup, ListRow, ListRowIcon } from '../ui';
+import { FeedbackRow } from './FeedbackRow';
 import { legalRoute } from './routes';
 import { shareApp } from './shareApp';
 
@@ -12,7 +13,8 @@ const DOCS = Object.keys(LEGAL_DOCS) as LegalDocId[];
 
 /**
  * Settings → About: Share Overcastly (the phone's share sheet, launch order B3), Privacy and Terms,
- * readable offline, then crash reports and the error log.
+ * readable offline, Send feedback (the phone's mail app), then crash reports and the error log.
+ * Every row works with no account.
  */
 export function AboutSection() {
   return (
@@ -33,6 +35,7 @@ export function AboutSection() {
           onPress={() => router.push(legalRoute(id))}
         />
       ))}
+      <FeedbackRow />
       <CrashRows />
     </ListGroup>
   );

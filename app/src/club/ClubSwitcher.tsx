@@ -46,7 +46,7 @@ export function ClubSwitcher() {
  * Create another club, a row of the club account's (the limit is the account's): it opens the
  * create sheet; in its place, the club limit in plain words once this account made as many clubs
  * as one may (CLUBS_PER_USER_MAX). For a signed-in hunter with the club service; with no club
- * yet it reads Create club.
+ * yet it reads Create club, the way a first sign-in makes a club in the app (job A02).
  */
 export function CreateClubRow() {
   const { clubs, signedIn, cloudAvailable } = useClub();

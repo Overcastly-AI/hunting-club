@@ -19,6 +19,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { resolve } from 'node:path';
 import { Linking } from 'react-native';
 
+import { feedbackMailUrl } from '../../about/feedback';
 import { CHECK_IN_ROUTE } from '../../checkin/routes';
 import { clubCopy } from '../../club/copy';
 import { editCopy } from '../../club/edit/copy';
@@ -38,7 +39,7 @@ import { radioCopy } from '../../radio/copy';
 import { ASK_FOR_A_HAND } from '../../safety/wording';
 import { fakeNotifications } from '../../test-utils/fakeNotifications';
 import { FAKE_SCAN_LABEL } from '../../test-utils/fakeQrScanner';
-import { renderSampleApp, routeStandIn } from '../../test-utils/sampleApp';
+import { renderSampleApp, routeStandIn, withNoClubYet } from '../../test-utils/sampleApp';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { APP_LABELS } from '@huntclub/shared';
 import { TABS, type TabName } from '../tabs';
@@ -118,8 +119,11 @@ const MAX_TAPS = 2;
 const titled = (title: string) =>
   new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\.|$)`);
 
-/** What the entry opens: a screen (its route), a page in the browser, or words on a sheet. */
-type Opens = { route: string } | { url: string } | { text: string | RegExp };
+/**
+ * What the entry opens: a screen (its route), a page in the browser, a new email in the mail app
+ * (its whole link), or words on a sheet.
+ */
+type Opens = { route: string } | { url: string } | { mail: string } | { text: string | RegExp };
 
 interface AppJob {
   id: string;
@@ -137,6 +141,15 @@ interface AppJob {
 
 /** Every app job, in docs/JOBS.md order. */
 const APP_JOBS: AppJob[] = [
+  // First sign-in, no club yet: the club account's Create club row (Create another club once
+  // there is one, A19) opens the create sheet.
+  {
+    id: 'A02',
+    tab: 'party',
+    arrange: withNoClubYet,
+    entry: [titled(CREATE_CLUB.action)],
+    opens: { text: CREATE_CLUB.description },
+  },
   {
     id: 'A03',
     tab: 'party',
@@ -239,19 +252,21 @@ const APP_JOBS: AppJob[] = [
     via: titled(SAMPLE_PROPERTY.name),
     entry: [PERMISSION_FIXES.alerts.denied, PERMISSION_BUTTONS.openSettings],
   },
+  // About's Send feedback: a new email to us in the phone's mail app (this phone has one).
+  {
+    id: 'H09',
+    tab: 'party',
+    arrange: () => jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(true),
+    entry: [titled(APP_LABELS.sendFeedback)],
+    opens: { mail: feedbackMailUrl() },
+  },
   // Share Overcastly: About's row, which opens the phone's share sheet (about/shareApp.test.tsx
   // walks the sheet on iOS and Android).
-  { id: 'H09', tab: 'party', entry: [titled(SHARE_APP.action)] },
+  { id: 'H10', tab: 'party', entry: [titled(SHARE_APP.action)] },
 ];
 
 /** Jobs the app cannot do yet (from the Club tab): the entry the job needs, and why it is missing. */
-const NOT_YET: { id: string; entry: RegExp; why: string }[] = [
-  {
-    id: 'A02',
-    entry: /^Start a club/,
-    why: 'the Club tab has no "Start a club" row; a club is made on the web admin',
-  },
-];
+const NOT_YET: { id: string; entry: RegExp; why: string }[] = [];
 
 /**
  * Checks across every screen rather than one entry (docs/JOBS.md, X jobs): X01, the former name
@@ -319,6 +334,7 @@ describe('app jobs: the entry point within 2 taps of the Map tab', () => {
       if (!opens) return;
       await tap(job.entry[0]!);
       if ('route' in opens) expect(await screen.findByText(routeStandIn(opens.route))).toBeTruthy();
+      else if ('mail' in opens) expect(openURL).toHaveBeenLastCalledWith(opens.mail);
       else if ('url' in opens)
         expect(openURL).toHaveBeenLastCalledWith(
           expect.stringContaining(`${ADMIN_PATH}${opens.url}`),
@@ -328,14 +344,15 @@ describe('app jobs: the entry point within 2 taps of the Map tab', () => {
   );
 
   // Fails while the entry is missing (so it passes as `failing`); once the app has it, this
-  // fails: move the job to APP_JOBS.
-  it.failing.each(NOT_YET.map((job) => [`${job.id} ${jobById(JOBS, job.id).job}`, job] as const))(
-    '%s (not in the app yet)',
-    async (_, job) => {
-      await reachEntry({ tab: 'party' });
-      expect(await screen.findByLabelText(job.entry)).toBeVisible();
-    },
-  );
+  // fails: move the job to APP_JOBS. Jest refuses an empty table, so only while there is one.
+  if (NOT_YET.length > 0)
+    it.failing.each(NOT_YET.map((job) => [`${job.id} ${jobById(JOBS, job.id).job}`, job] as const))(
+      '%s (not in the app yet)',
+      async (_, job) => {
+        await reachEntry({ tab: 'party' });
+        expect(await screen.findByLabelText(job.entry)).toBeVisible();
+      },
+    );
 });
 
 /** The former name, however it is spaced or cased. */

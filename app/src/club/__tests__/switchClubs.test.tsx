@@ -1,4 +1,5 @@
-// The club switcher and Create another club on the Club tab (job A19), on iOS and Android alike:
+// The club switcher and Create another club on the Club tab (job A19), and Create club with no
+// club yet (job A02), on iOS and Android alike:
 // the account's clubs with their roles, a tap shows another (kept on this phone, offline, the
 // radio untouched), Create another club in the web admin's words and its refusals (no signal, the
 // club limit), and the fall back once the club shown is left. In-memory database and the fake
@@ -12,7 +13,7 @@ import {
   CREATE_CLUB,
   NO_CONNECTION,
 } from '@huntclub/shared';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { clubWrapper } from '../../test-utils/clubFixture';
 import { asPhone } from '../../test-utils/platform';
@@ -56,15 +57,18 @@ async function clubTab(api: ReturnType<typeof fakeClubApi> | ReturnType<typeof f
 /** The club the Club tab shows: its header. */
 const header = (name: string) => screen.findByRole('header', { name });
 
-/** Opens Create another club and fills it in. */
-async function fillCreate(name: string) {
-  await fireEvent.press(await screen.findByRole('button', { name: CLUB_SWITCHER.createAnother }));
+/** Opens Create another club (or, with no club yet, Create club: `row`) and fills it in. */
+async function fillCreate(name: string, row: string = CLUB_SWITCHER.createAnother) {
+  await fireEvent.press(await screen.findByRole('button', { name: row }));
   expect(await screen.findByText(CREATE_CLUB.description)).toBeTruthy();
   expect(screen.getByText(CREATE_CLUB.next(copy.places.billing))).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText(CREATE_CLUB.clubName), name);
   await fireEvent.changeText(screen.getByLabelText(CREATE_CLUB.yourName), 'Max Hunter');
   await fireEvent.changeText(screen.getByLabelText(CREATE_CLUB.yourInitials), 'MH');
-  await fireEvent.press(screen.getByRole('button', { name: CREATE_CLUB.action }));
+  // The sheet's button (with no club yet, the row behind it reads Create club too).
+  await fireEvent.press(
+    within(screen.getByTestId('sheet')).getByRole('button', { name: CREATE_CLUB.action }),
+  );
 }
 
 /** Every case runs as an iPhone and as an Android phone: equal features on both. */
@@ -143,6 +147,32 @@ it.each(PLATFORMS)(
     expect(screen.getByLabelText(new RegExp(`^Cedar Bottom. ${copy.role.admin}, `))).toBeTruthy();
     // The radio stays with Oak Ridge, kept by id, though Cedar Bottom lists first now.
     expect(await loadRadioClubId(db)).toBe(CLUB_ID);
+  },
+);
+
+it.each(PLATFORMS)(
+  '%s: first sign-in, no club yet: Create club opens the same form; the club made is shown (A02)',
+  async (os) => {
+    asPhone(os);
+    // Signed in, on no club's roster: nothing to list yet.
+    const api = fakeClubsApi(fakeClubApi({ onRoster: false }));
+    const view = await clubWrapper(
+      { session: fakeSession(true), api, secrets: memorySecureStorage() },
+      () => NOW,
+    );
+    await render(view.wrap(<ClubSection now={() => NOW} />));
+    expect(await screen.findByText(copy.none)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: CLUB_SWITCHER.createAnother })).toBeNull();
+    await fillCreate('Cedar Bottom', CREATE_CLUB.action);
+    await waitFor(() =>
+      expect(api.createClub).toHaveBeenCalledWith({
+        club: expect.objectContaining({ name: 'Cedar Bottom' }),
+        admin: { displayName: 'Max Hunter', initials: 'MH' },
+      }),
+    );
+    expect(await header('Cedar Bottom')).toBeTruthy();
+    // One club now: the row reads Create another club (A19).
+    expect(screen.getByRole('button', { name: CLUB_SWITCHER.createAnother })).toBeTruthy();
   },
 );
 
