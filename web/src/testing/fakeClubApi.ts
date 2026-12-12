@@ -642,7 +642,7 @@ export function sampleContactMessages(at: number, count = 6): ContactMessageReco
       name: 'Dee Marsh',
       email: 'dee.marsh@example.com',
       message:
-        'Signed up for the beta list last week. Any idea when the Android build opens?\n\nThanks for building this.',
+        'Signed up for the beta list last week. Any idea when the beta opens for club members?\n\nThanks for building this.',
     },
     {
       name: 'Ray Odom',
