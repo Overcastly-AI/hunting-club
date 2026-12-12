@@ -1,19 +1,22 @@
 # @huntclub/api
 
-The two Lambda handlers behind Function URLs (Milestone 9 backend). `infra/lambda/club-api` and
-`infra/lambda/stripe-webhook` are thin entry points that read configuration from env vars, build
-these handlers once per container, and let esbuild bundle them.
+The Lambda handlers of the club backend: the club API, the Stripe webhook and the site forms
+(behind Function URLs), the map-pack builder (invoked on demand) and the TileJSON mirror. Each
+`infra/lambda/<name>/index.ts` is a thin entry point that reads configuration from env vars, builds
+its handler once per container, and lets esbuild bundle it. `infra` is the only dependent.
 
-| File                   | What                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `src/clubApi.ts`       | Club API routes over `@huntclub/club-data` (permissions are club-data's authz).                              |
-| `src/stripeWebhook.ts` | Stripe webhook: verify signature, thin event → re-fetch subscription → `applyStripeEvent`.                   |
-| `src/auth.ts`          | Cognito access-token verification (`aws-jwt-verify`): signature, issuer, client id, `token_use`.             |
-| `src/billing.ts`       | Narrow Stripe interface, event → subscription mapping, Checkout Session creation.                            |
-| `src/router.ts`        | Tiny router; every `:param` must be a UUID (nothing else reaches a table key).                               |
-| `src/errors.ts`        | Error code → HTTP status (exhaustive over `CLUB_API_ERRORS`).                                                |
-| `src/siteForms.ts`     | The public site's beta list and contact forms (no sign-in): cap, honeypot, shared schema, rate limit, store. |
-| `src/geocode.ts`       | The geocode route's Census call: timeout, `{label, lat, lon}` only, private caching headers.                 |
+| File                    | What                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `src/clubApi.ts`        | Club API routes over `@huntclub/club-data` (permissions are club-data's authz).                              |
+| `src/stripeWebhook.ts`  | Stripe webhook: verify signature, thin event → re-fetch subscription → `applyStripeEvent`.                   |
+| `src/auth.ts`           | Cognito access-token verification (`aws-jwt-verify`): signature, issuer, client id, `token_use`.             |
+| `src/billing.ts`        | Narrow Stripe interface, event → subscription mapping, Checkout Session creation.                            |
+| `src/router.ts`         | Tiny router; every `:param` must be a UUID (nothing else reaches a table key).                               |
+| `src/errors.ts`         | Error code → HTTP status (exhaustive over `CLUB_API_ERRORS`).                                                |
+| `src/siteForms.ts`      | The public site's beta list and contact forms (no sign-in): cap, honeypot, shared schema, rate limit, store. |
+| `src/geocode.ts`        | The geocode route's Census call: timeout, `{label, lat, lon}` only, private caching headers.                 |
+| `src/mapPackBuilder.ts` | Builds a club's map pack (one PMTiles archive of its property) with `@huntclub/pmtiles`.                     |
+| `src/tileJson.ts`       | Refreshes the tile host's copy of OpenFreeMap's TileJSON.                                                    |
 
 ## Club API
 
