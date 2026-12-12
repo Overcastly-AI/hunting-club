@@ -5,7 +5,8 @@ import { Join } from './pages/Join';
 import { NotFound } from './pages/NotFound';
 import { JOIN_PAGE, NOT_FOUND_PAGE, ogImagePath, ROUTES, type SitePath } from './routes';
 import { STRUCTURED_DATA } from './structuredData';
-import { Document, type PageAssets, type PageMeta } from './Shell';
+import type { PageAssets, PageMeta } from './Head';
+import { Document } from './Shell';
 
 const html = (meta: PageMeta, assets: PageAssets, content: ReactNode) =>
   `<!doctype html>${renderToStaticMarkup(

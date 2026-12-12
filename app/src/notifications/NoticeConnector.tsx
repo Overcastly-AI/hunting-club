@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useLatest } from '@huntclub/shared/useLatest';
+import { useEffect } from 'react';
 
 import { chatStore } from '../chat/chatStore';
 import { nodePosition } from '../map/meshMapData';
@@ -24,10 +25,7 @@ import {
 export function NoticeConnector() {
   const radio = useSafetyRadio();
   // Where we are, for "0.4 mi NE" (read when a notice is posted).
-  const radioRef = useRef(radio);
-  useEffect(() => {
-    radioRef.current = radio;
-  }, [radio]);
+  const radioRef = useLatest(radio);
 
   useEffect(() => connectNoticeTaps(openAppUrl), []);
   useEffect(
@@ -37,7 +35,7 @@ export function NoticeConnector() {
         const mine = r ? r.client.nodes.get(r.client.myNodeNum) : undefined;
         return mine ? nodePosition(mine) : undefined;
       }),
-    [],
+    [radioRef],
   );
   useEffect(
     () => (radio ? connectStillOutNotices(radio.overdue, radio.audience) : undefined),

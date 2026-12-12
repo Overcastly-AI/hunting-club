@@ -15,7 +15,8 @@ import { axeViolations } from '@huntclub/ui/testing/axe';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { WEB_PLACES } from '../components/DeleteAccountDialog';
 import { renderSignedIn } from '../testing/app';
-import { asMember, fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 
 const SETTINGS = '#/settings';
 const CLUB = sampleData().club!.name;
@@ -28,7 +29,7 @@ async function open(action: string, title: string) {
 }
 
 /** The sample club with no plan on: nothing keeps it from being deleted. */
-function noPlan(data: FakeClubData = sampleData()) {
+function noPlan(data: MemoryClubData = sampleData()) {
   data.subscription = { ...data.subscription!, status: 'canceled' };
   return data;
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useLatest } from '@huntclub/shared/useLatest';
+import { useEffect } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 
 /**
@@ -17,10 +18,7 @@ export function useAnnounce(
   message: string | undefined,
   { withoutLiveRegion = false, once }: { withoutLiveRegion?: boolean; once?: string } = {},
 ): void {
-  const latest = useRef(message);
-  useEffect(() => {
-    latest.current = message;
-  }, [message]);
+  const latest = useLatest(message);
   // With `once`, the key decides when to speak, not the words.
   const trigger = once ?? message;
   useEffect(() => {
@@ -28,5 +26,5 @@ export function useAnnounce(
     if (trigger && words && (withoutLiveRegion || Platform.OS === 'ios')) {
       AccessibilityInfo.announceForAccessibility(words);
     }
-  }, [trigger, withoutLiveRegion]);
+  }, [trigger, withoutLiveRegion, latest]);
 }

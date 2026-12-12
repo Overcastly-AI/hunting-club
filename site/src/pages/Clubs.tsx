@@ -14,7 +14,7 @@ import { cn } from '@huntclub/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { SIGN_UP_FORMS } from '../clubs';
 import { CLUB_FAQ } from '../faq';
-import { WaitlistForm } from '../forms/SiteForms';
+import { WaitlistForm } from '../forms/WaitlistForm';
 import { type Shot, SHOTS } from '../images';
 import {
   Actions,
