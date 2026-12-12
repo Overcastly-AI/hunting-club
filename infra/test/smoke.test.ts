@@ -29,7 +29,7 @@ import { NOINDEX_HEADER, robotsTxt } from '../src/web-pages';
 import { wellKnownFiles } from '../src/well-known';
 
 const SITE = `https://${dev.domainName}`;
-/** The site forms' Function URL as deployed (CLOUD_ENVIRONMENTS gets it after the first deploy). */
+/** A site forms' Function URL (a fixed fake, so the test does not follow the real dev one). */
 const FORMS = 'https://forms123.lambda-url.us-east-1.on.aws';
 const CLOUD = { ...cloudFor(dev), siteFormsUrl: FORMS };
 const FORMS_WAITLIST = `${FORMS}${SITE_FORM_PATHS.waitlist}`;
@@ -170,6 +170,17 @@ describe('dev smoke check', () => {
     ]);
     expect(calls.every((c) => ['GET', 'OPTIONS', 'POST'].includes(c.method))).toBe(true);
     expect(formatSmoke('dev', results)).toMatch(/all \d+ checks passed$/);
+  });
+
+  it('checks the site forms on dev: its Function URL is listed, so the run posts instead of noting', async () => {
+    const real = cloudFor(dev);
+    expect(real.siteFormsUrl).toMatch(/^https:\/\/[a-z0-9]+\.lambda-url\.us-east-1\.on\.aws$/);
+    const { fetch } = fakeDev();
+    const results = await runSmoke(dev, fetch, { ...real, siteFormsUrl: FORMS });
+    expect(results.filter((r) => r.notConfigured)).toEqual([]);
+    expect(results.map((r) => r.name)).toContain(
+      `site forms ${SITE_FORM_PATHS.waitlist} refuses an empty body`,
+    );
   });
 
   it('fails site forms that take an empty body, and notes (passing) when the URL is not configured yet', async () => {

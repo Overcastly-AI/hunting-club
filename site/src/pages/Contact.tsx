@@ -1,7 +1,6 @@
-import { SUPPORT_EMAIL } from '@huntclub/shared/app';
 import { ContactForm } from '../forms/SiteForms';
 import { Band, PageHead, TextLink } from '../layout';
-import { PAGE_PATHS } from '../routes';
+import { PAGE_PATHS, SUPPORT_EMAIL_LINK } from '../routes';
 
 export function Contact() {
   return (
@@ -9,14 +8,11 @@ export function Contact() {
       <PageHead
         title="Contact us"
         lede={
-          SUPPORT_EMAIL ? (
-            <>
-              Email <TextLink href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</TextLink> with
-              questions about the app, radios, or club plans and billing.
-            </>
-          ) : (
-            'Send us a message about the app, radios, or club plans and billing. We reply by email.'
-          )
+          <>
+            Email <TextLink href={SUPPORT_EMAIL_LINK.href}>{SUPPORT_EMAIL_LINK.label}</TextLink> or
+            send us a message below about the app, radios, or club plans and billing. We reply by
+            email.
+          </>
         }
       />
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">

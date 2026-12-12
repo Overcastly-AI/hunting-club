@@ -137,6 +137,9 @@ Active (2026-12-10): none; #321–#324 (platform and mesh audit fixes, UI review
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-12 | Owner decisions relayed by the launch lead: overcastly.com is the future production domain (no DNS change yet); `hello@overcastly.com` is the support address (`SUPPORT_EMAIL` in `packages/shared/src/app.ts`, on /contact, /download and the site footer; no other addresses); public site copy says iPhone only for now (one "Android is coming later." line on /download), while the app rules for both platforms are unchanged. The site forms are on: `CLOUD_ENVIRONMENTS.dev.siteFormsUrl` is the deployed SiteFormsUrl | Launch lead, for the owner |
+| 2026-12-12 | Owner approved dev tools: `@playwright/test`, knip, a coverage tool and Dependabot | Launch lead, for the owner |
+| 2026-12-12 | Owner asks the coordinator to decide repo settings without him; required checks stay enforced by the coordinator's merge gate, not branch protection | Launch lead, for the owner |
 | 2026-12-08 | Under Zone only a zone with a hunter in it is occupied: its stands show taken and check-in there follows the taken-stand rule (owner, 2026-12-08) | A zone-only CheckIn names no stand, so an occupied stand showed open; the zone is the unit of occupancy, and a stand taken this way shows no name |
 | 2026-11-26 | Own thin Meshtastic client on `@meshtastic/protobufs`; no `@meshtastic/core` | Core removed upstream; needs heavy polyfills |
 | 2026-11-26 | `react-native-ble-manager` 13.x instead of ble-plx | ble-plx legacy-bridge only, rewrite stalled |

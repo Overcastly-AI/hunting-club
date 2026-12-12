@@ -35,6 +35,7 @@ export const CLOUD_ENVIRONMENTS = {
     webClientId: '6mpfpr6nrdqddim7trfqckegu5',
     clubApiUrl: 'https://cmiavlwk3hqfou64bhxdbinhvm0rkxuj.lambda-url.us-east-1.on.aws',
     stripeWebhookUrl: 'https://ehbje6gqn4puhaukhpcke7drja0rajrt.lambda-url.us-east-1.on.aws',
+    siteFormsUrl: 'https://tvbnexeidq5x4jxu4jmmfj4yay0sosld.lambda-url.us-east-1.on.aws',
     // The public half of /hunt-club-mesh/dev/entitlement-signing-key (JWK x).
     entitlementKeys: ['RKHpBzrUqr1bWwS_fHJ9HebdnLQRbyP4oFIxPofXCBU'],
   },

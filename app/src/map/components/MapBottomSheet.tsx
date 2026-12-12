@@ -37,7 +37,7 @@ export const SHOW_ON_MAP_HINT = 'Shows on the map';
 /** The nearest open stand, and how far, for the half sheet. */
 export type NearestStand = { stand: ClubStand; distance: string | null };
 
-type Common = {
+export type MapBottomSheetCommon = {
   mapTop: number;
   mapHeight: number;
   /** The map's safe area: where it starts at the left, and how wide it is. */
@@ -66,7 +66,7 @@ type Common = {
   now: number;
 };
 
-export type MapBottomSheetProps = Common &
+export type MapBottomSheetProps = MapBottomSheetCommon &
   (
     | {
         state: 'checkedIn';
