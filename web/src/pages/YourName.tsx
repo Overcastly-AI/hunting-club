@@ -28,8 +28,10 @@ import type { ClubApi } from '../api/types';
 import { Button } from '@huntclub/ui/components/button';
 import { Input } from '@huntclub/ui/components/input';
 import { BusyButton } from '../components/BusyButton';
-import { formActions, formColumn, formError, formNote } from '../components/formText';
+import { FormError } from '../components/FormError';
+import { formActions, formColumn, formNote } from '../components/formText';
 import { LabelledField } from '../components/LabelledField';
+import { useBusyAction } from '../components/useBusyAction';
 
 /** Every word the Your name prompt shows. */
 export const YOUR_NAME = {
@@ -106,8 +108,7 @@ export function NameForm(props: {
   const [initials, setInitials] = useState(props.initial?.initials ?? '');
   const [initialsEdited, setInitialsEdited] = useState(props.initial !== undefined);
   const [checked, setChecked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, failed, run } = useBusyAction();
 
   const problem = displayNameProblem(displayName);
   const profile = parseMemberProfile({ displayName, initials });
@@ -118,15 +119,10 @@ export function NameForm(props: {
     e.preventDefault();
     setChecked(true);
     if (!profile) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await props.onSave(profile);
-    } catch (err) {
-      setError(requestFailedMessage(words.failed, err));
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      () => props.onSave(profile),
+      (err) => requestFailedMessage(words.failed, err),
+    );
   };
 
   return (
@@ -174,11 +170,7 @@ export function NameForm(props: {
         </BusyButton>
         {props.secondary}
       </div>
-      {error ? (
-        <p className={formError} role="alert">
-          {error}
-        </p>
-      ) : null}
+      <FormError>{failed}</FormError>
     </form>
   );
 }

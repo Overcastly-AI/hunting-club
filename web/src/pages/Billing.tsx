@@ -27,14 +27,16 @@ import { billingAlert, clubStatus, onCompPlan, planLabel, type PlanPrice } from 
 import { BusyButton } from '../components/BusyButton';
 import { ChoiceGroup } from '../components/ChoiceGroup';
 import { FactList } from '../components/FactList';
+import { FormError } from '../components/FormError';
 import { COMP_PLAN } from './billingCopy';
 import { CheckoutConsent, RefundTerms } from './billingLegal';
-import { formError, formNote } from '../components/formText';
+import { formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { StatusBadge } from '../components/StatusBadge';
 import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
+import { useBusyAction } from '../components/useBusyAction';
 import { formatDate } from '../format';
 import { navigateTo } from '../navigate';
 import { pageHref } from '../shell/routes';
@@ -294,23 +296,10 @@ const redirectError = (e: unknown): RedirectError =>
 
 /** Sends the browser to a Stripe page (Checkout or the portal), with the shared error copy. */
 function useStripeRedirect() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<RedirectError | null>(null);
-  const go = async (open: () => Promise<string>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      navigateTo(await open());
-    } catch (e) {
-      setError(redirectError(e));
-      setBusy(false);
-    }
-  };
-  const alert = error ? (
-    <p className={formError} role="alert">
-      {REDIRECT_ERRORS[error]}
-    </p>
-  ) : null;
+  const { busy, failed: error, run } = useBusyAction<RedirectError>();
+  const go = (open: () => Promise<string>) =>
+    run(async () => navigateTo(await open()), redirectError, { staysBusy: true });
+  const alert = <FormError>{error ? REDIRECT_ERRORS[error] : null}</FormError>;
   return { busy, go, alert, error };
 }
 

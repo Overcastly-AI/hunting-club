@@ -4,8 +4,8 @@
 // shared rules (checkZoneName, checkProperty in @huntclub/shared), as the app's editor does.
 import { ZONE_NAME_LABEL, PLACE_NAME_MAX, PROPERTY_ACRES } from '@huntclub/shared';
 import { Input } from '@huntclub/ui/components/input';
-import { drawError } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
+import { FormError } from '../components/FormError';
 import { LabelledField } from '../components/LabelledField';
 
 export function ZoneFields(props: {
@@ -55,11 +55,7 @@ export function ZoneFields(props: {
           onError={props.onDeleteError}
         />
       ) : null}
-      {props.error ? (
-        <p className={drawError} role="alert">
-          {props.error}
-        </p>
-      ) : null}
+      <FormError>{props.error}</FormError>
     </>
   );
 }

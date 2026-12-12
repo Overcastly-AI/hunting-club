@@ -11,7 +11,8 @@ import { Button } from '@huntclub/ui/components/button';
 import { Input } from '@huntclub/ui/components/input';
 import type { ClubApi } from '../api/types';
 import { BusyButton } from '../components/BusyButton';
-import { formActions, formColumn, formError, formNote } from '../components/formText';
+import { FormError } from '../components/FormError';
+import { formActions, formColumn, formNote } from '../components/formText';
 import { LabelledField } from '../components/LabelledField';
 import { useCreateClub } from './useCreateClub';
 
@@ -77,11 +78,7 @@ export function CreateClub(props: { api: ClubApi; onCreated: () => void; onCance
           </Button>
         ) : null}
       </div>
-      {error ? (
-        <p className={formError} role="alert">
-          {error}
-        </p>
-      ) : null}
+      <FormError>{error}</FormError>
       <p className={formNote}>{CREATE_CLUB.next(`the ${ADMIN_PAGES.billing} page`)}</p>
     </form>
   );

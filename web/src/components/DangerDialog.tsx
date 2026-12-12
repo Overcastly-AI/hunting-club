@@ -19,8 +19,10 @@ import type { LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { pageHref, type PagePath } from '../shell/routes';
 import { BusyButton } from './BusyButton';
-import { formError, formNote } from './formText';
+import { FormError } from './FormError';
+import { formNote } from './formText';
 import { LabelledField } from './LabelledField';
+import { useBusyAction } from './useBusyAction';
 
 /** What the confirm step says. */
 export interface DangerWords {
@@ -75,29 +77,20 @@ export function DangerDialog(props: {
 }) {
   const { words, typed: confirm } = props;
   const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<DangerFailure | null>(null);
-  const setOpen = (open: boolean) => {
-    if (busy) return; // on its way: its answer closes the dialog
-    setTyped('');
-    setFailure(null);
-    props.onOpenChange(open);
-  };
+  const { busy, failed: failure, run, dismiss } = useBusyAction<DangerFailure>();
+  const setOpen = (open: boolean) =>
+    dismiss(() => {
+      setTyped('');
+      props.onOpenChange(open);
+    });
   const confirmed = !confirm || typedToConfirm(typed, confirm.expected);
   const go = async () => {
     if (!confirmed) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    await run(async () => {
       await props.run();
-    } catch (error) {
-      setBusy(false);
-      setFailure(props.failureOf(error));
-      return;
-    }
-    setBusy(false);
-    props.onOpenChange(false);
-    props.onDone();
+      props.onOpenChange(false);
+      props.onDone();
+    }, props.failureOf);
   };
   const block = failure?.kind === 'blocked' ? failure.block : props.blocked;
   const Icon = props.icon;
@@ -147,11 +140,7 @@ export function DangerDialog(props: {
                 )}
               </LabelledField>
             ) : null}
-            {failure?.kind === 'failed' ? (
-              <p className={formError} role="alert">
-                {failure.words}
-              </p>
-            ) : null}
+            <FormError>{failure?.kind === 'failed' ? failure.words : null}</FormError>
             <AlertDialogFooter>
               <AlertDialogCancel type="button" disabled={busy}>
                 {words.cancel}
