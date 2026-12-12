@@ -29,20 +29,34 @@ export const ARCHIVE_SERVICES = {
 export type ArchiveServiceId = keyof typeof ARCHIVE_SERVICES;
 export const HOSTED_ARCHIVES: readonly HostedArchive[] = Object.values(ARCHIVE_SERVICES);
 
-/**
- * The tile services whose archive is not on the tile host yet (`hostedArchivePresence`
- * missing): what the layer picker's `missing` reads, app and web. One unknown (no signal) is
- * not counted missing.
- */
-export async function missingArchiveServices(
+/** What one look at the tile host found (`checkTileHost`). */
+export type TileHostCheck = {
+  /**
+   * The tile services whose archive is not on the tile host yet (`hostedArchivePresence`
+   * missing): what the layer picker's `missing` reads, app and web. One unknown (no signal) is
+   * not counted missing.
+   */
+  missing: ArchiveServiceId[];
+  /**
+   * The host answered at all (present or missing): the phone has signal now, so a layer it has
+   * not saved can still be fetched. False when every look failed (no signal, or the host down).
+   */
+  signal: boolean;
+};
+
+/** Looks at each hosted archive's first byte (one byte each): what is missing, and whether any answer came. */
+export async function checkTileHost(
   fetchFn?: typeof fetch,
   host: string = TILE_HOST,
-): Promise<ArchiveServiceId[]> {
+): Promise<TileHostCheck> {
   const ids = Object.keys(ARCHIVE_SERVICES) as ArchiveServiceId[];
   const presence = await Promise.all(
     ids.map((id) => hostedArchivePresence(ARCHIVE_SERVICES[id], fetchFn, host)),
   );
-  return ids.filter((_, i) => presence[i] === 'missing');
+  return {
+    missing: ids.filter((_, i) => presence[i] === 'missing'),
+    signal: presence.some((p) => p !== 'unknown'),
+  };
 }
 
 /** OpenFreeMap's glyphs (the basemap's names), upstream. */

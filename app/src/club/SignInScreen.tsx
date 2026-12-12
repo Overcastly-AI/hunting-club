@@ -1,6 +1,7 @@
 import {
   CognitoAuthError,
   emailCodeRules,
+  isPlausibleEmail,
   RESEND_CODE_COOLDOWN_SECONDS,
   type CodeChallenge,
 } from '@huntclub/shared';
@@ -38,6 +39,9 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const cooldown = useCooldown(RESEND_CODE_COOLDOWN_SECONDS);
   const waiting = challenge !== null && cooldown.remaining > 0;
+  // The shared check the web admin makes before asking for a code (Cognito decides for real):
+  // Send code is ready once the field holds an address, and the field says what it needs until then.
+  const emailReady = isPlausibleEmail(email);
 
   // Said once when the wait starts and once when a new code can be sent, never every second:
   // the button's own text counts down but is not a live region. A wait always starts at the
@@ -65,7 +69,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
 
   const sendCode = () =>
     attempt('send', async () => {
-      setChallenge(await session.requestCode(email));
+      setChallenge(await session.requestCode(email.trim()));
       cooldown.start();
     });
   const resend = () =>
@@ -103,10 +107,15 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
             placeholder={copy.emailPlaceholder}
             value={email}
             onChangeText={setEmail}
+            {...(emailReady ? {} : { description: copy.emailNeeded })}
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
+            returnKeyType="send"
+            onSubmitEditing={() => {
+              if (emailReady && busy === null) void sendCode();
+            }}
           />
           <Button
             variant="default"
@@ -114,7 +123,7 @@ export function SignInScreen({ onDone }: { onDone: () => void }) {
             icon={Mail}
             label={busy === 'send' ? copy.sending : copy.sendCode}
             loading={busy === 'send'}
-            disabled={busy === null && !email.includes('@')}
+            disabled={busy === null && !emailReady}
             onPress={() => void sendCode()}
           />
           <LegalAgreement sentence={copy.agreement} />

@@ -8,9 +8,8 @@ import { GET_THE_APP, PAGE_PATHS } from '../routes';
 /** A feature's picture: a real capture of the app or the club admin. */
 function FeatureShot(props: { shot: Shot }) {
   const { shot } = props;
-  const phone = shot.height > shot.width;
   return (
-    <div className={cn(SHOT_FRAME, phone && 'max-w-sm')}>
+    <div className={cn(SHOT_FRAME, shot.phone && 'max-w-sm')}>
       <Picture shot={shot} className="h-auto w-full" />
     </div>
   );

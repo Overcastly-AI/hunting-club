@@ -195,7 +195,7 @@ import type { ClubApi } from '../api/types';
 import { STAND_ICON_COMPONENTS, standIcon } from '../components/standIcons';
 import { useElementSize, type Size } from '../components/useElementSize';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
-import { useMissingArchives } from '@huntclub/shared/useMissingArchives';
+import { useTileHost } from '@huntclub/shared/useTileHost';
 import { useColorTheme } from '../theme/useColorTheme';
 import { useMapDrawing, useSurfaceTheme } from './basemap';
 import { BASEMAP_THUMBS } from './basemapThumbs';
@@ -1749,7 +1749,7 @@ function LayersPanel(props: LayersProps) {
   const panel = useRef<HTMLDivElement>(null);
   const c = props.layers;
   const set = props.onLayersChange;
-  const missing = useMissingArchives();
+  const { missing } = useTileHost();
   const picker = layerPicker(c, {
     surface: 'web',
     saved: (service) => props.savedBasemaps.includes(service),

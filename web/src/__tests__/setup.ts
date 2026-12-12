@@ -25,4 +25,6 @@ beforeAll(async () => {
 
 // Layers asks the real tile host whether our hosted archives are up; no test reaches it
 // (layerPicker's `missing` note is covered in @huntclub/shared and the app).
-vi.mock('@huntclub/shared/useMissingArchives', () => ({ useMissingArchives: () => [] }));
+vi.mock('@huntclub/shared/useTileHost', () => ({
+  useTileHost: () => ({ missing: [], signal: true }),
+}));

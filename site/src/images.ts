@@ -33,14 +33,24 @@ export interface Shot {
   readonly height: number;
   /** What it shows, for a screen reader. */
   readonly alt: string;
+  /** A capture of the phone screen: drawn at about the phone's own width, never stretched. */
+  readonly phone: boolean;
 }
 
-const shot = (name: string, alt: string): Shot => ({
-  dark: url(`${name}-dark.webp`),
-  daylight: url(`${name}-daylight.webp`),
-  ...size(`${name}-dark`),
-  alt,
-});
+/**
+ * A capture by name. A portrait one is a phone screen; a landscape crop of the phone (one cut
+ * short under its content) says so with `phone`.
+ */
+const shot = (name: string, alt: string, options: { phone?: true } = {}): Shot => {
+  const dims = size(`${name}-dark`);
+  return {
+    dark: url(`${name}-dark.webp`),
+    daylight: url(`${name}-daylight.webp`),
+    ...dims,
+    alt,
+    phone: options.phone ?? dims.height > dims.width,
+  };
+};
 
 /** The home hero's ground: the example property from the air (decorative, so no words). */
 export const HERO_AERIAL = {
@@ -102,5 +112,6 @@ export const SHOTS = {
   featureMapPack: shot(
     'feature-map-pack',
     `${APP_LABELS.savedOnThisPhone}: the ${APP_LABELS.clubMap.toLowerCase()} of ${SAMPLE_PROPERTY.name}, downloaded, with a button to download the map for another area.`,
+    { phone: true },
   ),
 } as const satisfies Record<string, Shot>;
