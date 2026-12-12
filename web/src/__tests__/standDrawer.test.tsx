@@ -8,18 +8,20 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { formatLocalDay } from '../format';
 import { STAND_HARVESTS_EMPTY, STAND_HARVESTS_UNKNOWN } from '../map/StandDrawer';
 import { renderSignedIn } from '../testing/app';
-import { asMember, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, sampleData } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import { slot } from '../map/slots';
 
 /** A sample stand by name, from the shared sample property. */
-const sampleStand = (data: FakeClubData, name: string) => data.stands.find((s) => s.name === name)!;
+const sampleStand = (data: MemoryClubData, name: string) =>
+  data.stands.find((s) => s.name === name)!;
 
 /** What a stand's marker is called: its plate's words (name, status), then its type. */
 const markerName = (stand: Stand) =>
   `${stand.name}, ${STAND_STATUS_LABELS[stand.active ? 'open' : 'closed']}, ${STAND_TYPE_LABELS[stand.type]}`;
 
 /** My club, signed in over `data`, with the stand's marker found on the map. */
-async function openMyClub(data: FakeClubData, stand: Stand) {
+async function openMyClub(data: MemoryClubData, stand: Stand) {
   const view = await renderSignedIn(data);
   const stands = await screen.findByRole('application', { name: /^Map of / });
   const marker = await within(stands).findByRole('button', { name: markerName(stand) });

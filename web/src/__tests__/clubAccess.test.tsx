@@ -15,13 +15,8 @@ import { adminApi } from '../api/admin';
 import { NoClubAccessError } from '../api/types';
 import { App } from '../App';
 import { NO_ACCESS_TITLE } from '../components/NoClub';
-import {
-  fakeClubClient,
-  fakeCognitoAuth,
-  SIGNED_IN,
-  sampleData,
-  type FakeClubData,
-} from '../testing/fakeClubApi';
+import { fakeClubClient, fakeCognitoAuth, SIGNED_IN, sampleData } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import { go } from '../testing/app';
 import { signIn, signOutFromMenu } from '../testing/shell';
 
@@ -35,7 +30,7 @@ const B_USER: SignedInUser = {
 const B_CLUB = '8b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4db0';
 
 /** Club data for account B: its own club (Cedar Ridge), apart from sampleData()'s (A's). */
-function dataForB(): FakeClubData {
+function dataForB(): MemoryClubData {
   const data = sampleData();
   data.club = { ...data.club!, id: B_CLUB, name: 'Cedar Ridge' };
   data.members = data.members.map((m) => ({ ...m, clubId: B_CLUB }));
@@ -53,7 +48,7 @@ const tokensFor = (user: SignedInUser): AuthTokens => ({
  * The club API as the server sees it: each account gets its own data, and a club id that is
  * not the signed-in account's own answers 403. `requested` records every club id asked for.
  */
-function serverFor(session: ClubSession, accounts: Record<string, FakeClubData>) {
+function serverFor(session: ClubSession, accounts: Record<string, MemoryClubData>) {
   const clients = Object.fromEntries(
     Object.entries(accounts).map(([userId, data]) => [
       userId,

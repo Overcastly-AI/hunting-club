@@ -4,7 +4,8 @@
 import { DELETE_CONFIRM, PUT_AT_CROSS, STAND_HOLD_MS, STAND_MOVE } from '@huntclub/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderSignedIn } from '../testing/app';
-import { asMember, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, sampleData } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import {
   crossAt,
   expectAt,
@@ -20,7 +21,7 @@ stubPointerEvents();
 const OAK = 'Big Oak Ladder';
 
 /** My club for `data` (the sample club, its admin signed in), with the stand calls watched. */
-async function myClub(data: FakeClubData = sampleData()) {
+async function myClub(data: MemoryClubData = sampleData()) {
   const view = await renderSignedIn(data);
   await screen.findByRole('application', { name: /^Map of / });
   const spy = {

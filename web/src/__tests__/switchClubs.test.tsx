@@ -31,22 +31,22 @@ import {
   otherClub,
   sampleData,
   SIGNED_IN,
-  type FakeClubData,
 } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import { pressMenuTrigger } from '../testing/shell';
 
 const SAMPLE = sampleData().club!.name;
 const [CEDAR, PINE] = OTHER_CLUBS.map((c) => c.name) as [string, string];
 
 /** The sample club (Dale runs it), Cedar Bottom Lease (a member) and Pine Hollow Camp (made by Dale). */
-function threeClubs(): FakeClubData {
+function threeClubs(): MemoryClubData {
   const data = sampleData();
   data.otherClubs = [otherClub(0, 'member', false), otherClub(1, 'admin', true)];
   return data;
 }
 
 /** All three made by Dale: the most one account may create. */
-function atLimit(): FakeClubData {
+function atLimit(): MemoryClubData {
   const data = sampleData();
   data.club = { ...data.club!, createdBy: SIGNED_IN.userId };
   data.otherClubs = [otherClub(0, 'admin', true), otherClub(1, 'admin', true)];

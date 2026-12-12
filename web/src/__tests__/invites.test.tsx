@@ -19,7 +19,8 @@ import {
   SHOW_FULL_SCREEN,
 } from '../components/ClubInvite';
 import { renderSignedIn } from '../testing/app';
-import { asMember, fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import { openBuildDialog } from '../testing/mapPacks';
 import { needsYou } from '../testing/needsYou';
 import { createInviteLink } from '../testing/roster';
@@ -46,7 +47,7 @@ function invite(n: number, days: number, over: Partial<Invite> = {}): Invite {
 }
 
 /** The sample club with the signed-in person (Dale) a member, and Ruth its admin. */
-function memberWithAdmin(): FakeClubData {
+function memberWithAdmin(): MemoryClubData {
   const data = asMember(sampleData());
   data.members[1] = { ...data.members[1]!, role: 'admin' };
   return data;

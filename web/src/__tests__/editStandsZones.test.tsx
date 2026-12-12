@@ -16,7 +16,8 @@ import { SAVING } from '../map/MapPill';
 import { renderSignedIn } from '../testing/app';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { liveGround } from '../testing/fakeGround';
-import { asMember, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, sampleData } from '../testing/fakeClubApi';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import {
   ADD_MENU,
   addToMap,
@@ -34,7 +35,7 @@ import { slot } from '../map/slots';
 stubPointerEvents();
 
 /** My club for the sample club, signed in as its admin, with the club API calls watched. */
-async function myClub(data: FakeClubData = sampleData()) {
+async function myClub(data: MemoryClubData = sampleData()) {
   const view = await renderSignedIn(data);
   await screen.findByRole('button', { name: ADD_MENU });
   const spy = {
