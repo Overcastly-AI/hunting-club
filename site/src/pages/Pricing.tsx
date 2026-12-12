@@ -15,7 +15,15 @@ import {
 } from '@huntclub/ui/components/table';
 import { Check, Minus } from 'lucide-react';
 import { CONDITIONS } from '../features';
-import { Band, PageHead, type QuestionItem, Questions, SectionHead, Ticks } from '../layout';
+import {
+  Band,
+  MARGIN,
+  PageHead,
+  type QuestionItem,
+  Questions,
+  SectionHead,
+  Ticks,
+} from '../layout';
 import { PricingPlans } from '../plans';
 import { PAGE_PATHS } from '../routes';
 
@@ -119,6 +127,49 @@ function Value(props: { value: PlanValue }) {
   return <>{props.value}</>;
 }
 
+/** Free and Club compared, feature by feature, in its groups. */
+function ComparisonTable() {
+  return (
+    <Table className="mt-6 max-w-table table-fixed lg:mt-0">
+      <caption className="sr-only">Free and Club compared</caption>
+      <colgroup>
+        <col />
+        <col className="w-24 sm:w-36" />
+        <col className="w-24 sm:w-36" />
+      </colgroup>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead scope="col">Feature</TableHead>
+          <TableHead scope="col">Free</TableHead>
+          <TableHead scope="col">Club</TableHead>
+        </TableRow>
+      </TableHeader>
+      {COMPARISON.map((part) => (
+        <TableBody key={part.group}>
+          <TableRow className="bg-muted hover:bg-muted">
+            <TableHead scope="colgroup" colSpan={3} className="text-section-head">
+              {part.group}
+            </TableHead>
+          </TableRow>
+          {part.rows.map((row) => (
+            <TableRow key={row.feature} className="hover:bg-transparent">
+              <TableHead scope="row" className="py-3 text-body whitespace-normal text-foreground">
+                {row.feature}
+              </TableHead>
+              <TableCell className="py-3 whitespace-normal">
+                <Value value={row.free} />
+              </TableCell>
+              <TableCell className="py-3 whitespace-normal">
+                <Value value={row.club} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      ))}
+    </Table>
+  );
+}
+
 /** The id of the plans section (its tabs link to it). */
 export const PLANS_ID = 'plans';
 
@@ -134,48 +185,11 @@ export function Pricing() {
         <PricingPlans id={PLANS_ID} primary heading={<h2 className="text-headline">Plans</h2>} />
       </Band>
 
-      <Band>
-        <SectionHead title="Free and Club compared" />
-        <Table className="mt-6 max-w-[55rem] table-fixed">
-          <caption className="sr-only">Free and Club compared</caption>
-          <colgroup>
-            <col />
-            <col className="w-24 sm:w-36" />
-            <col className="w-24 sm:w-36" />
-          </colgroup>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead scope="col">Feature</TableHead>
-              <TableHead scope="col">Free</TableHead>
-              <TableHead scope="col">Club</TableHead>
-            </TableRow>
-          </TableHeader>
-          {COMPARISON.map((part) => (
-            <TableBody key={part.group}>
-              <TableRow className="bg-muted hover:bg-muted">
-                <TableHead scope="colgroup" colSpan={3} className="text-section-head">
-                  {part.group}
-                </TableHead>
-              </TableRow>
-              {part.rows.map((row) => (
-                <TableRow key={row.feature} className="hover:bg-transparent">
-                  <TableHead
-                    scope="row"
-                    className="py-3 text-body whitespace-normal text-foreground"
-                  >
-                    {row.feature}
-                  </TableHead>
-                  <TableCell className="py-3 whitespace-normal">
-                    <Value value={row.free} />
-                  </TableCell>
-                  <TableCell className="py-3 whitespace-normal">
-                    <Value value={row.club} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          ))}
-        </Table>
+      <Band wrapClassName={MARGIN.grid}>
+        <SectionHead title="Free and Club compared" className={MARGIN.head} />
+        <div className={MARGIN.body}>
+          <ComparisonTable />
+        </div>
       </Band>
 
       <Band wrapClassName="grid items-start gap-12 lg:grid-cols-2">

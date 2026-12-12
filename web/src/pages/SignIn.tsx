@@ -19,13 +19,24 @@ import { Separator } from '@huntclub/ui/components/separator';
 import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { CircleAlert, Map as MapIcon } from 'lucide-react';
-import { useId, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
+import {
+  Suspense,
+  useId,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { LegalSentence } from '../components/LegalSentence';
 import { usePageHeadingFocus } from '../components/Page';
-import { ClubMap } from '../map/ClubMap';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { Brand } from '../shell/PublicShell';
+import { lazyPage } from '../shell/routes';
+
+// The sample map beside the form loads after it (the map's code is the page's heaviest part); its
+// frame shows the plain ground meanwhile.
+const ClubMap = lazyPage(() => import('../map/ClubMap').then((m) => m.ClubMap));
 
 type Busy = null | 'send' | 'resend' | 'confirm';
 
@@ -169,10 +180,10 @@ export function SignIn(props: {
     <div data-slot="sign-in" className="min-h-svh bg-background lg:flex lg:h-svh">
       <section
         aria-labelledby="sign-in-title"
-        className="relative px-4 pb-6 lg:grid lg:w-[560px] lg:flex-none lg:place-items-center lg:p-8"
+        className="relative px-4 pb-6 lg:grid lg:w-column lg:flex-none lg:place-items-center lg:p-8"
       >
         <Brand className="justify-center pt-5 lg:absolute lg:top-7 lg:left-8 lg:pt-0" />
-        <Card className="mx-auto mt-10 w-full max-w-[440px] gap-6 p-6 lg:mt-0 lg:w-[360px] lg:max-w-none lg:border-0 lg:bg-transparent lg:p-0">
+        <Card className="mx-auto mt-10 w-full max-w-form gap-6 p-6 lg:mt-0 lg:w-phone lg:max-w-none lg:border-0 lg:bg-transparent lg:p-0">
           <div>
             <h1
               id="sign-in-title"
@@ -215,7 +226,7 @@ export function SignIn(props: {
                 {/* One field, not a slot per digit: the code fills from the email (one-time-code). */}
                 <Input
                   {...fieldA11y}
-                  className="h-11 text-center text-stat tracking-[0.3em] touch:h-12"
+                  className="h-11 text-center text-code touch:h-12"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={emailCodeRules(challenge.kind).length}
@@ -278,16 +289,18 @@ export function SignIn(props: {
       </section>
       {/* The map's scale and credit line rides above the chip (16 from the edge, 28 tall: 44). */}
       <div className="relative m-2 hidden min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background [--map-footer-lift:calc(var(--spacing)*11)] lg:block">
-        <ClubMap
-          className="absolute inset-0"
-          backdrop
-          {...SAMPLE_PLAN}
-          compact
-          // The sample's aerial, read as My club reads a club's pack; the plain ground until it loads.
-          packs={[SAMPLE_PACK]}
-          label={`${SAMPLE_CAPTION}: a property with two zones and three stands.`}
-          insets={{ bottom: SAMPLE_CHIP_ROOM }}
-        />
+        <Suspense fallback={null}>
+          <ClubMap
+            className="absolute inset-0"
+            backdrop
+            {...SAMPLE_PLAN}
+            compact
+            // The sample's aerial, read as My club reads a club's pack; the plain ground until it loads.
+            packs={[SAMPLE_PACK]}
+            label={`${SAMPLE_CAPTION}: a property with two zones and three stands.`}
+            insets={{ bottom: SAMPLE_CHIP_ROOM }}
+          />
+        </Suspense>
         <p
           aria-hidden="true"
           className={cn(

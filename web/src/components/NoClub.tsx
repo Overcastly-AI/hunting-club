@@ -1,8 +1,8 @@
 import { Button } from '@huntclub/ui/components/button';
 import { UserX, Users } from 'lucide-react';
 import { HOME_PATH, pageHref } from '../shell/routes';
-import { useReloadShell } from '../shell/shellClub';
 import { EmptyState } from './EmptyState';
+import { invalidateQueries, QUERIES } from './queryCache';
 
 /** Pages that need a club, before there is one (the same words everywhere). */
 export function NoClub() {
@@ -30,7 +30,6 @@ export const NO_ACCESS_TITLE = "You don't have access to this club";
  * opens My club (reloading, so it offers to create one); Sign out is in Account.
  */
 export function NoClubAccess(props: { onStart: () => void }) {
-  const reloadShell = useReloadShell();
   return (
     <EmptyState
       placement="page"
@@ -42,7 +41,7 @@ export function NoClubAccess(props: { onStart: () => void }) {
             href={pageHref(HOME_PATH)}
             onClick={() => {
               props.onStart();
-              reloadShell();
+              invalidateQueries([QUERIES.shell, QUERIES.myClubs]); // the choice was dropped
             }}
           >
             Start a club

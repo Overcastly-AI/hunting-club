@@ -28,8 +28,8 @@ export const sheetVariants = cva(
     variants: {
       side: {
         right:
-          'inset-y-0 right-0 left-auto h-dvh w-[min(360px,100%)] border-l open:slide-in-from-right',
-        left: 'inset-y-0 right-auto left-0 h-dvh w-[min(360px,100%)] border-r open:slide-in-from-left',
+          'inset-y-0 right-0 left-auto h-dvh w-[min(var(--container-phone),100%)] border-l open:slide-in-from-right',
+        left: 'inset-y-0 right-auto left-0 h-dvh w-[min(var(--container-phone),100%)] border-r open:slide-in-from-left',
         bottom:
           'inset-x-0 top-auto bottom-0 h-auto max-h-[88dvh] w-full rounded-t-xl border-t open:slide-in-from-bottom',
         // At most the dynamic viewport (Safari's toolbars showing), scrolling inside: a phone on

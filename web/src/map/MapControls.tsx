@@ -82,7 +82,7 @@ export function MapControls(props: MapControlsProps) {
  * (UAT 2026-12-05: 300 wide and the window's whole height at 1280).
  */
 export const LAYERS_POPOVER =
-  'max-h-[min(var(--radix-popover-content-available-height),75dvh)] w-[min(22.5rem,var(--radix-popover-content-available-width))] overflow-y-auto';
+  'max-h-[min(var(--radix-popover-content-available-height),75dvh)] w-[min(var(--container-panel),var(--radix-popover-content-available-width))] overflow-y-auto';
 
 /** What the map says when the club's map pack cannot be read (missing, or not an archive). */
 export const PACK_UNREADABLE = "Couldn't load the club's map pack, so the map shows without it.";
@@ -94,7 +94,7 @@ function MapNote(props: { slot: 'locateNote' | 'packNote'; children: ReactNode }
       data-slot={MAP_SLOTS[props.slot]}
       role="status"
       className={cn(
-        'm-0 w-[min(16rem,calc(100vw-4*var(--map-chrome-inset)))] rounded-lg px-3 py-2 text-small text-foreground',
+        'm-0 w-[min(var(--container-hint),calc(100vw-4*var(--map-chrome-inset)))] rounded-lg px-3 py-2 text-small text-foreground',
         hudSurface,
       )}
     >

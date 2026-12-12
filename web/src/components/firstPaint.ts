@@ -8,8 +8,37 @@
 // blocking (media="print", APP_STYLE_ATTRIBUTE) and come on (applyAppStyles) before React draws.
 import { MAP_STYLE_ATTRIBUTE } from '@huntclub/design';
 import { createContext } from 'react';
-import { BILLING_SHAPE_ATTRIBUTES } from '../billingShape';
-import { PLACES_ROWS_ATTRIBUTES, PLACES_SHAPE_ATTRIBUTES } from '../placesShape';
+import type { BillingShapeState } from '../billingShape';
+import type { PlacesPartAxes } from '../placesShape';
+
+// The shapes' attributes live here, not beside the shapes: the entry reads them (endFirstPaint)
+// and must not load the shapes' rules and the club types behind them.
+/**
+ * On <html>, from the first-paint script: the remembered shape's plan, notice and offer (the
+ * first visit's when nothing is remembered). On each first-paint part: its name.
+ */
+export const BILLING_SHAPE_ATTRIBUTES = {
+  plan: 'data-billing-plan',
+  notice: 'data-billing-notice',
+  offer: 'data-billing-offer',
+} as const satisfies Record<keyof BillingShapeState, string>;
+export const BILLING_PART_ATTRIBUTE = 'data-billing-part';
+
+/**
+ * On <html>, from the first-paint script: the kept shape's role and whether each table has rows
+ * (the first visit's when none is kept), and each table's rows (`standRows`, `zoneRows`). On
+ * each first-paint part: its name.
+ */
+export const PLACES_SHAPE_ATTRIBUTES = {
+  role: 'data-places-role',
+  stands: 'data-places-stands',
+  zones: 'data-places-zones',
+} as const satisfies Record<keyof PlacesPartAxes, string>;
+export const PLACES_ROWS_ATTRIBUTES = {
+  stands: 'data-places-stand-rows',
+  zones: 'data-places-zone-rows',
+} as const;
+export const PLACES_PART_ATTRIBUTE = 'data-places-part';
 
 /** The kept pages' shapes on <html> (billingShape.ts, placesShape.ts), from the first-paint script. */
 export const SHAPE_ROOT_ATTRIBUTES = [

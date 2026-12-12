@@ -11,4 +11,5 @@ export * from './css';
 export * from './phones';
 export * from './components';
 export * from './ui';
+export * from './containers';
 export * from './basemaps';

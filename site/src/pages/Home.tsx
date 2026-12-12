@@ -14,6 +14,7 @@ import {
   Band,
   Cta,
   LinkButton,
+  MARGIN,
   Picture,
   Questions,
   SectionHead,
@@ -122,11 +123,11 @@ function Hero() {
         className="absolute inset-0 hidden bg-linear-to-r from-background from-38% via-background/70 via-55% to-background/10 lg:block"
       />
       <Wrap className="relative pt-8 lg:flex lg:h-full lg:items-center lg:pt-0">
-        <div className="grid max-w-[37.5rem] gap-5 lg:gap-6">
+        <div className="grid max-w-section gap-5 lg:gap-6">
           <h1 className="text-display text-balance">
             See where everyone is hunting, with no cell service
           </h1>
-          <p className="max-w-[30rem] text-lede text-muted-foreground">
+          <p className="max-w-dialog text-lede text-muted-foreground">
             Your phone pairs with a small radio. The radios carry your party’s positions, texts and
             check-ins across the property, so the map stays live where your phone has no bars.
           </p>
@@ -148,11 +149,11 @@ function Hero() {
           </ul>
         </div>
         <div className="relative mt-10 h-[25rem] lg:absolute lg:top-16 lg:right-6 lg:mt-0 lg:h-auto min-[75rem]:right-24">
-          <figure className="mx-auto h-[37.875rem] w-[17.5rem] rounded-t-[3rem] border border-hud-border bg-card p-2 shadow-lg lg:h-[43.25rem] lg:w-80 lg:rounded-[3rem]">
+          <figure className="mx-auto h-[37.875rem] w-70 rounded-t-device border border-hud-border bg-card p-2 shadow-lg lg:h-[43.25rem] lg:w-80 lg:rounded-device">
             <Picture
               shot={SHOTS.heroApp}
               priority
-              className="size-full rounded-[2.5rem] object-cover object-top"
+              className="size-full rounded-[calc(var(--radius-device)-var(--spacing)*2)] object-cover object-top"
             />
           </figure>
         </div>
@@ -208,9 +209,9 @@ export function Home() {
         />
       </Band>
 
-      <Band>
-        <div className="max-w-[55rem]">
-          <h2 className="mb-4 text-headline">Questions</h2>
+      <Band wrapClassName={MARGIN.grid}>
+        <h2 className={cn('mb-4 text-headline lg:mb-0', MARGIN.head)}>Questions</h2>
+        <div className={cn('max-w-table', MARGIN.body)}>
           <Questions items={FAQ_PREVIEW} />
           <StandaloneLink href={PAGE_PATHS.faq} className="mt-4">
             All questions

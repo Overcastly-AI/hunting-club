@@ -22,7 +22,7 @@ export type EmptyPlacement = 'page' | 'inset';
 
 const PLACEMENT: Record<EmptyPlacement, { root: string; column: string }> = {
   page: {
-    root: 'max-w-[60ch] flex-none items-start justify-start p-0 pt-2 text-left',
+    root: 'max-w-measure flex-none items-start justify-start p-0 pt-2 text-left',
     column: 'max-w-none items-start',
   },
   inset: { root: '', column: '' },

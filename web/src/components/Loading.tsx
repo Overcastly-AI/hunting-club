@@ -228,7 +228,7 @@ function Shapes(props: { layout: LoadingLayout }) {
         <>
           <Skeleton data-shape="title" className="h-8 w-48 max-w-full" />
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className={cn('h-4', i === 2 ? 'w-1/2' : 'w-full max-w-xl')} />
+            <Skeleton key={i} className={cn('h-4', i === 2 ? 'w-1/2' : 'w-full max-w-column')} />
           ))}
         </>
       );

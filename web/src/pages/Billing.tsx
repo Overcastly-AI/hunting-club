@@ -32,6 +32,7 @@ import { formError, formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { StatusBadge } from '../components/StatusBadge';
+import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
 import { formatDate } from '../format';
 import { navigateTo } from '../navigate';
@@ -81,7 +82,7 @@ export function Billing(props: { api: ClubApi }) {
         props.api.getMyMembership(),
       ]),
     [props.api],
-    { cache: 'billing', what: 'the club plan' },
+    { cache: QUERIES.billing, what: 'the club plan' },
   );
   const loaded = billing.status === 'ready' ? billing.value : null;
   // Nothing kept for the club: its placeholder held no notice, so one's words ease in (EASE_IN).
@@ -123,7 +124,7 @@ export function Billing(props: { api: ClubApi }) {
 /** Prices for an admin who has not created the club yet. */
 function PlansBeforeClub() {
   return (
-    <Card className="max-w-xl">
+    <Card className="max-w-column">
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Club plan

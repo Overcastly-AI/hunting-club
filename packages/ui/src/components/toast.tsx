@@ -19,7 +19,7 @@ export function ToastViewport({
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        'fixed right-0 bottom-0 z-[100] m-0 flex max-h-dvh w-full list-none flex-col-reverse gap-2 p-4 outline-none sm:max-w-[420px] max-sm:pb-[calc(var(--ui-tab-bar)+env(safe-area-inset-bottom)+1rem)]',
+        'fixed right-0 bottom-0 z-[100] m-0 flex max-h-dvh w-full list-none flex-col-reverse gap-2 p-4 outline-none sm:max-w-form max-sm:pb-[calc(var(--ui-tab-bar)+env(safe-area-inset-bottom)+1rem)]',
         className,
       )}
       {...props}

@@ -4,6 +4,9 @@
   "private": true,
   "description": "The shadcn/ui kit (new-york, Tailwind v4, CSS variables) for the web admin and the public site: one copy of every primitive, sized to docs/design/redesign-spec.md, with theme.css generated from @huntclub/design.",
   "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     "./styles.css": "./src/styles.css",
     "./theme.css": "./src/theme.css",

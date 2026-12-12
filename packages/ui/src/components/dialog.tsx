@@ -23,7 +23,7 @@ export const DialogClose = ModalClose;
 
 /** The centred modal panel: shared by Dialog and AlertDialog. */
 export const modalPanel =
-  'fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] overflow-y-auto rounded-xl border border-border bg-card p-0 text-card-foreground shadow-lg backdrop:bg-scrim open:animate-in open:fade-in-0 open:zoom-in-95';
+  'fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-form overflow-y-auto rounded-xl border border-border bg-card p-0 text-card-foreground shadow-lg backdrop:bg-scrim open:animate-in open:fade-in-0 open:zoom-in-95';
 
 export function DialogContent({
   className,

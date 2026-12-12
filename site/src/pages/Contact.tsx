@@ -16,10 +16,10 @@ export function Contact() {
         }
       />
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
-        <div className="max-w-xl">
+        <div className="max-w-column">
           <ContactForm />
         </div>
-        <div className="grid max-w-[60ch] gap-4 text-muted-foreground">
+        <div className="grid max-w-measure gap-4 text-muted-foreground">
           <p>Club members: your club admin can help with invites, stands and the roster.</p>
           <p>
             Prices and billing questions are on the{' '}

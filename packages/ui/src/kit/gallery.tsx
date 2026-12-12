@@ -536,7 +536,7 @@ function SegmentedDemo() {
 
 function Form() {
   return (
-    <div className="grid max-w-md gap-6">
+    <div className="grid max-w-form gap-6">
       <Field>
         <FieldLabel htmlFor="kit-email">Email</FieldLabel>
         <Input

@@ -49,7 +49,7 @@ export function ResetClubKeyDialog(props: {
   };
   return (
     <AlertDialog open={props.open} onOpenChange={setOpen}>
-      <AlertDialogContent className="max-w-[480px]">
+      <AlertDialogContent className="max-w-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>{words.title}</AlertDialogTitle>
           <AlertDialogDescription>{words.why ?? words.effects[0]}</AlertDialogDescription>

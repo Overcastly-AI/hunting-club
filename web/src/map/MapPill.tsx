@@ -62,7 +62,7 @@ export function MapPill(props: {
         sideOffset={mapChrome.inset}
         collisionPadding={{ left: mapChrome.inset, right: CLEAR_OF_CONTROLS }}
         aria-label={PILL_LABEL}
-        className="w-[min(20rem,var(--radix-popover-content-available-width))] p-2"
+        className="w-[min(var(--container-hint),var(--radix-popover-content-available-width))] p-2"
       >
         {props.card}
       </PopoverContent>

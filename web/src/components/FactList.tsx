@@ -65,7 +65,7 @@ function FactItem(fact: FactShape) {
         {fact.value}
       </span>
       {fact.hint ? (
-        <span data-slot="fact-hint" className="max-w-[40ch] text-small text-muted-foreground">
+        <span data-slot="fact-hint" className="max-w-fact text-small text-muted-foreground">
           {fact.hint}
         </span>
       ) : null}

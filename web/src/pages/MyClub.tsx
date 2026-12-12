@@ -3,9 +3,9 @@ import { useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
+import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
 import { PAGE_COLUMN } from '../shell/layout';
-import { useReloadShell } from '../shell/shellClub';
 import { ClubMapOnly } from '../club/ClubMapOnly';
 import { ClubView } from '../club/ClubView';
 import { CreateClub } from '../club/CreateClub';
@@ -17,13 +17,12 @@ import { useAnotherClub } from '../club/useAnotherClub';
 export function MyClub(props: { api: ClubApi }) {
   // A failed reload keeps the club last loaded on the map, saying why (a 500 never wipes it).
   const state = useAsync(() => props.api.getClub(), [props.api], {
-    cache: 'club',
+    cache: QUERIES.club,
     keepLastOn: () => true,
     what: 'your club',
   });
   const [created, setCreated] = useState(false);
   const [another, setAnother] = useAnotherClub();
-  const reloadShell = useReloadShell();
 
   // Nothing loaded yet and the load failed: the map, its basemap and search still work, with
   // what went wrong over it and Try again (UI Director, 2026-12-11).
@@ -51,8 +50,7 @@ export function MyClub(props: { api: ClubApi }) {
                 onCreated={() => {
                   setAnother(false);
                   setCreated(true);
-                  state.reload();
-                  reloadShell(); // the shell names the new club
+                  state.reload(); // the shell names the new club too (MUTATION_TOUCHES)
                 }}
                 {...(club ? { onCancel: () => setAnother(false) } : {})}
               />
