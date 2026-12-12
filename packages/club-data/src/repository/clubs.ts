@@ -25,6 +25,7 @@ import {
   get,
   NOT_EXISTS,
   queryAll,
+  removeIfExists,
   setFields,
   transact,
   TransactionFailed,
@@ -267,22 +268,28 @@ async function readyForZoneOnly(ctx: Ctx, clubId: string): Promise<Write> {
       };
 }
 
-/** Service only: deletes the club and everything it owns (members, places, invites, pack files, …). */
-export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promise<void> {
-  authorizeService(actor, 'deleteClub');
-  const owned = await queryAll(ctx, {
+/**
+ * Every item a club owns: its partition (members, places, harvests, packs, counters, …) and its
+ * invites, with the club item's own key last; and its billing items, which live outside the club
+ * partition. Undefined when there is no such club.
+ */
+async function clubItemKeys(
+  ctx: Ctx,
+  clubId: string,
+): Promise<{ owned: Key[]; billing: Key[] } | undefined> {
+  const partition = await queryAll(ctx, {
     KeyConditionExpression: '#pk = :pk',
     ExpressionAttributeNames: { '#pk': ATTR.PK },
     ExpressionAttributeValues: { ':pk': keys.clubPartition(clubId)[ATTR.PK] },
   });
-  if (!owned.some((i) => i[ATTR.SK] === keys.club(clubId)[ATTR.SK])) throw notFound();
+  const clubSk = keys.club(clubId)[ATTR.SK];
+  if (!partition.some((i) => i[ATTR.SK] === clubSk)) return undefined;
   const invites = await queryAll(ctx, {
     IndexName: GSI1,
     KeyConditionExpression: '#pk = :pk',
     ExpressionAttributeNames: { '#pk': ATTR.GPK },
     ExpressionAttributeValues: { ':pk': gsi1Keys.clubInvitesPartition(clubId) },
   });
-  // Billing items live outside the club partition.
   const subscription = await getEntity(ctx, ClubBillingSchema, keys.subscription(clubId));
   const billing = subscription
     ? [
@@ -290,15 +297,45 @@ export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promis
         ...knownSubscriptionIds(subscription).map((id) => keys.stripeSubscription(id)),
       ]
     : [];
-  const all: Key[] = [...owned, ...invites]
+  const owned = [...invites, ...partition]
     .map((i): Key => ({ [ATTR.PK]: String(i[ATTR.PK]), [ATTR.SK]: String(i[ATTR.SK]) }))
-    .concat(billing);
+    // The club item last: a delete that fails on its way leaves the club to delete again.
+    .sort((a, b) => Number(a[ATTR.SK] === clubSk) - Number(b[ATTR.SK] === clubSk));
+  return { owned, billing };
+}
+
+/** Service only: deletes the club and everything it owns (members, places, invites, pack files, …). */
+export async function deleteClub(ctx: Ctx, actor: Actor, clubId: string): Promise<void> {
+  authorizeService(actor, 'deleteClub');
+  const found = await clubItemKeys(ctx, clubId);
+  if (!found) throw notFound();
   // Its map pack files first: a delete that fails on its way leaves the club to delete again.
   await removeClubPackFiles(ctx, clubId);
-  await batchDelete(ctx, all);
+  await batchDelete(ctx, [...found.owned, ...found.billing]);
   // And again: a build that settled before its pack's item went uploaded after the first
   // (mapPacks.ts settle; one that settles later removes its own).
   await removeClubPackFiles(ctx, clubId);
+}
+
+/**
+ * A club goes with the account of its last member (account.ts): like deleteClub, but item by item
+ * (the club API may delete items, never batch-write them) and its billing records stay (the club
+ * API never writes billing partitions; they name no person, only Stripe's ids and the plan). The
+ * caller's own membership goes last, so a delete that fails on its way finds the club again.
+ */
+export async function deleteClubWithLastMember(
+  ctx: Ctx,
+  clubId: string,
+  userId: string,
+): Promise<void> {
+  const found = await clubItemKeys(ctx, clubId);
+  if (!found) return;
+  const membership = keys.inClub(clubId, 'member', userId)[ATTR.SK];
+  const owned = found.owned.filter((k) => k[ATTR.SK] !== membership);
+  await removeClubPackFiles(ctx, clubId);
+  for (const key of owned) await removeIfExists(ctx, key);
+  await removeClubPackFiles(ctx, clubId);
+  await removeIfExists(ctx, keys.inClub(clubId, 'member', userId));
 }
 
 /**

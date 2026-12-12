@@ -7,6 +7,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { type ClubDataOptions, createCtx, type Ctx, DOCUMENT_CLIENT_OPTIONS } from './db';
+import * as account from './repository/account';
 import * as billing from './repository/billing';
 import * as clubs from './repository/clubs';
 import * as harvests from './repository/harvests';
@@ -78,6 +79,8 @@ const OPERATIONS = {
   getStripeEvent: billing.getStripeEvent,
 
   seedPlans: billing.seedPlans,
+
+  deleteAccount: account.deleteAccount,
 };
 
 type Operations = typeof OPERATIONS;
@@ -117,6 +120,7 @@ export * from './table';
 export { CLUB_STANDARD_PLAN_ID, PLACEHOLDER_PLANS } from './plans';
 export { ClubProvisionSchema, type ClubProvision } from './repository/clubs';
 export type { ApplyStripeEventResult } from './repository/billing';
+export { SOLE_ADMIN_REFUSAL, type AccountDeleted } from './repository/account';
 export type { Place } from './repository/places';
 export { createTableInput } from './localTable';
 export {

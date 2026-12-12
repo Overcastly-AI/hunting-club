@@ -13,6 +13,8 @@ import {
   clubPlanState,
   entitlementFor,
   type ClubApiClient,
+  clubHoldsAdmin,
+  isEntitledStatus,
   CheckoutRequestSchema,
   ClubCreateRequestSchema,
   ClubSecretPutRequestSchema,
@@ -348,6 +350,20 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       return { packId: packFields(n, '').id, tiles: estimate.tiles, bytes: estimate.bytes };
     },
     listMyClubs: async () => (data.club ? [{ club: clubView(), membership: admin() }] : []),
+    // Signed in as the club's (first) admin, held to the club service's rule (clubHoldsAdmin).
+    async deleteMyAccount() {
+      if (!data.club) return;
+      const me = admin();
+      const livePlan = data.subscription !== null && isEntitledStatus(data.subscription.status);
+      const others = data.members.filter((m) => m.userId !== me.userId);
+      const otherAdmins = others.filter((m) => m.role === 'admin').length;
+      if (clubHoldsAdmin({ otherAdmins, livePlan, othersStay: others.length > 0 })) {
+        const clubs = [{ id: data.club.id, name: data.club.name, livePlan }];
+        throw new ClubApiRequestError('sole_admin', 409, 'sole_admin', clubs);
+      }
+      data.members = others;
+      if (others.length === 0) data.club = null;
+    },
     async createClub(request) {
       const { club, admin: profile } = ClubCreateRequestSchema.parse(request);
       const now = new Date().toISOString();

@@ -21,6 +21,8 @@ import {
   MyClubSchema,
   type RedeemInviteRequest,
   RedeemInviteRequestSchema,
+  type SoleAdminClub,
+  SoleAdminClubSchema,
   SubscriptionResponseSchema,
 } from './api';
 import {
@@ -80,12 +82,16 @@ export function loadFailedMessage(what: string, error: unknown): string {
   return `Couldn't load ${what}. Try again.`;
 }
 
-/** A failed API call: the server's error code, or `network` / `bad_response`. */
+/**
+ * A failed API call: the server's error code, or `network` / `bad_response`. `clubs`: the clubs a
+ * `sole_admin` refusal names (empty for every other error).
+ */
 export class ClubApiRequestError extends Error {
   constructor(
     readonly code: ClubApiError | 'network' | 'bad_response',
     readonly status: number,
     message: string = code,
+    readonly clubs: readonly SoleAdminClub[] = [],
   ) {
     super(message);
     this.name = 'ClubApiRequestError';
@@ -107,6 +113,14 @@ export interface ClubApiClientOptions {
 const errorCode = (body: unknown): ClubApiError | undefined => {
   const code = (body as Partial<ApiErrorBody> | undefined)?.error?.code;
   return CLUB_API_ERRORS.find((c) => c === code);
+};
+
+/** The clubs an error body names (a `sole_admin` refusal); none when absent or malformed. */
+const errorClubs = (body: unknown): SoleAdminClub[] => {
+  const parsed = z
+    .array(SoleAdminClubSchema)
+    .safeParse((body as Partial<ApiErrorBody> | undefined)?.error?.clubs);
+  return parsed.success ? parsed.data : [];
 };
 
 export function createClubApiClient(options: ClubApiClientOptions) {
@@ -163,6 +177,7 @@ export function createClubApiClient(options: ClubApiClientOptions) {
         code,
         status,
         (json as ApiErrorBody | undefined)?.error?.message,
+        errorClubs(json),
       );
     }
     const parsed = response.safeParse(json);
@@ -174,6 +189,11 @@ export function createClubApiClient(options: ClubApiClientOptions) {
   return {
     listPlans: () => call('GET', API_PATHS.plans, {}, z.array(PlanSchema)),
     listMyClubs: () => call('GET', API_PATHS.myClubs, {}, z.array(MyClubSchema)),
+    /**
+     * Deletes the signed-in account and what the club service keeps about it. Refused with
+     * `sole_admin` (the error's `clubs`) while it is the only admin of a club that needs one.
+     */
+    deleteMyAccount: () => call('DELETE', API_PATHS.me, {}, z.undefined()),
     /** Starts a club; the caller becomes its first admin. */
     createClub: async (request: ClubCreateRequest) =>
       call('POST', API_PATHS.clubs, {}, ClubSchema, ClubCreateRequestSchema.parse(request)),

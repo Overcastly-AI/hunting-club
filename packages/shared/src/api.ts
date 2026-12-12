@@ -83,9 +83,21 @@ export type CheckoutResponse = z.infer<typeof CheckoutResponseSchema>;
 export const BillingPortalResponseSchema = StripeRedirectSchema;
 export type BillingPortalResponse = z.infer<typeof BillingPortalResponseSchema>;
 
-/** Every error response body. */
+/**
+ * A club that keeps its account from being deleted (DELETE /me refused with `sole_admin`): the
+ * caller is its only admin, and its plan is still on (`livePlan`: trialing, active or past due,
+ * so it bills until canceled on Billing) or other members still hunt there.
+ */
+export const SoleAdminClubSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  livePlan: z.boolean(),
+});
+export type SoleAdminClub = z.infer<typeof SoleAdminClubSchema>;
+
+/** Every error response body. `clubs`: only with `sole_admin`, the clubs it is about. */
 export interface ApiErrorBody {
-  error: { code: ClubApiError; message: string };
+  error: { code: ClubApiError; message: string; clubs?: SoleAdminClub[] };
 }
 
 /** GET /me/clubs: each club the caller belongs to, with their membership. */

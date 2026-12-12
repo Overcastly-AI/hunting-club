@@ -15,6 +15,7 @@ import {
   Tablet,
   UserPlus,
   UserRound,
+  UserRoundX,
   Users,
 } from 'lucide-react-native';
 
@@ -22,6 +23,7 @@ import { makeUiStyles, spacing, uiText } from '../theme';
 import { useClub, useClubMapBehind, useClubMapPacks, usePropertySelection } from './ClubProvider';
 import { clubCopy } from './copy';
 import {
+  ACCOUNT_DELETION,
   CLUB_SETTINGS,
   RESET_CLUB_KEY,
   formatBytes,
@@ -32,6 +34,7 @@ import { adminToolsOpen, entitlementOf } from './entitlement';
 import { editCopy } from './edit/copy';
 import { RefusedEdits } from './RefusedEdits';
 import { ResetClubKeySheet } from './ResetClubKeySheet';
+import { DeleteAccountSheet } from './DeleteAccountSheet';
 import { LocationSharing } from './LocationSharing';
 import { boardCopy } from '../board/copy';
 import {
@@ -50,8 +53,9 @@ const copy = clubCopy.section;
 
 /**
  * Club mode on the Club tab: each club on this phone as a header (its name, your role, whether
- * its features are on) over its rows, then the club account's rows (Update club info and Sign
- * out, or Sign in). Rows, never full-width buttons. Sign in shows only while signed out.
+ * its features are on) over its rows, then the club account's rows (Update club info, Sign out
+ * and Delete account, or Sign in). Rows, never full-width buttons. Sign in shows only while
+ * signed out; a free hunter (no account) never sees Delete account.
  */
 export function ClubSection({ now = Date.now }: { now?: () => number }) {
   const styles = useStyles();
@@ -69,6 +73,7 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
   const mapBehind = useClubMapBehind();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const runSync = async () => {
     setBusy(true);
@@ -141,8 +146,22 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
               onPress={() => router.push(SIGN_IN_ROUTE)}
             />
           )}
+          {/* Last: needs signal, and rarely wanted. */}
+          {signedIn ? (
+            <ListRow
+              key="deleteAccount"
+              leading={<ListRowIcon icon={UserRoundX} />}
+              title={ACCOUNT_DELETION.action}
+              detail={ACCOUNT_DELETION.hint}
+              accessibilityLabel={`${ACCOUNT_DELETION.action}. ${ACCOUNT_DELETION.hint}`}
+              onPress={() => setDeleteOpen(true)}
+            />
+          ) : null}
         </ListGroup>
       )}
+      {signedIn ? (
+        <DeleteAccountSheet visible={deleteOpen} onClose={() => setDeleteOpen(false)} />
+      ) : null}
     </View>
   );
 }

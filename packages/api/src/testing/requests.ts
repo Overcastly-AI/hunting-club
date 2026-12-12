@@ -1,4 +1,4 @@
-import type { FunctionUrlEvent } from '../http';
+import type { FunctionUrlEvent, Handler } from '../http';
 
 /** A Function URL event (payload 2.0) for tests. */
 export function urlEvent(
@@ -21,4 +21,22 @@ export function urlEvent(
     isBase64Encoded: false,
     requestContext: { http: { method } },
   };
+}
+
+/** Sends one request to a handler (with a bearer token, if given): its status and parsed body. */
+export async function callApi(
+  handler: Handler,
+  method: string,
+  path: string,
+  opts: { token?: string | undefined; body?: unknown; rawBody?: string } = {},
+) {
+  const res = await handler(
+    urlEvent(method, path, {
+      ...(opts.body !== undefined ? { body: opts.body } : {}),
+      ...(opts.rawBody !== undefined ? { rawBody: opts.rawBody } : {}),
+      headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {},
+    }),
+  );
+
+  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : undefined };
 }

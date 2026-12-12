@@ -59,6 +59,11 @@ export interface ClubApi {
   getClub(): Promise<Club | null>;
   /** Forgets everything kept for the signed-in account (its selected club). On sign-out. */
   forgetUser(): void;
+  /**
+   * Deletes the signed-in account (Delete account). Refused with `sole_admin` (the error's
+   * `clubs`) while it is the only admin of a club that needs one; then nothing is deleted.
+   */
+  deleteMyAccount(): Promise<void>;
   createClub(request: ClubCreateRequest): Promise<Club>;
   /** Admins: the club's own settings (its location policy). */
   updateClub(patch: ClubUpdate): Promise<Club>;

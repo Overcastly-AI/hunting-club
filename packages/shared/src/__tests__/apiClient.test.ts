@@ -269,6 +269,24 @@ describe('club API client', () => {
     expect(calls).toHaveLength(4);
   });
 
+  it('deletes the account with DELETE /me; a sole_admin refusal carries its clubs', async () => {
+    const blocked = { id: CLUB, name: 'Oak Ridge', livePlan: true };
+    const { api, calls } = client([
+      { status: 409, body: { error: { code: 'sole_admin', message: 'm', clubs: [blocked] } } },
+      { status: 409, body: { error: { code: 'sole_admin', message: 'm', clubs: [{ id: 1 }] } } },
+      { status: 204 },
+    ]);
+    const refused = await api.deleteMyAccount().catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ClubApiRequestError);
+    expect(refused).toMatchObject({ code: 'sole_admin', status: 409, clubs: [blocked] });
+    // A malformed list is no list (never shown half read).
+    await expect(api.deleteMyAccount()).rejects.toMatchObject({ code: 'sole_admin', clubs: [] });
+    await expect(api.deleteMyAccount()).resolves.toBeUndefined();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(
+      Array(3).fill('DELETE https://api.test/me'),
+    );
+  });
+
   it("saves the club's property line with PATCH, and refuses a line that crosses itself", async () => {
     const boundary = SAMPLE_PROPERTY.boundary;
     const club = { id: CLUB, name: 'Oak', boundary, region: 'US', overdueGraceMinutes: 30 };
