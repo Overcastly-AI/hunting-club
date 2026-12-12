@@ -65,8 +65,10 @@ function TextField(props: {
   label: string;
   children: (id: string) => ReactNode;
   className?: string;
+  /** The field's own id instead of the form's (a link's #fragment lands on it). */
+  id?: string;
 }) {
-  const id = fieldId(props.form, props.name);
+  const id = props.id ?? fieldId(props.form, props.name);
   return (
     <div className={cn('grid gap-2', props.className)}>
       <Label htmlFor={id}>{props.label}</Label>
@@ -184,9 +186,15 @@ function SiteForm(props: {
 }
 
 /** The email field: the browser's own keyboard and autofill for an address. */
-function EmailField(props: { form: string; label: string; className?: string }) {
+function EmailField(props: { form: string; label: string; className?: string; id?: string }) {
   return (
-    <TextField form={props.form} name="email" label={props.label} className={props.className}>
+    <TextField
+      form={props.form}
+      name="email"
+      label={props.label}
+      className={props.className}
+      id={props.id}
+    >
       {(id) => (
         <Input
           id={id}
@@ -196,6 +204,8 @@ function EmailField(props: { form: string; label: string; className?: string }) 
           autoComplete="email"
           inputMode="email"
           maxLength={SITE_FORM_LIMITS.emailMax}
+          // Landed on by a #fragment: clear of the sticky header, with the section's heading.
+          className="scroll-mt-40"
           aria-describedby={described(props.form, 'email')}
         />
       )}
@@ -208,7 +218,14 @@ function EmailField(props: { form: string; label: string; className?: string }) 
  * radio, your state and the box. `short` (the footer): the email and the box. One schema
  * (WaitlistSignupSchema) checks both, here and in the Lambda.
  */
-export function WaitlistForm(props: { variant: WaitlistVariant }) {
+export function WaitlistForm(props: {
+  variant: WaitlistVariant;
+  /**
+   * The email field's id, so a link to `#<anchor>` lands in it: the browser scrolls to it and
+   * puts the cursor there, with no script (the download page's BETA_ANCHOR).
+   */
+  anchor?: string;
+}) {
   const form = `waitlist-${props.variant}`;
   const full = props.variant === 'full';
   return (
@@ -221,7 +238,7 @@ export function WaitlistForm(props: { variant: WaitlistVariant }) {
     >
       {full ? (
         <>
-          <EmailField form={form} label="Email" />
+          <EmailField form={form} label="Email" id={props.anchor} />
           <Choices form={form} name="role" legend="I am a" choices={WAITLIST_ROLES} />
           <Choices
             form={form}

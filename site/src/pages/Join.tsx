@@ -2,29 +2,25 @@ import { APP_NAME } from '@huntclub/shared';
 import { Card } from '@huntclub/ui/components/card';
 import type { ReactNode } from 'react';
 import { INITIAL_JOIN_STATE, JOIN_HOOKS, type JoinState } from '../join/states';
-import { Actions, Band, LinkButton, TextLink } from '../layout';
-import { GET_THE_APP, PAGE_PATHS } from '../routes';
+import { Actions, Band, Cta, LinkButton, TextLink } from '../layout';
+import { CTAS, PAGE_PATHS } from '../routes';
 
 /** Content shown only in the given states (the page script picks one; see join/states.ts). */
-function In(props: {
-  states: readonly JoinState[];
-  children: ReactNode;
-  as?: 'span' | 'div';
-  className?: string;
-}) {
-  const Tag = props.as ?? 'div';
+function In(props: { states: readonly JoinState[]; children: ReactNode; className?: string }) {
   const attrs = { [JOIN_HOOKS.state]: props.states.join(' ') };
   return (
-    <Tag {...attrs} hidden={!props.states.includes(INITIAL_JOIN_STATE)} className={props.className}>
+    <div {...attrs} hidden={!props.states.includes(INITIAL_JOIN_STATE)} className={props.className}>
       {props.children}
-    </Tag>
+    </div>
   );
 }
 
 const INVITES: readonly JoinState[] = ['club', 'party'];
 
-/** What /join says with no invite, or a broken one, and the one thing to do about it. */
-export const JOIN_INVALID_HEADING = 'This invite link is missing or invalid';
+/** The H1 before the script runs (and with no script): a general invite. */
+export const JOIN_GENERIC_HEADING = `Hunt with ${APP_NAME}`;
+
+/** The one thing to do about an invite link that is missing or invalid. */
 export const JOIN_INVALID_NEXT_STEP =
   'Ask the person who invited you to send a new invite link or QR code.';
 
@@ -33,7 +29,7 @@ const JOIN_STEPS = [
     title: 'Install the app',
     text: (
       <>
-        Skip this if you have it. <TextLink href={GET_THE_APP.href}>How to get the app</TextLink>.
+        Skip this if you have it. <TextLink href={CTAS.beta.href}>How to get the app</TextLink>.
       </>
     ),
   },
@@ -52,19 +48,8 @@ export function Join() {
   return (
     <Band wrapClassName="grid items-start gap-10 lg:grid-cols-[1fr_auto] lg:gap-16">
       <div className="grid max-w-[40rem] gap-5">
-        <h1 className="text-display text-balance">
-          <In as="span" states={['generic']}>
-            Hunt with {APP_NAME}
-          </In>
-          <In as="span" states={['club']}>
-            <span {...{ [JOIN_HOOKS.clubName]: '' }}>Join your hunting club</span>
-          </In>
-          <In as="span" states={['party']}>
-            Hunt with your party
-          </In>
-          <In as="span" states={['invalid']}>
-            {JOIN_INVALID_HEADING}
-          </In>
+        <h1 className="text-display text-balance" {...{ [JOIN_HOOKS.heading]: '' }}>
+          {JOIN_GENERIC_HEADING}
         </h1>
 
         <In states={['invalid']}>
@@ -104,7 +89,7 @@ export function Join() {
               className="h-11 px-5"
               {...{ [JOIN_HOOKS.open]: '' }}
             />
-            <LinkButton link={GET_THE_APP} variant="outline" className="h-11 px-5" />
+            <Cta to="beta" variant="outline" className="h-11 px-5" />
           </Actions>
         </In>
       </div>

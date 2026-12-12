@@ -1,0 +1,79 @@
+// The site's footer: the short beta list form, the link columns, the safety note and the
+// Meshtastic trademark notice. On every page (Shell.tsx).
+import { APP_NAME, SAFETY_NOTE } from '@huntclub/shared';
+import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
+import { cn } from '@huntclub/ui/lib/utils';
+import { WaitlistForm } from './forms/SiteForms';
+import { Wrap } from './layout';
+import { FOOTER_GROUPS, JOIN_PAGE, PAGE_PATHS } from './routes';
+
+/** Meshtastic's trademark notice: required wherever the name is used. */
+export const MESHTASTIC_ATTRIBUTION = `Meshtastic® is a registered trademark of Meshtastic LLC. ${APP_NAME} is not affiliated with or endorsed by the Meshtastic project.`;
+
+/** A footer link: 14 on a desktop (16 on touch), 48 tall rows on touch. */
+const FOOTER_LINK = cn(
+  'inline-flex min-h-8 items-center text-foreground hover:underline touch:min-h-hit',
+  touchHit,
+  focusRing,
+);
+
+/**
+ * Pages without the footer's form: the download page has the whole form, and the /join invite
+ * page loads only its own script (its URL holds an invite).
+ */
+const NO_FOOTER_FORM: readonly string[] = [PAGE_PATHS.download, JOIN_PAGE.path];
+
+/**
+ * The footer's short beta list form: the email and the box. Not on the download page, which has
+ * the whole form.
+ */
+function FooterSignUp() {
+  return (
+    <section aria-labelledby="footer-beta" className="grid max-w-2xl gap-3 text-foreground">
+      <div className="grid gap-1">
+        <h2 id="footer-beta" className="text-title">
+          Beta news by email
+        </h2>
+        <p className="text-muted-foreground">
+          We'll email you when the beta opens and when the app is in the App Store.
+        </p>
+      </div>
+      <WaitlistForm variant="short" />
+    </section>
+  );
+}
+
+export function Footer(props: { current: string | undefined }) {
+  return (
+    <footer className="text-label text-muted-foreground">
+      <Wrap className="grid gap-8 pt-8 pb-12">
+        {props.current !== undefined && NO_FOOTER_FORM.includes(props.current) ? null : (
+          <FooterSignUp />
+        )}
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+          {FOOTER_GROUPS.map((group) => (
+            <div key={group.heading}>
+              {/* A column's name, not a heading (order S3): the list carries it for screen readers. */}
+              <p aria-hidden="true" className="text-section-head text-muted-foreground">
+                {group.heading}
+              </p>
+              <ul aria-label={group.heading} className="mt-2">
+                {group.links.map((link) => (
+                  <li key={link.href}>
+                    <a href={link.href} className={FOOTER_LINK}>
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="grid max-w-[72ch] gap-2 text-small">
+          <p>{SAFETY_NOTE}</p>
+          <p>{MESHTASTIC_ATTRIBUTION}</p>
+        </div>
+      </Wrap>
+    </footer>
+  );
+}
