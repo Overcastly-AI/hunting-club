@@ -83,6 +83,16 @@ export interface ClubApi {
   /** Admins: takes someone off the roster; invites made before now can't bring them back. */
   removeMember(userId: string): Promise<void>;
   /**
+   * Leave club: the signed-in person comes off the club's roster. The club's only admin is
+   * refused (`sole_admin` while others are on it, `last_admin` alone). Then the club is forgotten.
+   */
+  leaveClub(): Promise<void>;
+  /**
+   * Admins: Delete club, and everything the club service keeps for it. Refused with
+   * `plan_active` while its plan still bills. Then the club is forgotten.
+   */
+  deleteClub(): Promise<void>;
+  /**
    * The signed-in person's own membership of the club (name, initials), from GET /me/clubs,
    * which the club lookup already loads: no extra call. Null when they have no club.
    */
