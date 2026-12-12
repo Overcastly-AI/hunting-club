@@ -16,7 +16,7 @@ import {
   SHOW_FULL_SCREEN,
 } from '../components/ClubInvite';
 import { renderSignedIn } from '../testing/app';
-import { fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import { openBuildDialog } from '../testing/mapPacks';
 import { needsYou } from '../testing/needsYou';
 import { createInviteLink } from '../testing/roster';
@@ -43,9 +43,8 @@ function invite(n: number, days: number, over: Partial<Invite> = {}): Invite {
 }
 
 /** The sample club with the signed-in person (Dale) a member, and Ruth its admin. */
-function asMember(): FakeClubData {
-  const data = sampleData();
-  data.members[0] = { ...data.members[0]!, role: 'member' };
+function memberWithAdmin(): FakeClubData {
+  const data = asMember(sampleData());
   data.members[1] = { ...data.members[1]!, role: 'admin' };
   return data;
 }
@@ -61,7 +60,7 @@ const clubQrSheet = () => screen.findByRole('dialog', { name: sampleData().club!
 
 describe('Invites on the web admin', () => {
   it('never offers a member Invite members, says only admins can, and asks the API for no invite or key', async () => {
-    const data = asMember();
+    const data = memberWithAdmin();
     const client = fakeClubClient(data);
     const listInvites = vi.spyOn(client, 'listInvites');
     const getClubSecret = vi.spyOn(client, 'getClubSecret');

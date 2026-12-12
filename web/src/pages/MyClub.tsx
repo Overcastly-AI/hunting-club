@@ -178,18 +178,8 @@ export function MyClub(props: { api: ClubApi }) {
     what: 'your club',
   });
   const [created, setCreated] = useState(false);
-  // The club switcher's Create another club: the create form over the club already run here.
-  const [another, setAnother] = useState(false);
+  const [another, setAnother] = useAnotherClub();
   const reloadShell = useReloadShell();
-  useEffect(() => {
-    const take = () => {
-      if (peekEditIntent()?.kind !== 'newClub') return;
-      takeEditIntent();
-      setAnother(true);
-    };
-    take();
-    return onEditIntent(take);
-  }, []);
 
   // Nothing loaded yet and the load failed: the map, its basemap and search still work, with
   // what went wrong over it and Try again (UI Director, 2026-12-11).
@@ -228,6 +218,21 @@ export function MyClub(props: { api: ClubApi }) {
       }
     </Loadable>
   );
+}
+
+/** The club switcher's Create another club: the create form over the club already run here. */
+function useAnotherClub() {
+  const [another, setAnother] = useState(false);
+  useEffect(() => {
+    const take = () => {
+      if (peekEditIntent()?.kind !== 'newClub') return;
+      takeEditIntent();
+      setAnother(true);
+    };
+    take();
+    return onEditIntent(take);
+  }, []);
+  return [another, setAnother] as const;
 }
 
 /** The page's name (its nav item and heading before there is a club). */

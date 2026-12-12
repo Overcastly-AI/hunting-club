@@ -137,6 +137,12 @@ function packFields(n: number, source: string, property = SAMPLE.properties[0]!)
   };
 }
 
+/** The signed-in person as a plain member of the club (the first member is the test's account). */
+export function asMember(data: FakeClubData): FakeClubData {
+  data.members[0] = { ...data.members[0]!, role: 'member' };
+  return data;
+}
+
 export function sampleData(): FakeClubData {
   const member = (n: number, displayName: string, initials: string, role: Member['role']) => ({
     clubId: CLUB,

@@ -17,7 +17,7 @@ import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
 import { CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
 import { go, renderSignedIn } from '../testing/app';
-import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
+import { asMember, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { pressMenuTrigger } from '../testing/shell';
 
 /** Club settings' route. */
@@ -184,7 +184,7 @@ describe('Club settings: the page', () => {
     const data = sampleData();
     data.club = { ...data.club!, region: 'EU_868' };
     await renderSignedIn(data, SETTINGS);
-    const region = (await screen.findByLabelText(words.region)) as HTMLSelectElement;
+    const region = await screen.findByLabelText<HTMLSelectElement>(words.region);
     expect(region.tagName).toBe('SELECT');
     expect(region.selectedOptions[0]!.textContent).toBe('Europe and the UK (868 MHz)');
     expect(screen.getByText(words.regionCode('EU_868'))).toBeTruthy();
@@ -342,7 +342,7 @@ describe('Location sharing (Milestone 17)', () => {
 
   it('a member reads the policy and cannot change it', async () => {
     const data = sampleData();
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     await renderSignedIn(data, SETTINGS);
     expect(await screen.findByText(new RegExp(LOCATION_POLICY_SET_BY_ADMIN))).toBeTruthy();

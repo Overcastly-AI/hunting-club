@@ -192,24 +192,13 @@ function RegionPicker({
         />
       ) : null}
       {open ? (
-        <ListGroupBody>
-          <RadioGroup
-            value={value}
-            onValueChange={(code: string) => {
-              onChange(code);
-              setOpen(false);
-            }}
-          >
-            {LORA_REGIONS.map((r) => (
-              <RadioGroupItem
-                key={r.code}
-                value={r.code}
-                label={loraRegionLabel(r)}
-                detail={words.regionCode(r.code)}
-              />
-            ))}
-          </RadioGroup>
-        </ListGroupBody>
+        <RegionList
+          value={value}
+          onChange={(code) => {
+            onChange(code);
+            setOpen(false);
+          }}
+        />
       ) : null}
       {error ? (
         <ListGroupBody>
@@ -219,6 +208,24 @@ function RegionPicker({
         </ListGroupBody>
       ) : null}
     </ListGroup>
+  );
+}
+
+/** Every region the club's radios may use, in plain words, the radio code small under each. */
+function RegionList({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  return (
+    <ListGroupBody>
+      <RadioGroup value={value} onValueChange={onChange}>
+        {LORA_REGIONS.map((r) => (
+          <RadioGroupItem
+            key={r.code}
+            value={r.code}
+            label={loraRegionLabel(r)}
+            detail={words.regionCode(r.code)}
+          />
+        ))}
+      </RadioGroup>
+    </ListGroupBody>
   );
 }
 

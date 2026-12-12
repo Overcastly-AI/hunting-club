@@ -2,19 +2,13 @@ import { nodeId } from '@huntclub/mesh';
 import {
   ADMIN_PAGES,
   CLUB_QR_SCAN_PATH,
-  clubLocationPolicy,
-  ClubApiRequestError,
-  DAY_MS,
-  INVITE_DAYS,
   isLiveInvite,
   MEMBER_ROLE_LABELS,
   memberActionProblem,
   pluralize,
-  type Club,
   type Invite,
   type Member,
   type MemberRole,
-  NO_CONNECTION,
 } from '@huntclub/shared';
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
 import {
@@ -28,31 +22,9 @@ import {
 import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@huntclub/ui/components/dialog';
-import { Input } from '@huntclub/ui/components/input';
-import { NativeSelect, NativeSelectOption } from '@huntclub/ui/components/native-select';
 import { Spinner } from '@huntclub/ui/components/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@huntclub/ui/components/tabs';
-import {
-  CircleAlert,
-  CreditCard,
-  Info,
-  Link2,
-  Maximize,
-  QrCode as QrIcon,
-  Search,
-  Trash2,
-  UserPlus,
-} from 'lucide-react';
+import { CircleAlert, QrCode as QrIcon, Search, Trash2, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { BusyButton } from '../components/BusyButton';
@@ -65,19 +37,15 @@ import {
   MEMBER_SIGNS_IN,
 } from '../components/ClubInvite';
 import { ClubQrSheet, worksUntil, type ClubQr } from '../components/ClubQrSheet';
-import { CopyButton } from '../components/CopyButton';
 import { EmptyState } from '../components/EmptyState';
 import { formError, formNote } from '../components/formText';
-import { LabelledField } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
-import { QrCode } from '../components/QrCode';
 import { SearchInput } from '../components/SearchInput';
 import { useToast } from '../components/Toasts';
 import { isLoading, isOffline, useAsync, type AsyncResult } from '../components/useAsync';
 import { formatDate } from '../format';
 import { InitialsAvatar } from '../shell/InitialsAvatar';
-import { pageHref } from '../shell/routes';
 import { useReloadShell } from '../shell/shellClub';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
 import {
