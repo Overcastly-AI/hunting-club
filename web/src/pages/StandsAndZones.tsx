@@ -331,6 +331,7 @@ function Lists(
     // The whole row (its name, its second line and its Badge), not just the name's button.
     const name = names.current.get(`${kind}:${id}`);
     (name?.closest('tr, li') ?? name)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scrolls once per reveal (its seq), not on every render that passes a new reveal object
   }, [links.reveal?.seq]);
   const row = (kind: PlaceKind, id: string): PlaceRow => {
     const ref = { kind, id };

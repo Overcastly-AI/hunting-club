@@ -112,7 +112,7 @@ describe('Invites on the web admin', () => {
       // The invite Dialog says where members scan, and never names a radio channel.
       expect(within(dialog).getByText(new RegExp(CLUB_QR_SCAN_PATH))).toBeTruthy();
       expect(dialog.textContent).not.toMatch(/channel/i);
-      const link = ((await screen.findByTestId('invite-link')) as HTMLInputElement).value;
+      const link = (await screen.findByTestId<HTMLInputElement>('invite-link')).value;
       fireEvent.click(within(dialog).getByRole('button', { name: SHOW_FULL_SCREEN }));
       const sheet = await clubQrSheet();
       // A bright white sheet whatever the admin's theme, marked as the page's printout.

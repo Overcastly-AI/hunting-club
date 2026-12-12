@@ -1,5 +1,6 @@
 import type { OverdueMonitor } from '@huntclub/core';
 import type { LatLon, Unsubscribe } from '@huntclub/mesh';
+import { promised } from '@huntclub/shared';
 import {
   addNotificationResponseReceivedListener,
   clearLastNotificationResponseAsync,
@@ -168,15 +169,16 @@ export function connectNoticeTaps(
   };
   try {
     setNotificationHandler({
-      handleNotification: async () => {
-        const show = away.isAway();
-        return {
-          shouldShowBanner: show,
-          shouldShowList: show,
-          shouldPlaySound: show,
-          shouldSetBadge: false,
-        };
-      },
+      handleNotification: () =>
+        promised(() => {
+          const show = away.isAway();
+          return {
+            shouldShowBanner: show,
+            shouldShowList: show,
+            shouldPlaySound: show,
+            shouldSetBadge: false,
+          };
+        }),
     });
     const sub = addNotificationResponseReceivedListener(handle);
     void getLastNotificationResponseAsync()

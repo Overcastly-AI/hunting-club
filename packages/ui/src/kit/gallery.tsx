@@ -176,7 +176,8 @@ interface Stand {
   name: string;
   type: 'Ladder' | 'Box blind' | 'Ground blind';
   area: string;
-  status: 'Open' | 'Closed' | string;
+  // The two named states, or any other word (string & {} keeps the names as hints).
+  status: 'Open' | 'Closed' | (string & {});
 }
 
 const STANDS: Stand[] = [

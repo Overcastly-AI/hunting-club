@@ -53,7 +53,7 @@ export function BasemapThumb({ row, onPress }: Props) {
         >
           <Image
             testID={`basemap-thumb-${thumb}`}
-            source={BASEMAP_THUMBS[thumb]!}
+            source={BASEMAP_THUMBS[thumb]}
             resizeMode="cover"
             style={styles.tile}
           />

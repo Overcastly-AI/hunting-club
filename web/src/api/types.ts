@@ -98,7 +98,7 @@ export interface ClubApi {
    * A street address on the club's map (Search for a place), through the club API's geocode
    * route: the browser cannot ask the Census itself (no CORS headers).
    */
-  searchAddress(address: string): Promise<readonly GeocodeResult[]>;
+  searchAddress: (address: string) => Promise<readonly GeocodeResult[]>;
   listStands(): Promise<readonly Stand[]>;
   listZones(): Promise<readonly Zone[]>;
   /** Admins: places, moves, renames, retypes and removes stands (the shared schemas check them). */

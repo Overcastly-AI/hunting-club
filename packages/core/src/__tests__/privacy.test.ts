@@ -9,6 +9,7 @@ import {
   base64UrlEncode,
   clubChannelSet,
   type PhonePosition,
+  PORT,
 } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
 import { POLICY_WIDENED_NOTICE } from '@huntclub/shared';
@@ -24,8 +25,6 @@ import { LocationPrivacy } from '../privacy';
 import { StandListWatch } from '../standList';
 import { ZonePresenceSender } from '../zonePresence';
 import { HOME, T0, fixedSun, onAir, party } from '../testing/party';
-
-const { Portnums } = Protobufs;
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
@@ -82,8 +81,7 @@ async function club(opts: { policy?: 'exact' | 'zone'; checkIn?: Partial<CheckIn
 
 type Air = Awaited<ReturnType<typeof club>>['air'];
 const positionsFrom = (air: Air, node: number) =>
-  air.log.filter((p) => p.from === node && Number(p.data.portnum) === Portnums.PortNum.POSITION_APP)
-    .length;
+  air.log.filter((p) => p.from === node && Number(p.data.portnum) === PORT.position).length;
 const precisions = (radio: { channels: readonly (Protobufs.Channel.Channel | undefined)[] }) =>
   radio.channels.map((c) => c?.settings?.moduleSettings?.positionPrecision ?? 0);
 

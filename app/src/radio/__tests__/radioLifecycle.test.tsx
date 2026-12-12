@@ -7,13 +7,7 @@
  */
 import { CORE_CONFIG, type SelfPromptEvent } from '@huntclub/core';
 import { T0, onAir } from '@huntclub/core/testing';
-import {
-  AppMessageType,
-  CheckInMode,
-  HUNTCLUB_PORT,
-  tryDecodeAppMessage,
-  type HelpRequest,
-} from '@huntclub/mesh';
+import { AppMessageType, CheckInMode, HUNTCLUB_PORT, tryDecodeAppMessage } from '@huntclub/mesh';
 import { act } from '@testing-library/react-native';
 
 import { migrate } from '../../db/migrate';
@@ -101,7 +95,7 @@ const heardAgain = (air: Air, id: number) =>
       air.log.findIndex((p) => {
         if (Number(p.data.portnum) !== HUNTCLUB_PORT) return false;
         const m = tryDecodeAppMessage(p.data.payload);
-        return m?.type === AppMessageType.HelpRequest && (m as HelpRequest).id === id;
+        return m?.type === AppMessageType.HelpRequest && m.id === id;
       }),
     );
   });

@@ -124,6 +124,6 @@ export function nextEvent<T>(
 
 /** One line per finding, collected into the CI job summary. */
 export function report(line: string): void {
-  // eslint-disable-next-line no-console
+  // eslint-disable-next-line no-console -- the CI job summary is read from stdout
   console.log(`[mesh-sim] ${line}`);
 }

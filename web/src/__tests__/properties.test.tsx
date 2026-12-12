@@ -14,7 +14,6 @@ import {
   PROPERTY_PICK,
   PROPERTY_PROBLEMS,
   propertyLineProblem,
-  type Polygon,
 } from '@huntclub/shared';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ClubMap } from '../map/ClubMap';
@@ -35,19 +34,19 @@ import {
   openPropertyEditor,
   propertyRow,
   tap,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import { packSource, type ReadyPack } from '../map/packProtocol';
 import { START_BUILD } from '../pages/MapPacks';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 
-usePointerEvents();
+stubPointerEvents();
 
 const FIRST = sampleData().properties[0]!.name;
 const zoom = () => Number(ground().getAttribute('data-zoom'));
 /** The box of every property line drawn, in map px: [left, top, right, bottom]. */
 const linesBox = () => ground().getAttribute('data-line')!.split(' ').map(Number);
-const field = (label: string) => screen.getByRole('textbox', { name: label }) as HTMLInputElement;
+const field = (label: string) => screen.getByRole<HTMLInputElement>('textbox', { name: label });
 const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
 /** Draws a square on the map, `w` px wide, its top-left at (x, y), and closes it. */
@@ -86,7 +85,7 @@ describe('adding and editing properties on My club', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const [, created] = create.mock.calls[0]!;
     expect(created).toMatchObject({ name: 'Pine Lease', acreage: 1200 });
-    expect(propertyLineProblem(created.boundary as Polygon)).toBeNull();
+    expect(propertyLineProblem(created.boundary)).toBeNull();
     // Both are the club's: each its row, and the club's acres their sum.
     expect(await screen.findByRole('button', { name: propertyRow('Pine Lease') })).toBeTruthy();
     expect(screen.getByRole('button', { name: propertyRow(FIRST) })).toBeTruthy();

@@ -13,7 +13,9 @@ import { scrubBreadcrumb, scrubEvent } from './scrub';
 
 /** The DSN baked in at build time (EAS secret EXPO_PUBLIC_SENTRY_DSN), or undefined. */
 export function sentryDsn(): string | undefined {
-  return process.env.EXPO_PUBLIC_SENTRY_DSN?.trim() || undefined;
+  // Expo types process.env loosely: read the inlined value as unknown and narrow it.
+  const dsn: unknown = process.env.EXPO_PUBLIC_SENTRY_DSN;
+  return (typeof dsn === 'string' ? dsn.trim() : '') || undefined;
 }
 
 /** True when this build can send crash reports (it has a DSN). */
@@ -23,9 +25,11 @@ export function crashReportingAvailable(): boolean {
 
 /** This build's version and build number, as the stores and Sentry name them. */
 export function appBuild(): { version: string; build: string } {
+  // expo-constants types nativeBuildVersion through an any-valued record: narrow it.
+  const build: unknown = Constants.nativeBuildVersion;
   return {
     version: Constants.expoConfig?.version ?? '0.0.0',
-    build: Constants.nativeBuildVersion ?? '0',
+    build: typeof build === 'string' || typeof build === 'number' ? String(build) : '0',
   };
 }
 

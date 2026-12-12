@@ -600,7 +600,7 @@ describe('two clubs with the same name (audit R8)', () => {
     expect(radioClubId()).toBe(CLUB_B);
     expect(screen.queryByText(clubCopy.section.clubCodeNeeded)).toBeNull();
 
-    fireEvent.press(screen.getByText(clubCopy.section.useOnRadio));
+    await fireEvent.press(screen.getByText(clubCopy.section.useOnRadio));
     await waitFor(() => expect(radioClubId()).toBe(CLUB_A));
     expect(screen.getAllByText(clubCopy.section.useOnRadio)).toHaveLength(1);
   });

@@ -292,6 +292,7 @@ describe('hosting data', () => {
   it('forwards only #/ admin bookmarks to the admin', () => {
     const forward = (hash: string) => {
       let to: string | undefined;
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the generated inline script, as the browser does
       new Function('location', HASH_FORWARD_SCRIPT)({ hash, replace: (u: string) => (to = u) });
       return to;
     };

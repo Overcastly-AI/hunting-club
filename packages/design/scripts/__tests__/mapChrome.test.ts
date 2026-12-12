@@ -12,7 +12,6 @@ import {
   DARK_GROUNDS,
   footerContrast,
   footerMatchesStyle,
-  isDark,
   over,
   TOPO_GROUNDS,
 } from '../../src/testing';
@@ -429,7 +428,7 @@ describe('plateSide', () => {
 });
 
 describe('stand label layout', () => {
-  const { marker, gap, maxWidth, text } = mapChrome.labels;
+  const { marker, maxWidth, text } = mapChrome.labels;
 
   it('cuts a long name with an ellipsis within the 140 px cap, and keeps a short one', () => {
     expect(fitText('Creek', 100, 15, 86)).toBe('Creek');

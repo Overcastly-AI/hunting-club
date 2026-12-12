@@ -267,7 +267,7 @@ const window_ = (id: string, s: DawnSprite) =>
   `<clipPath id="dawn-window-${id}"><rect width="${s.width}" height="${s.height}"/></clipPath>`;
 
 // ---------------------------------------------------------------- the scene
-const sprite = (name: keyof typeof dawnSprites): DawnSprite => dawnSprites[name] as DawnSprite;
+const sprite = (name: keyof typeof dawnSprites): DawnSprite => dawnSprites[name];
 
 /** Scale that draws a path unit at the size of an animal standing on the near ground. */
 const NEAR_SCALE = 0.62;

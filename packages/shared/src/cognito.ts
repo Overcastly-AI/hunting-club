@@ -91,10 +91,7 @@ export function createCognitoAuth(options: CognitoAuthOptions) {
     }
     const { json } = res;
     if (res.status >= 400) {
-      const type =
-        String(json?.__type ?? '')
-          .split('#')
-          .pop() ?? '';
+      const type = (typeof json?.__type === 'string' ? json.__type : '').split('#').pop() ?? '';
       throw new CognitoAuthError(ERROR_CODES[type] ?? 'unknown', type);
     }
     return json as T;

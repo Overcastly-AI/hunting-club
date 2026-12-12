@@ -15,13 +15,7 @@ import { fetchRangeReader, parseHeader } from '@huntclub/pmtiles/reader';
 import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
 import { basemapPacks } from '../map/basemap';
 import { BASEMAP_THUMBS } from '../map/basemapThumbs';
-import {
-  missingTileJson,
-  onPackUnreadable,
-  packProtocol,
-  packSource,
-  type ReadyPack,
-} from '../map/packProtocol';
+import { missingTileJson, onPackUnreadable, packProtocol, packSource } from '../map/packProtocol';
 import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { readFileSync } from 'node:fs';
 import { samplePackFile } from '../../scripts/samplePackFile';
@@ -65,7 +59,7 @@ describe('which packs My club draws', () => {
 });
 
 describe('reading a pack', () => {
-  const pack = topo as ReadyPack;
+  const pack = topo;
 
   it('is a raster source within its own bounds and zooms, credited as its basemap', () => {
     expect(packSource(pack)).toEqual({

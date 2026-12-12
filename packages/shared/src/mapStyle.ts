@@ -9,7 +9,6 @@
 
 import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
 import {
-  BASEMAP_STYLE_IDS,
   basemapPalettes,
   basemapText,
   THEME_NAMES,

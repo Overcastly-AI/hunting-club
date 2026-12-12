@@ -64,7 +64,7 @@ export function scaleTypeStyles<S extends NamedStyles>(styles: S, factor: number
   for (const [name, style] of Object.entries(styles)) {
     const scaled: Record<string, unknown> = { ...(style as object) };
     for (const key of TYPE_KEYS)
-      if (typeof scaled[key] === 'number') scaled[key] = (scaled[key] as number) * factor;
+      if (typeof scaled[key] === 'number') scaled[key] = scaled[key] * factor;
     out[name] = scaled;
   }
   return out as S;

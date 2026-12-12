@@ -1,7 +1,7 @@
 // The streamed join (join.ts): archives that each own their tiles, joined without decoding a
 // tile, read back with our reader and the reference one.
 import { gunzipSync } from 'node:zlib';
-import { PMTiles, type Source } from 'pmtiles';
+import { Compression, PMTiles, type Source } from 'pmtiles';
 import { tileIdToZxy, zxyToTileId } from '../format';
 import { planJoin, writeJoin, type JoinInput } from '../join';
 import { openPmtiles, readPmtilesIndex, type RangeReader } from '../reader';
@@ -94,7 +94,7 @@ it("keeps each input's own tiles, whole, and every one of them", async () => {
     }),
   };
   const pm = new PMTiles(source, undefined, async (data, compression) =>
-    compression === 2 ? Uint8Array.from(gunzipSync(Buffer.from(data))).buffer : data,
+    compression === Compression.Gzip ? Uint8Array.from(gunzipSync(Buffer.from(data))).buffer : data,
   );
   expect((await pm.getHeader()).numAddressedTiles).toBe(plan.tiles);
   const tile = await pm.getZxy(4, 15, 3);

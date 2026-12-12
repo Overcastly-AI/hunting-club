@@ -21,7 +21,7 @@ function set(next: LatLon | null): void {
 
 export const lastKnownPlace = {
   get: (): LatLon | null => place,
-  subscribe(listener: () => void): Unsubscribe {
+  subscribe: (listener: () => void): Unsubscribe => {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
