@@ -35,8 +35,8 @@ import { ClubDataError } from '../errors';
 import { epochSeconds, keys, readExpiry, withExpiry } from '../items';
 import { removePackFiles } from '../packFiles';
 import { TTL_ATTRIBUTE } from '../table';
-import { authorizeClub, fromItem, notFound, validate } from './common';
-import { activeProperties, clubItems, getProperty, readClubItem } from './properties';
+import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
+import { activeProperties, getProperty, readClubItem } from './properties';
 
 /** A build holds both: one per club, and one account-wide (the builder runs one at a time). */
 const buildLocks = (clubId: string) =>
@@ -219,7 +219,7 @@ export async function listMapPacks(ctx: Ctx, actor: Actor, clubId: string): Prom
   await authorizeClub(ctx, actor, clubId, 'readMapPacks');
   // A club from before properties gets its first property (and its packs that property's id).
   await readClubItem(ctx, clubId);
-  const items = await clubItems(ctx, clubId, 'mapPack');
+  const items = await queryClubCollection(ctx, clubId, 'mapPack');
   const now = ctx.now().getTime();
   return items.map((i) => {
     const pack = fromItem(MapPackSchema, readExpiry(i));
