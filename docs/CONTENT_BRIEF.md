@@ -1,8 +1,13 @@
 # Site content brief: field photography and backlog content (2026-12-12)
 
-For the agent building the site. Sources: docs/SITE_BRIEF.md (sections 4 to 10), the STATUS backlog,
-CLAUDE.md, docs/QUALITY_BAR.md. Decisions in docs/STATUS.md win over this file. Nothing here
-changes a product rule.
+For the coordinator and the site worker. **docs/ART_DIRECTION.md (PR #393) is the authority for
+artwork and wins over this file**; docs/STATUS.md decisions win too. Other sources:
+docs/SITE_BRIEF.md (sections 4 to 10), CLAUDE.md, docs/QUALITY_BAR.md. Nothing here changes a
+product rule. The product is now **Overcastly** (renamed from Hunt Club Mesh on Dec 11): use that
+name in all new copy below.
+
+Per ART_DIRECTION: these are mood art for review, not wired in. The coordinator reviews; a worker
+wires assets in only after Design picks a direction (section 4 is the plan for that step).
 
 Owner decisions this content follows (STATUS 2026-12-12): production domain overcastly.com (no
 DNS yet); support address hello@overcastly.com (`SUPPORT_EMAIL`, nowhere else); public copy says
@@ -44,10 +49,16 @@ The site ships real app and admin captures (`site/scripts/images.py` -> `site/sr
 
 ## 3. The photos
 
-Sources: `docs/design/photos/<name>.jpg` (2048 px on the long edge, JPEG q86, about 5 MB in
+Files: `site/public/media/<name>.jpg`, with prompts, model, job ids and license in
+`site/public/media/PROMPTS.md`. Sources (2048 px on the long edge, JPEG q86, about 5 MB in
 all). Generated with Higgsfield (GPT Image 2.6) on 2026-12-12. **They are stand-ins**: SITE_BRIEF
 asks for real photography. Ship them only once the owner says generated photos are OK on the
-public site (section 9). Swap in field-test photos under the same names when they exist.
+public site (section 9) and Design has picked a direction. Swap in field-test photos under the same names when they exist.
+
+ART ids: everything is ART-4 (section backgrounds) unless noted; `ridge-blue-hour` is an ART-3
+candidate that is too short for 2400x1400 (a fresh render is needed); `og-background-ridge.jpg` is
+an ART-5 background (1200x630, 39 KB). Captions must never present the hunters as real users or
+pilot clubs (ART_DIRECTION ground rules).
 
 | Name | Ratio | Slot (page, section) | Alt text | Caption (optional) | Notes |
 |---|---|---|---|---|---|
@@ -80,14 +91,17 @@ Captions and alt text must not say "first light", "last light" or anything about
   borders.
 - No new dependency (Pillow and Playwright are already there). Files of 300 lines or fewer,
   components of 50 or fewer (QUALITY_BAR section 3).
-- Keep the source JPEGs out of the site bundle: only images.py output goes into site/src/img.
+- `site/public/` is copied verbatim into the deployed site, so the 2048 px JPEGs and PROMPTS.md in
+  `site/public/media/` ship to dev as they are (about 5 MB, unreferenced). Once a direction is
+  picked, process them through images.py and decide whether the sources stay there (ART_DIRECTION's
+  delivery path) or move out of the bundle.
 
 ## 5. /radios: "What radio do I need?" (Phase 2)
 
 Route: add to `site/src/routes.ts` (the one registry: nav, footer, sitemap, OG). Indexed.
 Target query: "Meshtastic for hunters", "what radio for hunting app".
 
-- Title: "What radio do I need? | Hunt Club Mesh". Meta: "Hunt Club Mesh works with small
+- Title: "What radio do I need? | Overcastly". Meta: "Overcastly works with small
   Meshtastic radios with GPS. What to look for, what it costs you in setup (nothing), and how to
   cover a property."
 - H1 "What radio do I need?" Lead: "One small radio for each hunter. It clips to your pack, talks
@@ -126,7 +140,7 @@ Built from real screen recordings plus the photos; poster frame = clubhouse-wall
    you on the map."
 4. (14-19 s) real capture: chat quick reply. "Send a text, radio to radio."
 5. (19-24 s) clubhouse-wall with the real board composited. "Clubs see every stand on one board."
-6. (24-30 s) ridge-blue-hour with the logo. "Hunt Club Mesh. Free for parties of up to 3."
+6. (24-30 s) ridge-blue-hour with the logo. "Overcastly. Free for parties of up to 3."
 
 No Ask for a Hand shot styled as an emergency; no siren sound, no red flash.
 
@@ -142,7 +156,8 @@ No Ask for a Hand shot styled as an emergency; no siren sound, no red flash.
 
 ## 9. Open questions for the owner
 
-1. Generated photography on the public site: allowed as stand-ins until field-test photos exist,
+1. Hunters in mood art (faceless, never captioned as users): OK under ART_DIRECTION, or
+   landscapes and gear only? Generated photography on the public site: allowed as stand-ins until field-test photos exist,
    or keep them out of production? (They show no faces, products or customers.)
 2. Radio models: recommend named models, sell kits, or link to the official list only?
 3. The radio licensing line on /radios: keep or drop?
