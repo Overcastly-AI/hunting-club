@@ -1,38 +1,26 @@
 # Keeps dependencies current (docs/QUALITY_BAR.md §9, §11). Weekly, minor and patch updates grouped
-# into one PR per ecosystem; majors come one PR per package (across all directories) so they can be
-# read on their own.
+# into one PR per ecosystem; majors come one PR per package so they can be read on their own.
 version: 2
 updates:
-  # npm workspaces share the root package-lock.json; each workspace's package.json is listed so
-  # its own ranges are updated.
+  # npm workspaces: list only the root. Dependabot's npm updater reads the root package.json
+  # "workspaces" and fetches every workspace package.json with the root package-lock.json, so one
+  # job updates a workspace's range and the shared lockfile together. Per-directory entries (/app,
+  # ...) edit a workspace package.json without the root lockfile, which broke `npm ci` (#427).
   - package-ecosystem: npm
-    directories:
-      - /
-      - /app
-      - /e2e
-      - /infra
-      - /site
-      - /web
-      - /packages/api
-      - /packages/club-data
-      - /packages/core
-      - /packages/design
-      - /packages/mesh
-      - /packages/pmtiles
-      - /packages/shared
-      - /packages/ui
+    directory: /
     schedule:
       interval: weekly
       day: monday
+    # `increase` raises the version and keeps each requirement's existing style: ^ and ~ ranges
+    # keep their prefix with a higher lower bound, exact pins stay exact. The default (`auto`)
+    # guesses app versus library and rewrote styles (#443: exact to ^, ^ to exact).
+    versioning-strategy: increase
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
-      # A major bump of one package arrives as ONE PR across every directory above (not one per
-      # workspace), so workspaces never sit on mismatched majors.
-      npm-major-by-dependency:
-        group-by: dependency-name
-        update-types: [major]
     ignore:
+      # Our own workspace packages (@huntclub/*) are local, not on the npm registry (registry_error 404).
+      - dependency-name: '@huntclub/*'
       # TypeScript and ESLint majors are planned migrations tracked in docs/STATUS.md, not weekly bumps.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
@@ -56,12 +44,12 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: eslint-config-expo
         update-types: [version-update:semver-major]
-      - dependency-name: react-native
-        update-types: [version-update:semver-major, version-update:semver-minor]
+      # react, react-dom and react-native are pinned for the Expo SDK and move only on an Expo
+      # upgrade: ignored for every update type.
       - dependency-name: react
-        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: react-dom
-        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: react-native
+      # Their type packages follow the same pins: patches only.
       - dependency-name: '@types/react'
         update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: '@types/react-dom'
