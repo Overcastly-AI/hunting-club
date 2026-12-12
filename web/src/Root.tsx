@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
 import { endFirstPaint } from './components/firstPaint';
-import { UI_KIT_HASH } from './kit/routes';
+import { DEMO_PARAM, UI_KIT_HASH } from './kit/routes';
 import { PublicShell } from './shell/PublicShell';
 import { ShellSkeleton } from './shell/ShellSkeleton';
 import { hasKeptSession } from './tokenStore';
@@ -25,8 +25,6 @@ const KIT_ENABLED = import.meta.env.DEV || import.meta.env.MODE === 'kit';
 const UiKit = KIT_ENABLED
   ? lazy(() => import('./kit/UiKit').then((m) => ({ default: m.UiKit })))
   : null;
-/** The admin over sample data, for screenshots and review (/app/?demo=<scenario>): kit builds only. */
-export const DEMO_PARAM = 'demo';
 const Demo = KIT_ENABLED
   ? lazy(() => import('./demo/Demo').then((m) => ({ default: m.Demo })))
   : null;

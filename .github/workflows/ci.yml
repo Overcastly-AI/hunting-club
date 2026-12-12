@@ -83,3 +83,26 @@ jobs:
         run: npm run test:db -w @huntclub/club-data -w @huntclub/api
         env:
           DYNAMODB_ENDPOINT: http://localhost:8000
+
+  job-tests:
+    # The UI Director's jobs (docs/JOBS.md) end to end in Chromium: the web admin's kit build over
+    # its seeded demo club and the public site's build, at 1280 x 800 and 375 x 667, no AWS.
+    name: Job tests (web admin and site, Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx -w @huntclub/e2e playwright install --with-deps chromium
+
+      - name: Build the web admin (kit build) and the site, then run the job tests
+        run: npm run test:e2e
