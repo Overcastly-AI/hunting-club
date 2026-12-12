@@ -9,6 +9,7 @@ import {
   ZONE_ONLY_RESET_PROMPT,
   zoneOnlyWaitsFor,
   ZONE_ONLY_WAITING_TITLE,
+  ADMIN_PAGES,
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { slot } from '../map/slots';
@@ -161,12 +162,15 @@ describe('Club settings: the page', () => {
     expect(within(line).getByText(SAMPLE_CLUB_ACRES)).toBeTruthy();
     const summary = await screen.findByRole('region', { name: CLUB_SETTINGS.summary.title });
     // Named where it goes, then what it shows, with no stray period (UI Director, 2026-12-11).
+    // (jsdom puts a space between the name's parts where a browser does not.)
     const members = await within(summary).findByRole('link', {
-      name: 'Open Members: 3 members, 1 admin',
+      name: /^Open Members ?: 3 members, 1 admin$/,
     });
-    expect(members.textContent).toMatch(/^3 members, 1 admin/);
+    expect(members.textContent).toBe(
+      `${CLUB_SETTINGS.summary.open} ${ADMIN_PAGES.roster}: 3 members, 1 admin`,
+    );
     expect(members.getAttribute('href')).toBe('#/roster');
-    const plan = within(summary).getByRole('link', { name: 'Open Billing: Active' });
+    const plan = within(summary).getByRole('link', { name: /^Open Billing ?: Active$/ });
     expect(plan.getAttribute('href')).toBe('#/billing');
   });
 

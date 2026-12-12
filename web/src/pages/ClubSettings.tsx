@@ -178,17 +178,15 @@ function SettingsColumn(props: {
               <LinkRow
                 href={pageHref('roster')}
                 icon={Users}
+                page={ADMIN_PAGES.roster}
                 label={rosterSummary(details.members)}
-                spoken={CLUB_SETTINGS.summary.open(
-                  ADMIN_PAGES.roster,
-                  rosterSummary(details.members),
-                )}
               />
             ) : null}
             {details.subscription !== undefined ? (
               <LinkRow
                 href={pageHref('billing')}
                 icon={CreditCard}
+                page={ADMIN_PAGES.billing}
                 label={
                   status ? (
                     <StatusBadge status={status} />
@@ -196,10 +194,6 @@ function SettingsColumn(props: {
                     subscriptionLabel(details.subscription ?? null)
                   )
                 }
-                spoken={CLUB_SETTINGS.summary.open(
-                  ADMIN_PAGES.billing,
-                  status ? STATUSES[status].label : subscriptionLabel(details.subscription ?? null),
-                )}
               />
             ) : null}
           </div>
@@ -234,19 +228,20 @@ function SettingsCard(props: {
 }
 
 /**
- * A row to another page: its icon, what it holds, then a chevron. Its spoken name says where it
- * goes, then what it shows ("Open Members: 2 members, 1 admin").
+ * A row to another page: its icon and name, what it holds, then a chevron. Its name, from what it
+ * shows, says where it goes first ("Open Members: 2 members, 1 admin"; UI Director, 2026-12-11).
  */
-function LinkRow(props: { href: string; icon: LucideIcon; label: ReactNode; spoken: string }) {
+function LinkRow(props: { href: string; icon: LucideIcon; page: string; label: ReactNode }) {
   const Icon = props.icon;
   return (
-    <a
-      className={cn(listRow, '-mx-2 w-[calc(100%+1rem)]')}
-      href={props.href}
-      aria-label={props.spoken}
-    >
+    <a className={cn(listRow, '-mx-2 w-[calc(100%+1rem)]')} href={props.href}>
       <Icon aria-hidden className="text-muted-foreground" />
-      <span className="flex-1 tabular-nums">{props.label}</span>
+      <span className="flex-1 font-medium">
+        <span className="sr-only">{CLUB_SETTINGS.summary.open} </span>
+        {props.page}
+        <span className="sr-only">: </span>
+      </span>
+      <span className="text-muted-foreground tabular-nums">{props.label}</span>
       <ChevronRight aria-hidden />
     </a>
   );

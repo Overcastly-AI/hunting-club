@@ -70,8 +70,11 @@ export const CLUB_SETTINGS = {
   /** The club at a glance: one card, a row to Members and a row to Billing. */
   summary: {
     title: 'Club',
-    /** A row's spoken name: where it goes, then what it shows ("Open Members: 2 members, 1 admin"). */
-    open: (page: string, shows: string) => `Open ${page}: ${shows}`,
+    /**
+     * Said before a row's page name, for screen readers only, so it reads where it goes, then
+     * what it shows ("Open Members: 2 members, 1 admin") and still starts with what is on screen.
+     */
+    open: 'Open',
   },
   dangerZone: 'Danger zone',
   /** The web club switcher's actions under the clubs. */
