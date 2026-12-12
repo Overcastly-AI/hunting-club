@@ -32,8 +32,11 @@ const TYPES: Record<string, string> = {
 /** The types CloudFront compresses. */
 const COMPRESSED = /^(text\/|application\/json|image\/svg)/;
 
-/** Serves the kit build at a local origin (port chosen by the system). */
-export function serveKit(web = process.cwd()): Promise<{ server: Server; origin: string }> {
+/** Serves the kit build at a local origin (on `port`, or one the system picks). */
+export function serveKit(
+  web = process.cwd(),
+  port = 0,
+): Promise<{ server: Server; origin: string }> {
   const dist = KIT_DIST(web);
   if (!existsSync(join(dist, 'index.html')))
     throw new Error('Build the kit first: npm run build:kit');
@@ -75,10 +78,10 @@ export function serveKit(web = process.cwd()): Promise<{ server: Server; origin:
     createReadStream(file).pipe(res);
   });
   return new Promise((done) =>
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(port, '127.0.0.1', () => {
       const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      done({ server, origin: `http://127.0.0.1:${port}` });
+      const bound = typeof address === 'object' && address ? address.port : port;
+      done({ server, origin: `http://127.0.0.1:${bound}` });
     }),
   );
 }
