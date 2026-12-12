@@ -6,6 +6,8 @@ import {
   PERMISSION_REASONS,
   PRECISE_LOCATION_PURPOSE_KEY,
 } from './src/permissions/reasons.ts';
+// Send feedback's mail app: asked for on iOS (LSApplicationQueriesSchemes) and Android (<queries>).
+import { MAIL_SCHEME } from './src/about/mailScheme.ts';
 // Constants-only subpath of the shared design tokens (Expo's config loader reads it).
 import { colors } from '@huntclub/design/colors';
 // The logo's per-size icons (Design's spec: 87 px and below from the small master).
@@ -175,6 +177,8 @@ const config: ExpoConfig = {
       // Export compliance (App Store Connect): only standard encryption (Meshtastic AES, HTTPS).
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: RADIO_IOS_BACKGROUND_MODES,
+      // Send feedback asks whether the phone has a mail app before opening it (canOpenURL).
+      LSApplicationQueriesSchemes: [MAIL_SCHEME],
     },
   },
   android: {
@@ -223,6 +227,8 @@ const config: ExpoConfig = {
     ],
     'expo-notifications',
     APP_ICON_SIZES,
+    // Android 11+ answers canOpenURL only for intents the app declares: Send feedback's mail app.
+    ['./plugins/withMailQuery', { scheme: MAIL_SCHEME }],
     sentryPlugin(process.env),
   ],
 };
