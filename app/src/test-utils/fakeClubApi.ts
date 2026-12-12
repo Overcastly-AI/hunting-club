@@ -47,6 +47,7 @@ import {
   zoneOnlyWaitsFor,
   type LocationPolicy,
   clubHoldsAdmin,
+  leaveClubBlock,
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
@@ -276,6 +277,8 @@ export function fakeClubApi(
       if (!options.admin) throw new ClubApiRequestError('forbidden', 403);
       return change(...args);
     });
+  /** Whether the club's plan still bills: its features are on (`featuresUntil`). */
+  const livePlan = () => options.featuresUntil !== undefined;
   /** The club's radio key as the club API holds it (Reset club key changes it). */
   const secret = { channelKey: CLUB_CHANNEL_KEY, keyVersion: 1 };
   const api = {
@@ -327,11 +330,31 @@ export function fakeClubApi(
       delete found.expiresAt;
       return Object.assign(found, next);
     }),
-    removeMember: asAdmin((_clubId: string, userId: string) => {
+    /** An admin removes someone; or, with this account's own id, it leaves (leaveClubBlock). */
+    removeMember: jest.fn(async (_clubId: string, userId: string) => {
+      if (options.offline) throw new ClubApiRequestError('network', 0);
       const found = findMember(userId);
-      if (lastAdminBlock(roster, found, { kind: 'remove' }))
-        throw new ClubApiRequestError('last_admin', 409);
+      if (userId === member.userId) {
+        const block = leaveClubBlock(roster, userId, new Date());
+        if (block === 'soleAdmin')
+          throw new ClubApiRequestError('sole_admin', 409, 'sole_admin', [
+            { id: club.id, name: club.name, livePlan: livePlan() },
+          ]);
+        if (block === 'alone') throw new ClubApiRequestError('last_admin', 409);
+        joined = false;
+      } else {
+        if (!options.admin) throw new ClubApiRequestError('forbidden', 403);
+        if (lastAdminBlock(roster, found, { kind: 'remove' }))
+          throw new ClubApiRequestError('last_admin', 409);
+      }
       roster.splice(roster.indexOf(found), 1);
+      return undefined;
+    }),
+    /** Delete club: the admin's, refused while the plan is on (featuresUntil). */
+    deleteClub: asAdmin(() => {
+      if (livePlan()) throw new ClubApiRequestError('plan_active', 409);
+      roster.splice(0);
+      joined = false;
       return undefined;
     }),
     listStands: offline(() => [...stands]),

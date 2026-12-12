@@ -141,8 +141,10 @@ describe('clubs', () => {
     await expectCode(w.data.updateClub(w.as('ada'), pine(), { name: 'Mine' }), 'forbidden');
   });
 
-  it('an admin cannot delete the club (service only)', async () => {
-    await expectCode(w.data.deleteClub(w.as('ada'), oak()), 'forbidden');
+  it('only its own admins may delete a club (leave-and-delete-club.db.test.ts)', async () => {
+    await expectCode(w.data.deleteClub(w.as('pat'), oak()), 'forbidden');
+    await expectCode(w.data.deleteClub(w.as('max'), oak()), 'forbidden');
+    await expectCode(w.data.deleteClub(ANONYMOUS, oak()), 'not_authenticated');
     expect((await w.data.getClub(SERVICE, oak())).id).toBe(oak());
   });
 

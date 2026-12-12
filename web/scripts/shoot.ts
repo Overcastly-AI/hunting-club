@@ -77,6 +77,8 @@ import {
   EDIT_MENU,
   MAP_TILE_ORIGINS,
   isMapStyleChosen,
+  DELETE_CLUB,
+  LEAVE_CLUB,
   MAP_STYLES,
   mapStyleEntry,
   mapStyleIdOf,
@@ -89,7 +91,7 @@ import {
   signInCopy,
   TILT_CONTROL,
 } from '@huntclub/shared';
-import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
+import { SAMPLE_PROPERTY, sampleClubRecords } from '@huntclub/shared/sample';
 import { colorsIn, isNearWhite, offRedLight } from '@huntclub/design/testing';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -1504,6 +1506,33 @@ const FOOTER_DESKTOP = [
 ] as const;
 const FOOTER_EACH = [...FOOTER_DESKTOP, [375, 'dark'], [375, 'light']] as const;
 
+/** Leave club and Delete club (job A21): the desktop and the SE upright, both themes. */
+const CLUB_END_VIEWPORTS: readonly Viewport[] = [SHELL_VIEWPORTS[0]!, SHELL_VIEWPORTS[2]!];
+/** Presses a Danger zone button on Club settings; `typeName` types the club's name to confirm. */
+const pressDanger =
+  (action: string, typeName = false) =>
+  async (page: Page): Promise<void> => {
+    await page.getByRole('button', { name: action }).click();
+    await page.waitForTimeout(250);
+    if (typeName) {
+      const name = sampleClubRecords().club.name;
+      await page.getByRole('textbox', { name: DELETE_CLUB.typeLabel(name) }).fill(name);
+      await page.waitForTimeout(100);
+    }
+  };
+const clubEnd = (
+  name: string,
+  scenario: DemoScenario,
+  act?: (page: Page) => Promise<void>,
+): Shot => ({
+  name,
+  scenario,
+  hash: '#/settings',
+  viewports: CLUB_END_VIEWPORTS,
+  check: adminChecks,
+  ...(act ? { act, windowOnly: true } : {}),
+});
+
 const ALL_SHOTS: readonly Shot[] = [
   // The shell and sign-in (redesign 1b): every SHELL_VIEWPORTS size, both themes, measured.
   ...(
@@ -1823,6 +1852,13 @@ const ALL_SHOTS: readonly Shot[] = [
   },
   { name: 'roster', scenario: 'trial', hash: '#/roster', check: adminChecks },
   { name: 'club-settings', scenario: 'trial', hash: '#/settings', check: adminChecks },
+  // Job A21: the Danger zone for an admin and a member, each confirm, and each refusal.
+  clubEnd('club-end-admin', 'canceled'),
+  clubEnd('club-end-member', 'member'),
+  clubEnd('club-end-leave', 'member', pressDanger(LEAVE_CLUB.action)),
+  clubEnd('club-end-delete', 'canceled', pressDanger(DELETE_CLUB.action, true)),
+  clubEnd('club-end-leave-alone', 'alone', pressDanger(LEAVE_CLUB.action)),
+  clubEnd('club-end-delete-plan-on', 'trial', pressDanger(DELETE_CLUB.action)),
   {
     name: 'roster-invite',
     scenario: 'trial',

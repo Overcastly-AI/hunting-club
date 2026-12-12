@@ -113,9 +113,7 @@ it("refuses the club's only admin: which club, where to sort it out, nothing del
   await fireEvent.press(await confirm());
   expect(await screen.findByText(ACCOUNT_DELETION.refusedTitle)).toBeTruthy();
   const club = { id: CLUB_ID, name: 'Oak Ridge', livePlan: true };
-  expect(
-    screen.getByText(`• ${soleAdminLine(club, clubCopy.section.deleteAccountPlaces)}`),
-  ).toBeTruthy();
+  expect(screen.getByText(`• ${soleAdminLine(club, clubCopy.section.places)}`)).toBeTruthy();
   expect(screen.getByText(ACCOUNT_DELETION.byEmail)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: clubCopy.section.openBilling }));
   expect(openURL).toHaveBeenCalledWith(expect.stringContaining('billing'));

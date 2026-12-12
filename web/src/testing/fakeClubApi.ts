@@ -56,6 +56,8 @@ import {
   propertyLinePolygon,
   InviteCreateSchema,
   lastAdminBlock,
+  leaveClubBlock,
+  planKeepsClub,
   MemberAccessUpdateSchema,
   MemberProfileUpdateSchema,
   type Zone,
@@ -470,9 +472,28 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
     async removeMember(_clubId, userId) {
       const member = data.members.find((m) => m.userId === userId);
       if (!member) throw new ClubApiRequestError('not_found', 404);
-      if (lastAdminBlock(data.members, member, { kind: 'remove' }))
+      // Leaving (the signed-in person's own id): the club service's rule, leaveClubBlock.
+      const leaving = userId === SIGNED_IN.userId;
+      const block = leaving ? leaveClubBlock(data.members, userId, new Date()) : null;
+      if (block === 'soleAdmin') {
+        const club = clubOrThrow();
+        const clubs = [
+          { id: club.id, name: club.name, livePlan: planKeepsClub(data.subscription) },
+        ];
+        throw new ClubApiRequestError('sole_admin', 409, 'sole_admin', clubs);
+      }
+      if (block === 'alone' || lastAdminBlock(data.members, member, { kind: 'remove' }))
         throw new ClubApiRequestError('last_admin', 409);
       data.members = data.members.filter((m) => m.userId !== userId);
+      if (leaving) data.club = null; // the signed-in person's only club: none left to show
+    },
+    // Delete club: its admins only, never while its plan bills (planKeepsClub).
+    async deleteClub() {
+      clubOrThrow();
+      const me = data.members.find((m) => m.userId === SIGNED_IN.userId);
+      if (me?.role !== 'admin') throw new ClubApiRequestError('forbidden', 403);
+      if (planKeepsClub(data.subscription)) throw new ClubApiRequestError('plan_active', 409);
+      Object.assign(data, { club: null, members: [], invites: [], stands: [], zones: [] });
     },
     listInvites: async () => data.invites,
     async revokeInvite(_clubId, inviteId) {

@@ -4,10 +4,9 @@
 import { keyHash } from '@huntclub/club-data';
 import { World } from '@huntclub/club-data/testing';
 import { API_PATHS, type ApiErrorBody } from '@huntclub/shared';
-import { cognitoVerifier } from '../auth';
-import type { StripeApi } from '../billing';
 import { createClubApi, type ClubApiDeps } from '../clubApi';
-import { TEST_POOL, TestUserPool } from '../testing/jwt';
+import { plainDeps } from '../testing/deps';
+import { TestUserPool } from '../testing/jwt';
 import { callApi } from '../testing/requests';
 
 let w: World;
@@ -16,12 +15,7 @@ const deleteUser = jest.fn(async (_userId: string) => undefined);
 let logs: string[];
 
 /** The club API with no user pool wired (no Stripe needed here). */
-const unwired = (): ClubApiDeps => ({
-  data: w.data,
-  verifier: cognitoVerifier(TEST_POOL, pool.jwks),
-  stripe: async () => ({}) as StripeApi,
-  checkout: { prices: {}, successUrl: '', cancelUrl: '', portalReturnUrl: '' },
-});
+const unwired = (): ClubApiDeps => plainDeps(w.data, pool);
 const api = () => createClubApi({ ...unwired(), users: { deleteUser } });
 const deleteMe = (who: string, handler = api()) =>
   callApi(handler, 'DELETE', API_PATHS.me, { token: pool.accessToken(w.user(who)) });

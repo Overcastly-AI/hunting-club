@@ -19,6 +19,8 @@ export * from './operator';
 export * from './apiClient';
 export * from './memberActions';
 export * from './accountDeletion';
+export * from './typedConfirm';
+export * from './clubLeaving';
 export * from './cloud';
 export * from './cognito';
 export * from './http';

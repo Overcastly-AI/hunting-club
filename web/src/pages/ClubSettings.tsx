@@ -21,6 +21,10 @@ import {
   NO_CONNECTION,
   pluralize,
   RESET_CLUB_KEY,
+  DELETE_CLUB,
+  LEAVE_CLUB,
+  leaveClubBlock,
+  planKeepsClub,
   zoneOnlyWaitsFor,
   ZONE_ONLY_WAITING_TITLE,
   type Club,
@@ -46,12 +50,14 @@ import {
   ChevronRight,
   CreditCard,
   Crosshair,
+  DoorOpen,
   Info,
   KeyRound,
   MapPinned,
   PenLine,
   QrCode,
   Sunset,
+  Trash2,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -67,12 +73,14 @@ import { Page } from '../components/Page';
 import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import { ClubInvite } from '../components/ClubInvite';
+import { DeleteClubDialog, LeaveClubDialog } from '../components/ClubEndDialogs';
+import { clearQueryCache } from '../components/queryCache';
 import { useToast } from '../components/Toasts';
 import { isOffline, useAsync } from '../components/useAsync';
 import { editOnMyClub } from '../map/editIntent';
 import { SETTINGS_COLUMN } from '../shell/layout';
 import { listRow } from '../shell/listRow';
-import { pageHref } from '../shell/routes';
+import { HOME_PATH, pageHref } from '../shell/routes';
 import { useReloadShell } from '../shell/shellClub';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
 
@@ -96,8 +104,8 @@ export const rosterSummary = (members: readonly Member[]) =>
  * Club settings (UI Director, 2026-12-11): everything about the club itself in one column, so an
  * admin finds it from the sidebar, the club switcher, My club's Edit club or the phone's More
  * sheet. Its details (name, radio region, overdue alert), the property line (edited on the map),
- * Location sharing, Club QR codes, the roster and plan at a glance, and Reset club key in its own
- * danger zone at the bottom.
+ * Location sharing, Club QR codes, the roster and plan at a glance, and the danger zone at the
+ * bottom: Reset club key, Leave club and Delete club.
  */
 export function ClubSettings(props: { api: ClubApi }) {
   const club = useAsync(() => props.api.getClub(), [props.api], {
@@ -199,7 +207,7 @@ function SettingsColumn(props: {
           </div>
         </SettingsCard>
       ) : null}
-      {admin ? <ResetClubKey api={props.api} /> : null}
+      <DangerZone api={props.api} club={club} details={details} admin={admin} />
     </div>
   );
 }
@@ -529,19 +537,118 @@ function ClubCodes(props: { api: ClubApi }) {
 }
 
 /**
- * Reset club key (admins), in its own danger zone at the bottom: every Club QR code made before
- * it stops working (members scan the new one). Asked with what it means first (ResetClubKeyDialog).
+ * The danger zone at the bottom, one row each (what it does, then its button): Reset club key
+ * (admins; every Club QR code made before it stops working, ResetClubKeyDialog), Leave club
+ * (everyone) and Delete club (admins), each asked with what it means first (ClubEndDialogs).
+ * Whether a rule already says no comes from the roster and plan as loaded (leaveClubBlock,
+ * planKeepsClub); the club service holds the same rules. Done, the page goes to My club, which
+ * looks the account's clubs up again.
  */
-function ResetClubKey(props: { api: ClubApi }) {
-  const [open, setOpen] = useState(false);
+function DangerZone(props: { api: ClubApi; club: Club; details: SettingsDetails; admin: boolean }) {
+  const { api, club, details, admin } = props;
+  const [open, setOpen] = useState<'reset' | 'leave' | 'delete' | null>(null);
+  const me = useMyMembership(details.members);
+  const toast = useToast();
+  const reloadShell = useReloadShell();
+  const leaveBlock =
+    me && details.members ? leaveClubBlock(details.members, me.userId, new Date()) : null;
+  const deleteBlock = planKeepsClub(details.subscription) ? 'planOn' : null;
+  const opener = (which: 'reset' | 'leave' | 'delete') => (isOpen: boolean) =>
+    setOpen(isOpen ? which : null);
+  /** Gone from the club: say so, forget what the pages kept, and look the clubs up again. */
+  const ended = (done: string) => {
+    toast({ tone: 'success', title: done });
+    clearQueryCache();
+    window.location.hash = pageHref(HOME_PATH);
+    reloadShell();
+  };
   return (
     <SettingsCard title={CLUB_SETTINGS.dangerZone} danger>
-      <p className={formNote}>{RESET_CLUB_KEY.hint}</p>
-      <Button variant="destructive" className="justify-self-start" onClick={() => setOpen(true)}>
-        <KeyRound aria-hidden />
-        {RESET_CLUB_KEY.action}
-      </Button>
-      <ResetClubKeyDialog api={props.api} ask="reset" open={open} onOpenChange={setOpen} />
+      <ul className="m-0 grid list-none p-0">
+        {admin ? (
+          <DangerRow
+            name={RESET_CLUB_KEY.action}
+            hint={RESET_CLUB_KEY.hint}
+            icon={KeyRound}
+            onPress={() => setOpen('reset')}
+          />
+        ) : null}
+        <DangerRow
+          name={LEAVE_CLUB.action}
+          hint={LEAVE_CLUB.hint}
+          icon={DoorOpen}
+          quiet
+          onPress={() => setOpen('leave')}
+        />
+        {admin ? (
+          <DangerRow
+            name={DELETE_CLUB.action}
+            hint={DELETE_CLUB.hint}
+            icon={Trash2}
+            onPress={() => setOpen('delete')}
+          />
+        ) : null}
+      </ul>
+      {admin ? (
+        <ResetClubKeyDialog
+          api={api}
+          ask="reset"
+          open={open === 'reset'}
+          onOpenChange={opener('reset')}
+        />
+      ) : null}
+      <LeaveClubDialog
+        api={api}
+        clubName={club.name}
+        refusal={leaveBlock}
+        open={open === 'leave'}
+        onOpenChange={opener('leave')}
+        onDone={() => ended(LEAVE_CLUB.done(club.name))}
+      />
+      {admin ? (
+        <DeleteClubDialog
+          api={api}
+          clubName={club.name}
+          refusal={deleteBlock}
+          open={open === 'delete'}
+          onOpenChange={opener('delete')}
+          onDone={() => ended(DELETE_CLUB.done(club.name))}
+        />
+      ) : null}
     </SettingsCard>
+  );
+}
+
+/**
+ * One step in the danger zone: its name and what it does, its button at the end (under them on a
+ * phone). Leave club's button is `quiet` (outlined): it ends only the person's own place in the
+ * club; the others end something for everyone.
+ */
+function DangerRow(props: {
+  name: string;
+  hint: string;
+  icon: LucideIcon;
+  quiet?: boolean;
+  onPress: () => void;
+}) {
+  const Icon = props.icon;
+  return (
+    <li className="grid gap-3 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto] sm:items-center">
+      <p className="m-0 grid gap-1">
+        <span className="font-medium">{props.name}</span>
+        <span className={formNote}>{props.hint}</span>
+      </p>
+      <Button
+        variant={props.quiet ? 'outline' : 'destructive'}
+        className={cn(
+          'justify-self-start sm:justify-self-end',
+          props.quiet && 'text-destructive [&_svg]:text-destructive',
+        )}
+        onClick={props.onPress}
+      >
+        <Icon aria-hidden />
+        {props.name}
+      </Button>
+    </li>
   );
 }

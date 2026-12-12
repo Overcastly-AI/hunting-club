@@ -310,6 +310,18 @@ describe('club API client', () => {
     );
   });
 
+  it('deletes a club with DELETE /clubs/{id}, refused with plan_active while its plan bills', async () => {
+    const { api, calls } = client([
+      { status: 409, body: { error: { code: 'plan_active', message: 'm' } } },
+      { status: 204 },
+    ]);
+    await expect(api.deleteClub(CLUB)).rejects.toMatchObject({ code: 'plan_active', status: 409 });
+    await expect(api.deleteClub(CLUB)).resolves.toBeUndefined();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(
+      Array(2).fill(`DELETE https://api.test/clubs/${CLUB}`),
+    );
+  });
+
   it("saves the club's property line with PATCH, and refuses a line that crosses itself", async () => {
     const boundary = SAMPLE_PROPERTY.boundary;
     const club = { id: CLUB, name: 'Oak', boundary, region: 'US', overdueGraceMinutes: 30 };

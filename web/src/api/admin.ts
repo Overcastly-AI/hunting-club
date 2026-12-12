@@ -125,6 +125,17 @@ export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'use
     setMemberAccess: async (userId, access) =>
       remember(await changeClub((id) => client.setMemberAccess(id, userId, access))),
     removeMember: (userId) => changeClub((id) => client.removeMember(id, userId)),
+    async leaveClub() {
+      const userId = await currentUser();
+      // Only reachable signed in; without a session there is no one to take off the roster.
+      if (!userId) throw new ClubApiRequestError('forbidden', 403);
+      await changeClub((id) => client.removeMember(id, userId));
+      forget(); // the next page looks the account's clubs up again
+    },
+    async deleteClub() {
+      await changeClub((id) => client.deleteClub(id));
+      forget();
+    },
     async getMyMembership() {
       const id = await myClubId();
       if (!id) return null;

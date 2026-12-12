@@ -6,15 +6,18 @@
 import type { SoleAdminClub } from './api';
 import { APP_NAME, SUPPORT_EMAIL } from './app';
 import { APP_LABELS } from './appWords';
+import { typedToConfirm } from './typedConfirm';
 
 /** What is typed to confirm (any case; spaces around it ignored). */
 export const DELETE_ACCOUNT_WORD = 'DELETE';
 
 /** Whether the confirm field holds DELETE_ACCOUNT_WORD. */
-export const deleteAccountConfirmed = (typed: string) =>
-  typed.trim().toUpperCase() === DELETE_ACCOUNT_WORD;
+export const deleteAccountConfirmed = (typed: string) => typedToConfirm(typed, DELETE_ACCOUNT_WORD);
 
-/** Where each surface sends an admin to sort out a club first (the page or screen names). */
+/**
+ * Where each surface sends an admin to sort out a club first (the page or screen names): Delete
+ * account's refusal, and Leave club's and Delete club's (clubLeaving.ts).
+ */
 export interface SoleAdminPlaces {
   /** Where the plan is canceled (only ever the web admin's Billing page). */
   billing: string;

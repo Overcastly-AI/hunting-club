@@ -63,7 +63,7 @@ const EXPECTED: Record<
   updateClub: ADMINS,
   setLocationPolicy: ADMINS,
   createClub: SERVICE_ONLY,
-  deleteClub: SERVICE_ONLY,
+  deleteClub: ADMINS,
   readClubSecret: ADMINS,
   writeClubSecret: ADMINS,
   readRoster: MEMBERS,
