@@ -211,12 +211,14 @@ const planUntil = (clubId: string, featuresUntil: string) => ({
   updatedAt: ISO,
 });
 
+/** The name this phone's account (Max) hunts under. */
+export const PHONE_PROFILE = { displayName: 'Max', initials: 'MX' } as const;
+
 /** This phone's account (Max) on the club's roster: a member, or with `admin` its admin. */
 const phoneMember = (clubId: string, options: FakeClubOptions): Member => ({
   clubId,
   userId: USER_ID,
-  displayName: 'Max',
-  initials: 'MX',
+  ...PHONE_PROFILE,
   role: options.admin ? 'admin' : 'member',
   // This app already said it knows the location policy (sync reports it when behind).
   appLevel: options.appLevel ?? APP_FEATURE_LEVEL,

@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 
 import { type ClubServices, ClubStateProvider } from '../club/ClubProvider';
+import { joinClubFromLink } from '../club/sync';
 import { migrate } from '../db/migrate';
 import { migrations } from '../db/migrations';
 import type { SqlDatabase } from '../db/types';
 import { ProfileProvider } from '../profile/ProfileProvider';
+import { clubJoinUrl, memorySecureStorage, PHONE_PROFILE } from './fakeClubApi';
 import { createTestDatabase } from './nodeSqlite';
 
 /**
@@ -27,4 +29,17 @@ export async function clubWrapper(
     </ProfileProvider>
   );
   return { db, wrap };
+}
+
+/**
+ * clubWrapper for a phone that scanned Oak Ridge's Club QR code (CLUB_ID) as Max at `now()`,
+ * its keys in a fresh keystore, signed in or not as `services.session` says.
+ */
+export async function joinedClubWrapper(
+  services: Pick<ClubServices, 'session' | 'api'>,
+  now: () => number,
+) {
+  const view = await clubWrapper({ ...services, secrets: memorySecureStorage() }, now);
+  await joinClubFromLink(view.db, memorySecureStorage(), clubJoinUrl(), PHONE_PROFILE, now());
+  return view;
 }
