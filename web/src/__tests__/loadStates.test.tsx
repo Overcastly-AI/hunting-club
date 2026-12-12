@@ -5,7 +5,7 @@
 import { ClubApiRequestError, loadFailedMessage } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { EXPORT_CSV, EXPORT_UNAVAILABLE, REFRESH } from '../pages/Harvests';
-import { NO_SUN_YET } from '../pages/MyClub';
+import { NO_SUN_YET } from '../club/myClubCopy';
 import { slot } from '../map/slots';
 import { go, renderSignedIn } from '../testing/app';
 import { fakeClubClient, sampleData } from '../testing/fakeClubApi';
