@@ -19,7 +19,7 @@ import { PERMISSION_FIXES, PERMISSION_REASONS } from './reasons';
  *   app.config.ts) the first time Bluetooth starts; afterwards only Settings
  *   can change it.
  */
-// What every phone hears first: why Hunt Club wants Bluetooth (the iOS prompt's words too).
+// What every phone hears first: why the app wants Bluetooth (the iOS prompt's words too).
 const WHY_BLUETOOTH = PERMISSION_REASONS.bluetooth;
 const TITLES = {
   askTitle: 'Connect to your radio?',

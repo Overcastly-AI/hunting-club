@@ -148,7 +148,7 @@ describe('the delivery line', () => {
     const onRetry = jest.fn();
     await render(await inTheme(<MessageBubble item={failed} onRetry={onRetry} />, 'dark'));
     expect(screen.getByText(SEND_PROBLEM_TEXT.unreadable.direct)).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Try sending it again'));
+    await fireEvent.press(screen.getByLabelText('Try sending it again'));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 

@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAVICON_SVG, fontFaceCss, logoMarkSvg } from '@huntclub/design';
+import { FAVICON_SVG, FAVICON_SVG_MARK, fontFaceCss, logoMarkSvg } from '@huntclub/design';
 import { ogImageSvg, OG_FONT_FILE, renderPng } from './og';
 import { FORMS_SCRIPT_ENTRY, JOIN_SCRIPT_ENTRY, MENU_SCRIPT_ENTRY } from '../vite.config';
 import { renderJoin, renderNotFound, renderPage } from './render';
@@ -83,7 +83,7 @@ writeFileSync(join(DIST, JOIN_PAGE.file), renderJoin(assets, joinScript));
 console.log(`${JOIN_PAGE.path} → ${JOIN_PAGE.file} (${joinScript})`);
 writeFileSync(join(DIST, SITEMAP_FILE), sitemapXml(new Date().toISOString().slice(0, 10)));
 // The SVG favicon from the logo mark (favicon.ico is in public/, from the icons script).
-writeFileSync(join(DIST, FAVICON_SVG), logoMarkSvg());
+writeFileSync(join(DIST, FAVICON_SVG), logoMarkSvg(FAVICON_SVG_MARK));
 console.log(`${NOT_FOUND_PAGE.file}, ${SITEMAP_FILE}, ${FAVICON_SVG}`);
 // Open Graph cards (every page, and one generic /join card) and the logo PNG.
 const FONT = join(DIST, '..', '..', OG_FONT_FILE);

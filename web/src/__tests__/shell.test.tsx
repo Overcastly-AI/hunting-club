@@ -5,7 +5,13 @@ import {
   THEME_PREFERENCES,
   THEME_STORAGE_KEY,
 } from '@huntclub/design';
-import { ADMIN_PATH, emailStandInName, LEGAL_PATHS, signInCopy } from '@huntclub/shared';
+import {
+  ADMIN_PATH,
+  emailStandInName,
+  LEGAL_DOCS,
+  LEGAL_PATHS,
+  signInCopy,
+} from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SESSION_EXPIRED } from '../App';
 import { BILLING_ALERT_LABELS } from '../billingStatus';
@@ -30,7 +36,7 @@ const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
 const tabs = () => screen.getByRole('navigation', { name: TAB_BAR_LABEL });
 
 describe('navigation', () => {
-  it('lists every page in the sidebar in order, in its Club and Account groups, and marks the current one', async () => {
+  it('lists every page in the sidebar in order, in its Club and Club plan groups, and marks the current one', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
     const links = within(nav()).getAllByRole('link');
     expect(links.map((a) => a.textContent)).toEqual(PAGES.map((p) => p.label));
@@ -43,7 +49,8 @@ describe('navigation', () => {
     expect(current.getAttribute('data-active')).toBe('true');
     expect(current.className).not.toMatch(/primary/);
     expect(within(nav()).getByText('Club')).toBeTruthy();
-    expect(within(nav()).getByText('Account')).toBeTruthy();
+    expect(within(nav()).getByText('Club plan')).toBeTruthy();
+    expect(within(nav()).queryByText('Account')).toBeNull();
   });
 
   it('gives the phone a tab bar of the main pages and a More tab', async () => {
@@ -51,7 +58,7 @@ describe('navigation', () => {
     const links = within(tabs()).getAllByRole('link');
     const main = PAGES.filter((p) => !('inMore' in p));
     expect(links.map((a) => a.getAttribute('href'))).toEqual(main.map((p) => pageHref(p.path)));
-    expect(links.map((a) => a.textContent)).toEqual(['My club', 'Roster', 'Stands', 'Harvests']);
+    expect(links.map((a) => a.textContent)).toEqual(['My club', 'Members', 'Stands', 'Harvests']);
     expect(
       within(tabs()).getByRole('link', { name: 'Harvests' }).getAttribute('aria-current'),
     ).toBe('page');
@@ -109,7 +116,7 @@ describe('navigation', () => {
     await renderSignedIn(sampleData(), '#/roster');
     const crumbs = () => screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(crumbs()).getByRole('link', { name: sampleData().club!.name })).toBeTruthy();
-    expect(within(crumbs()).getByText('Roster').getAttribute('aria-current')).toBe('page');
+    expect(within(crumbs()).getByText('Members').getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toBeTruthy();
     go('#/club');
     await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
@@ -169,12 +176,11 @@ describe('the account menu', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(within(menu).getByText(SIGNED_IN.email)).toBeTruthy();
     expect(within(menu).getByRole('group', { name: THEME_LABEL })).toBeTruthy();
-    expect(within(menu).getByRole('menuitem', { name: 'Privacy' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.privacy,
-    );
-    expect(within(menu).getByRole('menuitem', { name: 'Terms' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.terms,
-    );
+    for (const [id, doc] of Object.entries(LEGAL_DOCS)) {
+      expect(within(menu).getByRole('menuitem', { name: doc.title }).getAttribute('href')).toBe(
+        LEGAL_PATHS[id as keyof typeof LEGAL_PATHS],
+      );
+    }
     expect(screen.getAllByRole('menuitem', { name: 'Sign out' })).toHaveLength(1);
     // Esc closes it and puts focus back on the button.
     fireEvent.keyDown(menu, { key: 'Escape' });

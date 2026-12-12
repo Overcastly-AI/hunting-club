@@ -50,13 +50,13 @@ import {
   tap,
   touchTap,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
 
-usePointerEvents();
+stubPointerEvents();
 
 const W = MAP_W;
 const H = MAP_H;
@@ -163,7 +163,7 @@ describe("the map's ground", () => {
     // The stands, names and your dot take the dark theme's tokens: light words on a dark halo.
     expect(ground().getAttribute(THEME_ATTRIBUTE)).toBe('dark');
     // The zones' fill, dashes and band from the style, never the light band of Topo and the aerial.
-    const nightZone = basemapPalettes.nightScout.zone!;
+    const nightZone = basemapPalettes.nightScout.zone;
     const paint = (id: string) =>
       liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.zones}-${id}`)!.paint!;
     expect(paint('wash')['fill-color']).toBe(nightZone.color);
@@ -344,7 +344,7 @@ describe('drawing the property line on My club', () => {
     // A new club's first property is named after the club, its acres its line's.
     expect(created.name).toBe(PROPERTY);
     expect(created.acreage).toBeUndefined();
-    const boundary = created.boundary as Polygon;
+    const boundary = created.boundary;
     expect(boundary.type).toBe('Polygon');
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();
@@ -376,9 +376,9 @@ describe('drawing the property line on My club', () => {
     expect(y2).toBeCloseTo(y + 40, 0);
     fireEvent.keyDown(corners().getByRole('button', { name: 'Corner 3 of 3' }), { key: 'Delete' });
     expect(corners().getAllByRole('button')).toHaveLength(2);
-    expect(
-      (screen.getByRole('button', { name: 'Close shape' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Close shape' }).disabled).toBe(
+      true,
+    );
     add();
     fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -399,14 +399,14 @@ describe('drawing the property line on My club', () => {
     // Said once, not once as what is still needed and again as the error.
     expect(screen.getAllByText(PROPERTY_LINE_PROBLEMS.crosses)).toHaveLength(1);
     expect(save).not.toHaveBeenCalled();
-    // An open shape says how to finish it.
+    // Opened again, Done closes it itself (closedForDone) and checks it the same way.
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('alert').textContent).toMatch(/^Close the shape to save it/);
+    expect(screen.getByRole('alert').textContent).toBe(PROPERTY_LINE_PROBLEMS.crosses);
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('cancels with nothing saved, back to the club pill', async () => {
+  it('cancels with nothing saved, back to the club (no sun pill while nothing is on the map)', async () => {
     const { save } = await noLineYet();
     tap(330, 170);
     tap(630, 170);
@@ -416,7 +416,8 @@ describe('drawing the property line on My club', () => {
     expect(screen.queryByRole('group', { name: 'Property line corners' })).toBeNull();
     await openAddMenu();
     expect(screen.getByRole('menuitem', { name: 'Add property' })).toBeTruthy();
-    expect(document.querySelector(slot('pill'))).toBeTruthy();
+    // Nothing on the map yet: no sun times, so no pill of dashes (UI Director, 2026-12-11).
+    expect(document.querySelector(slot('pill'))).toBeNull();
     expect(ground().querySelectorAll(slot('propertyLine'))).toHaveLength(0);
   });
 
@@ -499,7 +500,7 @@ const points = () =>
     .getAllByRole('button')
     .map((c) => cornerAt(c));
 const handle = () => screen.getByRole('button', { name: /^Move the whole property/ });
-const tool = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const tool = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 
 describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhone)', () => {
   it('drags the whole line by its middle handle with a finger, and one Undo puts it back', async () => {
@@ -669,11 +670,11 @@ describe('drawing is its own mode', () => {
 
   it('raises the sheet to show what to fix when Done is refused', async () => {
     await noLineYet();
+    // Two corners: too few to close.
     tap(330, 170);
     tap(630, 170);
-    tap(630, 470);
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('alert').textContent).toMatch(/^Close the shape to save it/);
+    expect(screen.getByRole('alert').textContent).toBe(PROPERTY_LINE_PROBLEMS.tooFewPoints);
     expect(screen.getByRole('region', { name: 'Club panel' }).getAttribute('data-detent')).toBe(
       'half',
     );

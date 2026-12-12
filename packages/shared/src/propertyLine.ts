@@ -5,7 +5,6 @@
 // API is one outline (ONE_OUTLINE: the editors draw one ring). Every shape needs enough corners
 // and sides that do not cross; a property line must also be big enough to be a property and
 // small enough for a map pack.
-import { z } from 'zod';
 import { polygonSchema, shapeRingsAsSent, type Polygon } from './fields';
 import { SHAPE_LIMITS } from './limits';
 import { BASEMAP_IDS, estimateClubPack, midpoint, pointsBounds, type Ring } from './maps';

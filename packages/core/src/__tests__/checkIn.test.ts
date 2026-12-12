@@ -125,7 +125,7 @@ describe('check-in', () => {
   });
 
   it('refuses to check in before the radio is connected', async () => {
-    const { phones } = await party({ size: 2 });
+    await party({ size: 2 });
     const offline = { myNodeNum: 0 } as unknown as MeshClient;
     expect(() =>
       new CheckInController({ client: offline }).checkIn({ mode: CheckInMode.Moving }),

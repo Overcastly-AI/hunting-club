@@ -12,6 +12,7 @@ import {
   type SignedInUser,
   userFromIdToken,
 } from './cognito';
+import { promised } from './promised';
 
 export interface TokenStore {
   load(): Promise<AuthTokens | null>;
@@ -23,13 +24,15 @@ export interface TokenStore {
 export function memoryTokenStore(initial: AuthTokens | null = null): TokenStore {
   let value = initial;
   return {
-    load: async () => value,
-    save: async (tokens) => {
-      value = tokens;
-    },
-    clear: async () => {
-      value = null;
-    },
+    load: () => Promise.resolve(value),
+    save: (tokens) =>
+      promised(() => {
+        value = tokens;
+      }),
+    clear: () =>
+      promised(() => {
+        value = null;
+      }),
   };
 }
 

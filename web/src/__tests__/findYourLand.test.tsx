@@ -26,9 +26,9 @@ import { LAYERS_STORAGE_KEY, storedLayerChoices } from '../map/basemap';
 import { slot } from '../map/slots';
 import { renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
-import { ground, usePointerEvents } from '../testing/mapPointer';
+import { ground, stubPointerEvents } from '../testing/mapPointer';
 
-usePointerEvents();
+stubPointerEvents();
 
 /**
  * My club for an admin whose club has nothing drawn yet, the public services as `answers`, and

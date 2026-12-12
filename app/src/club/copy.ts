@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import {
   ADMIN_PAGES,
   APP_LABELS,
@@ -66,7 +67,7 @@ export const clubCopy = {
     invite: 'Invite hunters',
     inviteHint: `Make the Club QR code on the web admin's ${ADMIN_PAGES.roster} page. Opens in your browser.`,
     webAdmin: 'Web admin',
-    webAdminHint: 'Roster, invites, billing and map packs. Opens in your browser.',
+    webAdminHint: 'Members, invites, billing and map packs. Opens in your browser.',
     /**
      * The club's properties as last synced, each with its name and acreage and its map pack on
      * this phone; a tap shows it on the map (the club the radio hunts with).
@@ -133,6 +134,6 @@ export const clubCopy = {
     saveFailed: 'Could not save the club on this phone. Try again.',
     done: 'Done',
     notClub: `This QR code is for a hunting party. Scan it from ${partyCopy.entry.title} on the ${tabTitle('party')} tab to join the party.`,
-    badLink: 'This QR code is not a Hunt Club code.',
+    badLink: `This QR code isn’t a code for ${APP_NAME}.`,
   },
 };

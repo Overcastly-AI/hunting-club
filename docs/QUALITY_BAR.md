@@ -1,0 +1,70 @@
+# Hunt Club Mesh — Code Quality Bar
+Owner: Hunt Club Mesh Code Quality (code quality director). Version 1, 2026-12-11.
+Applies to every workspace: app/ (Expo RN), web/ (admin), site/ (public), packages/*, infra/ (CDK + Lambda), CI.
+Sources: Google TypeScript Style Guide (google.github.io/styleguide/tsguide.html), Airbnb JavaScript + React/JSX style guides (github.com/airbnb/javascript), Clean Code (R. Martin), Refactoring 2nd ed. (M. Fowler), TypeScript Handbook / tsconfig "strict" reference, typescript-eslint shared configs (typescript-eslint.io/users/configs), React docs (Rules of Hooks, "You might not need an effect"), Expo docs (src/ directory, Expo Router, app folder structure), bulletproof-react (feature-based structure, unidirectional imports), well-run OSS TS monorepos (expo/expo, vercel/next.js, Bluesky social-app).
+
+A PR that breaks a MUST rule is not done. SHOULD rules need a one-line reason in the PR when broken.
+
+## 1. DRY — one source of truth (MUST)
+- Every constant, type, schema, message, validation rule and piece of logic lives in exactly one place (see CLAUDE.md "DRY").
+- Code needed by two workspaces goes in packages/: domain types, schemas, constants -> packages/shared; protocol -> packages/mesh; business rules -> packages/core; tokens -> packages/design; web components -> packages/ui.
+- Repeated React logic becomes a hook; repeated markup becomes a component; repeated test setup becomes a shared fixture/fake.
+- One fake per interface (e.g. one in-memory ClubApiClient) in a *testing* entry point, reused by app and web tests.
+- Measured by jscpd (min 6 lines / 50 tokens): production duplication must stay < 1% and no clone > 10 lines.
+
+## 2. Readability (MUST)
+- Names say what a thing is or does (no abbreviations beyond common ones: id, url, api). Booleans read as questions (isX, hasX, canX).
+- Functions do one thing at one level of abstraction; obvious control flow (early returns, no deep nesting > 3).
+- Comments explain WHY (constraints, decisions, platform quirks), not what the next line does. Every eslint-disable has a reason after "--".
+- Prettier formats everything (printWidth 100, single quotes, trailing commas). No hand formatting debates.
+
+## 3. Size limits (MUST for new code, ratchet for old)
+- Files: <= 300 lines of production code (tests <= 500). Over that, split by responsibility.
+- Functions/components: <= 50 lines. A React component that needs > ~5 useState or > ~3 useEffect gets a custom hook or reducer.
+- Exceptions need a reason: declarative tables (route maps, style specs), generated files, CDK stack constructors may reach ~120 lines.
+- Enforced with ESLint max-lines / max-lines-per-function as warnings, with a ratchet: the count may only go down.
+
+## 4. Structure and module boundaries (MUST)
+- Feature folders (app/src/<feature>/, web/src/<feature>/) holding screen, components/, hooks, pure logic and __tests__.
+- Imports flow one way: packages/* never import from app/web/site/infra; app/web/site never import each other; infra/lambda handlers are thin adapters over packages/api.
+- Test-only code (fakes, fixtures) lives in testing/ or test-utils/ and is never imported by production code.
+- Each package exposes a public entry (index.ts / package.json exports); no deep imports into another package's src.
+
+## 5. TypeScript (MUST)
+- strict, noUncheckedIndexedAccess, noFallthroughCasesInSwitch on every tsconfig (already true; keep it).
+- No `any` (use unknown + narrowing); no `as T` on untrusted data; non-null `!` only where a type can't express a proven invariant.
+- No @ts-ignore; @ts-expect-error only with a reason.
+- Types for data crossing a boundary come from one zod schema (z.infer), never hand-duplicated.
+
+## 6. Validation, errors, logging (MUST)
+- Validate every external input once at the boundary (HTTP body/params, BLE/mesh packets, deep links, env vars, files) with zod; everything after the boundary is typed.
+- Errors are typed (ApiError codes), never swallowed; empty catch only with a why-comment. User-facing errors are friendly, logs are specific.
+- Backend logs are structured JSON through one logger with level + event name; never log secrets, tokens, channel keys or message bodies.
+- Async: no floating promises; no promise-returning handlers where void is expected.
+
+## 7. React / React Native (MUST)
+- Rules of Hooks and exhaustive-deps clean; a disable needs a why-comment.
+- Derive, don't sync: no effect that only copies props to state. Memoize only where measured or for referential stability.
+- Lists: FlatList/FlashList with stable keys on RN; no index keys for mutable lists.
+- Screens are thin: data/state in hooks or providers, layout in components.
+
+## 8. Tests (MUST on critical paths)
+- Every bug fix ships with a test that failed before. Refactors keep tests green and do not change behavior.
+- Critical paths (auth, billing/Stripe webhook, entitlements, club-data authz, mesh codec, check-in/overdue safety, sync) have >= 80% line coverage including DynamoDB Local tests; overall floors per package never go down.
+- Before a risky refactor, add characterization tests first.
+
+## 9. Tooling enforced in CI (MUST)
+- One root ESLint flat config: typescript-eslint recommended-type-checked, react-hooks (app, web, site, ui), eslint-config-prettier, no-explicit-any=error, no-floating-promises=error, no-console (allowed in bin/ and scripts/), max-lines/max-lines-per-function=warn.
+- CI runs: typecheck, eslint (all workspaces), prettier --check, tests with coverage + floors, knip (unused files/exports/deps), npm audit (high+critical fail on prod deps), CDK synth. Dependabot or Renovate keeps deps current.
+
+## 10. Security hygiene (MUST)
+- No secrets in the repo (keys live in SSM SecureString; only parameter NAMES in code). Secret scanning in CI (gitleaks or GitHub).
+- Least-privilege IAM in CDK; pinned GitHub Action SHAs; workflow permissions read-only by default.
+
+## 11. Dependencies (SHOULD)
+- Every import is declared in its own workspace package.json; no unused deps; one version of shared dev types (@types/node matches engines).
+- No new dependency without a reason in the PR (and SPEC.md per CLAUDE.md).
+
+## 12. Docs (SHOULD)
+- README: what it is, workspace map (all workspaces), install, run, test, deploy. Each package has a short README (purpose, public API).
+- Architecture decisions recorded in docs/ (ADR style: context, decision, consequences). docs/QUALITY_BAR.md = this file.

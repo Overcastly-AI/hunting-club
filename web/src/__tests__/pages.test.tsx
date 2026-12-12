@@ -10,7 +10,9 @@ import {
   emailCodeRules,
   GET_APP_LABEL,
   INITIALS_MAX,
+  LEGAL_DOCS,
   LEGAL_PATHS,
+  sentenceText,
   MAP_PACK_CLUB_INACTIVE,
   type Polygon,
   ClubApiRequestError,
@@ -29,7 +31,6 @@ import {
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
-import { PAGES } from '../shell/routes';
 import * as download from '../download';
 import * as navigate from '../navigate';
 import { Loading, LOADING_LABEL } from '../components/Loading';
@@ -54,13 +55,8 @@ import { CLUB_LIMIT_REACHED } from '../pages/MyClub';
 import { SEASON_AT_A_GLANCE } from '../pages/Harvests';
 import { DRAW_LINE_FIRST, PLAN_NEEDED, START_BUILD } from '../pages/MapPacks';
 import { buildButton, openBuildDialog, packCards, packList, startBuild } from '../testing/mapPacks';
-import {
-  COPY_INVITE,
-  CREATE_INVITE,
-  INVITE_TITLE,
-  NO_OTHER_MEMBERS,
-  NO_RADIO,
-} from '../pages/Roster';
+import { NO_OTHER_MEMBERS, NO_RADIO } from '../pages/Roster';
+import { COPY_INVITE, CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
 import { ADMIN_NAV_LABEL } from '../shell/Shell';
 import { slot } from '../map/slots';
 import { DATA_TABLE_STACK_MEDIA } from '@huntclub/ui/components/data-table';
@@ -155,7 +151,7 @@ describe('sign in', () => {
     fireEvent.change(screen.getByLabelText(signInCopy.code('signIn')), {
       target: { value: testCode() },
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Roster' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Members' })).toBeTruthy();
   });
 
   it.each(['signUp', 'signIn'] as const)(
@@ -201,7 +197,7 @@ describe('sign in', () => {
     const input = (await requestCode()) as HTMLInputElement;
     fireEvent.change(input, { target: { value: '12a4' } });
     expect(input.value).toBe('124');
-    const submit = screen.getByRole('button', { name: signInCopy.confirm }) as HTMLButtonElement;
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: signInCopy.confirm });
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
     expectFieldError(input, signInCopy.codeIncomplete('signIn'));
@@ -214,7 +210,7 @@ describe('sign in', () => {
     const auth = fakeCognitoAuth();
     const start = vi.spyOn(auth, 'requestCode');
     renderApp(sampleData(), { session: new ClubSession(auth, memoryTokenStore()), api: undefined });
-    const email = (await screen.findByLabelText(signInCopy.email)) as HTMLInputElement;
+    const email = await screen.findByLabelText<HTMLInputElement>(signInCopy.email);
     expect(email.getAttribute('inputmode')).toBe('email');
     expect(email.getAttribute('autocapitalize')).toBe('none');
     expect(email.getAttribute('spellcheck')).toBe('false');
@@ -240,9 +236,9 @@ describe('sign in', () => {
     renderApp();
     await requestCode();
     expect(screen.getByText(signInCopy.codeHelp('signIn')).textContent).toMatch(/10 minutes.*spam/);
-    const wait = screen.getByRole('button', {
+    const wait = screen.getByRole<HTMLButtonElement>('button', {
       name: signInCopy.resendIn(RESEND_CODE_COOLDOWN_SECONDS),
-    }) as HTMLButtonElement;
+    });
     expect(wait.disabled).toBe(true);
     // One tick a second, as the countdown runs.
     for (let i = 0; i <= RESEND_CODE_COOLDOWN_SECONDS; i++) {
@@ -261,20 +257,24 @@ describe('sign in', () => {
     await screen.findByLabelText(signInCopy.email);
     expect(screen.getByText(APP_NAME)).toBeTruthy();
     expect(screen.getByText(signInCopy.intro)).toBeTruthy();
-    expect(document.querySelector('[data-slot="brand"] img')?.getAttribute('src')).toMatch(
-      /^data:image\/svg\+xml,/,
-    );
+    // The bare mark beside the wordmark, its lines in the page's text color.
+    expect(
+      document.querySelector('[data-slot="brand"] [data-logo="mark"] svg')?.getAttribute('viewBox'),
+    ).toBeTruthy();
     // A hunter with no club gets the free app, which needs no account.
     expect(screen.getByText(signInCopy.freeApp)).toBeTruthy();
     expect(screen.getByRole('link', { name: GET_APP_LABEL }).getAttribute('href')).toBe(
       DOWNLOAD_PATH,
     );
-    expect(screen.getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.privacy,
+    // M5/M6: the shared agreement, each document a link with a 48 px touch target (`hit`).
+    const agreement = screen.getByText(
+      (_, el) => el?.tagName === 'P' && el.textContent === sentenceText(signInCopy.agreement),
     );
-    expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe(
-      LEGAL_PATHS.terms,
-    );
+    for (const [id, doc] of Object.entries(LEGAL_DOCS)) {
+      const link = within(agreement).getByRole('link', { name: doc.title });
+      expect(link.getAttribute('href')).toBe(LEGAL_PATHS[id as keyof typeof LEGAL_PATHS]);
+      expect(link.className).toMatch(/\bhit\b/);
+    }
   });
 
   it('says the club service is not ready when the cloud ids are not set yet', () => {
@@ -291,7 +291,7 @@ describe('club pages', () => {
       await screen.findByRole('heading', { level: 1, name: 'Oak Ridge Hunt Club' }),
     ).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
-    const labels = ['My club', 'Roster', 'Stands and zones', 'Harvests', 'Map packs', 'Billing'];
+    const labels = ['My club', 'Members', 'Stands and zones', 'Harvests', 'Map packs', 'Billing'];
     for (const label of labels) {
       expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
     }
@@ -303,7 +303,7 @@ describe('club pages', () => {
     const name = await screen.findByLabelText('Club name');
     // Members never see channels, keys, presets or regions outside Advanced settings (CLAUDE.md).
     expect(document.body.textContent).not.toMatch(/\b(channel|key|preset|region)s?\b/i);
-    const create = screen.getByRole('button', { name: 'Create club' }) as HTMLButtonElement;
+    const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create club' });
     expect(create.disabled).toBe(false);
     expect(
       screen.getByText(`Up to ${INITIALS_MAX} letters or numbers, shown on the map`),
@@ -396,13 +396,13 @@ describe('club pages', () => {
     await signIn();
     go('#/nope');
     const heading = await screen.findByRole('heading', { name: 'Page not found' });
-    // A crossed-out map pin, then links to My club and Roster.
+    // A crossed-out map pin, then links to My club and Members.
     expect(heading.closest('section')!.querySelector('[data-slot="empty-media"] svg')).toBeTruthy();
     const main = screen.getByRole('main');
     expect(within(main).getByRole('link', { name: 'My club' }).getAttribute('href')).toBe(
       `${ADMIN_PATH}#/club`,
     );
-    expect(within(main).getByRole('link', { name: 'Roster' }).getAttribute('href')).toBe(
+    expect(within(main).getByRole('link', { name: 'Members' }).getAttribute('href')).toBe(
       `${ADMIN_PATH}#/roster`,
     );
     await vi.waitFor(() =>
@@ -421,7 +421,7 @@ describe('club pages', () => {
 
     const dialog = await createInviteLink();
     expect(await within(dialog).findByRole('img', { name: 'Club invite QR code' })).toBeTruthy();
-    const link = (screen.getByTestId('invite-link') as HTMLInputElement).value;
+    const link = screen.getByTestId<HTMLInputElement>('invite-link').value;
     expect(within(dialog).getByText(/^Works until /)).toBeTruthy();
     expect(link.startsWith(`https://${WEB_DOMAINS.dev}${JOIN_WEB_PATH}#`)).toBe(true);
     expect(decodeJoinUrl(link).target).toMatchObject({
@@ -485,7 +485,7 @@ describe('club pages', () => {
     expect(screen.getAllByText('North 40').length).toBeGreaterThan(0);
     // The header counts them, and says every member's map has them (redesign spec 6.6).
     const heading = screen.getByRole('heading', { level: 1, name: 'Stands and zones' });
-    const description = heading.closest('[data-slot="page-header"]')!.textContent!;
+    const description = heading.closest('[data-slot="page-header"]')!.textContent;
     expect(description).toMatch(
       /3 stands and 2 zones( on [\d,]+ acres)?\. Every member's map has them\./,
     );
@@ -559,6 +559,28 @@ describe('club pages', () => {
       );
       expect(lines).toHaveLength(7); // header, 5 harvests, trailing newline
       save.mockRestore();
+    });
+
+    // UI Director H03: a harvest a member shares with the club from the app is uploaded through
+    // the shared client (createHarvest, under its id on the phone) and shows here and in the CSV.
+    it("lists a member's harvest uploaded from the app, once however often it was sent", async () => {
+      const data = sampleData();
+      const app = fakeClubClient(data);
+      const upload = {
+        id: '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e',
+        species: 'Elk',
+        sex: 'female' as const,
+        harvestedAt: '2026-12-05T14:00:00.000Z',
+      };
+      await app.createHarvest(data.club!.id, upload);
+      // A lost answer: the app sends it again.
+      await app.createHarvest(data.club!.id, upload);
+      await openHarvests(data);
+      await expectHarvestCount(6);
+      const harvests = tableRows(screen.getByRole('table', { name: 'Harvests in the season' }));
+      expect(harvests.filter((r) => r.includes('Elk'))).toEqual([
+        expect.arrayContaining(['December 5, 2026', 'Elk']),
+      ]);
     });
 
     it('keeps showing the last loaded harvests when the connection drops', async () => {
@@ -874,7 +896,7 @@ describe('errors, empty states and navigation', () => {
     fireEvent.change(screen.getByLabelText('Your initials'), { target: { value: 'PL' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create club' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/No connection/);
-    expect((screen.getByLabelText('Club name') as HTMLInputElement).value).toBe('Pine');
+    expect(screen.getByLabelText<HTMLInputElement>('Club name').value).toBe('Pine');
     // A change to the form takes the stale banner away (UI review 2026-12-09); so does a resend.
     fireEvent.change(screen.getByLabelText('Club name'), { target: { value: 'Pine Hollow' } });
     expect(screen.queryByText(/No connection/)).toBeNull();
@@ -938,7 +960,7 @@ describe('errors, empty states and navigation', () => {
     go('#/stands');
     expect(within(await standsList()).getByText('Big Oak Ladder')).toBeTruthy();
     go('#/roster');
-    await screen.findByRole('heading', { level: 1, name: 'Roster' });
+    await screen.findByRole('heading', { level: 1, name: 'Members' });
     // Back on Stands with the club service slow: the last list shows at once, no placeholder.
     let answer!: (stands: Awaited<ReturnType<typeof client.listStands>>) => void;
     const [first, ...rest] = await client.listStands(sampleData().club!.id);
@@ -982,7 +1004,7 @@ describe('errors, empty states and navigation', () => {
       await signIn();
       go('#/roster');
       await createInviteLink();
-      return ((await screen.findByTestId('invite-link')) as HTMLInputElement).value;
+      return (await screen.findByTestId<HTMLInputElement>('invite-link')).value;
     }
     const clipboard = (writeText?: (text: string) => Promise<void>) =>
       Object.defineProperty(navigator, 'clipboard', {
@@ -1004,7 +1026,7 @@ describe('errors, empty states and navigation', () => {
       const link = await invite();
       fireEvent.click(screen.getByRole('button', { name: COPY_INVITE }));
       expect(await screen.findByRole('button', { name: 'Could not copy' })).toBeTruthy();
-      const field = screen.getByLabelText('Or send this link') as HTMLInputElement;
+      const field = screen.getByLabelText<HTMLInputElement>('Or send this link');
       expect(field.readOnly).toBe(true);
       expect(field.value).toBe(link);
       fireEvent.focus(field);
@@ -1035,7 +1057,9 @@ describe('errors, empty states and navigation', () => {
     expect(await packList()).toBeTruthy();
     vi.spyOn(client, 'listMapPacks').mockRejectedValue(offline());
     // The list checks again when the tab comes back.
-    act(() => window.dispatchEvent(new Event('focus')));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
     expect((await screen.findByRole('status')).textContent).toMatch(/No connection/);
     expect(await packList()).toBeTruthy();
   });

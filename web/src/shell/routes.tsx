@@ -40,8 +40,11 @@ export interface AdminPage {
    * Implies `inMore`.
    */
   clubRow?: boolean;
-  /** In the sidebar's Account group (the rest are in its Club group). */
-  account?: boolean;
+  /**
+   * In the sidebar's Club plan group (the club's plan, never the person's account); the rest are
+   * in its Club group.
+   */
+  plan?: boolean;
   /** The map is the page: no content column or padding (the page lays itself out). */
   bleed?: boolean;
   /**
@@ -54,7 +57,7 @@ export interface AdminPage {
 
 /**
  * Pages reachable once signed in, in navigation order (hash routes: no server rewrites): the
- * sidebar's Club group, then its Account group.
+ * sidebar's Club group, then its Club plan group.
  * My club is the map, with Club settings (the gear) under it; Stands and zones wears the tree stand's icon (TreePine, as in the mockups);
  * Harvests is ClipboardList, never Crosshair.
  */
@@ -113,7 +116,7 @@ export const PAGES = [
     label: ADMIN_PAGES.billing,
     icon: CreditCard,
     inMore: true,
-    account: true,
+    plan: true,
     render: (api: ClubApi) => <Billing api={api} />,
   },
 ] as const satisfies readonly AdminPage[];

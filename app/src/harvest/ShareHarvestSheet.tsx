@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
 
+import { useClubOrNull } from '../club/ClubProvider';
 import { useAppDatabase } from '../db/useAppDatabase';
 import type { Audience } from '../domain/audience';
 import { makeUiStyles, uiText } from '../theme';
@@ -32,6 +33,7 @@ type Props = {
 export function ShareHarvestSheet({ harvest, radio, targets, onClose }: Props) {
   const styles = useStyles();
   const db = useAppDatabase();
+  const club = useClubOrNull();
   const [picked, setPicked] = useState<Audience>(targets[0]!);
   const [addExactSpot, setAddExactSpot] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ export function ShareHarvestSheet({ harvest, radio, targets, onClose }: Props) {
     setBusy(true);
     setFailed(false);
     try {
-      if (await shareHarvest(radio, db, harvest, share, { addExactSpot })) {
+      if (await shareHarvest(radio, db, harvest, share, { addExactSpot, club })) {
         harvestsChanged();
         onClose();
       } else setFailed(true);

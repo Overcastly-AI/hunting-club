@@ -34,7 +34,11 @@ import {
   ZoneSchema,
   type ZoneUpdate,
   ZoneUpdateSchema,
+  type HarvestCreate,
+  harvestCreateSchemaAt,
   HarvestSchema,
+  type HarvestUpdate,
+  harvestUpdateSchemaAt,
   ClubSchema,
   type ClubUpdate,
   ClubUpdateSchema,
@@ -60,6 +64,21 @@ import { DeadlinePassed, type FetchLike, readJson, REQUEST_TIMEOUT_MS, withDeadl
 
 /** What the app and the web admin say when a club API call failed with `network`. */
 export const NO_CONNECTION = 'No connection. Try again when you are online.';
+
+/**
+ * Why something did not load, naming what (UI Director, 2026-12-11: say what failed and why,
+ * never "Could not load this."): no connection, the club service's own fault, or neither.
+ * `what` reads in a sentence: "the roster", "your club".
+ */
+export function loadFailedMessage(what: string, error: unknown): string {
+  if (error instanceof ClubApiRequestError) {
+    if (error.code === 'network')
+      return `No connection, so ${what} couldn't load. Reconnect and try again.`;
+    if (error.status >= 500 || error.code === 'bad_response')
+      return `The club service had a problem loading ${what}. Try again.`;
+  }
+  return `Couldn't load ${what}. Try again.`;
+}
 
 /** A failed API call: the server's error code, or `network` / `bad_response`. */
 export class ClubApiRequestError extends Error {
@@ -249,6 +268,28 @@ export function createClubApiClient(options: ClubApiClientOptions) {
     /** The club's harvests the caller may see (their own, plus everyone's shared ones). */
     listHarvests: (clubId: string) =>
       call('GET', API_PATHS.harvests, club(clubId), z.array(HarvestSchema)),
+    /**
+     * Shares the caller's harvest with the club (the web's Harvests page and its CSV list it).
+     * With the phone's `id` a create sent again returns the harvest as saved, never a second one.
+     * Dated by the caller's clock, with the shared allowance for a phone's clock running ahead.
+     */
+    createHarvest: async (clubId: string, harvest: HarvestCreate) =>
+      call(
+        'POST',
+        API_PATHS.harvests,
+        club(clubId),
+        HarvestSchema,
+        harvestCreateSchemaAt(new Date()).parse(harvest),
+      ),
+    /** The caller edits, shares or withdraws their own harvest. */
+    updateHarvest: async (clubId: string, id: string, patch: HarvestUpdate) =>
+      call(
+        'PATCH',
+        API_PATHS.harvest,
+        { clubId, id },
+        HarvestSchema,
+        harvestUpdateSchemaAt(new Date()).parse(patch),
+      ),
     getEntitlement: (clubId: string) =>
       call('GET', API_PATHS.entitlement, club(clubId), EntitlementSchema),
     getSubscription: (clubId: string) =>

@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import { APP_LABELS } from '@huntclub/shared';
 
 import { tabTitle } from '../navigation/tabs';
@@ -48,7 +49,7 @@ export const partyCopy = {
     /** Offered with alreadyInParty: leaves your party, then joins the one just scanned. */
     leaveAndJoin: 'Leave and join this one',
     full: (max: number) => `That party is full. A party has room for ${max} hunters.`,
-    notACode: 'That isn’t a Hunt Club Party QR code. Try scanning again.',
+    notACode: `That isn’t a Party QR code from ${APP_NAME}. Try scanning again.`,
     failed: 'Could not join the party. Check your radio is connected and try again.',
   },
   /** The Party group on the Club tab: start one, who is in it, and leaving it. */
@@ -70,7 +71,7 @@ export const partyCopy = {
   },
   qr: {
     title: 'Party QR code',
-    body: 'Friends scan this in Hunt Club to join your party.',
+    body: `Friends scan this in ${APP_NAME} to join your party.`,
     imageLabel: 'Party QR code for friends to scan',
     full: (max: number) =>
       `Your party is full, so the QR code is hidden. A party has room for ${max} hunters.`,

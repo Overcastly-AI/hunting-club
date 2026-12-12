@@ -8,6 +8,7 @@
 // is written once. Names and notes are held to the input rules (singleLineText, notesSchema)
 // on the way in only: stored ones are read with the lenient rules (storedText), so data saved
 // before a rule still loads.
+import { LORA_REGION_CODES } from './loraRegions';
 import { z } from 'zod';
 import {
   CLUB_NAME_MAX,
@@ -95,7 +96,8 @@ export type PlanPut = z.input<typeof PlanPutSchema>;
 
 const clubEditable = {
   name: singleLineText(CLUB_NAME_MAX),
-  region: regionSchema,
+  /** One of the regions a club can pick (loraRegions.ts): a typo never reaches the radios. */
+  region: regionSchema.refine((code) => LORA_REGION_CODES.includes(code)),
   overdueGraceMinutes: z.number().int().min(0).max(OVERDUE_GRACE_MAX_MINUTES),
   /**
    * What a checked-in hunter shares (locationPrivacy.ts). Admins only (authz setLocationPolicy);
@@ -113,6 +115,8 @@ const clubEditable = {
 export const ClubSchema = z.object({
   id: idSchema,
   ...clubEditable,
+  // As stored: a club saved before the region list keeps its code until an admin picks one.
+  region: regionSchema,
   ...storedText.club,
   // Clubs stored before Milestone 17 have none: they share exact locations, as they did
   // (clubLocationPolicy).
@@ -209,7 +213,7 @@ const guestPassInReach = <K extends string>(
   now: Date,
   field: K,
 ): [(i: { [F in K]?: string | undefined }) => boolean, { message: string; path: string[] }] => [
-  (i) => i[field] === undefined || isGuestPassEndInReach(i[field]!, now),
+  (i) => i[field] === undefined || isGuestPassEndInReach(i[field], now),
   { message: DATE_PROBLEMS.guestPassTooLong, path: [field] },
 ];
 
@@ -528,6 +532,12 @@ export const HarvestSchema = z
 export type Harvest = z.infer<typeof HarvestSchema>;
 export const HarvestCreateSchema = z
   .strictObject({
+    /**
+     * The harvest's id on the hunter's phone (its UUID), which the club API keeps, so an upload
+     * sent again (a lost response, a retry) returns the harvest as saved instead of saving it
+     * twice (club-data harvests.ts, createOnce). The web sends none and the club API makes one.
+     */
+    id: idSchema.optional(),
     ...harvestEditable,
     sex: harvestEditable.sex.default('unknown'),
     shared: harvestEditable.shared.default(true),

@@ -48,7 +48,7 @@ function backOnScreen(away: AwayState, ms: number): Promise<void> {
 }
 
 /**
- * Explains why, then shows Android's standard dialog to leave Hunt Club out of battery
+ * Explains why, then shows Android's standard dialog to leave the app out of battery
  * optimisation (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS), and on a refusal offers Settings.
  * Resolves true once exempt. On iOS (nothing to ask) it resolves true at once.
  */

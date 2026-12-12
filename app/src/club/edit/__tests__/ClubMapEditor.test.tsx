@@ -27,6 +27,7 @@ import {
   PUT_AT_CROSS,
   PROPERTY_ACRES,
   PROPERTY_NAME_LABEL,
+  PROPERTY_LINE_PROBLEMS,
   PROPERTY_PROBLEMS,
   STAND_PLACE_STEP,
   STAND_PROBLEMS,
@@ -345,7 +346,7 @@ describe('a property', () => {
     expect(screen.getByText(PROPERTY_ROW, { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('removes a selected corner, undoes, and says what an open line still needs', async () => {
+  it('removes a selected corner, undoes, and says what a short line still needs', async () => {
     const { cloud } = await openEditor('admin');
     await fromMenu(editCopy.addProperty);
     for (const corner of SQUARE) await tapMap(corner);
@@ -354,8 +355,13 @@ describe('a property', () => {
     expect(screen.getAllByTestId('corner')).toHaveLength(3);
     await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.undo));
     expect(screen.getAllByTestId('corner')).toHaveLength(4);
+    // Done closes a line of three or more corners itself (closedForDone); two cannot, and say so.
+    for (const corner of ['Corner 2 of 4', 'Corner 2 of 3']) {
+      await fireEvent.press(screen.getByLabelText(corner));
+      await fireEvent.press(screen.getByLabelText(DRAW_TOOLS.remove));
+    }
     await fireEvent.press(screen.getByText(EDIT_PILL.done));
-    expect(await screen.findByText(/Close the shape to save it/)).toBeTruthy();
+    expect(await screen.findByText(PROPERTY_LINE_PROBLEMS.tooFewPoints)).toBeTruthy();
     expect(cloud.createProperty).not.toHaveBeenCalled();
   });
 

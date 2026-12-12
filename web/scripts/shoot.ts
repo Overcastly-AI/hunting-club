@@ -98,7 +98,7 @@ import { join, resolve } from 'node:path';
 import { DEMO_SMALL_ZONE, type DemoScenario } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
-import { SHOW_FULL_SCREEN } from '../src/pages/Roster';
+import { SHOW_FULL_SCREEN } from '../src/components/ClubInvite';
 import {
   APP_STYLE_ATTRIBUTE,
   FIRST_PAINT_ATTRIBUTE,
@@ -1651,8 +1651,8 @@ const ALL_SHOTS: readonly Shot[] = [
     act: stackTooltipOn('redLight'),
     only: FOOTER_DESKTOP,
     check: async (page, label, problems) => {
-      await nightTooltip!(page, label, problems);
-      await redLightSurfaces!(page, label, problems);
+      await nightTooltip(page, label, problems);
+      await redLightSurfaces(page, label, problems);
     },
   },
   // The whole shell round a night map (UI Director's review of #371, 2026-12-11): the sidebar, the
@@ -2359,7 +2359,7 @@ const KEPT_FOR_PLACEHOLDER = [CLUB_SHAPE_PREFIX, CLUB_SHAPE_CLUB];
  */
 const FIRST_PAINT_CASES = [
   ...(Object.keys(THEMES) as (keyof typeof THEMES)[]).map((theme) => ({
-    path: 'club' as string,
+    path: 'club',
     theme,
     basemap: null as string | null,
     club: null as DemoScenario | null,
@@ -2527,7 +2527,7 @@ async function firstPaintChecks(
           problems.push(`${label}: the page is ${sample.canvas}, not the theme's canvas`);
         if (!desktop) {
           const words = [...TABS.map((t) => t.label), MORE_LABEL];
-          if (!sample.tabs || words.some((w) => !sample!.tabs!.includes(w)))
+          if (!sample.tabs || words.some((w) => !sample.tabs!.includes(w)))
             problems.push(`${label}: the tab bar reads "${sample.tabs}", not ${words.join(', ')}`);
         }
         if (path === 'club') {

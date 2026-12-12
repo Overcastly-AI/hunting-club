@@ -1,0 +1,36 @@
+# App Store privacy label (suggested answers)
+
+Legal baseline M3, 2026-12-12. These are the answers to give in App Store Connect (App Privacy). The
+iOS privacy manifest declares the same data types: `IOS_PRIVACY_MANIFEST` in `app/app.config.ts`.
+Keep the two the same, and keep both true to the Privacy Policy (`packages/shared/src/legalPrivacy.ts`).
+
+Free hunters (no club) have no account, and nothing about them is stored on our servers. Everything
+below is for club members, except crash data and location sent for the weather forecast.
+
+**Tracking: No.** Nothing is used to track people across other companies' apps or websites, and
+nothing is shared with data brokers or for advertising.
+
+| Category | Data type | Linked to the user | Purpose | Where it comes from |
+|---|---|---|---|---|
+| Contact Info | Email Address | Yes | App Functionality | Club sign-in (Amazon Cognito) |
+| Contact Info | Name | Yes | App Functionality | The display name and initials a member shows the club (synced since #389) |
+| Identifiers | User ID | Yes | App Functionality | The Cognito user ID on the member, harvest and club records |
+| Location | Precise Location | Yes | App Functionality | A harvest shared with the club is uploaded with its spot (pin and stand), or only its zone under Zone only (`app/src/harvest/clubUpload.ts`); the weather request also sends the position rounded to 4 decimal places to the US National Weather Service |
+| User Content | Other User Content | Yes | App Functionality | Club setup an admin makes (properties, zones, stands, notes) and shared harvests |
+| Purchases | Purchase History | Yes | App Functionality | The club's plan, status and paid-through date (Stripe, on the web; no in-app purchases) |
+| Diagnostics | Crash Data | No | App Functionality | Crash reports to Sentry, with no user, account or location (`app/src/crash`) |
+
+Not collected: messages, check-ins and live location (they go radio to radio over the mesh, never to
+our servers), contacts, photos (the camera only scans QR codes), browsing history, health,
+financial info (Stripe collects card details on its own page), sensitive info.
+
+## Notes
+
+- Precise Location: a harvest a signed-in member shares with the club (plan on) is uploaded to the
+  club service with its spot, and the forecast request sends a precise position to a third party.
+- **Usage Data > Product Interaction** gets added when `club_active_day` (club usage counts) ships.
+  It does not exist yet, so it is not declared.
+- Required-reason APIs in the manifest are the ones our dependencies declare in their own
+  `PrivacyInfo.xcprivacy` files: UserDefaults CA92.1 and file timestamp C617.1 (React Native,
+  expo-constants, expo-notifications, expo-application), system boot time 35F9.1 (React Native),
+  disk space E174.1 (expo-file-system).

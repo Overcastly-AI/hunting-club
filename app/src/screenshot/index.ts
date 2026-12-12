@@ -7,6 +7,6 @@ import type { ScreenshotMode } from './mode';
 export const screenshotMode: ScreenshotMode | null =
   __DEV__ && process.env.EXPO_PUBLIC_SCREENSHOT_MODE === '1'
     ? // A require inside the condition, so the module is dropped with it (an import would not be).
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- a dev-only module dropped from release builds with its condition
       (require('./mode') as typeof import('./mode')).startScreenshotMode()
     : null;

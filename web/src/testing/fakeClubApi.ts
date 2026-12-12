@@ -22,6 +22,7 @@ import {
   canAddProperty,
   clubWithProperties,
   PROPERTY_PROBLEMS,
+  propertiesRenamedWithClub,
   propertyProblem,
   propertyProblemWords,
   PropertyCreateSchema,
@@ -53,6 +54,8 @@ import {
   type Zone,
   type Club,
   type Harvest,
+  harvestCreateSchemaAt,
+  harvestUpdateSchemaAt,
   type Invite,
   type MapPack,
   type Member,
@@ -132,6 +135,12 @@ function packFields(n: number, source: string, property = SAMPLE.properties[0]!)
     createdAt: `2026-11-${10 + n}T12:00:00.000Z`,
     updatedAt: `2026-11-${10 + n}T12:30:00.000Z`,
   };
+}
+
+/** The signed-in person as a plain member of the club (the first member is the test's account). */
+export function asMember(data: FakeClubData): FakeClubData {
+  data.members[0] = { ...data.members[0]!, role: 'member' };
+  return data;
 }
 
 export function sampleData(): FakeClubData {
@@ -362,7 +371,16 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       // The shared request rule, as the club service applies it (the web sends no line here).
       const { boundary: _line, ...fields } = ClubUpdateSchema.parse(patch);
       const club = clubOrThrow();
-      data.club = { ...club, ...fields, updatedAt: new Date().toISOString() };
+      const now = new Date().toISOString();
+      data.club = { ...club, ...fields, updatedAt: now };
+      // As the club service does: the properties still named after the club follow a rename.
+      if (fields.name !== undefined) {
+        const renames = propertiesRenamedWithClub(data.properties, club.name, fields.name);
+        data.properties = data.properties.map((p) => {
+          const renamed = renames.find((r) => r.id === p.id);
+          return renamed ? { ...p, name: renamed.name, updatedAt: now } : p;
+        });
+      }
       return clubView();
     },
     listProperties: async () => data.properties.filter((p) => p.active),
@@ -509,6 +527,31 @@ function instantClubClient(data: FakeClubData): ClubApiClient {
       data.zones = data.zones.filter((a) => a.id !== id);
     },
     listHarvests: async () => data.harvests,
+    // A member's app shares their harvest: once under its own id, checked by the shared rule.
+    async createHarvest(clubId, harvest) {
+      const { id, ...fields } = harvestCreateSchemaAt(new Date()).parse(harvest);
+      const saved = id === undefined ? undefined : data.harvests.find((h) => h.id === id);
+      if (saved) return saved;
+      const now = new Date().toISOString();
+      const created: Harvest = {
+        id: id ?? crypto.randomUUID(),
+        clubId,
+        userId: admin().userId,
+        ...fields,
+        createdAt: now,
+        updatedAt: now,
+      };
+      data.harvests = [...data.harvests, created];
+      return created;
+    },
+    async updateHarvest(_clubId, id, patch) {
+      const fields = harvestUpdateSchemaAt(new Date()).parse(patch);
+      const harvest = data.harvests.find((h) => h.id === id);
+      if (!harvest) throw new ClubApiRequestError('not_found', 404);
+      const updated = { ...harvest, ...fields, updatedAt: new Date().toISOString() };
+      data.harvests = data.harvests.map((h) => (h.id === id ? updated : h));
+      return updated;
+    },
     getEntitlement: async (clubId) => entitlementFor(clubId, data.subscription ?? undefined),
     getSubscription: async () => ({
       subscription: data.subscription ?? null,

@@ -1,6 +1,8 @@
 // The app's email-code sign-in: the expected code length comes from the challenge kind,
 // and a new code can be sent after RESEND_CODE_COOLDOWN_SECONDS.
 import {
+  LEGAL_DOCS,
+  sentenceText,
   type CodeChallenge,
   emailCodeRules,
   EMAIL_OTP_CODE_LENGTH,
@@ -165,4 +167,20 @@ it("syncs right after signing in on a phone with no club: the account's club is 
   await waitFor(async () =>
     expect((await loadClubs(db)).map((c) => [c.id, c.role])).toEqual([[CLUB_ID, 'admin']]),
   );
+});
+
+describe('the agreement under the email step (M5/M6)', () => {
+  it('names the Terms and Privacy Policy, each a 48 px link', async () => {
+    const { wrap } = await clubWrapper({
+      session: fakeSession(false),
+      api: fakeClubApi(),
+      secrets: memorySecureStorage(),
+    });
+    await render(wrap(<SignInScreen onDone={jest.fn()} />));
+    expect(screen.getByText(sentenceText(signInCopy.agreement))).toBeTruthy();
+    for (const doc of Object.values(LEGAL_DOCS)) {
+      const link = screen.getByRole('button', { name: doc.title });
+      expect(hitHeight(link)).toBeGreaterThanOrEqual(sizes.minTapTarget);
+    }
+  });
 });

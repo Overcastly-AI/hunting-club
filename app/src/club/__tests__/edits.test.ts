@@ -5,7 +5,6 @@ import {
   derivedMeshId,
   isDerivedMeshId,
   propertyLinePolygon,
-  type ClubApiClient,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { TEST_SQUARE } from '@huntclub/shared/testing';
@@ -301,7 +300,7 @@ describe('stands', () => {
     await sendQueuedEdits(db, api);
     const [waiting] = await loadOutbox(db, ['stand']);
     expect(waiting?.payload).toMatchObject({ create: false, fields: { lat: 40.002 } });
-    await sendQueuedEdits(db, api as ClubApiClient);
+    await sendQueuedEdits(db, api);
     expect(api.updateStand).toHaveBeenCalledWith(
       CLUB_ID,
       NEW_ID,
@@ -390,6 +389,7 @@ describe('stands', () => {
     expect(await sendQueuedEdits(db, api)).toEqual({
       failed: 1,
       mapChanged: 0,
+      harvests: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -443,6 +443,7 @@ describe('zones', () => {
     expect(await sendQueuedEdits(db, fakeClubApi({ admin: true, offline: true }))).toEqual({
       failed: 1,
       mapChanged: 0,
+      harvests: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -567,6 +568,7 @@ describe('zones', () => {
     expect(await sendQueuedEdits(db, fakeClubApi({ zones: [NORTH] }))).toEqual({
       failed: 0,
       mapChanged: 0,
+      harvests: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -694,6 +696,7 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, api, NOW + 5)).toEqual({
       failed: 0,
       mapChanged: 0,
+      harvests: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -717,6 +720,7 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, api, NOW + 6)).toEqual({
       failed: 0,
       mapChanged: 0,
+      harvests: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -743,6 +747,7 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, api, NOW)).toEqual({
       failed: 1,
       mapChanged: 0,
+      harvests: 0,
       refused: 0,
       renumbered: [],
       changed: [],
@@ -761,6 +766,7 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, api, NOW)).toMatchObject({
       failed: 1,
       mapChanged: 1,
+      harvests: 0,
       refused: 0,
     });
     expect(await isQueued(db, key)).toBe(true);
@@ -777,6 +783,7 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, member, NOW + 1)).toEqual({
       failed: 0,
       mapChanged: 0,
+      harvests: 0,
       refused: 1,
       renumbered: [],
       changed: [],
@@ -801,6 +808,7 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, member, NOW + 2)).toEqual({
       failed: 0,
       mapChanged: 0,
+      harvests: 0,
       refused: 2,
       renumbered: [],
       changed: [],
@@ -833,6 +841,7 @@ describe('edits the club API refuses', () => {
     expect(await sendQueuedEdits(db, api, NOW)).toEqual({
       failed: 0,
       mapChanged: 0,
+      harvests: 0,
       refused: 1,
       renumbered: [],
       changed: [],

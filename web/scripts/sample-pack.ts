@@ -5,6 +5,7 @@
 // cached for a year).
 //
 //   cd web && NODE_USE_ENV_PROXY=1 node ../scripts/run-ts.mjs scripts/sample-pack.ts
+import { promised } from '@huntclub/shared';
 import { SAMPLE_PACK_OWNER, samplePack } from '@huntclub/shared/sample';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -23,15 +24,16 @@ async function main() {
   let archive: Buffer | undefined;
   // Only the builder's two writes are needed: there is no pack row to update.
   const data = {
-    finishMapPack: async () => pack,
-    failMapPack: async () => pack,
+    finishMapPack: () => Promise.resolve(pack),
+    failMapPack: () => Promise.resolve(pack),
   } as unknown as Parameters<typeof buildMapPack>[1]['data'];
   await buildMapPack(samplePackBuild(BUILD_CLUB_ID), {
     data,
     fetchTile: politeTileFetcher({ fetch, userAgent: 'HuntClubMesh-sample-pack' }),
-    putObject: async (_key, body) => {
-      archive = body;
-    },
+    putObject: (_key, body) =>
+      promised(() => {
+        archive = body;
+      }),
   });
   if (!archive) throw new Error('The map-pack builder wrote no archive');
   const file = samplePackFile();

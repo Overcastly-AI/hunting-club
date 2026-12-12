@@ -45,58 +45,56 @@ export const PAGE_PATHS = {
   terms: LEGAL_PATHS.terms,
 } as const;
 
+/** A page's title: what the page is, then the site name ("Contact | Overcastly"). */
+export const siteTitle = (page: string) => `${page} | ${APP_NAME}`;
+
 export const ROUTES = [
   {
     path: PAGE_PATHS.home,
-    title: 'Hunt Club Mesh: hunting party map and chat, no cell service',
+    title: siteTitle('Hunting party map and chat, no cell service'),
     description: `A live map, chat and check-in for your hunting party over Meshtastic radios, with no cell service. Free for parties of up to ${FREE_PARTY_MAX_MEMBERS}; clubs subscribe.`,
   },
   {
     path: PAGE_PATHS.features,
-    title: 'Features: map, check-in, chat, safety | Hunt Club Mesh',
+    title: siteTitle('Features: map, check-in, chat, safety'),
     description:
       'A live offline map, check-in at a stand, a spot or on the move, radio chat, Ask for a Hand and overdue alerts. What is free and what clubs add.',
   },
   {
     path: PAGE_PATHS.clubs,
-    title: 'Hunting club app: stands, roster, board | Hunt Club Mesh',
+    title: siteTitle('Hunting club app: stands, roster, board'),
     description:
       'Run your hunting club or lease from one app: who is in which stand, who is overdue, the roster and a clubhouse board. Works with no cell service.',
   },
   {
     path: PAGE_PATHS.pricing,
-    title: 'Pricing: free app, one plan for clubs | Hunt Club Mesh',
+    title: siteTitle('Pricing: free app, one plan for clubs'),
     description: `The app is free for hunters and parties of up to ${FREE_PARTY_MAX_MEMBERS}. Clubs pay ${CLUB_PRICE_LINE}, with a ${trialDays}-day free trial.`,
   },
   {
     path: PAGE_PATHS.download,
-    title: 'Get Hunt Club Mesh for iPhone',
-    description:
-      'Hunt Club Mesh is being tested on iPhone before it goes into the App Store. See what you need: an iPhone and a Meshtastic radio with GPS.',
+    title: siteTitle('Get the iPhone app'),
+    description: `${APP_NAME} is being tested on iPhone before it goes into the App Store. See what you need: an iPhone and a Meshtastic radio with GPS.`,
   },
   {
     path: PAGE_PATHS.faq,
-    title: 'FAQ: cell service, radios and clubs | Hunt Club Mesh',
-    description:
-      'Plain answers about Hunt Club Mesh: cell service, which radio you need, what is free, what clubs pay for, your data and safety.',
+    title: siteTitle('FAQ: cell service, radios and clubs'),
+    description: `Plain answers about ${APP_NAME}: cell service, which radio you need, what is free, what clubs pay for, your data and safety.`,
   },
   {
     path: PAGE_PATHS.contact,
-    title: 'Contact | Hunt Club Mesh',
-    description:
-      'How to reach the Hunt Club Mesh team with questions about the app, Meshtastic radios, or club plans and billing.',
+    title: siteTitle('Contact'),
+    description: `How to reach the ${APP_NAME} team with questions about the app, Meshtastic radios, or club plans and billing.`,
   },
   {
     path: PAGE_PATHS.privacy,
-    title: `${LEGAL_DOCS.privacy.title} | Hunt Club Mesh`,
-    description:
-      'What Hunt Club Mesh does with your information: free hunters have no account, and your location is shared only while you are checked in.',
+    title: siteTitle(LEGAL_DOCS.privacy.title),
+    description: `What ${APP_NAME} does with your information: free hunters have no account, and your location is shared only while you are checked in.`,
   },
   {
     path: PAGE_PATHS.terms,
-    title: `${LEGAL_DOCS.terms.title} | Hunt Club Mesh`,
-    description:
-      'The terms for using Hunt Club Mesh: not an emergency service, free for hunting parties, and what a club subscription covers.',
+    title: siteTitle(LEGAL_DOCS.terms.title),
+    description: `The terms for using ${APP_NAME}: not an emergency service, free for hunting parties, and what a club subscription covers.`,
   },
 ] as const satisfies readonly SiteRoute[];
 
@@ -187,7 +185,7 @@ export const OG_IMAGE = { dir: 'og', width: 1200, height: 630 } as const;
 export const ogImagePath = (path: string) =>
   `/${OG_IMAGE.dir}/${path === '/' ? 'home' : path.slice(1).replace(/\//g, '-')}.png`;
 
-const SITE_NAME_SUFFIX = new RegExp(` [|·] ${APP_NAME}$`);
+const SITE_NAME_SUFFIX = new RegExp(` \\| ${APP_NAME}$`);
 /** The headline on a page's card: its title without the site name. */
 export const ogHeadline = (title: string) => title.replace(SITE_NAME_SUFFIX, '');
 
@@ -200,9 +198,8 @@ export const SITE_LOGO = { file: 'logo.png', size: 512 } as const;
  */
 export const NOT_FOUND_PAGE = {
   file: '404.html',
-  title: 'Page not found · Hunt Club Mesh',
-  description:
-    'This page does not exist. Go to the Hunt Club Mesh home page, or sign in to the club admin.',
+  title: siteTitle('Page not found'),
+  description: `This page does not exist. Go to the ${APP_NAME} home page, or sign in to the club admin.`,
 } as const;
 
 /**
@@ -261,9 +258,8 @@ export const outputFile = (path: string) =>
 export const JOIN_PAGE = {
   path: JOIN_PATH,
   file: outputFile(JOIN_PATH),
-  title: 'Your invite · Hunt Club Mesh',
+  title: siteTitle('Your invite'),
   /** Social previews never see the fragment: one generic card, never per club or party. */
   ogHeadline: `You're invited to hunt with ${APP_NAME}`,
-  description:
-    'Open your Hunt Club Mesh invite on your phone to join a hunting party or club. The app sets up your radio and works with no cell service.',
+  description: `Open your ${APP_NAME} invite on your phone to join a hunting party or club. The app sets up your radio and works with no cell service.`,
 } as const;

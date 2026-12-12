@@ -49,7 +49,6 @@ import {
   chooseMapStyle,
   mapStyleThumb,
   mapStyleIdOf,
-  mapTheme,
   type MapStyleEntry,
   CLUB_MAP_LAYER_CHOICES,
   FIND_YOUR_LAND,
@@ -131,7 +130,6 @@ import {
   PROPERTY_PICK,
 } from '@huntclub/shared';
 import { mapStylePicture } from '@huntclub/shared/clubLayers';
-import { Badge } from '@huntclub/ui/components/badge';
 import { Button } from '@huntclub/ui/components/button';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
 import {
@@ -143,7 +141,6 @@ import {
   EmptyTitle,
 } from '@huntclub/ui/components/empty';
 import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
-import { Separator } from '@huntclub/ui/components/separator';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@huntclub/ui/components/sheet';
 import { Switch } from '@huntclub/ui/components/switch';
 import { Segmented } from '@huntclub/ui/components/segmented';
@@ -158,7 +155,6 @@ import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import {
   ChevronLeft,
-  CircleCheck,
   Droplets,
   Info,
   Layers,
@@ -175,7 +171,6 @@ import {
   Search,
   Spline,
   Trees,
-  TriangleAlert,
   Users,
   Wind,
   type LucideIcon,
@@ -229,7 +224,6 @@ import {
   zoomView,
   type Insets,
   type Pinch,
-  type PlanGeometry,
   type Projection,
   type View,
 } from './plan';
@@ -618,6 +612,7 @@ export function ClubMap(props: {
   shown.current = projection?.view ?? null;
   useEffect(() => {
     if (pin && !view && shown.current) setView(shown.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- holds the map still only when drawing by tapping starts, not on each later move
   }, [pin]);
   // A property picked (on the map or in a list beside it): the map fits it at once.
   useEffect(() => {
@@ -645,6 +640,7 @@ export function ClubMap(props: {
     shown.current = fitView(fit.bounds, width, height, insets);
     setView(shown.current);
     markDone('fit', fit.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fits once per fit key; a resize or inset change must not refit the map
   }, [fit?.key]);
   const focused = useRef<string | null>(null);
   const focus = props.focus;
@@ -663,12 +659,14 @@ export function ClubMap(props: {
     if ((fit || focus.ifHidden) && open) return;
     const centred = { ...shown.current, lon: focus.at[0], lat: focus.at[1] };
     setView(panView(centred, 0, (focus.top + bottom) / 2 - height / 2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pans once per focus key (or when the sheet's top moves); a resize must not pan again
   }, [focus?.key, focus?.top]);
   // The view a fit or focus asks for is drawn: it moves in an effect after the render that asked.
   const settled = (!fit || done.fit === fit.key) && (!focus || done.focus === focus.key);
   const frame = (): DOMRect | undefined => box.current?.getBoundingClientRect();
-  // The map's theme: the chosen style's own (Night Scout, Red light), else the page's.
-  const pageTheme = useColorTheme();
+  // The map's theme: the chosen style's own (Night Scout, Red light), else the page's. Its page
+  // theme hook stays subscribed, so a page theme change still renders the map again.
+  useColorTheme();
   const drawing = useMapDrawing(choices);
   const { theme } = drawing;
   // The surfaces floating over it (the stack, the pill and its card, Layers, a legend, and what
@@ -771,6 +769,7 @@ export function ClubMap(props: {
         // The club's own marks in the map style's theme (Night Scout, Red light), as the app's.
         theme,
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by content (readableKey, clubKey) so new arrays with the same places keep the same ground
     [props.layers, readableKey, theme, props.backdrop, tilted, clubKey, zoneOpacity],
   );
   // A light map (Hunt Topo's paper by day) needs the property line's stronger stroke.
@@ -996,7 +995,9 @@ export function ClubMap(props: {
               'absolute inset-0 block',
               (interactive || props.onMapClick) &&
                 !tilted &&
-                'cursor-crosshair touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                // Its focus ring is drawn over everything on the ground (the picture and the
+                // marks would cover an outline): 2 px inset, keyboard focus only.
+                "cursor-crosshair touch-none outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:shadow-[inset_0_0_0_2px_var(--color-ring)]",
               interactive && !tilted && 'cursor-grab active:cursor-grabbing',
             )}
             // A map with targets on it (stands, zone names) is a group of them, not a picture.
@@ -2148,7 +2149,9 @@ function ClubMarkers(props: {
           transform={`translate(${(cx - x).toFixed(1)} ${(cy - y).toFixed(1)})`}
           className={mapTarget}
           role="button"
-          tabIndex={0}
+          // Out of the Tab order, as stands are (ClubMarkers): a name may sit far off the map;
+          // the keyboard reaches each place through the Stands and zones list beside it.
+          tabIndex={-1}
           aria-label={select.spoken}
           {...(select.pressed === undefined ? {} : { 'aria-pressed': select.pressed })}
           onClick={select.open}
@@ -2330,6 +2333,7 @@ function GroundMarker(props: {
       pinned.remove();
       marker.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- adds the marker once per map; the next effect moves it, so a move never re-adds it
   }, [props.map, element]);
   useEffect(() => marker.current?.moveTo([lon, lat]), [lon, lat]);
   return createPortal(
@@ -2377,6 +2381,7 @@ function useCreditFit(
   const [measured, setMeasured] = useState<({ key: string } & ReturnType<typeof fitFor>) | null>(
     null,
   );
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose (the probe can mount late); the key check ends the loop
   useLayoutEffect(() => {
     const probe = measureRef.current;
     if (measured?.key === key || !probe || typeof probe.getComputedTextLength !== 'function')
@@ -2761,7 +2766,7 @@ function FloatBeside(props: {
     element.style.setProperty('--picker-top', `${top}px`);
     element.style.setProperty('--picker-width', `${wide}px`);
     element.style.setProperty('--picker-room', `${Math.max(HIT, room)}px`);
-  }, [left, y, room, wide, count]);
+  }, [left, y, room, wide, count, inset]);
   useEffect(() => panel.current?.querySelector('button')?.focus(), []);
   return (
     <div
@@ -2957,7 +2962,9 @@ function Stand(props: {
       {...(button
         ? {
             role: 'button',
-            tabIndex: 0,
+            // Out of the Tab order (UI Director, 2026-12-11: stops far off the map lost the
+            // cursor); the Stands and zones list reaches each stand by keyboard.
+            tabIndex: -1,
             'aria-label': standSpoken(stand),
             'aria-haspopup': 'dialog' as const,
             ...handlers,

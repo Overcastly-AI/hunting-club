@@ -1,8 +1,18 @@
-import { APP_LINK_PATHS, APPLE_TEAM_ID, WEB_DOMAINS } from '@huntclub/shared/app';
+import {
+  APP_ID,
+  APP_LINK_PATHS,
+  APP_NAME,
+  APPLE_TEAM_ID,
+  JOIN_PATH,
+  URL_SCHEME,
+  WEB_DOMAINS,
+} from '@huntclub/shared/app';
+import { SECURE_KEYS } from '@huntclub/shared';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { DATABASE_NAME } from '../db';
 import { BLUETOOTH_PERMISSION_COPY_BY_OS } from '../permissions/bluetooth';
 import { CAMERA_PERMISSION_COPY } from '../permissions/camera';
 import { LOCATION_PERMISSION_COPY } from '../permissions/location';
@@ -42,7 +52,7 @@ function inPlainNode(expr: string): unknown {
  */
 describe('app.config.ts in plain Node', () => {
   it('loads and names the app', () => {
-    expect(inPlainNode('m.default.name')).toEqual(expect.any(String));
+    expect(inPlainNode('m.default.name')).toBe(APP_NAME);
   }, 60_000);
 
   it('claims the join links on both platforms, on every web domain (owner bug 2026-12-05)', () => {
@@ -75,6 +85,10 @@ describe('app.config.ts in plain Node', () => {
       )[1];
 
     expect(out.location).toBe(PERMISSION_REASONS.location);
+    // M2(c): said before the first location prompt, on iOS and Android alike.
+    expect(PERMISSION_REASONS.location).toContain(
+      'Your club admin chooses whether checked-in members share an exact spot or only their zone.',
+    );
     expect(options('react-native-ble-manager').bluetoothAlwaysPermission).toBe(
       PERMISSION_REASONS.bluetooth,
     );
@@ -94,8 +108,94 @@ describe('app.config.ts in plain Node', () => {
     ).toEqual({ [PRECISE_LOCATION_PURPOSE_KEY]: PERMISSION_FIXES.precise.purpose });
   }, 60_000);
 
+  it('declares the iOS privacy manifest: no tracking, true API reasons, the label data types', () => {
+    const manifest = inPlainNode('m.default.ios.privacyManifests') as {
+      NSPrivacyTracking: boolean;
+      NSPrivacyAccessedAPITypes: {
+        NSPrivacyAccessedAPIType: string;
+        NSPrivacyAccessedAPITypeReasons: string[];
+      }[];
+      NSPrivacyCollectedDataTypes: {
+        NSPrivacyCollectedDataType: string;
+        NSPrivacyCollectedDataTypeLinked: boolean;
+        NSPrivacyCollectedDataTypeTracking: boolean;
+      }[];
+    };
+    expect(manifest.NSPrivacyTracking).toBe(false);
+    expect(
+      Object.fromEntries(
+        manifest.NSPrivacyAccessedAPITypes.map((t) => [
+          t.NSPrivacyAccessedAPIType.replace('NSPrivacyAccessedAPICategory', ''),
+          t.NSPrivacyAccessedAPITypeReasons,
+        ]),
+      ),
+    ).toEqual({
+      UserDefaults: ['CA92.1'],
+      FileTimestamp: ['C617.1'],
+      SystemBootTime: ['35F9.1'],
+      DiskSpace: ['E174.1'],
+    });
+    // docs/APP_PRIVACY_LABEL.md: everything linked to the account but crash data; none tracks.
+    expect(
+      Object.fromEntries(
+        manifest.NSPrivacyCollectedDataTypes.map((t) => [
+          t.NSPrivacyCollectedDataType.replace('NSPrivacyCollectedDataType', ''),
+          t.NSPrivacyCollectedDataTypeLinked,
+        ]),
+      ),
+    ).toEqual({
+      EmailAddress: true,
+      Name: true,
+      UserID: true,
+      PreciseLocation: true,
+      OtherUserContent: true,
+      PurchaseHistory: true,
+      CrashData: false,
+    });
+    expect(
+      manifest.NSPrivacyCollectedDataTypes.every((t) => !t.NSPrivacyCollectedDataTypeTracking),
+    ).toBe(true);
+  }, 60_000);
+
   it("keeps eas.json's Apple Team ID equal to the shared one the AASA file names", () => {
     const eas = JSON.parse(readFileSync(resolve(__dirname, '../../eas.json'), 'utf8'));
     expect(eas.submit.production.ios.appleTeamId).toBe(APPLE_TEAM_ID);
+  });
+});
+
+// The rename to Overcastly (owner decision 2026-12-11) changes only what people see. An installed
+// app upgrades in place only if these stay as they were: the same app on both stores, its deep
+// links, its database file and its keychain and keystore entries (sessions, party and club keys).
+// Pinned values on purpose: a change here strands every installed phone.
+describe('upgrade safety: identifiers and stored-data keys unchanged by the rename', () => {
+  it('keeps the bundle ID, package, URL scheme, EAS slug and Apple team', () => {
+    expect([APP_ID, URL_SCHEME, APPLE_TEAM_ID]).toEqual([
+      'com.overcastly.huntclub',
+      'huntclub',
+      'VTSPGBF47F',
+    ]);
+    expect(
+      inPlainNode(
+        '[m.default.slug, m.default.scheme, m.default.ios.bundleIdentifier, m.default.android.package]',
+      ),
+    ).toEqual(['hunt-club-mesh', 'huntclub', 'com.overcastly.huntclub', 'com.overcastly.huntclub']);
+  });
+
+  it('keeps the join links and web domain', () => {
+    expect(JOIN_PATH).toBe('/join');
+    expect(WEB_DOMAINS).toEqual({ dev: 'huntclub-dev.jaycobjones.com' });
+  });
+
+  it('keeps the database file and every keychain and keystore key', () => {
+    expect(DATABASE_NAME).toBe('huntclub.db');
+    expect(SECURE_KEYS).toEqual({
+      partyJoinLink: 'party.joinLink',
+      clubAuthTokens: 'club.authTokens',
+      clubJoinLinks: 'club.joinLinks',
+      legacyClubJoinLink: 'club.joinLink',
+      clubAdminKeys: 'club.adminKeys',
+      webClubRefreshToken: 'huntclub.club.refreshToken',
+    });
+    expect(PRECISE_LOCATION_PURPOSE_KEY).toBe('PinYourSpot');
   });
 });

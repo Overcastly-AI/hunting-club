@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { SIGNATURE_BYTES, signatureProblem } from '@huntclub/pmtiles/format';
+import { promised } from '@huntclub/shared';
 
 import { ensureRoomFor } from '../storage/diskSpace';
 import {
@@ -89,10 +90,11 @@ export const appMapPackFiles: MapPackFiles = {
     }
   },
   exists: (packId) => clubMapPackFile(packId).exists,
-  async remove(packId) {
-    const file = clubMapPackFile(packId);
-    if (file.exists) file.delete();
-  },
+  remove: (packId) =>
+    promised(() => {
+      const file = clubMapPackFile(packId);
+      if (file.exists) file.delete();
+    }),
   async tidy(keep) {
     const dir = folder();
     if (!dir.exists) return;

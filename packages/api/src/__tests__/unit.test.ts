@@ -1,6 +1,7 @@
 import {
   API_PATHS,
   apiPath,
+  checkoutSubmitMessage,
   CLUB_API_ERRORS,
   DATE_PROBLEMS,
   DAY_MS,
@@ -11,6 +12,7 @@ import {
   memberAddSchemaAt,
   ONE_OUTLINE,
   PropertyUpdateSchema,
+  legalUrl,
   TEXT_PROBLEMS,
 } from '@huntclub/shared';
 import { NOT_ONE_LINE_NAMES, NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
@@ -18,7 +20,13 @@ import type Stripe from 'stripe';
 import { CLUB_STANDARD_PLAN_ID, type ClubData, validate } from '@huntclub/club-data';
 import { createClubApi } from '../clubApi';
 import { urlEvent } from '../testing/requests';
-import { planForPrice, STRIPE_METADATA, subscriptionState } from '../billing';
+import {
+  createCheckout,
+  planForPrice,
+  STRIPE_METADATA,
+  type StripeApi,
+  subscriptionState,
+} from '../billing';
 import { ERROR_STATUS } from '../errors';
 import { geocodeAddress, type GeocodeFetch } from '../geocode';
 import { matchRoute, PARAM_SCHEMAS, type Route, routesFor, runRoute } from '../router';
@@ -190,6 +198,47 @@ describe('subscriptionState', () => {
   it('ignores subscriptions without our club metadata', () => {
     expect(state({ metadata: {} })).toBe('not_ours');
   });
+});
+
+describe('createCheckout (M4: renewal disclosure and Terms consent before payment)', () => {
+  it.each([
+    ['year', true],
+    ['month', false],
+  ] as const)(
+    'a %s plan, trial %s: requires the Terms and says renewal and refunds',
+    async (interval, trial) => {
+      const createCheckoutSession = jest.fn(async () => ({
+        url: 'https://checkout.stripe.test/s',
+      }));
+      const api = { createCheckoutSession } as unknown as StripeApi;
+      await createCheckout(api, {
+        clubId: 'club-1',
+        planId: CLUB_STANDARD_PLAN_ID,
+        priceId: TEST_STRIPE_PRICES.club_standard[interval],
+        config: {
+          prices: TEST_STRIPE_PRICES,
+          successUrl: 's',
+          cancelUrl: 'c',
+          portalReturnUrl: 'p',
+        },
+        trial,
+        interval,
+      });
+      expect(createCheckoutSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          consent_collection: { terms_of_service: 'required' },
+          custom_text: {
+            submit: { message: checkoutSubmitMessage(interval, trial) },
+            terms_of_service_acceptance: {
+              message: `I agree to the [Terms](${legalUrl('terms')}) and [Privacy Policy](${legalUrl('privacy')}).`,
+            },
+          },
+        }),
+      );
+      // Stripe's limit for custom text.
+      expect(checkoutSubmitMessage(interval, trial).length).toBeLessThanOrEqual(1200);
+    },
+  );
 });
 
 describe('planForPrice', () => {

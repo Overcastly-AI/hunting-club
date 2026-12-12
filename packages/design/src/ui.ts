@@ -3,6 +3,7 @@
 // and the app's theme object (uiThemes) are both built from here, and a parity test in the app
 // holds the two equal. No React Native or DOM code.
 import { COMPACT_MEDIA, DESKTOP_MEDIA, kebab, PHONE_MEDIA, rem, SHORT_MEDIA } from './css';
+import { LOGO_ATTR, LOGO_LOCKUP } from './logo';
 import { breakpoints, sizes } from './sizes';
 import {
   THEME_ATTRIBUTE,
@@ -181,8 +182,11 @@ export const uiTextScale = {
   sheetTitle: style(17, 24, semibold, -0.01),
   /** A card, section or plan title. */
   title: style(16, 24, semibold, -0.01),
-  /** The app's name beside the logo (sign-in, the site header). */
-  brand: style(15, 20, semibold, -0.01),
+  /**
+   * The wordmark beside the logo (sign-in, the site and admin headers): its size and line. The
+   * lockup sets the wordmark's own weight and width (LOGO_LOCKUP, Design's brand spec).
+   */
+  brand: style(20, 24, semibold, -0.01),
   /** A readout cell's value. */
   stat: style(20, 28, semibold, -0.01, true),
   /** A plan's price figure on the site (redesign spec 6.7; add `tabular-nums`). */
@@ -654,5 +658,40 @@ export function uiStylesCss(): string {
     '  }',
     '}',
     '',
+    ...logoLockupCss(),
+    '',
   ].join('\n');
+}
+
+/**
+ * The header lockup (logo.ts LOGO_LOCKUP): the bare mark at 1.4x the wordmark's cap height, 0.35x
+ * its own height from the word, and the word in live Archivo 800 at 82% width, at the brand size.
+ */
+function logoLockupCss(): string[] {
+  const lockup = `[${LOGO_ATTR}='lockup']`;
+  const mark = `[${LOGO_ATTR}='mark']`;
+  return [
+    '@layer components {',
+    `  ${lockup} {`,
+    '    display: inline-flex;',
+    '    align-items: center;',
+    `    gap: ${LOGO_LOCKUP.gap};`,
+    '    font-size: var(--text-brand);',
+    '    line-height: var(--text-brand--line-height);',
+    '    letter-spacing: var(--text-brand--letter-spacing);',
+    `    font-weight: ${LOGO_LOCKUP.weight};`,
+    `    font-stretch: ${LOGO_LOCKUP.stretch};`,
+    '    color: var(--foreground);',
+    '  }',
+    `  ${mark} {`,
+    '    display: inline-flex;',
+    '    flex-shrink: 0;',
+    `    height: ${LOGO_LOCKUP.markHeight};`,
+    '  }',
+    `  ${mark} > svg {`,
+    '    height: 100%;',
+    '    width: auto;',
+    '  }',
+    '}',
+  ];
 }

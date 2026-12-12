@@ -365,7 +365,7 @@ describe('the map styles', () => {
       });
       expect(CONTOURS.wideZoom).toBe(12);
       // Index lines draw at every zoom out to the archive's first tiles: no minzoom of their own.
-      expect(layer(hybrid, CONTOUR_LAYERS.index)!.minzoom).toBeUndefined();
+      expect(layer(hybrid, CONTOUR_LAYERS.index).minzoom).toBeUndefined();
       expect(layer(hybrid, CONTOUR_LAYERS.minorClose)).toMatchObject({
         minzoom: 15,
         filter: ['all', ft(20), ['!', ft(100)]],

@@ -1,11 +1,20 @@
 /**
- * What the club outbox (outbox.ts) holds: a renamed hunter's name (nameSync.ts), and an admin's
+ * What the club outbox (outbox.ts) holds: a renamed hunter's name (nameSync.ts), an admin's
  * edits (edits.ts): properties, stands and zones (`propertyLine` is the club's one line queued
  * by an app from before properties, still sent if it waits), and the club's own details (`club`:
- * its name, radio region and overdue grace, from Edit club). Kept apart from outbox.ts so the
- * database migrations read the list without loading the club code.
+ * its name, radio region and overdue grace, from Edit club), and a member's harvest shared with
+ * the club (`harvest`: harvest/clubUpload.ts), for the web's Harvests page. Kept apart from
+ * outbox.ts so the database migrations read the list without loading the club code.
  */
-export const OUTBOX_KINDS = ['name', 'propertyLine', 'stand', 'zone', 'property', 'club'] as const;
+export const OUTBOX_KINDS = [
+  'name',
+  'propertyLine',
+  'stand',
+  'zone',
+  'property',
+  'club',
+  'harvest',
+] as const;
 export type OutboxKind = (typeof OUTBOX_KINDS)[number];
 
 /**

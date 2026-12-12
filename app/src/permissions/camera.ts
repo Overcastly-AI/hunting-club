@@ -1,3 +1,4 @@
+import { APP_NAME } from '@huntclub/shared/app';
 import { Camera } from 'expo-camera';
 
 import { askPermission, type PermissionCopy } from './askPermission';
@@ -8,7 +9,7 @@ export const CAMERA_PERMISSION_COPY: PermissionCopy = {
   askTitle: 'Scan a QR code?',
   askBody: PERMISSION_REASONS.camera,
   deniedTitle: 'Camera is off',
-  deniedBody: 'To scan a code, allow the camera for Hunt Club in your phone’s Settings.',
+  deniedBody: `To scan a code, allow the camera for ${APP_NAME} in your phone’s Settings.`,
 };
 
 export function ensureCameraPermission(): Promise<boolean> {

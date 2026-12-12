@@ -94,7 +94,7 @@ export async function runSmoke(
 ): Promise<SmokeResult[]> {
   const site = `https://${config.domainName}`;
   const results: SmokeResult[] = [];
-  const check = async (name: string, run: () => Promise<string>) => {
+  const check = async (name: string, run: () => string | Promise<string>) => {
     try {
       results.push({ name, ok: true, detail: await run() });
     } catch (error) {
@@ -137,7 +137,7 @@ export async function runSmoke(
     },
   );
   let icon = '';
-  await check('page head has a title, description, theme color and icon', async () => {
+  await check('page head has a title, description, theme color and icon', () => {
     expect(/<title>[^<]+<\/title>/.test(home), 'no title');
     expect(Boolean(metaContent(home, 'description')), 'no meta description');
     const theme = metaContent(home, 'theme-color');

@@ -3,6 +3,7 @@ import {
   checkProperty,
   checkStand,
   checkZone,
+  closedForDone,
   isStandNameProblem,
   newStand,
   saveError,
@@ -129,7 +130,12 @@ export function useEditorActions({
     if (drop.kind === 'move') void saveMove(drop.move, false);
   };
 
-  const saveEdit = (current: Edit) => {
+  const saveEdit = (shown: Edit) => {
+    // Done closes a shape of three or more corners itself (closedForDone), as on the web.
+    const current: Edit =
+      shown.kind === 'stand' ? shown : { ...shown, draw: closedForDone(shown.draw) };
+    if (current.kind !== 'stand' && shown.kind !== 'stand' && current.draw !== shown.draw)
+      dispatch({ type: 'draw', step: { type: 'close' } });
     if (current.kind === 'property') {
       // The shared property rules (its name, acres, line, the club's other properties and its
       // zones), as the club API checks them.

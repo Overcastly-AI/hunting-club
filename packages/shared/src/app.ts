@@ -1,8 +1,15 @@
 // App identity shared by the Expo app config, the web admin page and infra
 // (universal-link files). The single source: never retype these elsewhere.
 
-/** The product name, as people see it (app name, page titles, sign-in). */
-export const APP_NAME = 'Hunt Club Mesh';
+/** The product name, as people see it (app name, page titles, sign-in, site, store). */
+export const APP_NAME = 'Overcastly';
+
+/**
+ * The name the product had until 2026-12-11 (owner decision: renamed to APP_NAME). Never shown:
+ * job X01 (docs/JOBS.md) checks no screen, page, title or meta carries it. Identifiers that
+ * stored data and installs depend on (APP_ID, URL_SCHEME, storage keys) keep their old values.
+ */
+export const FORMER_APP_NAME = 'Hunt Club Mesh';
 
 /**
  * One line about the product, wherever it is described: the club admin's meta description
@@ -52,7 +59,7 @@ export const ADMIN_PATH = '/app/';
 export const ADMIN_PAGES = {
   club: 'My club',
   settings: 'Club settings',
-  roster: 'Roster',
+  roster: 'Members',
   stands: 'Stands and zones',
   harvests: 'Harvests',
   maps: 'Map packs',
@@ -80,6 +87,16 @@ export const BUILD_VERSION_URL = `${ADMIN_PATH}${BUILD_VERSION_FILE}`;
 
 /** Privacy and Terms pages (copy in ./legal), linked from the web sign-in footer. */
 export const LEGAL_PATHS = { privacy: '/privacy', terms: '/terms' } as const;
+
+/**
+ * Where the Privacy Policy and Terms are published (owner decision, 2026-12-12: the dev domain
+ * stays live and linked until the owner approves overcastly.com). The one config value for their
+ * absolute links (Stripe Checkout's agreement line); change it here to move them.
+ */
+export const LEGAL_ORIGIN = `https://${WEB_DOMAINS.dev}`;
+
+/** A legal document's absolute address: `https://<LEGAL_ORIGIN>/terms`. */
+export const legalUrl = (doc: keyof typeof LEGAL_PATHS) => `${LEGAL_ORIGIN}${LEGAL_PATHS[doc]}`;
 
 /**
  * The public site's page for getting the phone app (on the same domain as the admin), linked
@@ -113,5 +130,17 @@ export const CHECKOUT_RETURN_PATHS = {
  */
 export const WEB_PAGE_PATHS = Object.values(CHECKOUT_RETURN_PATHS);
 
-/** Support email (owner decision, 2026-12-12): the site's Contact and Download pages and footer. */
+/**
+ * Support email (owner decision, 2026-12-12): the site's Contact and Download pages and footer,
+ * and the contact in the Privacy Policy and Terms.
+ */
 export const SUPPORT_EMAIL = 'hello@overcastly.com';
+
+/**
+ * Who runs the app and site (compliance correction, 2026-12-12 01:39 UTC): the "we" of the
+ * Privacy Policy and Terms.
+ */
+export const OPERATOR = 'Jaycob Jones, Pell City, Alabama';
+
+/** The operator line at the top of both legal documents, word for word (01:39 UTC correction). */
+export const OPERATOR_LINE = `${APP_NAME} is operated by ${OPERATOR} (contact: ${SUPPORT_EMAIL}).`;

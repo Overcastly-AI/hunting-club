@@ -9,7 +9,10 @@ import type { ThinEvent } from './stripeWebhook';
 import {
   BILLING_INTERVALS,
   type BillingInterval,
+  CHECKOUT_AGREEMENT,
+  checkoutSubmitMessage,
   CLUB_PRICING,
+  sentenceMarkdown,
   SubscriptionStatusSchema,
   type StripeEventApply,
   type StripePrices,
@@ -55,11 +58,11 @@ const SUBSCRIPTION_EVENTS: Record<
 > = {
   'v1.checkout.session.completed': async (api, id) =>
     idOf((await api.retrieveCheckoutSession(id)).subscription),
-  'v1.customer.subscription.created': async (_api, id) => id,
-  'v1.customer.subscription.updated': async (_api, id) => id,
-  'v1.customer.subscription.deleted': async (_api, id) => id,
-  'v1.customer.subscription.paused': async (_api, id) => id,
-  'v1.customer.subscription.resumed': async (_api, id) => id,
+  'v1.customer.subscription.created': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.updated': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.deleted': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.paused': (_api, id) => Promise.resolve(id),
+  'v1.customer.subscription.resumed': (_api, id) => Promise.resolve(id),
   'v1.invoice.paid': async (api, id) =>
     idOf((await api.retrieveInvoice(id)).parent?.subscription_details?.subscription),
   'v1.invoice.payment_failed': async (api, id) =>
@@ -157,7 +160,10 @@ export async function createBillingPortal(
 /**
  * Hosted Checkout for a club's subscription, on either interval; the club id rides along as
  * metadata. It starts with the free trial (CLUB_PRICING.trialDays) only when `trial` says so:
- * the club API's claim (club-data claimTrial), once per club and per creating account.
+ * the club API's claim (club-data claimTrial), once per club and per creating account. Before
+ * payment Stripe shows the renewal and refund line above its button and requires the Terms
+ * checkbox (M4; Stripe shows the checkbox once the Terms URL is set in the Dashboard's public
+ * details).
  */
 export async function createCheckout(
   api: StripeApi,
@@ -170,6 +176,8 @@ export async function createCheckout(
     customerId?: string;
     /** Whether this Checkout starts with the free trial (claimed for it). */
     trial: boolean;
+    /** The billing interval of `priceId`: the renewal line names its price and cycle. */
+    interval: BillingInterval;
   },
 ): Promise<string> {
   const metadata = {
@@ -188,6 +196,11 @@ export async function createCheckout(
     },
     success_url: input.config.successUrl,
     cancel_url: input.config.cancelUrl,
+    consent_collection: { terms_of_service: 'required' },
+    custom_text: {
+      submit: { message: checkoutSubmitMessage(input.interval, input.trial) },
+      terms_of_service_acceptance: { message: sentenceMarkdown(CHECKOUT_AGREEMENT) },
+    },
   });
   if (!session.url) throw new Error('Stripe returned a Checkout Session without a url');
   return session.url;

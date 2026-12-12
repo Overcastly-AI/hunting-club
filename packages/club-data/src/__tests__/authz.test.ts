@@ -98,7 +98,7 @@ describe('club-wide policies', () => {
   });
 
   for (const [policy, allowed] of Object.entries(EXPECTED)) {
-    for (const caller of Object.keys(CALLERS) as Caller[]) {
+    for (const caller of Object.keys(CALLERS)) {
       const expected = allowed.includes(caller);
       it(`${policy}: ${caller} ${expected ? 'may' : 'may not'}`, () => {
         expect(can(CALLERS[caller]!, policy as keyof typeof EXPECTED)).toBe(expected);

@@ -217,8 +217,10 @@ export type AppMessage =
   | HelpEnded
   | ZonePresence;
 
+/** The keys of each member of a union, together. */
+type KeysOfEach<T> = T extends unknown ? keyof T : never;
 /** Every property any app message can carry (except `type`). */
-type FieldName = Exclude<{ [M in AppMessage as string]: keyof M }[string] & string, 'type'>;
+type FieldName = Exclude<KeysOfEach<AppMessage>, 'type'>;
 
 // ---- Field table ----
 

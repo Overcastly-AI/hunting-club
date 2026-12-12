@@ -43,3 +43,26 @@
     }
   }
 }
+
+@layer components {
+  [data-logo='lockup'] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.336em;
+    font-size: var(--text-brand);
+    line-height: var(--text-brand--line-height);
+    letter-spacing: var(--text-brand--letter-spacing);
+    font-weight: 800;
+    font-stretch: 82%;
+    color: var(--foreground);
+  }
+  [data-logo='mark'] {
+    display: inline-flex;
+    flex-shrink: 0;
+    height: 0.96em;
+  }
+  [data-logo='mark'] > svg {
+    height: 100%;
+    width: auto;
+  }
+}

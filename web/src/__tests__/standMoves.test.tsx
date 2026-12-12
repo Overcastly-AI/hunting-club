@@ -4,7 +4,7 @@
 import { DELETE_CONFIRM, PUT_AT_CROSS, STAND_HOLD_MS, STAND_MOVE } from '@huntclub/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderSignedIn } from '../testing/app';
-import { sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import {
   crossAt,
   expectAt,
@@ -12,10 +12,10 @@ import {
   onMap,
   tap,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 
-usePointerEvents();
+stubPointerEvents();
 
 const OAK = 'Big Oak Ladder';
 
@@ -45,7 +45,9 @@ function hold(el = marker()): [number, number] {
   const [x, y] = translateOf(el);
   vi.useFakeTimers();
   fireEvent.pointerDown(el, finger(x, y));
-  act(() => vi.advanceTimersByTime(STAND_HOLD_MS));
+  act(() => {
+    vi.advanceTimersByTime(STAND_HOLD_MS);
+  });
   vi.useRealTimers();
   return [x, y];
 }
@@ -93,7 +95,9 @@ describe('hold a stand to move it (admins)', () => {
     vi.useFakeTimers();
     fireEvent.pointerDown(marker(), finger(x, y));
     fireEvent.pointerMove(marker(), finger(x + 20, y)); // moved before the hold
-    act(() => vi.advanceTimersByTime(STAND_HOLD_MS));
+    act(() => {
+      vi.advanceTimersByTime(STAND_HOLD_MS);
+    });
     vi.useRealTimers();
     expect(marker().hasAttribute('data-lifted')).toBe(false);
     fireEvent.pointerUp(marker(), finger(x + 20, y));
@@ -113,7 +117,9 @@ describe('hold a stand to move it (admins)', () => {
       pointerId: 6,
       pointerType: 'touch',
     });
-    act(() => vi.advanceTimersByTime(STAND_HOLD_MS));
+    act(() => {
+      vi.advanceTimersByTime(STAND_HOLD_MS);
+    });
     vi.useRealTimers();
     expect(marker().hasAttribute('data-lifted')).toBe(false);
   });
@@ -203,7 +209,7 @@ describe('members', () => {
   it('get nothing new: a hold picks nothing up and a right-click opens no menu', async () => {
     const data = sampleData();
     // The signed-in person is a member; the club's admin is someone else.
-    data.members[0] = { ...data.members[0]!, role: 'member' };
+    asMember(data);
     data.members[1] = { ...data.members[1]!, role: 'admin' };
     const { spy } = await myClub(data);
     const [x, y] = hold();

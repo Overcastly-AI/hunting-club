@@ -13,6 +13,7 @@ import {
 } from '@huntclub/design';
 import {
   formatAcres,
+  ADMIN_PAGES,
   CLUB_NAME_MAX,
   clockReadout,
   ClubCreateRequestSchema,
@@ -124,7 +125,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import type { ClubApi } from '../api/types';
 import { ConditionsStrip, Spoken } from '../components/ConditionsStrip';
-import { Loadable } from '../components/Loadable';
+import { Loadable, StaleNotice } from '../components/Loadable';
 import { Page, usePageHeadingFocus } from '../components/Page';
 import { isLoading, isOffline, useAsync } from '../components/useAsync';
 import { useElementSize } from '../components/useElementSize';
@@ -132,8 +133,6 @@ import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
 import { BusyButton } from '../components/BusyButton';
-import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
-import { ChoiceGroup } from '../components/ChoiceGroup';
 import { formActions, formColumn, formError, formNote } from '../components/formText';
 import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField';
 import { ZoneFixNote } from '../components/ZoneFixNote';
@@ -172,30 +171,35 @@ import { needsYourName, YourNamePrompt } from './YourName';
 
 /** Your club, or a form to start one. Payment is on the Billing page. */
 export function MyClub(props: { api: ClubApi }) {
-  const state = useAsync(() => props.api.getClub(), [props.api], { cache: 'club' });
+  // A failed reload keeps the club last loaded on the map, saying why (a 500 never wipes it).
+  const state = useAsync(() => props.api.getClub(), [props.api], {
+    cache: 'club',
+    keepLastOn: () => true,
+    what: 'your club',
+  });
   const [created, setCreated] = useState(false);
-  // The club switcher's Create another club: the create form over the club already run here.
-  const [another, setAnother] = useState(false);
+  const [another, setAnother] = useAnotherClub();
   const reloadShell = useReloadShell();
-  useEffect(() => {
-    const take = () => {
-      if (peekEditIntent()?.kind !== 'newClub') return;
-      takeEditIntent();
-      setAnother(true);
-    };
-    take();
-    return onEditIntent(take);
-  }, []);
 
+  // Nothing loaded yet and the load failed: the map, its basemap and search still work, with
+  // what went wrong over it and Try again (UI Director, 2026-12-11).
+  if (state.status === 'error')
+    return <ClubMapOnly api={props.api} problem={state.message} onRetry={state.reload} />;
+  const problem = state.status === 'ready' && state.stale ? state : null;
   return (
-    <Loadable state={state} padded skeleton="club">
+    <Loadable state={state} padded skeleton="club" staleNotice={false}>
       {(club) =>
         club && !another ? (
-          <ClubView api={props.api} club={club} created={created} />
+          <ClubView
+            api={props.api}
+            club={club}
+            created={created}
+            problem={problem && <MapProblem state={problem} />}
+          />
         ) : (
           <div className={PAGE_COLUMN}>
             <Page
-              title={club ? CLUB_SETTINGS.createAnother : 'My club'}
+              title={club ? CLUB_SETTINGS.createAnother : MY_CLUB_TITLE}
               description="Start a club to share stands, zones and the club radio with your members."
             >
               <CreateClub
@@ -213,6 +217,75 @@ export function MyClub(props: { api: ClubApi }) {
         )
       }
     </Loadable>
+  );
+}
+
+/** The club switcher's Create another club: the create form over the club already run here. */
+function useAnotherClub() {
+  const [another, setAnother] = useState(false);
+  useEffect(() => {
+    const take = () => {
+      if (peekEditIntent()?.kind !== 'newClub') return;
+      takeEditIntent();
+      setAnother(true);
+    };
+    take();
+    return onEditIntent(take);
+  }, []);
+  return [another, setAnother] as const;
+}
+
+/** The page's name (its nav item and heading before there is a club). */
+const MY_CLUB_TITLE = ADMIN_PAGES.club;
+
+/** Where a load problem sits over the map: across its top, under the pill, clear of the edges. */
+const mapProblemPlace = 'pointer-events-auto absolute inset-x-3 z-10 mx-auto max-w-xl';
+
+/**
+ * What went wrong loading the club, over the map (never instead of it), with Try again: the
+ * last good club stays on the map under it.
+ */
+function MapProblem(props: { state: { problem?: string; reload: () => void } }) {
+  return <StaleNotice state={props.state} className="shadow-md" />;
+}
+
+/**
+ * My club when the club could not be loaded at all: the map with its basemap, layers and search
+ * (they need no club data), and why over it with Try again.
+ */
+function ClubMapOnly(props: { api: ClubApi; problem: string; onRetry: () => void }) {
+  const { layers, setLayers, packs, saved } = useClubBasemap(undefined);
+  const heading = usePageHeadingFocus();
+  return (
+    <section className={cn(clubViewGrid, 'lg:grid-cols-1')} aria-labelledby="club-title">
+      <ClubMap
+        className={clubMapPlace}
+        zones={[]}
+        stands={[]}
+        label="Map."
+        packs={packs}
+        layers={layers}
+        onLayersChange={setLayers}
+        savedBasemaps={saved}
+        interactive
+        searchAddress={props.api.searchAddress}
+      >
+        <h1 id="club-title" className="sr-only" tabIndex={-1} ref={heading}>
+          {MY_CLUB_TITLE}
+        </h1>
+        <div className={mapProblemPlace} style={{ top: mapChrome.inset }}>
+          <Alert variant="destructive" role="alert" className="shadow-md">
+            <CircleAlert aria-hidden />
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              <span>{props.problem}</span>
+              <Button variant="outline" size="sm" onClick={props.onRetry}>
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      </ClubMap>
+    </section>
   );
 }
 
@@ -305,7 +378,8 @@ function useClubDetails(api: ClubApi) {
       return { members, stands, zones, properties, subscription, invites, mapPacks, harvests };
     },
     [api],
-    { keepLastOn: isOffline, cache: 'clubDetails' },
+    // A failed reload keeps the last good stands, zones and roster on the map (a 500 never wipes it).
+    { keepLastOn: () => true, cache: 'clubDetails', what: "the club's stands, zones and members" },
   );
 }
 
@@ -395,7 +469,7 @@ export const NEEDS_YOU_EMPTY = {
  * desktop the side panel, and on phones and tablets the same panel as a bottom sheet. Nobody's
  * position is shown: positions only travel over the mesh, so "Out now" says where to see them.
  */
-function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
+function ClubView(props: { api: ClubApi; club: Club; created: boolean; problem?: ReactNode }) {
   const details = useClubDetails(props.api);
   const [now] = useState(() => Date.now());
   const heading = usePageHeadingFocus();
@@ -560,6 +634,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         properties.find((p) => p.id === intent.id) ??
           (intent.id === null ? (properties[0] ?? null) : null),
       );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- takes an edit intent when the places load or a new one arrives; the places are read as they are then
   }, [details.status, me, intents]);
   /** Move: the stand in hand, put down by a drag, a click, Enter, Done or Put at the cross. */
   const putDown = (move: Extract<Edit, { kind: 'move' }>, to: [number, number] | null) => {
@@ -656,9 +731,9 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
       const property = edit;
       // The shared property rules (its name, acres, line, the club's other properties and its
       // zones), as the club API checks them: a property they refuse is never sent.
-      const check = () =>
+      const check = (draw = property.draw) =>
         checkProperty(
-          property,
+          { ...property, draw },
           properties.filter((p) => p.id !== property.property?.id),
           property.property ? zonesOfProperty(zones, properties, property.property.id) : [],
         );
@@ -675,8 +750,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
             state={edit.draw}
             dispatch={dispatch}
             subject={DRAW_SUBJECTS.property}
-            validate={() => {
-              const checked = check();
+            validate={(draw) => {
+              const checked = check(draw);
               return typeof checked === 'string' ? checked : null;
             }}
             fields={
@@ -705,8 +780,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
                 error={property.error}
               />
             }
-            onSave={async () => {
-              const checked = check();
+            onSave={async (_line, draw) => {
+              const checked = check(draw);
               if (typeof checked === 'string') throw new Error(checked);
               const saved = property.property
                 ? await props.api.updateProperty(property.property.id, propertyUpdateOf(checked))
@@ -721,8 +796,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
     const zone = edit;
     // The shared zone rules (its name, shape, and the zone rule among the club's properties and
     // other zones), as the club API checks them: a zone they refuse is never sent.
-    const check = () =>
-      checkZone(zone.name, zone.draw, { properties, zones, editingId: zone.zone?.id });
+    const check = (draw = zone.draw) =>
+      checkZone(zone.name, draw, { properties, zones, editingId: zone.zone?.id });
     return (
       <>
         <DrawLayer
@@ -736,8 +811,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           state={edit.draw}
           dispatch={dispatch}
           subject={DRAW_SUBJECTS.zone}
-          validate={() => {
-            const checked = check();
+          validate={(draw) => {
+            const checked = check(draw);
             return typeof checked === 'string' ? checked : null;
           }}
           fields={
@@ -757,8 +832,8 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
               error={zone.error}
             />
           }
-          onSave={async () => {
-            const fields = check();
+          onSave={async (_line, draw) => {
+            const fields = check(draw);
             if (typeof fields === 'string') throw new Error(fields);
             const savedZone = zone.zone
               ? await props.api.updateZone(zone.zone.id, fields)
@@ -829,7 +904,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
       ) : null}
       <Today
         now={now}
-        conditions={<ConditionsStrip sun={sun} overdueAt={overdue} />}
+        conditions={place ? <ConditionsStrip sun={sun} overdueAt={overdue} /> : null}
         graceMinutes={overdue === undefined ? undefined : club.overdueGraceMinutes}
       />
       <Loadable state={details} skeleton="panel">
@@ -970,11 +1045,17 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
           <h1 id="club-title" className="sr-only" tabIndex={-1} ref={heading}>
             {club.name}
           </h1>
+          {props.problem ? (
+            <div className={mapProblemPlace} style={{ top: pillBottom + mapChrome.inset }}>
+              {props.problem}
+            </div>
+          ) : null}
           {/* An editor's pill goes in its slot. At rest a desktop has no pill (docs/DESIGN.md
               "Map chrome" 2): the side panel's Today section shows the same times. */}
           {edit ? (
             <div ref={setPillSlot} className="contents" />
-          ) : wide ? null : (
+          ) : wide || !place ? null : (
+            // With nowhere on the map yet there are no sun times: no pill of dashes.
             <MapPill
               next={nextTimeReadout(sun, overdue, now)}
               icon={
@@ -1066,10 +1147,22 @@ function SectionHead(props: {
 }
 
 /**
+ * Said in Today before the club is anywhere on the map (UI Director, 2026-12-11), instead of
+ * dashes: the times need a place.
+ */
+export const NO_SUN_YET =
+  'Sunrise, sunset and the overdue alert appear once you draw your property line.';
+
+/**
  * Today (redesign spec 6.4): the day, the 3-cell stat row (sunrise, sunset and when the overdue
  * alert goes out) and that rule in one line, its details behind an info button.
  */
-function Today(props: { now: number; conditions: ReactNode; graceMinutes: number | undefined }) {
+function Today(props: {
+  now: number;
+  /** The sun times and overdue alert; null until the club is somewhere on the map. */
+  conditions: ReactNode | null;
+  graceMinutes: number | undefined;
+}) {
   return (
     <section className={cn(panelSection, 'grid gap-3')} aria-labelledby="today">
       <div className="flex items-baseline justify-between gap-2">
@@ -1078,7 +1171,7 @@ function Today(props: { now: number; conditions: ReactNode; graceMinutes: number
         </h2>
         <span className="text-small text-muted-foreground">{formatWeekday(props.now)}</span>
       </div>
-      {props.conditions}
+      {props.conditions ?? <p className="m-0 text-body text-muted-foreground">{NO_SUN_YET}</p>}
       {props.graceMinutes === undefined ? null : <OverdueLine graceMinutes={props.graceMinutes} />}
     </section>
   );
@@ -1520,7 +1613,9 @@ type CreateField = keyof typeof CREATE_ERRORS;
  * trial is promised to an account that used its own (trialAvailable), nor before the answer comes.
  */
 function ClubCreated(props: { api: ClubApi }) {
-  const trial = useAsync(() => props.api.getTrialAvailable(), [props.api]);
+  const trial = useAsync(() => props.api.getTrialAvailable(), [props.api], {
+    what: 'the free trial',
+  });
   return (
     <Alert variant="success">
       <CircleCheck aria-hidden />
@@ -1601,7 +1696,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
   };
 
   return (
-    <form ref={form} className={formColumn} onSubmit={submit} noValidate>
+    <form ref={form} className={formColumn} onSubmit={(e) => void submit(e)} noValidate>
       <LabelledField label="Club name" error={invalid['club.name']}>
         {(a11y) => (
           <Input

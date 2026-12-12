@@ -600,7 +600,7 @@ describe('two clubs with the same name (audit R8)', () => {
     expect(radioClubId()).toBe(CLUB_B);
     expect(screen.queryByText(clubCopy.section.clubCodeNeeded)).toBeNull();
 
-    fireEvent.press(screen.getByText(clubCopy.section.useOnRadio));
+    await fireEvent.press(screen.getByText(clubCopy.section.useOnRadio));
     await waitFor(() => expect(radioClubId()).toBe(CLUB_A));
     expect(screen.getAllByText(clubCopy.section.useOnRadio)).toHaveLength(1);
   });
@@ -796,11 +796,32 @@ describe('Edit club (UI Director, 2026-12-11)', () => {
 
   it('shows the name, radio region, overdue alert and Location sharing', async () => {
     await details(fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID }));
-    for (const label of [words.name, words.region, words.overdue])
+    for (const label of [words.name, words.overdue])
       expect(screen.getByLabelText(label)).toBeTruthy();
+    // The radio region in plain words, the code small under it (UI Director, 2026-12-11).
+    expect(
+      screen.getByLabelText(`${words.region}: United States and Canada (915 MHz)`),
+    ).toBeTruthy();
+    expect(screen.getByText(new RegExp(words.regionCode('US')))).toBeTruthy();
     expect(
       screen.getByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
     ).toBeTruthy();
+  });
+
+  it('picks the radio region from the list, never typed, and saves its code', async () => {
+    const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
+    const { done } = await details(api);
+    await fireEvent.press(screen.getByLabelText(new RegExp(`^${words.region}: `)));
+    await fireEvent.press(screen.getByRole('radio', { name: /^Europe and the UK \(868 MHz\)/ }));
+    expect(screen.getByLabelText(`${words.region}: Europe and the UK (868 MHz)`)).toBeTruthy();
+    await save();
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(api.updateClub).toHaveBeenCalledWith(
+        CLUB_ID,
+        expect.objectContaining({ region: 'EU_868' }),
+      ),
+    );
   });
 
   it('checks by the shared rules and saves nothing until they pass', async () => {

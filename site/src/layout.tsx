@@ -160,10 +160,14 @@ export function Ticks(props: { items: readonly string[]; className?: string }) {
 }
 
 /** Questions that open in place: 56 tall rows, a chevron, a hairline under each. */
-export function Questions(props: {
-  items: readonly { q: string; a: string }[];
-  className?: string;
-}) {
+/** A question and its plain answer; `link` follows the answer (a page with the full terms). */
+export interface QuestionItem {
+  readonly q: string;
+  readonly a: string;
+  readonly link?: { readonly label: string; readonly href: string };
+}
+
+export function Questions(props: { items: readonly QuestionItem[]; className?: string }) {
   return (
     <div className={cn('border-t border-border', props.className)}>
       {props.items.map((item) => (
@@ -181,7 +185,15 @@ export function Questions(props: {
               className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
             />
           </summary>
-          <p className="max-w-[68ch] pb-4 text-muted-foreground">{item.a}</p>
+          <p className="max-w-[68ch] pb-4 text-muted-foreground">
+            {item.a}
+            {item.link ? (
+              <>
+                {' '}
+                <TextLink href={item.link.href}>{item.link.label}</TextLink>
+              </>
+            ) : null}
+          </p>
         </details>
       ))}
     </div>

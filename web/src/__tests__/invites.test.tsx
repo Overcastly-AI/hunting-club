@@ -7,18 +7,16 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CLUB_QR_SHEET, CLUB_QR_SIZE } from '../components/ClubQrSheet';
+import { ACTIVE_INVITES, NO_OTHER_MEMBERS, ONLY_ADMINS_INVITE } from '../pages/Roster';
 import {
-  ACTIVE_INVITES,
   INVITE_PLAN_NEEDED,
   INVITE_TITLE,
   MEMBER_SIGNS_IN,
   REMOVED_NEED_NEW_INVITE,
-  NO_OTHER_MEMBERS,
-  ONLY_ADMINS_INVITE,
   SHOW_FULL_SCREEN,
-} from '../pages/Roster';
+} from '../components/ClubInvite';
 import { renderSignedIn } from '../testing/app';
-import { fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
+import { asMember, fakeClubClient, sampleData, type FakeClubData } from '../testing/fakeClubApi';
 import { openBuildDialog } from '../testing/mapPacks';
 import { needsYou } from '../testing/needsYou';
 import { createInviteLink } from '../testing/roster';
@@ -45,9 +43,8 @@ function invite(n: number, days: number, over: Partial<Invite> = {}): Invite {
 }
 
 /** The sample club with the signed-in person (Dale) a member, and Ruth its admin. */
-function asMember(): FakeClubData {
-  const data = sampleData();
-  data.members[0] = { ...data.members[0]!, role: 'member' };
+function memberWithAdmin(): FakeClubData {
+  const data = asMember(sampleData());
   data.members[1] = { ...data.members[1]!, role: 'admin' };
   return data;
 }
@@ -63,7 +60,7 @@ const clubQrSheet = () => screen.findByRole('dialog', { name: sampleData().club!
 
 describe('Invites on the web admin', () => {
   it('never offers a member Invite members, says only admins can, and asks the API for no invite or key', async () => {
-    const data = asMember();
+    const data = memberWithAdmin();
     const client = fakeClubClient(data);
     const listInvites = vi.spyOn(client, 'listInvites');
     const getClubSecret = vi.spyOn(client, 'getClubSecret');
@@ -112,7 +109,7 @@ describe('Invites on the web admin', () => {
       // The invite Dialog says where members scan, and never names a radio channel.
       expect(within(dialog).getByText(new RegExp(CLUB_QR_SCAN_PATH))).toBeTruthy();
       expect(dialog.textContent).not.toMatch(/channel/i);
-      const link = ((await screen.findByTestId('invite-link')) as HTMLInputElement).value;
+      const link = (await screen.findByTestId<HTMLInputElement>('invite-link')).value;
       fireEvent.click(within(dialog).getByRole('button', { name: SHOW_FULL_SCREEN }));
       const sheet = await clubQrSheet();
       // A bright white sheet whatever the admin's theme, marked as the page's printout.
