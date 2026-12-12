@@ -67,6 +67,23 @@ export function secretParameterName(env: string, key: SecretKey): string {
   return `/${PROJECT}/${env}/${SECRET_SLUGS[key]}`;
 }
 
+/** The Lambdas behind public (authType NONE) Function URLs, api-stack.ts. */
+export const PUBLIC_FUNCTIONS = ['clubApi', 'stripeWebhook', 'siteForms'] as const;
+export type PublicFunction = (typeof PUBLIC_FUNCTIONS)[number];
+
+/**
+ * Lambda refuses a reservation that leaves less than this much of the account's concurrency
+ * unreserved (the deploy fails), so reservations must fit under accountLimit minus this.
+ */
+export const UNRESERVED_CONCURRENCY_MINIMUM = 100;
+
+/** The security review's caps (SEC-007): enough for club traffic, small enough to bound a flood. */
+export const SUGGESTED_RESERVED_CONCURRENCY: Readonly<Record<PublicFunction, number>> = {
+  clubApi: 50,
+  stripeWebhook: 10,
+  siteForms: 5,
+};
+
 /** Everything that differs between environments. One file per environment in this folder. */
 export interface EnvConfig {
   /** Short environment name, used in stack names, tags and secret names. */
@@ -121,6 +138,39 @@ export interface EnvConfig {
     readonly appleTeamId?: string;
     readonly androidSha256CertFingerprints: readonly string[];
   };
+  /**
+   * Reserved concurrency for the public Function URL Lambdas (SEC-007): caps what a flood can
+   * cost and keeps it from starving the account's other functions. Set it only with the account's
+   * confirmed concurrency limit (`aws lambda get-account-settings`: ConcurrentExecutions). A new
+   * account's limit can be 10, where any reservation fails the deploy, so while it is unknown this
+   * stays unset and the functions share the account's pool (the failure alarms still apply).
+   */
+  readonly lambdaConcurrency?: {
+    readonly accountLimit: number;
+    readonly reserved: Readonly<Record<PublicFunction, number>>;
+  };
+  /** Email that the alarms' SNS topic sends to; unset, the topic has no subscriber in code. */
+  readonly alarmEmail?: string;
+}
+
+/**
+ * A public Function URL Lambda's reserved concurrency, or undefined while the environment sets
+ * none. Throws at synth (never at deploy) when the reservations would not fit the account.
+ */
+export function reservedConcurrency(
+  config: Pick<EnvConfig, 'name' | 'lambdaConcurrency'>,
+  fn: PublicFunction,
+): number | undefined {
+  const concurrency = config.lambdaConcurrency;
+  if (!concurrency) return undefined;
+  const total = PUBLIC_FUNCTIONS.reduce((sum, name) => sum + concurrency.reserved[name], 0);
+  if (concurrency.accountLimit - total < UNRESERVED_CONCURRENCY_MINIMUM) {
+    throw new Error(
+      `${config.name}: reserving ${total} of ${concurrency.accountLimit} concurrent executions ` +
+        `leaves under ${UNRESERVED_CONCURRENCY_MINIMUM} unreserved; Lambda would refuse the deploy`,
+    );
+  }
+  return concurrency.reserved[fn];
 }
 
 /** Cognito client IDs the club API accepts, in a fixed order (app, then web once configured). */

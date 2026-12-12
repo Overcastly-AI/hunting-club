@@ -512,8 +512,11 @@ describe('api stack', () => {
       const kms = statements(lambda).filter((s) => actionsOf(s).includes('kms:Decrypt'));
       expect(kms).toHaveLength(1);
       expect(actionsOf(kms[0]!)).toEqual(['kms:Decrypt']);
+      // SEC-013: kms:Decrypt on any key, but only when SSM calls KMS for this function.
+      expect(kms[0]!.Condition).toMatchObject({
+        StringEquals: { 'kms:ViaService': `ssm.${dev.region}.amazonaws.com` },
+      });
       const condition = JSON.stringify(kms[0]!.Condition);
-      expect(condition).toContain(`ssm.${dev.region}.amazonaws.com`);
       for (const key of keys) {
         expect(condition).toContain(`parameter${secretParameterName(dev.name, key)}`);
       }

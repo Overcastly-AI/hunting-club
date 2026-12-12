@@ -6,6 +6,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import { LOG_RETENTION_CEILING_DAYS } from '../src/retention';
 import { findCostViolations, findOwnershipViolations } from './guards';
 import { synthTemplates } from './helpers';
 
@@ -32,6 +33,7 @@ describe('cost guard', () => {
       }),
     });
     new logs.LogGroup(stack, 'Forever', { retention: logs.RetentionDays.INFINITE });
+    new logs.LogGroup(stack, 'TooLong', { retention: logs.RetentionDays.SIX_MONTHS });
     const fn = new lambda.Function(stack, 'Fn', {
       runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'index.handler',
@@ -49,6 +51,9 @@ describe('cost guard', () => {
     expect(messages).toMatch(/AWS::EC2::Instance/);
     expect(messages).toMatch(/AWS::EC2::NatGateway/);
     expect(messages).toMatch(/log group without retention/);
+    expect(messages).toMatch(
+      new RegExp(`TooLong.*: log group keeps logs past ${LOG_RETENTION_CEILING_DAYS} days`),
+    );
     expect(messages).toMatch(/provisioned concurrency/);
     expect(messages).toMatch(/Lambda without an explicit log group/);
     expect(messages).toMatch(/AWS::SecretsManager::Secret/);
