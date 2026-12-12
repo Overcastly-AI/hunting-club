@@ -301,7 +301,7 @@ describe('stands', () => {
     await sendQueuedEdits(db, api);
     const [waiting] = await loadOutbox(db, ['stand']);
     expect(waiting?.payload).toMatchObject({ create: false, fields: { lat: 40.002 } });
-    await sendQueuedEdits(db, api as ClubApiClient);
+    await sendQueuedEdits(db, api);
     expect(api.updateStand).toHaveBeenCalledWith(
       CLUB_ID,
       NEW_ID,

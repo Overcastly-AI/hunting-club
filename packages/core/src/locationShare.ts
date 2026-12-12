@@ -57,13 +57,13 @@ export class LocationShare {
   private readonly intervalMs: number;
   private readonly retry: RetrySchedule;
   private offs: Unsubscribe[] = [];
-  private timer: Timer | undefined;
+  private timer?: Timer;
   /** A sharing write is running (one at a time). */
   private writing = false;
   /** What is wanted changed while it ran: write again after it. */
   private writeAgain = false;
   /** The next try of a failed sharing write, and how many failed in a row. */
-  private retryTimer: Timer | undefined;
+  private retryTimer?: Timer;
   private failures = 0;
   private disposed = false;
 

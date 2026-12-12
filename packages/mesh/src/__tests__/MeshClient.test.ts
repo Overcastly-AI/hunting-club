@@ -238,10 +238,10 @@ describe('two radios over the air', () => {
     );
     return {
       air,
-      aliceRadio: radios[0]!,
-      bobRadio: radios[1]!,
-      alice: clients[0]!,
-      bob: clients[1]!,
+      aliceRadio: radios[0],
+      bobRadio: radios[1],
+      alice: clients[0],
+      bob: clients[1],
     };
   }
 

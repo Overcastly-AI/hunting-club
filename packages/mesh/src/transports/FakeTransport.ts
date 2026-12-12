@@ -360,8 +360,7 @@ export class FakeRadio implements Transport {
       ...opts.position,
     });
     if (!this.gpsPresent) {
-      (this.config.position as Config.Config_PositionConfig).gpsMode =
-        Config.Config_PositionConfig_GpsMode.NOT_PRESENT;
+      this.config.position.gpsMode = Config.Config_PositionConfig_GpsMode.NOT_PRESENT;
     }
     this.gps = opts.gps;
     this.validTime = opts.validTime ?? true;

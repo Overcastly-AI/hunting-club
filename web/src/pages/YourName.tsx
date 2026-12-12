@@ -109,7 +109,7 @@ export function YourNamePrompt(props: {
       <h2 id="your-name" className="m-0 text-title">
         {YOUR_NAME.title}
       </h2>
-      <form className={formColumn} onSubmit={submit} noValidate>
+      <form className={formColumn} onSubmit={(e) => void submit(e)} noValidate>
         <p className={formNote}>
           {YOUR_NAME.standIn(standIn)} {DISPLAY_NAME_PURPOSE}
         </p>

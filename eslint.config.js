@@ -1,0 +1,125 @@
+// The one ESLint config for every workspace (docs/QUALITY_BAR.md section 9). Each workspace's
+// `npm run lint` runs `eslint .`, which finds this file from the workspace's folder.
+const { defineConfig, globalIgnores } = require('eslint/config');
+const tseslint = require('typescript-eslint');
+const reactHooks = require('eslint-plugin-react-hooks');
+const expoConfig = require('eslint-config-expo/flat');
+const prettierConfig = require('eslint-config-prettier');
+
+const TS_FILES = ['**/*.{ts,tsx,mts,cts}'];
+const JS_FILES = ['**/*.{js,jsx,mjs,cjs}'];
+const REACT_WORKSPACES = ['app/**', 'web/**', 'site/**', 'packages/ui/**'];
+
+// Files outside a workspace's tsconfig.json, typed by the tsconfig that holds them.
+const EXTRA_PROJECTS = [
+  {
+    files: [
+      'packages/mesh/src/node.ts',
+      'packages/mesh/src/node/**',
+      'packages/mesh/src/__integration__/**',
+    ],
+    project: 'packages/mesh/tsconfig.node.json',
+  },
+  { files: ['packages/design/scripts/**'], project: 'packages/design/tsconfig.scripts.json' },
+];
+
+/** Expo's own rules (imports, Expo APIs), for the app only. */
+const appExpoConfig = [expoConfig].flat().map((config) => ({
+  ...config,
+  files: (config.files ?? ['**/*.{js,jsx,ts,tsx,mjs,cjs}']).map((glob) => `app/${glob}`),
+}));
+
+module.exports = defineConfig([
+  globalIgnores([
+    '**/node_modules/',
+    '**/dist/',
+    '**/dist-kit/',
+    '**/coverage/',
+    '**/cdk.out/',
+    'app/.expo/',
+    'app/.run-ts/',
+    'app/ios/',
+    'app/android/',
+    'app/expo-env.d.ts',
+    'infra/test/fixtures/',
+    'packages/design/src/dawnSprites.generated.ts',
+  ]),
+  ...appExpoConfig,
+  {
+    files: TS_FILES,
+    extends: [tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: __dirname },
+    },
+  },
+  ...EXTRA_PROJECTS.map(({ files, project }) => ({
+    files,
+    languageOptions: {
+      parserOptions: { projectService: false, project, tsconfigRootDir: __dirname },
+    },
+  })),
+  {
+    files: JS_FILES,
+    extends: [tseslint.configs.recommended, tseslint.configs.disableTypeChecked],
+    rules: {
+      // CommonJS config files (jest, metro, Expo plugins) load with require().
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
+    files: REACT_WORKSPACES,
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error',
+    },
+  },
+  {
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      // A leading underscore marks a name kept on purpose: an interface's unused parameter, or a
+      // field taken out of a rest spread.
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+          destructuredArrayIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+        },
+      ],
+      'no-console': 'warn',
+      'max-lines': ['warn', 300],
+      'max-lines-per-function': ['warn', 50],
+    },
+  },
+  {
+    files: TS_FILES,
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  {
+    files: ['**/bin/**', '**/scripts/**'],
+    rules: { 'no-console': 'off' },
+  },
+  {
+    files: ['app/**'],
+    rules: {
+      // A transaction's body runs its statements through its `tx`. The database itself waits for
+      // that transaction to finish, so using it in the body never returns (src/db/transactions.ts).
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name='withTransactionAsync'] > :function Identifier[name='db']",
+          message:
+            'Inside a transaction, run statements through its `tx`: `db` waits for this transaction to finish.',
+        },
+      ],
+    },
+  },
+  prettierConfig,
+]);

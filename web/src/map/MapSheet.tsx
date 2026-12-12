@@ -88,6 +88,7 @@ export function MapSheet(props: {
       ? scroller.scrollTop + to.getBoundingClientRect().top - scroller.getBoundingClientRect().top
       : 0;
     to?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scrolls once per reveal key, not on every render that passes a new reveal object
   }, [props.reveal?.key]);
   const drag = useRef<{
     y: number;
@@ -109,9 +110,11 @@ export function MapSheet(props: {
     const shifts = chromeShifts(sheetLayout(map, props.detent, surface, short, px));
     for (const [name, value] of Object.entries(shifts)) style?.setProperty(name, `${value}px`);
   };
+  const detentHeight = heights[props.detent];
   useLayoutEffect(() => {
-    lift(heights[props.detent]);
-  }, [props.detent, heights[props.detent], props.mapWidth, short, surface]);
+    lift(detentHeight);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lift and heights are new each render; this re-lifts only when the detent's height or the map changes
+  }, [props.detent, detentHeight, props.mapWidth, short, surface]);
   useLayoutEffect(() => {
     const parent = sheet.current?.parentElement;
     return () => {

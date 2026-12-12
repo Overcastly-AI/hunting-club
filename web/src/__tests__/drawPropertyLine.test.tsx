@@ -50,13 +50,13 @@ import {
   tap,
   touchTap,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 import { groundLoaded, liveGround, styleLayerIds } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
 
-usePointerEvents();
+stubPointerEvents();
 
 const W = MAP_W;
 const H = MAP_H;
@@ -163,7 +163,7 @@ describe("the map's ground", () => {
     // The stands, names and your dot take the dark theme's tokens: light words on a dark halo.
     expect(ground().getAttribute(THEME_ATTRIBUTE)).toBe('dark');
     // The zones' fill, dashes and band from the style, never the light band of Topo and the aerial.
-    const nightZone = basemapPalettes.nightScout.zone!;
+    const nightZone = basemapPalettes.nightScout.zone;
     const paint = (id: string) =>
       liveGround()!.style.layers.find((l) => l.id === `${CLUB_LAYER_IDS.zones}-${id}`)!.paint!;
     expect(paint('wash')['fill-color']).toBe(nightZone.color);
@@ -344,7 +344,7 @@ describe('drawing the property line on My club', () => {
     // A new club's first property is named after the club, its acres its line's.
     expect(created.name).toBe(PROPERTY);
     expect(created.acreage).toBeUndefined();
-    const boundary = created.boundary as Polygon;
+    const boundary = created.boundary;
     expect(boundary.type).toBe('Polygon');
     expect((boundary.coordinates[0] as unknown[]).length).toBe(5);
     expect(propertyLineProblem(boundary)).toBeNull();

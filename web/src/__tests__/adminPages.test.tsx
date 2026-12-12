@@ -157,6 +157,30 @@ describe('polling while a map pack builds', () => {
     expect(refresh).toHaveBeenCalledTimes(3);
   });
 
+  it('calls the latest refresh without starting its schedule or listeners over', () => {
+    vi.useFakeTimers();
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = renderHook(
+      ({ refresh }) => {
+        usePollWhile(true, refresh);
+        useRefreshOnFocus(refresh);
+      },
+      { initialProps: { refresh: first } },
+    );
+    vi.advanceTimersByTime(pollDelay(0));
+    expect(first).toHaveBeenCalledTimes(1);
+    // A new function each render (as callers pass) keeps the schedule where it was.
+    rerender({ refresh: second });
+    vi.advanceTimersByTime(pollDelay(1) - 1);
+    expect(second).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    act(() => window.dispatchEvent(new Event('focus')));
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it('refreshes once when the tab comes back into focus', () => {
     vi.useFakeTimers();
     const refresh = vi.fn();

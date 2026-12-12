@@ -29,11 +29,11 @@ import {
   onMap,
   tap,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 
-usePointerEvents();
+stubPointerEvents();
 
 /** My club for the sample club, signed in as its admin, with the club API calls watched. */
 async function myClub(data: FakeClubData = sampleData()) {
@@ -211,7 +211,7 @@ describe('zones on My club (admins)', () => {
     await waitFor(() => expect(spy.createZone).toHaveBeenCalledTimes(1));
     const [, sent] = spy.createZone.mock.calls[0]!;
     expect(sent.name).toBe('Food Plot');
-    expect(zoneShapeProblem(sent.boundary as Polygon)).toBeNull();
+    expect(zoneShapeProblem(sent.boundary)).toBeNull();
     expect(await zoneButtons().findByRole('button', { name: 'Food Plot, zone' })).toBeTruthy();
   });
 

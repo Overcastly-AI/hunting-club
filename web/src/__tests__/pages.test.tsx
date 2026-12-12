@@ -485,7 +485,7 @@ describe('club pages', () => {
     expect(screen.getAllByText('North 40').length).toBeGreaterThan(0);
     // The header counts them, and says every member's map has them (redesign spec 6.6).
     const heading = screen.getByRole('heading', { level: 1, name: 'Stands and zones' });
-    const description = heading.closest('[data-slot="page-header"]')!.textContent!;
+    const description = heading.closest('[data-slot="page-header"]')!.textContent;
     expect(description).toMatch(
       /3 stands and 2 zones( on [\d,]+ acres)?\. Every member's map has them\./,
     );

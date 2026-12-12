@@ -19,7 +19,12 @@
     "smoke": "npm run smoke -w @huntclub/infra --"
   },
   "devDependencies": {
-    "prettier": "^3.10.1"
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.1",
+    "typescript-eslint": "^8.74.0"
   },
   "engines": {
     "node": ">=22"

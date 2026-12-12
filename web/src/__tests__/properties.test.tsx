@@ -35,13 +35,13 @@ import {
   openPropertyEditor,
   propertyRow,
   tap,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import { packSource, type ReadyPack } from '../map/packProtocol';
 import { START_BUILD } from '../pages/MapPacks';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 
-usePointerEvents();
+stubPointerEvents();
 
 const FIRST = sampleData().properties[0]!.name;
 const zoom = () => Number(ground().getAttribute('data-zoom'));
@@ -86,7 +86,7 @@ describe('adding and editing properties on My club', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const [, created] = create.mock.calls[0]!;
     expect(created).toMatchObject({ name: 'Pine Lease', acreage: 1200 });
-    expect(propertyLineProblem(created.boundary as Polygon)).toBeNull();
+    expect(propertyLineProblem(created.boundary)).toBeNull();
     // Both are the club's: each its row, and the club's acres their sum.
     expect(await screen.findByRole('button', { name: propertyRow('Pine Lease') })).toBeTruthy();
     expect(screen.getByRole('button', { name: propertyRow(FIRST) })).toBeTruthy();

@@ -87,7 +87,7 @@ import {
   openAddMenu,
   openPropertyEditor,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 import {
   BACK_TO_LAYERS,
@@ -105,7 +105,7 @@ import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import { groundLoaded, liveGround } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
 
-usePointerEvents();
+stubPointerEvents();
 
 /** Layers' basemap radios (each overlay's opacity steps are radios too). */
 const basemapRadios = (panel: HTMLElement) =>
@@ -348,9 +348,9 @@ describe('the icon stack', () => {
       `Map data: ${creditLine(mapCredits(CLUB_MAP_LAYER_CHOICES))}`,
     );
     const stands = ground;
-    expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(3);
+    expect(stands().querySelectorAll(slot('stand'))).toHaveLength(3);
     fireEvent.click(layers.getByRole('switch', { name: 'Stands' }));
-    expect(stands()!.querySelectorAll(slot('stand'))).toHaveLength(0);
+    expect(stands().querySelectorAll(slot('stand'))).toHaveLength(0);
     fireEvent.click(layers.getByRole('switch', { name: 'Club zones' }));
     expect(ground().querySelectorAll(slot('zone'))).toHaveLength(0);
   });
@@ -681,7 +681,7 @@ describe('the icon stack', () => {
       const footer = document.querySelector(slot('footer'))!;
       const [label, credit] = [...footer.querySelectorAll('text')];
       // Round the bar and its length, `pad` px past the length's end.
-      const labelEnd = Number(label!.getAttribute('x')) + label!.textContent!.length * 7;
+      const labelEnd = Number(label!.getAttribute('x')) + label!.textContent.length * 7;
       const right = -pad + Number(backing.getAttribute('width'));
       expect(right).toBe(labelEnd + pad);
       // The credit starts `footer.gap` (8 px) past the backing.
@@ -877,7 +877,7 @@ describe('the bottom sheet (phones and tablets)', () => {
     const chip = handle.getByRole('button', { name: /needs? you$/ });
     const needs = await screen.findByRole('heading', { level: 2, name: /^Needs you/ });
     expect(chip.textContent).toBe(
-      `${needs.textContent!.match(/\d+$/)![0]} ${needs.textContent!.endsWith(' 1') ? 'needs' : 'need'} you`,
+      `${needs.textContent.match(/\d+$/)![0]} ${needs.textContent.endsWith(' 1') ? 'needs' : 'need'} you`,
     );
     // Scrolled down the body (a banner or the editor above it): the chip brings Needs you to
     // the body's top, with its heading focused, at half.

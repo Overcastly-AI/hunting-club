@@ -101,7 +101,7 @@ const heardAgain = (air: Air, id: number) =>
       air.log.findIndex((p) => {
         if (Number(p.data.portnum) !== HUNTCLUB_PORT) return false;
         const m = tryDecodeAppMessage(p.data.payload);
-        return m?.type === AppMessageType.HelpRequest && (m as HelpRequest).id === id;
+        return m?.type === AppMessageType.HelpRequest && m.id === id;
       }),
     );
   });

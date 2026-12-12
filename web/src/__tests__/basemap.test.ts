@@ -65,7 +65,7 @@ describe('which packs My club draws', () => {
 });
 
 describe('reading a pack', () => {
-  const pack = topo as ReadyPack;
+  const pack = topo;
 
   it('is a raster source within its own bounds and zooms, credited as its basemap', () => {
     expect(packSource(pack)).toEqual({

@@ -72,6 +72,6 @@ export function markQuiet(element: HTMLElement | SVGElement): () => void {
 /** Focuses `element` quietly (no ring, no tooltip) after a tap or click; see `QUIET_FOCUS`. */
 export function focusQuietly(element: HTMLElement | SVGElement): void {
   const clear = markQuiet(element);
-  element.focus({ focusVisible: false } as FocusOptions);
+  element.focus({ focusVisible: false });
   if (element.ownerDocument.activeElement !== element) clear();
 }

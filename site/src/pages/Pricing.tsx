@@ -15,7 +15,7 @@ import { PricingPlans } from '../plans';
 const { intervals } = CLUB_PRICING;
 
 /** A cell of the plan table: a tick and "Yes", a dash and "No", or a few words. */
-export type PlanValue = 'yes' | 'no' | string;
+export type PlanValue = 'yes' | 'no' | (string & {});
 
 export interface ComparisonRow {
   readonly feature: string;

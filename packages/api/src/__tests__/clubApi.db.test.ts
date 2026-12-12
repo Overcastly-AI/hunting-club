@@ -94,7 +94,7 @@ async function call(
       headers: token ? { authorization: `Bearer ${token}` } : {},
     }),
   );
-  return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as any) : undefined };
+  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : undefined };
 }
 
 describe('authentication', () => {
@@ -1054,7 +1054,7 @@ describe('street address search (geocode)', () => {
         headers: as ? { authorization: `Bearer ${pool.accessToken(w.user(as))}` } : {},
       }),
     );
-    return { status: res.statusCode, headers: res.headers, body: JSON.parse(res.body) as any };
+    return { status: res.statusCode, headers: res.headers, body: JSON.parse(res.body) };
   };
 
   it("answers a club member with only each match's label and point, cached privately", async () => {

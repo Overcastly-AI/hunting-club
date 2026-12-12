@@ -64,7 +64,7 @@ export const routesFor =
   <const P extends string, S extends z.ZodType = z.ZodNever>(def: RouteDef<C, P, S>): Route<C> =>
     // Sound: matchRoute only matches a path with every param of the template, and runRoute
     // passes handle exactly what `body` parsed.
-    def as unknown as Route<C>;
+    def;
 
 /**
  * Runs a matched route: its body schema parses the request body first, so a malformed one is

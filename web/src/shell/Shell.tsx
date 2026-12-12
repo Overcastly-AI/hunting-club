@@ -239,7 +239,7 @@ function SidebarItem(props: { page: AdminPage; current: boolean; alert?: Billing
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={props.current} tooltip={page.label}>
-        <a href={pageHref(page.path as PagePath)}>
+        <a href={pageHref(page.path)}>
           <Icon aria-hidden />
           <span>
             {page.label}
@@ -377,7 +377,7 @@ function MoreLink(props: {
   return (
     <a
       className={listRow}
-      href={pageHref(page.path as PagePath)}
+      href={pageHref(page.path)}
       aria-current={props.current ? 'page' : undefined}
       onClick={props.onClick}
     >

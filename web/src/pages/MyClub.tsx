@@ -132,8 +132,6 @@ import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { StandStatus } from '../components/StandStatus';
 import { standIcon } from '../components/standIcons';
 import { BusyButton } from '../components/BusyButton';
-import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
-import { ChoiceGroup } from '../components/ChoiceGroup';
 import { formActions, formColumn, formError, formNote } from '../components/formText';
 import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField';
 import { ZoneFixNote } from '../components/ZoneFixNote';
@@ -560,6 +558,7 @@ function ClubView(props: { api: ClubApi; club: Club; created: boolean }) {
         properties.find((p) => p.id === intent.id) ??
           (intent.id === null ? (properties[0] ?? null) : null),
       );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- takes an edit intent when the places load or a new one arrives; the places are read as they are then
   }, [details.status, me, intents]);
   /** Move: the stand in hand, put down by a drag, a click, Enter, Done or Put at the cross. */
   const putDown = (move: Extract<Edit, { kind: 'move' }>, to: [number, number] | null) => {
@@ -1601,7 +1600,7 @@ function CreateClub(props: { api: ClubApi; onCreated: () => void; onCancel?: () 
   };
 
   return (
-    <form ref={form} className={formColumn} onSubmit={submit} noValidate>
+    <form ref={form} className={formColumn} onSubmit={(e) => void submit(e)} noValidate>
       <LabelledField label="Club name" error={invalid['club.name']}>
         {(a11y) => (
           <Input

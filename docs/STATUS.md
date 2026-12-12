@@ -137,6 +137,7 @@ Active (2026-12-10): none; #321–#324 (platform and mesh audit fixes, UI review
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-12 | Code quality item 1 done (branch `eslint-root`): one root `eslint.config.js` (typescript-eslint recommendedTypeChecked, react-hooks for app/web/site/ui with exhaustive-deps an error, eslint-config-prettier, no-explicit-any/no-floating-promises/no-misused-promises errors, no-console warn except bin/ and scripts/, max-lines 300 and max-lines-per-function 50 as warnings); every workspace lints with `eslint .`; quality bar in `docs/QUALITY_BAR.md` | Code quality director (docs/QUALITY_BAR.md section 9); size warnings are a ratchet that may only go down |
 | 2026-12-12 | Owner decisions relayed by the launch lead: overcastly.com is the future production domain (no DNS change yet); `hello@overcastly.com` is the support address (`SUPPORT_EMAIL` in `packages/shared/src/app.ts`, on /contact, /download and the site footer; no other addresses); public site copy says iPhone only for now (one "Android is coming later." line on /download), while the app rules for both platforms are unchanged. The site forms are on: `CLOUD_ENVIRONMENTS.dev.siteFormsUrl` is the deployed SiteFormsUrl | Launch lead, for the owner |
 | 2026-12-12 | Owner approved dev tools: `@playwright/test`, knip, a coverage tool and Dependabot | Launch lead, for the owner |
 | 2026-12-12 | Owner asks the coordinator to decide repo settings without him; required checks stay enforced by the coordinator's merge gate, not branch protection | Launch lead, for the owner |

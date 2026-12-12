@@ -16,7 +16,7 @@
  * ids, port numbers, sizes and states.
  */
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
-import { Admin, Channel, Config, Mesh, ModuleConfig, Portnums } from './protobufs';
+import { Admin, Channel, Config, Mesh, Portnums } from './protobufs';
 import {
   BROADCAST_ADDR,
   PUBLIC_KEY_BYTES,
@@ -368,7 +368,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private _state: ClientState = 'disconnected';
   private linkUp = false;
   private configNonce = 0;
-  private handshakeTimer: TimerHandle | undefined;
+  private handshakeTimer?: TimerHandle;
   private subscriptions: Unsubscribe[] = [];
 
   private _myNodeNum = 0;
@@ -410,7 +410,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private openTxn: number | undefined;
   /** A commit was written: the radio is about to reboot. Cleared by the next config dump. */
   private rebootPending = false;
-  private rebootTimer: TimerHandle | undefined;
+  private rebootTimer?: TimerHandle;
   private settleWaiters: (() => void)[] = [];
   private settingsChain: Promise<unknown> = Promise.resolve();
   /** Our radio's owner as its last config dump gave it (our node record may run ahead). */
@@ -430,7 +430,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
   private linkLosses = 0;
   /** Writes in a row the link failed (reset by a write that went through, or a new link). */
   private writeFailures = 0;
-  private pumpTimer: TimerHandle | undefined;
+  private pumpTimer?: TimerHandle;
 
   constructor(opts: MeshClientOptions) {
     super();
@@ -1050,7 +1050,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
         break;
       }
       case 'moduleConfig': {
-        const c = (v.value as ModuleConfig.ModuleConfig).payloadVariant;
+        const c = v.value.payloadVariant;
         if (c.case) this.moduleConfig[c.case] = c.value;
         break;
       }

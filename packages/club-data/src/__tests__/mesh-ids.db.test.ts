@@ -22,7 +22,7 @@ const standNamed = async (name: string) =>
 
 it('stands get sequential ids from 1, and a client cannot supply a mesh id', async () => {
   await expectCode(
-    w.data.createStand(w.as('ada'), oak(), { ...stand('Spoofed'), meshId: 999 } as never),
+    w.data.createStand(w.as('ada'), oak(), { ...stand('Spoofed'), meshId: 999 }),
     'invalid',
   );
   await w.data.createStand(w.as('ada'), oak(), stand('Spoofed'));

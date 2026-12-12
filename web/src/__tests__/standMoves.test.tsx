@@ -12,10 +12,10 @@ import {
   onMap,
   tap,
   translateOf,
-  usePointerEvents,
+  stubPointerEvents,
 } from '../testing/mapPointer';
 
-usePointerEvents();
+stubPointerEvents();
 
 const OAK = 'Big Oak Ladder';
 

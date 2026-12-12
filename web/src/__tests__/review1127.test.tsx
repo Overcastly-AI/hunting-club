@@ -134,7 +134,7 @@ const SKELETON = '[data-slot="skeleton"]';
 const inPageGutters = (el: Element) => {
   const gutters = PAGE_GUTTER_X.split(' ');
   for (let box: Element | null = el; box; box = box.parentElement)
-    if (gutters.every((c) => box!.classList.contains(c))) return true;
+    if (gutters.every((c) => box.classList.contains(c))) return true;
   return false;
 };
 

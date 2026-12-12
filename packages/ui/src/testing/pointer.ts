@@ -25,7 +25,7 @@ class TestPointerEvent extends MouseEvent {
 }
 
 /** Installs the stand-in PointerEvent around each test of the calling file. */
-export function usePointerEvents() {
+export function stubPointerEvents() {
   beforeEach(() => vi.stubGlobal('PointerEvent', TestPointerEvent));
   afterEach(() => {
     vi.unstubAllGlobals();
