@@ -17,15 +17,12 @@ import {
 import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import { OPENFREEMAP_TILEJSON, tileHostName, viaTileHost } from '@huntclub/shared/tileHost';
 import { dev } from '../config/dev';
-import {
-  cloudFor,
-  formatSmoke,
-  runSmoke,
-  SITE_FORMS_NOT_CONFIGURED,
-  SMOKE_REDIRECTS,
-  UNKNOWN_PAGE_PATH,
-  type SmokeFetch,
-} from '../src/smoke';
+import { cloudFor } from '../src/cloud';
+import { formatSmoke, runSmoke } from '../src/smoke';
+import { SMOKE_REDIRECTS } from '../src/smoke/checks/redirects';
+import { UNKNOWN_PAGE_PATH } from '../src/smoke/checks/unknownPage';
+import type { SmokeFetch } from '../src/smoke/context';
+import { SITE_FORMS_NOT_CONFIGURED } from '../src/smoke/endpoints';
 import {
   contentSecurityPolicy,
   PERMISSIONS_POLICY,
