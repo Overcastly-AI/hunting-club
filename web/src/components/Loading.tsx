@@ -1,4 +1,4 @@
-import { THEME_ATTRIBUTE } from '@huntclub/design';
+import { THEME_ATTRIBUTE } from '@huntclub/design/theme';
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
 import { useContext, useEffect, useState, type ReactNode } from 'react';
@@ -16,7 +16,7 @@ import {
   sheetGrabber,
   sheetHandle,
 } from '../map/classes';
-import { useStoredMapStyle, useStoredSurfaceTheme } from '../map/basemap';
+import { useStoredMapStyle, useStoredSurfaceTheme } from '../map/storedMapStyle';
 import {
   PAGE_COLUMN,
   PAGE_GUTTERS,

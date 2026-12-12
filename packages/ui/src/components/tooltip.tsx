@@ -1,4 +1,4 @@
-import { Tooltip as TooltipPrimitive } from 'radix-ui';
+import * as TooltipPrimitive from 'radix-ui/tooltip';
 import { useEffect, type ComponentProps, type FocusEvent, type PointerEvent } from 'react';
 import { SHOWN_FOCUS } from '../lib/focus';
 import { focusOpens, hoverOpens, trackTouch } from '../lib/hover';

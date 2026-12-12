@@ -10,7 +10,9 @@
 // club never carries space for a notice it does not have. (No earlier source knows the shape:
 // GET /me/clubs, which the shell has first, carries no subscription, and the shell's own
 // subscription request runs beside Billing's.)
-import { entitlementFor, isEntitledStatus, type Subscription } from '@huntclub/shared';
+import type { Subscription } from '@huntclub/shared';
+import { entitlementFor } from '@huntclub/shared/entitlement';
+import { isEntitledStatus } from '@huntclub/shared/enums';
 import { billingAlert } from './billingStatus';
 import { fieldOf, rememberClubShape, rememberedClubShape, shapePartShown } from './clubShape';
 

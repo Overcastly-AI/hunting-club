@@ -16,7 +16,8 @@ import {
   TOPO_GROUNDS,
 } from '../../src/testing';
 import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
-import { mapChromeVariables, rootVariablesCss, SHORT_MEDIA } from '../../src/css';
+import { mapChromeVariables, rootVariablesCss } from '../../src/css';
+import { SHORT_MEDIA } from '../../src/cssTokens';
 import { HUD_ALPHA, MAP_BACKING_ALPHA, themes } from '../../src/theme';
 import { THEME_NAMES } from '../../src/themeNames';
 import { fitText, fontSize, fontWeight, textScale } from '../../src/type';

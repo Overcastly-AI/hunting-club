@@ -7,15 +7,12 @@
 // a paid club must not carry their space. So the placeholder draws the shape this device last saw
 // for the club (billingShape.ts), and for a club it has not seen the first visit's (a paid plan,
 // no notice). Small and free of the page's own code: Loading is in the app's first chunk.
-import { joinMeta } from '@huntclub/design';
-import {
-  BILLING_INTERVALS,
-  CLUB_PRICING,
-  DAY_MS,
-  ENTITLEMENT_GRACE_DAYS,
-  inDays,
-  SUBSCRIPTION_STATUS_LABELS,
-} from '@huntclub/shared';
+import { joinMeta } from '@huntclub/design/type';
+import { ENTITLEMENT_GRACE_DAYS } from '@huntclub/shared/entitlement';
+import { SUBSCRIPTION_STATUS_LABELS } from '@huntclub/shared/enums';
+import { inDays } from '@huntclub/shared/needsYou';
+import { BILLING_INTERVALS, CLUB_PRICING } from '@huntclub/shared/pricing';
+import { DAY_MS } from '@huntclub/shared/time';
 import { Alert, AlertDescription, AlertTitle } from '@huntclub/ui/components/alert';
 import { Button } from '@huntclub/ui/components/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@huntclub/ui/components/card';

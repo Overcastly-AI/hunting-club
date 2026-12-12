@@ -1,5 +1,5 @@
 import type { StatusTone } from '@huntclub/design';
-import { MEMBER_ROLE_LABELS, SUBSCRIPTION_STATUS_LABELS } from '@huntclub/shared';
+import { MEMBER_ROLE_LABELS, SUBSCRIPTION_STATUS_LABELS } from '@huntclub/shared/enums';
 import { Badge } from '@huntclub/ui/components/badge';
 import {
   CircleAlert,

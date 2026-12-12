@@ -3,7 +3,7 @@
 // and the app's theme object (uiThemes) are both built from here, and a parity test in the app
 // holds the two equal. No React Native or DOM code.
 import { uiContainer } from './containers';
-import { COMPACT_MEDIA, DESKTOP_MEDIA, kebab, PHONE_MEDIA, rem, SHORT_MEDIA } from './css';
+import { COMPACT_MEDIA, DESKTOP_MEDIA, kebab, PHONE_MEDIA, rem, SHORT_MEDIA } from './cssTokens';
 import { LOGO_ATTR, LOGO_LOCKUP } from './logo';
 import { breakpoints, sizes } from './sizes';
 import {

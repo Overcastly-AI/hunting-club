@@ -1,4 +1,6 @@
-import { type AuthTokens, promised, SECURE_KEYS, type TokenStore } from '@huntclub/shared';
+import type { AuthTokens, TokenStore } from '@huntclub/shared';
+import { promised } from '@huntclub/shared/promised';
+import { SECURE_KEYS } from '@huntclub/shared/secureKeys';
 
 const KEY = SECURE_KEYS.webClubRefreshToken;
 

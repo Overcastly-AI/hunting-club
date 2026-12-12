@@ -2,8 +2,8 @@ import { basemapPalettes, basemapText, THEME_NAMES } from '@huntclub/design/base
 import { contrastRatio, MIN_TEXT_CONTRAST } from '@huntclub/design/contrast';
 import { publicLand } from '@huntclub/design/publicLand';
 
+import { BASEMAP_LAYER_IDS, mapTheme, styleIdFor } from '../mapStyleChoice';
 import {
-  BASEMAP_LAYER_IDS,
   chooseBasemap,
   DEFAULT_LAYER_CHOICES,
   MAP_TILE_ORIGINS,
@@ -13,7 +13,6 @@ import {
   type LayerChoices,
   MAP_STYLES,
   mapStyleEntry,
-  mapTheme,
 } from '../mapLayers';
 import { CONTOUR_ARCHIVE_URL, CONTOURS } from '../contours';
 import { serviceCredit, STYLE_TILES, TILE_SERVICES } from '../maps';
@@ -42,7 +41,6 @@ import {
   RED_LIGHT_VEIL,
   serviceStyle,
   styleGlyphs,
-  styleIdFor,
   TILT,
   TILT_HIDDEN_LAYERS,
   type MapStyle,

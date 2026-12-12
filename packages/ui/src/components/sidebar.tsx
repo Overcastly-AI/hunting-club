@@ -1,6 +1,5 @@
-import { cva, type VariantProps } from 'class-variance-authority';
+import { cva } from 'class-variance-authority';
 import { PanelLeft } from 'lucide-react';
-import { Slot } from 'radix-ui';
 import {
   createContext,
   useCallback,
@@ -11,12 +10,11 @@ import {
   type ComponentProps,
   type MouseEvent,
 } from 'react';
-import { DESKTOP_MEDIA } from '@huntclub/design';
+import { DESKTOP_MEDIA } from '@huntclub/design/cssTokens';
 import { cn } from '../lib/utils';
 import { controlIcon, focusRing } from '../lib/styles';
 import { Button } from './button';
 import { Separator } from './separator';
-import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
 /**
  * The admin sidebar (redesign spec 6.1): variant `inset`, collapsible to a 48 icon rail by the
@@ -312,42 +310,6 @@ export const sidebarMenuButtonVariants = cva(
     defaultVariants: { size: 'default' },
   },
 );
-
-export function SidebarMenuButton({
-  asChild = false,
-  isActive = false,
-  size,
-  tooltip,
-  className,
-  ...props
-}: ComponentProps<'button'> &
-  VariantProps<typeof sidebarMenuButtonVariants> & {
-    asChild?: boolean;
-    isActive?: boolean;
-    /** Shown beside the rail when the sidebar is collapsed (the item's words). */
-    tooltip?: string;
-  }) {
-  const { state } = useSidebar();
-  const Comp = asChild ? Slot.Root : 'button';
-  const button = (
-    <Comp
-      data-slot="sidebar-menu-button"
-      data-active={isActive}
-      aria-current={isActive ? 'page' : undefined}
-      className={cn(sidebarMenuButtonVariants({ size }), className)}
-      {...props}
-    />
-  );
-  if (!tooltip || state !== 'collapsed') return button;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent side="right" align="center">
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 /** A count or status beside an item (a Badge, e.g. "Trial · 2 days"). Hidden on the rail. */
 export function SidebarMenuBadge({ className, ...props }: ComponentProps<'div'>) {

@@ -1,4 +1,4 @@
-import { ENTITLEMENT_GRACE_DAYS } from '../api';
+import { ENTITLEMENT_GRACE_DAYS } from '../entitlement';
 import type { Invite, MapPack, Member, Subscription } from '../club';
 import { CLUB_QR_SCAN_PATH } from '../appWords';
 import {

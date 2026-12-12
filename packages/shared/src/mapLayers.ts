@@ -6,12 +6,7 @@
 // this catalog by mapStyle.ts, one style for the app and the web.
 
 import { APP_NAME } from './app';
-import {
-  basemapPalettes,
-  THEME_NAMES,
-  type BasemapStyleId,
-  type ThemeName,
-} from '@huntclub/design/basemaps';
+import { basemapPalettes, type BasemapStyleId, type ThemeName } from '@huntclub/design/basemaps';
 import { PUBLIC_LAND_CLASSES, publicLand } from '@huntclub/design/publicLand';
 
 import type { StandTypeIconName } from './enums';
@@ -26,6 +21,17 @@ import {
   type TileServiceId,
 } from './maps';
 import { PADUS_RELEASE, PUBLIC_LAND_MANAGERS } from './publicLand';
+import {
+  BASEMAP_BASES,
+  BASEMAP_LAYER_BASES,
+  BASEMAP_LAYER_IDS,
+  DEFAULT_MAP_STYLE_CHOICE,
+  isOneOf,
+  parseMapStyleChoice,
+  type BasemapBase,
+  type BasemapLayerId,
+  type MapStyleChoice,
+} from './mapStyleChoice';
 import { OPENFREEMAP_GLYPHS, TILE_HOST, viaTileHost } from './tileHost';
 
 /** The picker's groups, in the order they show. A group with no layers does not show. */
@@ -115,13 +121,6 @@ type LayerCommon = {
   web: boolean;
 };
 
-/**
- * What a basemap is drawn on: the USGS aerial, or the paper of the vector styles (Hunt Topo, and
- * Night Scout in the dark).
- */
-export const BASEMAP_BASES = ['imagery', 'paper'] as const;
-export type BasemapBase = (typeof BASEMAP_BASES)[number];
-
 /** The tile service under each base. */
 export const BASE_SERVICES: Record<BasemapBase, TileServiceId> = {
   imagery: 'aerial',
@@ -158,9 +157,6 @@ export const OVERLAY_SERVICES: Record<DrawnOverlayId, TileServiceId> = {
   roads: 'vectors',
   labels: 'vectors',
 };
-
-export const BASEMAP_LAYER_IDS = ['hybrid', 'topo', 'aerial'] as const;
-export type BasemapLayerId = (typeof BASEMAP_LAYER_IDS)[number];
 
 export type BasemapLayer = LayerCommon & {
   kind: 'basemap';
@@ -280,10 +276,10 @@ const servicesAttribution = (services: readonly TileServiceId[]) =>
 function basemapLayer(
   id: BasemapLayerId,
   label: string,
-  base: BasemapBase,
   adds: BasemapLayer['adds'],
   rest: Pick<LayerCommon, 'info' | 'vintage' | 'sourceLine'>,
 ): BasemapLayer {
+  const base = BASEMAP_LAYER_BASES[id];
   const services = basemapServices({ base, adds });
   return {
     kind: 'basemap',
@@ -302,7 +298,7 @@ function basemapLayer(
 
 /** The basemaps, one picked at a time. */
 export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
-  hybrid: basemapLayer('hybrid', 'Hybrid', 'imagery', VECTOR_PRESET, {
+  hybrid: basemapLayer('hybrid', 'Hybrid', VECTOR_PRESET, {
     sourceLine: 'USGS aerial, OpenStreetMap',
     info: {
       shows:
@@ -315,7 +311,7 @@ export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
     vintage:
       'USDA NAIP photos, refreshed by state every 2 to 3 years; OpenStreetMap, rebuilt every week',
   }),
-  topo: basemapLayer('topo', 'Topo', 'paper', VECTOR_PRESET, {
+  topo: basemapLayer('topo', 'Topo', VECTOR_PRESET, {
     sourceLine: 'OpenStreetMap, USGS elevation',
     info: {
       shows:
@@ -327,7 +323,7 @@ export const BASEMAP_LAYERS: Record<BasemapLayerId, BasemapLayer> = {
     },
     vintage: 'OpenStreetMap, rebuilt every week; USGS 3D Elevation Program',
   }),
-  aerial: basemapLayer('aerial', BASEMAPS.aerial.label, 'imagery', [], {
+  aerial: basemapLayer('aerial', BASEMAPS.aerial.label, [], {
     sourceLine: USGS_SOURCE,
     info: {
       shows: 'Photos taken from the air: timber, fields, water, roads and buildings.',
@@ -591,12 +587,6 @@ export const MAP_LAYERS: readonly MapLayer[] = [
 ].sort(byGroup);
 
 /**
- * The basemap every map starts on, in the app and on the web: Hunt Hybrid (owner decision,
- * 2026-12-05), the aerial a hunter finds their land on, with its roads, water and names.
- */
-export const DEFAULT_BASEMAP_LAYER: BasemapLayerId = 'hybrid';
-
-/**
  * The USGS basemap a basemap layer stands for where only a USGS raster will do: the club's map
  * pack drawn under it and the area a phone saved of it before the vector styles.
  */
@@ -611,8 +601,7 @@ export const packBase = (id: BasemapId): BasemapBase =>
   BASEMAP_BASES.find((base) => BASE_PACKS[base] === id)!;
 
 /** What a hunter chose in the picker, remembered per device. */
-export type LayerChoices = {
-  basemap: BasemapLayerId;
+export type LayerChoices = MapStyleChoice & {
   on: Readonly<Record<OverlayId, boolean>>;
   opacity: Readonly<Record<OverlayId, OpacityStep>>;
   /**
@@ -621,12 +610,6 @@ export type LayerChoices = {
    * before it existed, so the presets draw whole.
    */
   presetOff: readonly DrawnOverlayId[];
-  /**
-   * The theme the chosen style always draws in (Night Scout: dark, Red light: red; MAP_STYLES),
-   * else null: the map follows the app's theme (Topo is Night Scout in the dark). Null in a record
-   * stored before it existed.
-   */
-  styleTheme: ThemeName | null;
   /** The overlays last turned on, newest first, at most RECENT_LIMIT. */
   recent: readonly OverlayId[];
 };
@@ -642,11 +625,10 @@ const overlayRecord = <T>(value: (layer: OverlayLayer) => T): Record<OverlayId, 
 
 /** The catalog's defaults: Hybrid, each overlay as its entry says, nothing recent. */
 export const DEFAULT_LAYER_CHOICES: LayerChoices = {
-  basemap: DEFAULT_BASEMAP_LAYER,
+  ...DEFAULT_MAP_STYLE_CHOICE,
   on: overlayRecord((layer) => layer.defaultOn),
   opacity: overlayRecord((layer) => layer.defaultOpacity ?? 'full'),
   presetOff: [],
-  styleTheme: null,
   recent: [],
 };
 
@@ -696,13 +678,6 @@ export const chooseMapStyle = (choices: LayerChoices, id: MapStyleId): LayerChoi
 /** Whether the choices draw a style (the picker rings it). */
 export const isMapStyleChosen = (choices: LayerChoices, entry: MapStyleEntry): boolean =>
   choices.basemap === entry.basemap && choices.styleTheme === entry.theme;
-
-/**
- * The theme the map is drawn in: the chosen style's own, else the app's. The app's red light wins
- * over every style, so nothing on the map is bright before dawn.
- */
-export const mapTheme = (styleTheme: ThemeName | null, appTheme: ThemeName): ThemeName =>
-  appTheme === 'red' ? 'red' : (styleTheme ?? appTheme);
 
 /**
  * The club map's defaults (the app's club map editor, the web admin's club maps): the catalog's,
@@ -846,9 +821,6 @@ export const OVERLAY_LIMIT_PROMPT = {
   turnOff: (label: string) => `Turn off ${label}`,
 } as const;
 
-const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
-  typeof value === 'string' && (list as readonly string[]).includes(value);
-
 /**
  * Stored choices read back (the phone's database, the browser's localStorage): anything missing,
  * unknown or malformed falls back to the default, so an old or damaged record never breaks the map.
@@ -868,7 +840,7 @@ export function parseLayerChoices(
   const recent = Array.isArray(record.recent) ? record.recent : [];
   const presetOff = Array.isArray(record.presetOff) ? record.presetOff : defaults.presetOff;
   return {
-    basemap: isOneOf(BASEMAP_LAYER_IDS, record.basemap) ? record.basemap : defaults.basemap,
+    ...parseMapStyleChoice(record, defaults),
     on: overlayRecord((layer) =>
       typeof on[layer.id] === 'boolean' ? (on[layer.id] as boolean) : defaults.on[layer.id],
     ),
@@ -879,7 +851,6 @@ export function parseLayerChoices(
     presetOff: [
       ...new Set(presetOff.filter((id): id is DrawnOverlayId => isOneOf(DRAWN_OVERLAY_IDS, id))),
     ],
-    styleTheme: isOneOf(THEME_NAMES, record.styleTheme) ? record.styleTheme : defaults.styleTheme,
     recent: [...new Set(recent.filter((id): id is OverlayId => isOneOf(OVERLAY_IDS, id)))].slice(
       0,
       RECENT_LIMIT,

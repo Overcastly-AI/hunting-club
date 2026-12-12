@@ -7,7 +7,7 @@ import { SECURE_KEYS } from '@huntclub/shared';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { SIDEBAR_STORAGE_KEY } from '@huntclub/ui/components/sidebar';
 import { describe, expect, it } from 'vitest';
-import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY } from '../map/basemap';
+import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY } from '../map/storedMapStyle';
 
 describe('upgrade safety: browser storage keys unchanged by the rename', () => {
   it('keeps every localStorage key and the admin path', () => {

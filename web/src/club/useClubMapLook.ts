@@ -1,5 +1,6 @@
 import { type MapPack } from '@huntclub/shared';
-import { useClubBasemap, useMapDrawing, useSurfaceTheme } from '../map/basemap';
+import { useClubBasemap, useMapDrawing } from '../map/basemap';
+import { useSurfaceTheme } from '../map/storedMapStyle';
 import { useShellMapSurface } from '../shell/mapSurface';
 
 /** How My club's map looks: its layers and map packs, and the theme of what sits round it. */

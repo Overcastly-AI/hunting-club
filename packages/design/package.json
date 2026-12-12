@@ -10,6 +10,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./colors": "./src/colors.ts",
+    "./cssTokens": "./src/cssTokens.ts",
+    "./theme": "./src/theme.ts",
+    "./themeNames": "./src/themeNames.ts",
+    "./type": "./src/type.ts",
+    "./ui": "./src/ui.ts",
+    "./standGlyph": "./src/standGlyph.ts",
     "./logo": "./src/logo.ts",
     "./contrast": "./src/contrast.ts",
     "./publicLand": "./src/publicLand.ts",

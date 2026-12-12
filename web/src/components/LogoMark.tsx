@@ -1,4 +1,4 @@
-import { LOGO_ATTR, logoMarkSvg } from '@huntclub/design';
+import { LOGO_ATTR, logoMarkSvg } from '@huntclub/design/logo';
 import { APP_NAME } from '@huntclub/shared/app';
 import { cn } from '@huntclub/ui/lib/utils';
 

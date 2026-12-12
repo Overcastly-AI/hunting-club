@@ -5,7 +5,7 @@
 // does), focus goes back to the control that opened it (quietly after a tap or click), and the page behind does not scroll
 // (`html:has(:modal)` in styles.css). The API is shadcn's: Root, Trigger, Content, Title,
 // Description, Close.
-import { Slot } from 'radix-ui';
+import * as Slot from 'radix-ui/slot';
 import {
   createContext,
   useCallback,
