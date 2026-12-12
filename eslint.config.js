@@ -23,6 +23,8 @@ const EXTRA_PROJECTS = [
     project: 'packages/mesh/tsconfig.node.json',
   },
   { files: ['packages/design/scripts/**'], project: 'packages/design/tsconfig.scripts.json' },
+  // The site's local server is typed in the e2e program that runs it.
+  { files: ['site/scripts/serveSite.ts'], project: 'e2e/tsconfig.json' },
 ];
 
 /** Expo's own rules (imports, Expo APIs), for the app only. */
@@ -39,7 +41,9 @@ module.exports = defineConfig([
     '**/coverage/',
     '**/cdk.out/',
     'app/.expo/',
-    'app/.run-ts/',
+    '**/.run-ts/',
+    'e2e/test-results/',
+    'e2e/playwright-report/',
     'app/ios/',
     'app/android/',
     'app/expo-env.d.ts',
@@ -110,6 +114,7 @@ module.exports = defineConfig([
     files: [
       `**/__tests__/**/${CODE}`,
       `**/*.test.${EXT}`,
+      `**/*.spec.${EXT}`,
       `**/testing/**/${CODE}`,
       `**/test-utils/**/${CODE}`,
       `**/__integration__/**/${CODE}`,
