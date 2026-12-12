@@ -44,7 +44,7 @@ export const CLUB_QR_SHEET = {
  * on its side; on a tall window 28rem at most and 20rem at least (the steps stay in view).
  */
 export const CLUB_QR_SIZE =
-  'w-[min(28rem,max(20rem,calc(100dvh-22rem)),calc(100vw-3rem),calc(100dvh-10rem))] print:w-[120mm]';
+  'w-[min(var(--container-form),max(var(--container-hint),calc(100dvh-22rem)),calc(100vw-3rem),calc(100dvh-10rem))] print:w-[120mm]';
 
 /** "Works until Dec 12, 2026." */
 export const worksUntil = (expiresAt: string) => `Works until ${formatDate(expiresAt)}.`;
@@ -68,7 +68,7 @@ export function ClubQrSheet(props: { qr: ClubQr | null; onClose: () => void }) {
           showCloseButton={false}
           className="m-0 h-dvh max-h-none w-full max-w-none rounded-none border-0 border-t-8 border-primary bg-card text-foreground shadow-none print:h-auto print:border-t-0"
         >
-          <div className="mx-auto grid w-full max-w-[36rem] justify-items-center gap-5 text-center print:max-w-none print:gap-8">
+          <div className="mx-auto grid w-full max-w-column justify-items-center gap-5 text-center print:max-w-none print:gap-8">
             <div className="grid gap-1">
               <DialogTitle
                 tabIndex={-1}

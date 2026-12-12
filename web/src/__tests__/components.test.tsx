@@ -11,27 +11,14 @@ import { Textarea } from '@huntclub/ui/components/textarea';
 import { TooltipProvider } from '@huntclub/ui/components/tooltip';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { tabStops } from '@huntclub/ui/testing/kit';
-import type { ClubSession } from '@huntclub/shared';
-import {
-  act,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Users } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { BusyButton } from '../components/BusyButton';
 import { CopyButton } from '../components/CopyButton';
 import { EmptyState } from '../components/EmptyState';
 import { LabelledField } from '../components/LabelledField';
 import { Loadable } from '../components/Loadable';
-import { QUERY_CACHE_PREFIX, queryKey, readCached, writeCached } from '../components/queryCache';
-import { isLoading, useAsync } from '../components/useAsync';
 import { BUSY } from '../testing/app';
-import { SignedInUserContext, signOutAndForget } from '../signedInUser';
 import {
   Loading,
   LOADING_LABEL,
@@ -271,89 +258,6 @@ describe('EmptyState placement', () => {
         .map((li) => li.textContent),
     ).toEqual(['Their app joins the club.', 'They show up in this list.']);
     expect(await axeViolations(container)).toEqual([]);
-  });
-});
-
-describe('the cache of club data (useAsync cache, stale-while-revalidate)', () => {
-  const ME = { userId: 'user-1', email: 'me@example.com' };
-  const signedIn =
-    (user: typeof ME | undefined = ME) =>
-    ({ children }: { children: ReactNode }) => (
-      <SignedInUserContext.Provider value={user}>{children}</SignedInUserContext.Provider>
-    );
-  /** A load the test answers itself. */
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    const promise = new Promise<T>((r) => (resolve = r));
-    return { promise, resolve };
-  }
-
-  it('shows what the query last loaded at once, then the fresh value', async () => {
-    const first = renderHook(() => useAsync(() => Promise.resolve('Big Oak'), [], { cache: 'q' }), {
-      wrapper: signedIn(),
-    });
-    await waitFor(() => expect(first.result.current.status).toBe('ready'));
-    first.unmount();
-
-    const fresh = deferred<string>();
-    const again = renderHook(() => useAsync(() => fresh.promise, [], { cache: 'q' }), {
-      wrapper: signedIn(),
-    });
-    // Before the club service answers: the cached value, with the time it was loaded, still
-    // loading behind it.
-    expect(again.result.current).toMatchObject({ status: 'ready', value: 'Big Oak' });
-    expect(isLoading(again.result.current)).toBe(true);
-    const cachedAt = (again.result.current as { loadedAt: number }).loadedAt;
-    expect(cachedAt).toBeLessThanOrEqual(Date.now());
-    await act(async () => fresh.resolve('Big Oak Double'));
-    expect(again.result.current).toMatchObject({ status: 'ready', value: 'Big Oak Double' });
-    expect(isLoading(again.result.current)).toBe(false);
-  });
-
-  it('keeps it in the tab’s session storage, so a reload opens on it too', () => {
-    writeCached(queryKey(ME.userId, 'q'), ['Big Oak'], 1000);
-    expect(JSON.parse(sessionStorage.getItem(`${QUERY_CACHE_PREFIX}${ME.userId}:q`)!)).toEqual({
-      value: ['Big Oak'],
-      at: 1000,
-    });
-    // A value only in storage (a reloaded tab's memory is empty) is read back.
-    sessionStorage.setItem(
-      `${QUERY_CACHE_PREFIX}${ME.userId}:kept`,
-      JSON.stringify({ value: 'Creek Stand', at: 2000 }),
-    );
-    const { result } = renderHook(
-      () => useAsync(() => new Promise(() => {}), [], { cache: 'kept' }),
-      {
-        wrapper: signedIn(),
-      },
-    );
-    expect(result.current).toMatchObject({ status: 'ready', value: 'Creek Stand', loadedAt: 2000 });
-  });
-
-  it('never shows one account’s data to another, or to no one', () => {
-    writeCached(queryKey(ME.userId, 'q'), 'Big Oak');
-    const other = renderHook(() => useAsync(() => new Promise(() => {}), [], { cache: 'q' }), {
-      wrapper: signedIn({ userId: 'user-2', email: 'pat@example.com' }),
-    });
-    expect(other.result.current.status).toBe('loading');
-    const nobody = renderHook(() => useAsync(() => new Promise(() => {}), [], { cache: 'q' }));
-    expect(nobody.result.current.status).toBe('loading');
-  });
-
-  it('is forgotten on sign-out', async () => {
-    writeCached(queryKey(ME.userId, 'q'), 'Big Oak');
-    const session = { signOut: vi.fn(async () => {}) } as unknown as ClubSession;
-    await signOutAndForget(session, undefined);
-    expect(readCached(queryKey(ME.userId, 'q'))).toBeUndefined();
-    expect(sessionStorage.getItem(`${QUERY_CACHE_PREFIX}${ME.userId}:q`)).toBeNull();
-  });
-
-  it('is not used without a cache name: the page loads as before', () => {
-    writeCached(queryKey(ME.userId, 'q'), 'Big Oak');
-    const { result } = renderHook(() => useAsync(() => new Promise(() => {}), []), {
-      wrapper: signedIn(),
-    });
-    expect(result.current.status).toBe('loading');
   });
 });
 

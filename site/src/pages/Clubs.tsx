@@ -154,11 +154,11 @@ export const FEATURES = [
 /** The clubhouse board in a wall tablet's bezel: the page's one memorable picture. */
 function WallTablet() {
   return (
-    <figure className="mt-10 max-w-5xl rounded-[1.75rem] border border-hud-border bg-card p-2.5 shadow-lg sm:mt-12 sm:rounded-[2.25rem] sm:p-4">
+    <figure className="mt-10 max-w-wide rounded-board border border-hud-border bg-card p-2.5 shadow-lg sm:mt-12 sm:rounded-[calc(var(--radius-board)+var(--spacing)*2)] sm:p-4">
       <Picture
         shot={SHOTS.featureBoard}
         priority
-        className="h-auto w-full rounded-[1.25rem] sm:rounded-[1.5rem]"
+        className="h-auto w-full rounded-[calc(var(--radius-board)-var(--spacing)*2)]"
       />
     </figure>
   );
@@ -184,16 +184,16 @@ export function Clubs() {
   return (
     <>
       <Band>
-        <div className="grid max-w-3xl gap-4">
+        <div className="grid max-w-head gap-4">
           <h1 className="text-display text-balance">{H1}</h1>
-          <p className="max-w-[60ch] text-lede text-muted-foreground">{LEDE}</p>
+          <p className="max-w-measure text-lede text-muted-foreground">{LEDE}</p>
           <Actions className="mt-2">
             <Cta to="club" />
             <LinkButton link={SEE_PRICING} variant="outline" />
           </Actions>
         </div>
         <WallTablet />
-        <p className="mt-4 max-w-[60ch] text-muted-foreground">
+        <p className="mt-4 max-w-measure text-muted-foreground">
           The clubhouse board on a tablet on the clubhouse wall: who is out now and where, since
           when, the open stands, sunrise and sunset. Members check in on their phones, and the board
           updates as they do.
@@ -247,7 +247,7 @@ export function Clubs() {
       </Band>
 
       <Band>
-        <div className="grid max-w-[40rem] gap-4">
+        <div className="grid max-w-section gap-4">
           <SectionHead title={ONE_PRICE_LINE} />
           <p>
             Or pay monthly: {intervals.month.price}. Every member, guest and admin is covered by the
@@ -262,7 +262,7 @@ export function Clubs() {
       </Band>
 
       <Band>
-        <div className="max-w-[55rem]">
+        <div className="max-w-table">
           <h2 className="mb-4 text-headline">Questions clubs ask</h2>
           <Questions items={CLUB_FAQ} />
         </div>
@@ -281,7 +281,7 @@ function ShowcaseBand(props: { item: (typeof SHOWCASE)[number]; flip: boolean })
   const { item, flip } = props;
   return (
     <Band id={item.id} wrapClassName="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
-      <div className={cn('grid max-w-[40rem] gap-4', flip && 'lg:order-2')}>
+      <div className={cn('grid max-w-section gap-4', flip && 'lg:order-2')}>
         <h2 className="text-headline text-balance">{item.title}</h2>
         {item.text.map((line) => (
           <p key={line} className="text-muted-foreground">
@@ -289,7 +289,7 @@ function ShowcaseBand(props: { item: (typeof SHOWCASE)[number]; flip: boolean })
           </p>
         ))}
       </div>
-      <div className={cn(SHOT_FRAME, item.shot.phone && 'max-w-sm justify-self-center')}>
+      <div className={cn(SHOT_FRAME, item.shot.phone && 'max-w-phone justify-self-center')}>
         <Picture shot={item.shot} className="h-auto w-full" />
       </div>
     </Band>

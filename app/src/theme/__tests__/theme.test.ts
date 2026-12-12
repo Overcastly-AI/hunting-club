@@ -172,7 +172,16 @@ describe('loaded fonts (fontSources)', () => {
 describe('shape and size tokens', () => {
   it('use the spec sizes and corners', () => {
     expect(sizes.control).toBe(52);
-    expect(uiThemes.dark.radius).toEqual({ base: 8, sm: 4, md: 6, lg: 8, xl: 12, full: 999 });
+    expect(uiThemes.dark.radius).toEqual({
+      base: 8,
+      sm: 4,
+      md: 6,
+      lg: 8,
+      xl: 12,
+      device: 48,
+      board: 28,
+      full: 999,
+    });
     expect(uiThemes.light.radius).toBe(uiThemes.dark.radius);
     expect(sizes.mapHaloWidth).toBe(3);
   });

@@ -559,7 +559,7 @@ describe('the icon stack', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
     const popover = document.querySelector(slot('layers'))!;
     expect(popover.getAttribute('class')).toContain(LAYERS_POPOVER);
-    expect(LAYERS_POPOVER).toContain('w-[min(22.5rem,');
+    expect(LAYERS_POPOVER).toContain('w-[min(var(--container-panel),');
     expect(LAYERS_POPOVER).toContain('75dvh');
     unmount();
     matchMediaOnly(COMPACT_MEDIA);

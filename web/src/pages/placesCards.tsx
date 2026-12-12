@@ -18,14 +18,13 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { Pentagon, Plus, TreePine } from 'lucide-react';
 import { Fragment, useContext, useState, type ReactNode } from 'react';
 import { EmptyState } from '../components/EmptyState';
-import { InFirstPaint } from '../components/firstPaint';
+import { InFirstPaint, PLACES_PART_ATTRIBUTE } from '../components/firstPaint';
 import { PageHeaderShape, type DescriptionLines } from '../components/PageHeader';
 import { filledShape, LineShape, steady, WordsShape } from '../components/shapes';
 import { StandStatus } from '../components/StandStatus';
 import {
   PLACES_FIRST_PAINT_ROWS,
   PLACES_FIRST_VISIT,
-  PLACES_PART_ATTRIBUTE,
   placesPartShown,
   rememberedPlacesShape,
   type PlacesShapePart,
@@ -46,7 +45,7 @@ export const DrawZoneIcon = Pentagon;
 
 /** The Stands card's filter: its name, its width and its height (a 48 floor on touch). */
 export const FILTER_STANDS = 'Filter stands';
-export const FILTER_WIDTH = 'w-[220px]';
+export const FILTER_WIDTH = 'w-tag';
 export const FILTER_HEIGHT = 'h-control-sm';
 
 /** Each table's empty state, the page's and its placeholder's. */

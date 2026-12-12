@@ -16,7 +16,7 @@ export function MapEmptyPlate(props: MapEmpty) {
   return (
     <Empty
       data-slot={MAP_SLOTS.empty}
-      className="absolute top-1/2 left-1/2 w-[min(36ch,calc(100%-2rem))] flex-none -translate-1/2 bg-card p-4 shadow-lg"
+      className="absolute top-1/2 left-1/2 w-[min(var(--container-fact),calc(100%-2rem))] flex-none -translate-1/2 bg-card p-4 shadow-lg"
     >
       <EmptyHeader>
         <EmptyMedia>

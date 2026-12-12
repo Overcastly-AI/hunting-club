@@ -74,6 +74,37 @@ export const SHOWN_WHILE_CHECKED: Record<BillingInterval, string> = {
   month: 'hidden group-has-[[data-period=month]:checked]:grid',
 };
 
+/** The plans' billing period, as radios styled like tabs (CSS shows the period's prices). */
+function PeriodToggle(props: { id: string }) {
+  return (
+    <fieldset
+      className={cn(
+        tabsListClass,
+        'col-start-2 row-start-1 m-0 border-0 lg:col-span-4 lg:col-start-1 lg:row-start-2 lg:justify-self-start',
+      )}
+    >
+      <legend className="sr-only">{BILLING_PERIOD_LABEL}</legend>
+      {PERIODS.map((period) => (
+        // Each radio and its label in a wrapper of their own, so the label's `peer` is its radio.
+        <span key={period} className="contents">
+          <input
+            type="radio"
+            id={`${periodName(props.id)}-${period}`}
+            name={periodName(props.id)}
+            value={period}
+            data-period={period}
+            defaultChecked={period === defaultInterval}
+            className={tabsRadioClass}
+          />
+          <label htmlFor={`${periodName(props.id)}-${period}`} className={tabsRadioTriggerClass}>
+            {intervals[period].label}
+          </label>
+        </span>
+      ))}
+    </fieldset>
+  );
+}
+
 /**
  * The two plans. `id` is the section's own id (its radios' name). `primary` makes the club's
  * button the page's one orange action; else it is the high-contrast solid button (the home
@@ -81,29 +112,11 @@ export const SHOWN_WHILE_CHECKED: Record<BillingInterval, string> = {
  */
 export function PricingPlans(props: { id: string; heading: ReactNode; primary?: boolean }) {
   return (
-    <div className="group grid max-w-[55rem] grid-cols-[1fr_auto] items-end gap-6">
-      <div className="col-start-1 row-start-1">{props.heading}</div>
-      <fieldset className={cn(tabsListClass, 'col-start-2 row-start-1 m-0 border-0')}>
-        <legend className="sr-only">{BILLING_PERIOD_LABEL}</legend>
-        {PERIODS.map((period) => (
-          // Each radio and its label in a wrapper of their own, so the label's `peer` is its radio.
-          <span key={period} className="contents">
-            <input
-              type="radio"
-              id={`${periodName(props.id)}-${period}`}
-              name={periodName(props.id)}
-              value={period}
-              data-period={period}
-              defaultChecked={period === defaultInterval}
-              className={tabsRadioClass}
-            />
-            <label htmlFor={`${periodName(props.id)}-${period}`} className={tabsRadioTriggerClass}>
-              {intervals[period].label}
-            </label>
-          </span>
-        ))}
-      </fieldset>
-      <div className="col-span-2 grid gap-4 sm:grid-cols-2">
+    // On a desktop: the heading and the period in the margin column, the plans beside them (MARGIN).
+    <div className="group grid max-w-table grid-cols-[1fr_auto] items-end gap-6 lg:max-w-none lg:grid-cols-12 lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-12">
+      <div className="col-start-1 row-start-1 lg:col-span-4">{props.heading}</div>
+      <PeriodToggle id={props.id} />
+      <div className="col-span-2 grid gap-4 sm:grid-cols-2 lg:col-span-8 lg:col-start-5 lg:row-span-3 lg:row-start-1">
         <Plan title="Free">
           <Price amount={formatUsd(0)} unit="for hunters, no account" />
           <Ticks items={FREE_TICKS} />

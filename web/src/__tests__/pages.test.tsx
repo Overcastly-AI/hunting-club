@@ -1003,13 +1003,13 @@ describe('errors, empty states and navigation', () => {
     // Not centred in a void: left aligned like the header, at the top, as wide as its line.
     expect(empty.className).not.toMatch(/\bjustify-center\b|\btext-center\b|\bflex-1\b/);
     expect(empty.className).toMatch(/\bitems-start\b/);
-    expect(empty.className).toMatch(/\bmax-w-\[60ch\]/);
+    expect(empty.className).toMatch(/\bmax-w-measure\b/);
     // In the page, after its header, inside the capped content column.
     const page = screen.getByRole('region', { name: 'Map packs' });
     expect(page.contains(empty)).toBe(true);
     const header = page.querySelector('[data-slot="page-header"]')!;
     expect(header.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(empty.closest('.max-w-6xl')).toBeTruthy();
+    expect(empty.closest('.max-w-page')).toBeTruthy();
     expect(within(empty).getAllByRole('listitem').length).toBeGreaterThan(0);
   });
 

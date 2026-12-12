@@ -37,7 +37,7 @@ function FullWaitlistFields(props: { form: string; anchor?: string; role?: Waitl
         legend="Do you own a Meshtastic radio?"
         choices={RADIO_ANSWERS}
       />
-      <TextField form={form} name="state" label="State (optional)" className="max-w-xs">
+      <TextField form={form} name="state" label="State (optional)" className="max-w-hint">
         {(id) => (
           <NativeSelect
             id={id}
@@ -69,7 +69,7 @@ function FullWaitlistFields(props: { form: string; anchor?: string; role?: Waitl
 function ShortWaitlistFields(props: { form: string }) {
   return (
     <>
-      <EmailField form={props.form} label="Email" className="max-w-sm" />
+      <EmailField form={props.form} label="Email" className="max-w-phone" />
       <Consent form={props.form} />
       <div>
         {/* The page's own orange button stays the one orange: this one is outlined. */}

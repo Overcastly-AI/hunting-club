@@ -1,6 +1,6 @@
 import type { Club, Member, MyClub, Subscription } from '@huntclub/shared';
-import { createContext, useContext } from 'react';
 import type { ClubApi } from '../api/types';
+import { QUERIES } from '../components/queryCache';
 import { isOffline, useAsync, type AsyncResult } from '../components/useAsync';
 
 /**
@@ -27,7 +27,7 @@ export function useShellClub(api: ClubApi): AsyncResult<ShellClub> {
       return { club, subscription, me };
     },
     [api],
-    { keepLastOn: isOffline, cache: 'shell', what: 'your club' },
+    { keepLastOn: isOffline, cache: QUERIES.shell, what: 'your club' },
   );
 }
 
@@ -38,13 +38,8 @@ export function useShellClub(api: ClubApi): AsyncResult<ShellClub> {
 export function useMyClubs(api: ClubApi): AsyncResult<readonly MyClub[]> {
   return useAsync(() => api.listMyClubs(), [api], {
     keepLastOn: isOffline,
-    cache: 'myClubs',
+    cache: QUERIES.myClubs,
     accountWide: true,
     what: 'your clubs',
   });
 }
-
-/** Lets a page tell the shell the club changed (e.g. just created), so it reloads. */
-export const ShellReloadContext = createContext<() => void>(() => undefined);
-
-export const useReloadShell = () => useContext(ShellReloadContext);

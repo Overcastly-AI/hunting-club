@@ -51,6 +51,7 @@ import { formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { MAP_PACK_ICON } from '../components/pageIcons';
+import { QUERIES } from '../components/queryCache';
 import { isOffline, useAsync } from '../components/useAsync';
 import { usePollWhile, useRefreshOnFocus } from '../components/usePolling';
 import { formatDate } from '../format';
@@ -116,7 +117,7 @@ export function MapPacks(props: { api: ClubApi }) {
       return [active, packs, clubPlanState(subscription, Date.now())] as const;
     },
     [props.api],
-    { keepLastOn: isOffline, cache: 'mapPacks', what: 'the map packs' },
+    { keepLastOn: isOffline, cache: QUERIES.mapPacks, what: 'the map packs' },
   );
   // A build was just asked for: it counts as building until the next list (which shows it).
   const [requested, setRequested] = useState(false);
@@ -305,7 +306,7 @@ function BuildDialog(props: {
           {BUILD_MAP_PACK}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-[480px]">
+      <DialogContent className="max-w-dialog">
         <DialogHeader>
           <DialogTitle>{BUILD_MAP_PACK}</DialogTitle>
           <DialogDescription>

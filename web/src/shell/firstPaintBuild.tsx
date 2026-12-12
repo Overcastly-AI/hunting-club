@@ -18,9 +18,7 @@ import {
   BILLING_FIRST_VISIT,
   BILLING_NOTICES,
   BILLING_OFFERS,
-  BILLING_PART_ATTRIBUTE,
   BILLING_PLANS,
-  BILLING_SHAPE_ATTRIBUTES,
   BILLING_SHAPE_PARTS,
 } from '../billingShape';
 import {
@@ -31,19 +29,17 @@ import {
   type ShapePartWhen,
 } from '../clubShape';
 import { STEADY_ATTRIBUTE } from '../components/shapes';
-import {
-  PLACES_FIRST_PAINT_ROWS,
-  PLACES_FIRST_VISIT,
-  PLACES_PART_ATTRIBUTE,
-  PLACES_ROWS_ATTRIBUTES,
-  PLACES_SHAPE_ATTRIBUTES,
-  PLACES_SHAPE_PARTS,
-} from '../placesShape';
+import { PLACES_FIRST_PAINT_ROWS, PLACES_FIRST_VISIT, PLACES_SHAPE_PARTS } from '../placesShape';
 import {
   FIRST_PAINT_ATTRIBUTE,
   FIRST_PAINT_PAGE_ATTRIBUTE,
   InFirstPaint,
   SHAPE_ROOT_ATTRIBUTES,
+  BILLING_PART_ATTRIBUTE,
+  BILLING_SHAPE_ATTRIBUTES,
+  PLACES_PART_ATTRIBUTE,
+  PLACES_ROWS_ATTRIBUTES,
+  PLACES_SHAPE_ATTRIBUTES,
 } from '../components/firstPaint';
 import { LAYERS_STORAGE_KEY, LEGACY_BASEMAP_KEY } from '../map/basemap';
 import type { ColorTheme } from '../theme/useColorTheme';

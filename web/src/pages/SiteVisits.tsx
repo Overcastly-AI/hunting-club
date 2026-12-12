@@ -7,6 +7,7 @@ import { useId } from 'react';
 import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { Loadable } from '../components/Loadable';
+import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
 import { formatShortDay } from '../format';
 import { OPERATOR_COPY } from './operatorCopy';
@@ -55,6 +56,8 @@ function pageRows(report: SiteVisitsReport): PageRow[] {
 export function SiteVisits(props: { api: ClubApi }) {
   const headingId = useId();
   const state = useAsync(() => props.api.getSiteVisits(), [props.api], {
+    cache: QUERIES.siteVisits,
+    accountWide: true,
     what: 'the site visits',
   });
   return (
@@ -62,9 +65,7 @@ export function SiteVisits(props: { api: ClubApi }) {
       <h2 id={headingId} className="m-0 text-title">
         {OPERATOR_COPY.visits}
       </h2>
-      <p className="m-0 max-w-[68ch] text-label text-muted-foreground">
-        {OPERATOR_COPY.visitsNote}
-      </p>
+      <p className="m-0 max-w-prose text-label text-muted-foreground">{OPERATOR_COPY.visitsNote}</p>
       <Loadable state={state} skeleton="table">
         {(report) => <Report report={report} />}
       </Loadable>
@@ -211,7 +212,7 @@ function Referrers(props: { report: SiteVisitsReport }) {
       <h3 id={headingId} className="m-0 text-title">
         {OPERATOR_COPY.referrers}
       </h3>
-      <p className="m-0 max-w-[68ch] text-label text-muted-foreground">
+      <p className="m-0 max-w-prose text-label text-muted-foreground">
         {OPERATOR_COPY.referrersNote}
       </p>
       <DataTable
@@ -256,7 +257,7 @@ function ShareLinks(props: { report: SiteVisitsReport }) {
       <h3 id={headingId} className="m-0 text-title">
         {OPERATOR_COPY.shareLinks}
       </h3>
-      <p className="m-0 max-w-[68ch] text-label text-muted-foreground">
+      <p className="m-0 max-w-prose text-label text-muted-foreground">
         {OPERATOR_COPY.shareLinksNote}
       </p>
       <DataTable

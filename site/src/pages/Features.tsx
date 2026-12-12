@@ -8,7 +8,7 @@ import { PAGE_PATHS } from '../routes';
 function FeatureShot(props: { shot: Shot }) {
   const { shot } = props;
   return (
-    <div className={cn(SHOT_FRAME, shot.phone && 'max-w-sm')}>
+    <div className={cn(SHOT_FRAME, shot.phone && 'max-w-phone lg:w-full lg:justify-self-center')}>
       <Picture shot={shot} className="h-auto w-full" />
     </div>
   );
@@ -51,12 +51,22 @@ export function Features() {
         <Band
           key={group.id}
           id={group.id}
+          // A phone's capture takes the narrow column and its words the wide one; a browser's
+          // the wide one. The words stay in view beside a tall capture.
           wrapClassName={cn(
             'grid items-start gap-8',
-            group.shot && 'lg:grid-cols-[5fr_7fr] lg:gap-16',
+            group.shot &&
+              (group.shot.phone
+                ? 'lg:grid-cols-[7fr_5fr] lg:gap-16'
+                : 'lg:grid-cols-[5fr_7fr] lg:gap-16'),
           )}
         >
-          <div className={cn('grid gap-4', !group.shot && 'max-w-[68ch]')}>
+          <div
+            className={cn(
+              'grid gap-4',
+              group.shot ? 'lg:sticky lg:top-24 lg:max-w-measure' : 'max-w-prose',
+            )}
+          >
             <h2 className="text-page-title">{group.title}</h2>
             <Plans group={group} />
           </div>

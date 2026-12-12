@@ -1,4 +1,4 @@
-import { nodeId } from '@huntclub/mesh';
+import { nodeId } from '@huntclub/mesh/node-id';
 import {
   ADMIN_PAGES,
   CLUB_QR_SCAN_PATH,
@@ -46,10 +46,10 @@ import { filledShape, LineShape } from '../components/shapes';
 import { Page } from '../components/Page';
 import { SearchInput } from '../components/SearchInput';
 import { useToast } from '../components/Toasts';
+import { QUERIES } from '../components/queryCache';
 import { isLoading, isOffline, useAsync, type AsyncResult } from '../components/useAsync';
 import { formatDate } from '../format';
 import { InitialsAvatar } from '../shell/InitialsAvatar';
-import { useReloadShell } from '../shell/shellClub';
 import { useMyMembership, useSignedInUser } from '../signedInUser';
 import {
   MemberActions,
@@ -124,7 +124,7 @@ export const ACTIVE_INVITES = {
 export function Roster(props: { api: ClubApi }) {
   const members = useAsync(() => props.api.listMembers(), [props.api], {
     keepLastOn: isOffline,
-    cache: 'members',
+    cache: QUERIES.members,
     what: 'the members',
   });
   // Only admins invite: anyone else is never offered it (the club API would refuse them).
@@ -136,13 +136,12 @@ export function Roster(props: { api: ClubApi }) {
   const invites = useAsync<readonly Invite[] | null>(
     () => (admin ? props.api.listInvites() : Promise.resolve(null)),
     [props.api, admin],
-    { keepLastOn: isOffline, what: 'the invites' },
+    { keepLastOn: isOffline, what: 'the invites', ...(admin ? { cache: QUERIES.invites } : {}) },
   );
   // The Club QR code shown over the whole window (Show full screen, or an active invite's).
   const [shown, setShown] = useState<ClubQr | null>(null);
   // A member's sheet or action dialog, opened from their row (admins only).
   const [action, setAction] = useState<MemberAction | null>(null);
-  const reloadShell = useReloadShell();
   const ready = members.status === 'ready';
   const memberChanged = (userId: string, member: Member | null) => {
     members.change((list) =>
@@ -150,7 +149,6 @@ export function Roster(props: { api: ClubApi }) {
         ? list.map((m) => (m.userId === userId ? member : m))
         : list.filter((m) => m.userId !== userId),
     );
-    if (userId === me?.userId) reloadShell(); // the account menu follows your own name and role
   };
   return (
     <Page
@@ -233,7 +231,7 @@ function Members(props: { list: readonly Member[]; onOpen: OpenMemberAction | nu
             label="Find a member"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            wrapperClassName="w-[280px]"
+            wrapperClassName="w-hint"
           />
           <TabsList aria-label="Show">
             {FILTERS.map((f) => (
@@ -540,7 +538,7 @@ function RevokeInviteDialog(props: {
   };
   return (
     <AlertDialog open={invite !== null} onOpenChange={(open) => (open ? undefined : close())}>
-      <AlertDialogContent className="max-w-[480px]">
+      <AlertDialogContent className="max-w-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>{ACTIVE_INVITES.revokeTitle}</AlertDialogTitle>
         </AlertDialogHeader>

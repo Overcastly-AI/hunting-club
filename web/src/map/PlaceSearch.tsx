@@ -65,7 +65,7 @@ export function PlaceSearch(props: {
       className={cn(
         // Centred in the map left of the icon stack, an inset clear of it, as the pill is: on an SE
         // upright a card centred on the whole map covered Find me.
-        'absolute top-1/2 left-[calc((100%-var(--map-chrome-inset)-var(--map-chrome-stack-button))/2)] z-3 grid max-h-[calc(100%-2*var(--map-chrome-inset))] w-[min(24rem,calc(100%-3*var(--map-chrome-inset)-var(--map-chrome-stack-button)))] -translate-1/2 gap-3 overflow-y-auto rounded-lg p-4',
+        'absolute top-1/2 left-[calc((100%-var(--map-chrome-inset)-var(--map-chrome-stack-button))/2)] z-3 grid max-h-[calc(100%-2*var(--map-chrome-inset))] w-[min(var(--container-phone),calc(100%-3*var(--map-chrome-inset)-var(--map-chrome-stack-button)))] -translate-1/2 gap-3 overflow-y-auto rounded-lg p-4',
         hudSurface,
       )}
     >
