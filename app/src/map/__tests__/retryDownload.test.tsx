@@ -9,7 +9,8 @@ import {
   layersSheetSaving,
   mapPackFixture,
 } from '../../test-utils/mapFixtures';
-import { LayersSheet, RETRY_REFUSED } from '../components/LayersSheet';
+import { LayersSheet } from '../components/LayersSheet';
+import { RETRY_REFUSED } from '../components/layers/layersWords';
 
 const saved = (saving = layersSheetSaving()) =>
   render(

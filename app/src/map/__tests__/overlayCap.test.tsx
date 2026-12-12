@@ -12,7 +12,8 @@ import {
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 
-import { LayersSheet, RESET_LAYERS } from '../components/LayersSheet';
+import { LayersSheet } from '../components/LayersSheet';
+import { RESET_LAYERS } from '../components/layers/layersWords';
 import { layersSheetChoices, layersSheetSaving } from '../../test-utils/mapFixtures';
 
 jest.mock('@huntclub/shared', () => ({
