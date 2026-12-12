@@ -1,7 +1,13 @@
 // Dev-only: the admin over the in-memory club API (the tests' too), for screenshots and design
 // review (/app/?demo=<scenario>). Only the kit build and `vite dev` include it (Root.tsx);
 // production builds drop it. Signed in as the sample admin unless the scenario says otherwise.
-import { ClubSession, DAY_MS, memoryTokenStore, type Member } from '@huntclub/shared';
+import {
+  ClubSession,
+  type CodeChallenge,
+  DAY_MS,
+  memoryTokenStore,
+  type Member,
+} from '@huntclub/shared';
 import { adminApi } from '../api/admin';
 import type { WebClubServices } from '../cloud';
 import { served } from './latency';
@@ -28,6 +34,7 @@ export const DEMO_SCENARIOS = [
   'noPlans',
   'noClub',
   'signedOut',
+  'signUp',
   'loading',
   'slow',
   'alone',
@@ -199,6 +206,7 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
       data.plans = [];
       break;
     case 'noClub':
+    case 'signUp':
       data.club = null;
       break;
     case 'signedOut':
@@ -263,9 +271,19 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
   return data;
 }
 
+/**
+ * Signed out at first: `signedOut` signs in an existing account (the sign-in code); `signUp` signs
+ * up a new one (the sign-up code), which has no club yet (job A01).
+ */
+const SIGNED_OUT: Partial<Record<DemoScenario, CodeChallenge['kind']>> = {
+  signedOut: 'signIn',
+  signUp: 'signUp',
+};
+
 export function demoServices(scenario: DemoScenario, now = Date.now()): WebClubServices {
-  const store = memoryTokenStore(scenario === 'signedOut' ? null : fakeTokens());
-  const session = new ClubSession(fakeCognitoAuth(), store);
+  const signedOut = SIGNED_OUT[scenario];
+  const store = memoryTokenStore(signedOut ? null : fakeTokens());
+  const session = new ClubSession(fakeCognitoAuth(signedOut), store);
   const api = adminApi(createMemoryClubApi(demoData(scenario, now)), session);
   return { session, api: served(scenario, api) };
 }
