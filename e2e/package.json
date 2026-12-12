@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@huntclub/shared": "*",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.65.2",
     "@types/node": "^22.20.7",
     "typescript": "~6.0.3"
   }
