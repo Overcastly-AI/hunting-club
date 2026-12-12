@@ -36,6 +36,8 @@ const EXCLUDE = [
   '**/testing/**',
   '**/testing.ts',
   '**/test-utils/**',
+  // The one in-memory club fake (@huntclub/shared/memoryClub): tests and the dev-only demo.
+  '**/memoryClub/**',
   '**/jest.*',
   '**/vitest.config.ts',
 ];
