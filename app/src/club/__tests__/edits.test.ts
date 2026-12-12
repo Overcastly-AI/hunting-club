@@ -670,8 +670,9 @@ describe('edits the club API refuses', () => {
     ],
     [
       'a stand it will not take',
+      // The club API's own words are never shown: ours say what happened and what to do.
       new ClubApiRequestError('invalid', 400, 'Too far from the property line'),
-      'Too far from the property line',
+      "The club service didn't accept the stand. Check it and try again.",
     ],
     [
       'a conflict',

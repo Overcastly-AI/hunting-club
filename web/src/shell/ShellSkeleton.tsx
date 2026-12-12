@@ -8,6 +8,7 @@ import {
   SidebarProvider,
 } from '@huntclub/ui/components/sidebar';
 import { Loading } from '../components/Loading';
+import { IdentityShape } from './IdentityShape';
 import { PAGE_COLUMN, SHELL_INSET, SHELL_TOPBAR, TAB_BAR_FRAME, TAB_BAR_ROW } from './layout';
 import { bleeds, currentPath, PAGES, type PagePath } from './routes';
 import { MORE_LABEL, MoreIcon, TabMark, TABS, tabClass } from './tabBar';
@@ -30,7 +31,7 @@ export function ShellSkeleton(props: { path?: PagePath | null }) {
     <SidebarProvider data-slot="shell-skeleton">
       <Sidebar variant="inset" collapsible="icon" aria-hidden>
         <SidebarHeader>
-          <Skeleton className="h-12 w-full" />
+          <IdentityShape shape="square" />
         </SidebarHeader>
         <SidebarContent className="gap-2 px-2">
           {PAGES.map((p) => (
@@ -38,7 +39,7 @@ export function ShellSkeleton(props: { path?: PagePath | null }) {
           ))}
         </SidebarContent>
         <SidebarFooter>
-          <Skeleton className="h-12 w-full" />
+          <IdentityShape shape="round" />
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className={SHELL_INSET}>

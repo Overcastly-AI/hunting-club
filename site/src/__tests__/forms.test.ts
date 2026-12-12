@@ -150,6 +150,12 @@ describe('the download page beta list form', () => {
     await setUpForm(f, refused.fetch)();
     expect(problemOf(f, 'email').textContent).toBe(SITE_FORM_PROBLEMS.email);
     expect(doneOf(f).hidden).toBe(true);
+    // Words the form does not know are never shown: the form's own words for a refused field.
+    const unknown = fakeFetch(400, {
+      error: { code: 'invalid', message: 'x', fields: { email: 'ZodError: invalid_string at 0' } },
+    });
+    await setUpForm(f, unknown.fetch)();
+    expect(problemOf(f, 'email').textContent).toBe(SITE_FORM_COPY.fieldRefused);
 
     await setUpForm(f, fakeFetch(429).fetch)();
     expect(statusOf(f)).toBe(SITE_FORM_COPY.rateLimited);

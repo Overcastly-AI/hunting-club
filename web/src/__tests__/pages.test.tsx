@@ -651,6 +651,21 @@ describe('club pages', () => {
       );
     });
 
+    it("never shows the club service's own words for a refused build", async () => {
+      const client = fakeClubClient(sampleData());
+      vi.spyOn(client, 'requestMapPack').mockRejectedValue(
+        new ClubApiRequestError('invalid', 400, 'raw server words'),
+      );
+      await openMaps(sampleData(), {
+        session: new ClubSession(fakeCognitoAuth(), memoryTokenStore()),
+        api: adminApi(client),
+      });
+      await startBuild();
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).not.toContain('raw server words');
+      expect(alert.textContent).toMatch(/^\S.*\. \S.*\.$/); // what happened, then what to do
+    });
+
     it('refuses a property too big for one pack before asking the club service', async () => {
       const data = sampleData();
       const huge: Polygon = {

@@ -5,15 +5,16 @@
 import { encodeJoinUrl, type ChannelSet } from '@huntclub/mesh';
 import { SHARE_INVITE } from '@huntclub/shared/shareLinks';
 import {
-  CLUB_QR_SCAN_PATH,
-  clubLocationPolicy,
-  ClubApiRequestError,
-  DAY_MS,
-  INVITE_DAYS,
-  NO_CONNECTION,
-  pluralize,
   type Club,
+  CLUB_QR_SCAN_PATH,
+  ClubApiRequestError,
+  clubLocationPolicy,
+  DAY_MS,
+  errorText,
   type Invite,
+  INVITE_DAYS,
+  pluralize,
+  requestFailedMessage,
 } from '@huntclub/shared';
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
 import { Button } from '@huntclub/ui/components/button';
@@ -40,7 +41,6 @@ import { CopyButton } from './CopyButton';
 import { formNote } from './formText';
 import { LabelledField } from './LabelledField';
 import { QrCode } from './QrCode';
-import { isOffline } from './useAsync';
 
 /** How long a new member invite can stay valid, in days (the shared choices; the first is offered). */
 type InviteDays = (typeof INVITE_DAYS)[number];
@@ -106,9 +106,9 @@ export function clubQrFor({ channelSet, club }: JoinParts, invite: Invite): Club
   };
 }
 
-/** Why an invite could not be made or shown: no connection, or try again. */
-export const inviteFailure = (error: unknown, what: string) =>
-  isOffline(error) ? NO_CONNECTION : `${what} Try again.`;
+/** Why an invite could not be made or shown (`happened`): no connection, or try again. */
+export const inviteFailure = (error: unknown, happened: string) =>
+  requestFailedMessage(errorText(happened), error);
 
 /**
  * A new member invite as a join link. Channel first, invite last: a failed key read must not

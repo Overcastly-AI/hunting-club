@@ -10,6 +10,8 @@ import {
   zoneOnlyWaitsFor,
   ZONE_ONLY_WAITING_TITLE,
   ADMIN_PAGES,
+  ClubApiRequestError,
+  ZONE_ONLY_REFUSED,
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { slot } from '../map/slots';
@@ -19,7 +21,7 @@ import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
 import { MORE_LABEL } from '../shell/tabBar';
 import { CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
 import { go, renderSignedIn } from '../testing/app';
-import { asMember, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
+import { asMember, fakeClubClient, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { pressMenuTrigger } from '../testing/shell';
 
 /** Club settings' route. */
@@ -319,6 +321,25 @@ describe('Location sharing (Milestone 17)', () => {
       await screen.findByText(CLUB_SETTINGS.locationSharing.saved(LOCATION_POLICY_LABELS.zone)),
     ).toBeTruthy();
   });
+
+  it.each([
+    ['conflict', 409, ZONE_ONLY_REFUSED],
+    ['forbidden', 403, CLUB_SETTINGS.locationSharing.failed],
+  ] as const)(
+    "says the club service's %s refusal in its own words, never the server's",
+    async (code, status, said) => {
+      const data = sampleData();
+      data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
+      const client = fakeClubClient(data);
+      vi.spyOn(client, 'updateClub').mockRejectedValue(
+        new ClubApiRequestError(code, status, 'raw server words'),
+      );
+      await renderSignedIn(data, SETTINGS, client);
+      fireEvent.click(await zoneChoice());
+      expect(await screen.findByText(said)).toBeTruthy();
+      expect(screen.queryByText(/raw server words/)).toBeNull();
+    },
+  );
 
   it('recommends resetting the club key after the switch; Not now keeps the key', async () => {
     const data = sampleData();

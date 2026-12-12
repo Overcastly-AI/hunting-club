@@ -1,4 +1,4 @@
-import { ClubApiRequestError, loadFailedMessage } from '@huntclub/shared';
+import { isNetworkError, loadFailedMessage } from '@huntclub/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoClubAccessError, NoClubError } from '../api/types';
 import { useSignedInUser } from '../signedInUser';
@@ -59,8 +59,7 @@ export interface AsyncOptions {
 }
 
 /** The club service could not be reached: keep what was loaded rather than an error. */
-export const isOffline = (error: unknown) =>
-  error instanceof ClubApiRequestError && error.code === 'network';
+export const isOffline = isNetworkError;
 
 /**
  * True while what a query shows may still change: its first load, or a load behind a cached or

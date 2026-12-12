@@ -1,7 +1,7 @@
 import { THEME_ATTRIBUTE } from '@huntclub/design';
 import { Skeleton } from '@huntclub/ui/components/skeleton';
 import { cn } from '@huntclub/ui/lib/utils';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { BillingShape } from '../pages/billingCards';
 import { PlacesHeaderShape, PlacesListShape } from '../pages/placesCards';
 import { InFirstPaint } from './firstPaint';
@@ -128,13 +128,15 @@ function useRunDelay(): boolean {
  * with its place (PageHeaderShape: the header's frame, its title and line at their own line
  * heights). `padded`: where nothing around it gives the page's column (a page's code still
  * loading, or a map page's own), it takes PAGE_COLUMN itself, so the page that replaces it
- * starts where it did.
+ * starts where it did. `shape`: a section's own placeholder (its rows, drawn as the section draws
+ * them) in place of a page's layout, for a part of a page that loads on its own.
  */
 export function Loading(props: {
   layout?: LoadingLayout | undefined;
   label?: string;
   padded?: boolean;
   heading?: boolean;
+  shape?: ReactNode;
 }) {
   const layout = props.layout ?? 'page';
   const due = useRunDelay();
@@ -143,7 +145,7 @@ export function Loading(props: {
   // The page's header is drawn in its place (PageHeaderShape, the header's own frame), never
   // on a map page (its own header is in its list pane) or the club panel's rows.
   const header = props.heading === true && !edge && layout !== 'page' && layout !== 'panel';
-  const shapes = <Shapes layout={layout} />;
+  const shapes = props.shape ?? <Shapes layout={layout} />;
   return (
     <div
       data-slot="loading"
@@ -154,7 +156,7 @@ export function Loading(props: {
         !header && 'gap-3',
         // Under a page's header its content starts at the header's edge, as the page's does;
         // `page` draws its own title, so it starts where a header's title would.
-        edge ? 'min-h-0 flex-1' : layout === 'page' && 'pt-6',
+        edge ? 'min-h-0 flex-1' : layout === 'page' && !props.shape && 'pt-6',
         props.padded && !edge && PAGE_COLUMN,
       )}
     >
