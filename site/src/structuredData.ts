@@ -28,6 +28,8 @@ export const SOFTWARE_APPLICATION = {
   description: APP_DESCRIPTION,
   operatingSystem: 'iOS',
   applicationCategory: 'SportsApplication',
+  // The publisher (launch order S3): Overcastly, the organization on the home page.
+  publisher: { '@type': 'Organization', name: ORGANIZATION.name, url: ORGANIZATION.url },
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
 } as const;
 

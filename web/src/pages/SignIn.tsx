@@ -2,9 +2,9 @@ import {
   type ClubSession,
   type CodeChallenge,
   CognitoAuthError,
-  DOWNLOAD_PATH,
+  BETA_SIGNUP_PATH,
   emailCodeRules,
-  GET_APP_LABEL,
+  JOIN_BETA_LABEL,
   isPlausibleEmail,
   RESEND_CODE_COOLDOWN_SECONDS,
   signInCopy as copy,
@@ -267,7 +267,7 @@ export function SignIn(props: {
           <div className="grid justify-items-start gap-2">
             <p className="m-0 text-label font-normal text-muted-foreground">{copy.freeApp}</p>
             <Button asChild variant="link" className="h-auto px-0">
-              <a href={DOWNLOAD_PATH}>{GET_APP_LABEL}</a>
+              <a href={BETA_SIGNUP_PATH}>{JOIN_BETA_LABEL}</a>
             </Button>
           </div>
         </Card>

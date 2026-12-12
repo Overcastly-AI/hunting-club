@@ -6,6 +6,20 @@
 export const JOIN_STATES = ['generic', 'club', 'party', 'invalid'] as const;
 export type JoinState = (typeof JOIN_STATES)[number];
 
+/** What /join says with no invite, or a broken one. */
+export const JOIN_INVALID_HEADING = 'This invite link is missing or invalid';
+
+/**
+ * The page's one H1 in each state the script shows: only the state shown is ever in it (launch
+ * order S3). The prerendered H1 holds the general invite's words (pages/Join.tsx), which only
+ * show before the script runs; the script sets these as text.
+ */
+export const JOIN_HEADINGS: Record<Exclude<JoinState, 'generic'>, string> = {
+  club: 'Join your hunting club',
+  party: 'Hunt with your party',
+  invalid: JOIN_INVALID_HEADING,
+};
+
 /** Attributes the script looks for. */
 export const JOIN_HOOKS = {
   /** Space-separated states an element is shown in; hidden in every other state. */
@@ -14,8 +28,8 @@ export const JOIN_HOOKS = {
   open: 'data-join-open',
   /** Where the invite QR code is drawn (shown on wide screens). */
   qr: 'data-join-qr',
-  /** The club invite's heading: becomes "Join <club name>" when the link names the club. */
-  clubName: 'data-join-club-name',
+  /** The H1: its words follow the state, "Join <club name>" when a club link names the club. */
+  heading: 'data-join-heading',
 } as const;
 
 /**
