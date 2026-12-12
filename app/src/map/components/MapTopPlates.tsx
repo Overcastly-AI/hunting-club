@@ -2,22 +2,24 @@ import { mapChrome } from '@huntclub/design';
 import { useState, type ComponentProps } from 'react';
 import { Animated, View, type LayoutChangeEvent } from 'react-native';
 
+import { router } from 'expo-router';
+
 import { shapeOverlay, type useShapeOverlay } from '../../chat/shapeOverlay';
+import { PAIR_RADIO_ROUTE } from '../../radio/routes';
 import { HeardHelpBanner } from '../../safety/components/HeardHelpBanner';
 import { makeUiStyles, spacing } from '../../theme';
 import type { ChromeFade } from '../chrome/chromeFade';
+import type { MapScreenLayout } from '../useMapScreenLayout';
 import { MapPill } from './MapPill';
 import { ShapeOverlayBanner } from './ShapeOverlayBanner';
 
 type Props = {
   fade: ChromeFade;
-  /** Where the plates start: under the status bar, beside a side sheet that reaches them. */
-  top: number;
-  left: number;
-  /** The room to the icon stack's left: the pill, its card and the plates never run under it. */
-  pillRoom: number;
-  pill: Omit<ComponentProps<typeof MapPill>, 'open'>;
+  layout: MapScreenLayout;
+  pill: Omit<ComponentProps<typeof MapPill>, 'open' | 'onToggle' | 'onParty' | 'onPairRadio'>;
+  /** The pill's card: a tap on the pill opens it, and either of its links closes it. */
   cardOpen: boolean;
+  setCardOpen: (open: boolean | ((open: boolean) => boolean)) => void;
   onHeardHelp: () => void;
   overlay: ReturnType<typeof useShapeOverlay>;
 };
@@ -28,15 +30,18 @@ type Props = {
  */
 export function MapTopPlates({
   fade,
-  top,
-  left,
-  pillRoom,
+  layout,
   pill,
   cardOpen,
+  setCardOpen,
   onHeardHelp,
   overlay,
 }: Props) {
   const styles = useStyles();
+  // Under the status bar, beside a side sheet that reaches them; the room to the icon stack's
+  // left: the pill, its card and the plates never run under it.
+  const { mapTop: top, pillRoom } = layout;
+  const left = layout.insets.left + mapChrome.inset + layout.sheet.pillShift;
   // Others asking for a hand, under the pill: the chat's shapes line goes under it.
   const [heardHelpHeight, setHeardHelpHeight] = useState(0);
   return (
@@ -57,7 +62,19 @@ export function MapTopPlates({
           fade.style,
         ]}
       >
-        <MapPill {...pill} open={cardOpen} />
+        <MapPill
+          {...pill}
+          open={cardOpen}
+          onToggle={() => setCardOpen((open) => !open)}
+          onParty={() => {
+            setCardOpen(false);
+            router.navigate('/party');
+          }}
+          onPairRadio={() => {
+            setCardOpen(false);
+            router.push(PAIR_RADIO_ROUTE);
+          }}
+        />
       </Animated.View>
 
       <View

@@ -6,6 +6,7 @@ import { isLightMap, mapTheme, type LayerChoices } from '@huntclub/shared';
 
 import { useThemeName } from '../theme';
 import { mapStyle, type ClubPackLayer } from './basemaps';
+import { useSurfaceThemes } from './mapStyleTheme';
 
 /**
  * A map's style for its layer choices in its theme (the chosen style's own, Night Scout or Red
@@ -34,4 +35,16 @@ export function useMapStyle(
     [key, packsKey, theme],
   );
   return { style, onLight: isLightMap(choices.basemap, theme), theme };
+}
+
+/**
+ * A map's style and the themes it draws in (the Map tab and the club map editor): its marks and
+ * words in the style's own (`drawnIn`, for `MapStyleThemeProvider`), the surfaces floating over
+ * it in theirs (`surfaces`).
+ */
+export function useMapStyleThemes(choices: LayerChoices, clubPacks: readonly ClubPackLayer[] = []) {
+  const { style, onLight, theme } = useMapStyle(choices, clubPacks);
+  const drawnIn = { theme, basemap: choices.basemap };
+  const surfaces = useSurfaceThemes(drawnIn)!;
+  return { mapStyle: style, onLight, drawnIn, surfaces };
 }

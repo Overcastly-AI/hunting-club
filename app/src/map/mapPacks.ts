@@ -1,4 +1,5 @@
 import type { LatLon } from '@huntclub/mesh';
+import { baseService, TILE_SERVICES, type BasemapLayerId } from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
 import type { Bounds } from './tiles';
@@ -137,3 +138,15 @@ export const viewNotSaved = (
   saved: readonly Bounds[],
 ): boolean =>
   view.zoom >= NOT_SAVED_MIN_ZOOM && !saved.some((bounds) => boundsContain(bounds, view.center));
+
+/**
+ * The area on screen isn't saved for no-signal use on this basemap (the shared rule Layers'
+ * Offline badges read): the club's packs are the ones drawn for it (clubPacksFor), and they
+ * cover it offline too.
+ */
+export const basemapNotSaved = (
+  view: Parameters<typeof viewNotSaved>[0],
+  basemap: BasemapLayerId,
+  packs: readonly SavedArea[],
+  clubPacks: readonly SavedArea[],
+) => viewNotSaved(view, savedAreasOf(TILE_SERVICES[baseService(basemap)].source, packs, clubPacks));
