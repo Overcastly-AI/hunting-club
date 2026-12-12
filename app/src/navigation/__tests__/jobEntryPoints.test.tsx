@@ -174,6 +174,14 @@ const APP_JOBS: AppJob[] = [
     opens: { url: adminPageHash('roster') },
   },
   { id: 'A20', tab: 'party', entry: [titled(clubCopy.section.signOut)] },
+  // The club's settings (an admin's Edit club; a member's Club settings), whose danger zone holds
+  // Leave club and Delete club (ClubDetailsScreen; leaveOrDeleteClub.test.tsx walks them).
+  {
+    id: 'A21',
+    tab: 'party',
+    entry: [titled(CLUB_SETTINGS.open)],
+    opens: { route: CLUB_DETAILS_ROUTE },
+  },
   {
     id: 'A22',
     tab: 'party',
@@ -231,11 +239,6 @@ const NOT_YET: { id: string; entry: RegExp; why: string }[] = [
     id: 'A19',
     entry: /^(Switch club|Create another club)/,
     why: 'the Club tab has no club switcher or "Create another club"',
-  },
-  {
-    id: 'A21',
-    entry: /^(Leave club|Delete club)/,
-    why: 'Club settings has no "Leave club" or "Delete club"',
   },
 ];
 

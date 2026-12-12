@@ -178,7 +178,8 @@ type ClubOnRadio = 'on' | 'needsCode' | 'off';
  * everyone once the club has synced, and for a signed-in admin Invite hunters and Web admin (both open the club admin in
  * the browser: the Club QR code, billing and map packs are made there), Edit club map, Clubhouse
  * board (Board mode) and Reset club key (ResetClubKeySheet). A signed-in admin's first row is
- * Edit club (ClubDetailsScreen).
+ * Edit club (ClubDetailsScreen); a signed-in member's is Club settings (the same screen, where
+ * they leave the club).
  */
 function ClubEntry({
   club,
@@ -235,6 +236,22 @@ function ClubEntry({
             detail={CLUB_SETTINGS.openHint}
             chevron
             accessibilityLabel={`${CLUB_SETTINGS.open}. ${CLUB_SETTINGS.openHint}`}
+            onPress={() =>
+              router.push({ pathname: CLUB_DETAILS_ROUTE, params: { clubId: club.id } })
+            }
+          />
+        </ListGroup>
+      ) : null}
+      {/* A member's way to Leave club (Club settings, as the web admin's page is named). */}
+      {signedIn && synced && !admin ? (
+        <ListGroup>
+          <ListRow
+            key="clubSettings"
+            leading={<ListRowIcon icon={Settings} />}
+            title={CLUB_SETTINGS.title}
+            detail={copy.settingsHint}
+            chevron
+            accessibilityLabel={`${CLUB_SETTINGS.title}. ${copy.settingsHint}`}
             onPress={() =>
               router.push({ pathname: CLUB_DETAILS_ROUTE, params: { clubId: club.id } })
             }

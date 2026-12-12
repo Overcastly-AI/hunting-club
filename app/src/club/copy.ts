@@ -94,12 +94,20 @@ export const clubCopy = {
     unavailable: 'Club sign-in is not available yet.',
     /** Another phone changed the club's stands or zones (heard over the radio); not synced here yet. */
     mapBehind: 'The club map changed. It updates when you have signal.',
-    /** Delete account's refusal (DeleteAccountSheet): where the app sends an admin first. */
-    deleteAccountPlaces: {
+    /**
+     * Where the app sends an admin to sort a club out first: Delete account's refusal, and Leave
+     * club's and Delete club's (DangerSheet).
+     */
+    places: {
       billing: `the web admin's ${ADMIN_PAGES.billing} page`,
       members: `the club’s ${MEMBERS} screen`,
     },
-    /** Opens the web admin's Billing page from that refusal. */
+    /**
+     * A member's way to the club's settings (an admin's is Edit club): the screen where they leave
+     * the club.
+     */
+    settingsHint: 'Leave the club',
+    /** Opens the web admin's Billing page from a refusal. */
     openBilling: `Open ${ADMIN_PAGES.billing} on the web`,
   },
   /** Location sharing (Milestone 17): the club's policy and the hunter's own switch. */
