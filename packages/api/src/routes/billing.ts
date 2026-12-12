@@ -1,0 +1,111 @@
+import { ANONYMOUS, ClubDataError, type ClubData } from '@huntclub/club-data';
+import {
+  API_PATHS,
+  CheckoutRequestSchema,
+  type Entitlement,
+  isEntitledStatus,
+  type SubscriptionResponse,
+} from '@huntclub/shared';
+import type { z } from 'zod';
+import { createBillingPortal, createCheckout } from '../billing';
+import type { ClubApiDeps } from '../clubApi';
+import { logLine } from '../http';
+import type { Route } from '../router';
+import { type Ctx, route } from './context';
+
+/** The entitlement with its signed token, or as it is when it cannot be signed (logged). */
+async function signedEntitlement(
+  deps: ClubApiDeps,
+  entitlement: Entitlement,
+): Promise<Entitlement> {
+  if (!entitlement.featuresUntil || !deps.entitlementSigner) return entitlement;
+  try {
+    return (await deps.entitlementSigner())(entitlement, deps.now?.() ?? new Date());
+  } catch (error) {
+    logLine({
+      level: 'error',
+      msg: 'entitlement_unsigned',
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+    return entitlement;
+  }
+}
+
+/** Starts a Stripe Checkout for the club's plan; returns its URL. */
+async function startCheckout(
+  data: ClubData,
+  c: Ctx,
+  clubId: string,
+  { planId, interval }: z.output<typeof CheckoutRequestSchema>,
+): Promise<{ url: string }> {
+  const club = await data.getBillableClub(c.actor, clubId);
+  // One live subscription per club: plan changes go through the portal instead.
+  const current = await data.getSubscription(c.actor, club.id);
+  if (current && isEntitledStatus(current.status)) {
+    throw new ClubDataError('conflict', 'this club already has a subscription');
+  }
+  const plan = (await data.listPlans(ANONYMOUS)).find((pl) => pl.id === planId);
+  if (!plan) throw new ClubDataError('invalid', 'unknown plan');
+  const priceId = c.deps.checkout.prices[planId]?.[interval];
+  if (!priceId) {
+    throw new ClubDataError('not_configured', 'no Stripe price for this plan and interval');
+  }
+  const stripe = await c.deps.stripe();
+  // Taken as this Checkout starts (not when Stripe reports it), so none gets past it.
+  const trial = await data.claimTrial(c.actor, club.id);
+  const url = await createCheckout(stripe, {
+    clubId: club.id,
+    planId,
+    priceId,
+    config: c.deps.checkout,
+    trial,
+    interval,
+    // A club subscribing again stays one Stripe customer (one portal, one history).
+    ...(current ? { customerId: current.stripeCustomerId } : {}),
+  });
+  return { url };
+}
+
+/** Billing: the club's entitlement and subscription, Checkout and the Stripe portal. */
+export function billingRoutes(data: ClubData): Route<Ctx>[] {
+  return [
+    route({
+      method: 'GET',
+      path: API_PATHS.entitlement,
+      handle: async (c, p) =>
+        signedEntitlement(c.deps, await data.getEntitlement(c.actor, p.clubId)),
+    }),
+    route({
+      method: 'GET',
+      path: API_PATHS.subscription,
+      handle: async (c, p): Promise<SubscriptionResponse> => ({
+        subscription: await data.getSubscription(c.actor, p.clubId),
+        trialAvailable: await data.trialAvailable(c.actor, p.clubId),
+      }),
+    }),
+    route({
+      method: 'POST',
+      path: API_PATHS.checkout,
+      body: CheckoutRequestSchema,
+      handle: (c, p, request) => startCheckout(data, c, p.clubId, request),
+    }),
+    route({
+      method: 'POST',
+      path: API_PATHS.billingPortal,
+      handle: async (c, p) => {
+        const club = await data.getBillableClub(c.actor, p.clubId);
+        // Like Checkout: no Stripe prices means Stripe is not set up in this environment.
+        if (Object.keys(c.deps.checkout.prices).length === 0) {
+          throw new ClubDataError('not_configured', 'payments are not set up yet');
+        }
+        const subscription = await data.getSubscription(c.actor, club.id);
+        if (!subscription) throw new ClubDataError('not_found', 'no subscription yet');
+        const url = await createBillingPortal(await c.deps.stripe(), {
+          customerId: subscription.stripeCustomerId,
+          returnUrl: c.deps.checkout.portalReturnUrl,
+        });
+        return { url };
+      },
+    }),
+  ];
+}

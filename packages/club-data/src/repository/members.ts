@@ -36,7 +36,7 @@ import { ATTR, gsi1Keys, keys, notExpired, withExpiry } from '../items';
 import {
   accessTo,
   authorizeClub,
-  clubCollectionItems,
+  queryClubCollection,
   fromItem,
   getEntity,
   getMember,
@@ -129,7 +129,7 @@ const takesSeat = (from: Member['role'] | undefined, to: Member['role']) =>
 
 export async function listMembers(ctx: Ctx, actor: Actor, clubId: string): Promise<Member[]> {
   await authorizeClub(ctx, actor, clubId, 'readRoster');
-  const items = await clubCollectionItems(ctx, clubId, 'member');
+  const items = await queryClubCollection(ctx, clubId, 'member');
   return items.map((i) => fromItem(MemberSchema, i));
 }
 
@@ -333,7 +333,7 @@ const SOLE_ADMIN_LEAVING =
 async function refuseSoleAdminLeaving(ctx: Ctx, clubId: string, userId: string): Promise<void> {
   const [clubItem, roster] = await Promise.all([
     get(ctx, keys.club(clubId)),
-    clubCollectionItems(ctx, clubId, 'member'),
+    queryClubCollection(ctx, clubId, 'member'),
   ]);
   const members = roster.map((i) => fromItem(MemberSchema, i));
   const block = leaveClubBlock(members, userId, ctx.now());

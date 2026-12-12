@@ -45,18 +45,29 @@ export async function getEntity<S extends z.ZodType>(
   return item && fromItem(schema, item);
 }
 
-/** Every item of one collection in a club's partition (its members, harvests, …). */
-export function clubCollectionItems(
+/**
+ * Every item of one collection in a club's partition (its members, harvests, …): the one query
+ * for "every item of one kind for a club". `where` keeps only the items whose attribute equals a
+ * value (a DynamoDB filter, applied after the key condition).
+ */
+export function queryClubCollection(
   ctx: Ctx,
   clubId: string,
   collection: ClubCollection,
+  where?: { attr: string; equals: string },
 ): Promise<Item[]> {
   return queryAll(ctx, {
     KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
-    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
+    ...(where ? { FilterExpression: '#ref = :id' } : {}),
+    ExpressionAttributeNames: {
+      '#pk': ATTR.PK,
+      '#sk': ATTR.SK,
+      ...(where ? { '#ref': where.attr } : {}),
+    },
     ExpressionAttributeValues: {
       ':pk': keys.clubPartition(clubId)[ATTR.PK],
       ':prefix': CLUB_COLLECTIONS[collection],
+      ...(where ? { ':id': where.equals } : {}),
     },
   });
 }

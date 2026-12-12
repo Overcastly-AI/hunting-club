@@ -28,7 +28,7 @@ import {
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, keys, notExpired } from '../items';
-import { accessTo, clubCollectionItems, fromItem, getEntity, notFound, validate } from './common';
+import { accessTo, queryClubCollection, fromItem, getEntity, notFound, validate } from './common';
 import { createOnce } from './places';
 
 /** ConditionCheck: this member item exists and its guest pass (if any) is unexpired. */
@@ -99,7 +99,7 @@ export async function createHarvest(
 export async function listHarvests(ctx: Ctx, actor: Actor, clubId: string): Promise<Harvest[]> {
   const access = await accessTo(ctx, actor, clubId);
   if (actor.kind === 'anonymous') throw new ClubDataError('not_authenticated');
-  const items = await clubCollectionItems(ctx, clubId, 'harvest');
+  const items = await queryClubCollection(ctx, clubId, 'harvest');
   return items.map((i) => fromItem(HarvestSchema, i)).filter((h) => can(access, 'readHarvest', h));
 }
 

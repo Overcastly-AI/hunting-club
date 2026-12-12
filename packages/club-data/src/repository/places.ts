@@ -24,7 +24,6 @@ import {
   get,
   type Item,
   NOT_EXISTS,
-  queryAll,
   setFields,
   transact,
   TransactionFailed,
@@ -32,8 +31,8 @@ import {
   update,
 } from '../db';
 import { ClubDataError } from '../errors';
-import { ATTR, CLUB_COLLECTIONS, type ClubCollection, keys, type PlaceKind } from '../items';
-import { authorizeClub, fromItem, notFound, validate } from './common';
+import { ATTR, type ClubCollection, keys, type PlaceKind } from '../items';
+import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
 import { authorizeOpenClub } from './openPlan';
 import { readGround } from './properties';
 
@@ -223,14 +222,7 @@ export async function listPlaces<K extends PlainPlace>(
   kind: K,
 ): Promise<Place<K>[]> {
   await authorizeClub(ctx, actor, clubId, 'readPlaces');
-  const items = await queryAll(ctx, {
-    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
-    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
-    ExpressionAttributeValues: {
-      ':pk': keys.clubPartition(clubId)[ATTR.PK],
-      ':prefix': CLUB_COLLECTIONS[kind],
-    },
-  });
+  const items = await queryClubCollection(ctx, clubId, kind);
   return (await withOldAppZones(
     ctx,
     clubId,
@@ -291,15 +283,9 @@ export async function clearReferences(
   id: string,
 ): Promise<void> {
   for (const collection of collections) {
-    const referencing = await queryAll(ctx, {
-      KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
-      FilterExpression: '#ref = :id',
-      ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK, '#ref': attr },
-      ExpressionAttributeValues: {
-        ':pk': keys.clubPartition(clubId)[ATTR.PK],
-        ':prefix': CLUB_COLLECTIONS[collection],
-        ':id': id,
-      },
+    const referencing = await queryClubCollection(ctx, clubId, collection, {
+      attr,
+      equals: id,
     });
     for (const item of referencing) {
       try {

@@ -34,9 +34,17 @@ import {
   update,
   type Write,
 } from '../db';
-import { ATTR, CLUB_COLLECTIONS, GSI1, gsi1Keys, keys, type Key } from '../items';
+import { ATTR, GSI1, gsi1Keys, keys, type Key } from '../items';
 import { removeClubPackFiles } from '../packFiles';
-import { authorizeClub, authorizeService, fromItem, getEntity, notFound, validate } from './common';
+import {
+  authorizeClub,
+  authorizeService,
+  fromItem,
+  getEntity,
+  notFound,
+  queryClubCollection,
+  validate,
+} from './common';
 import { memberItem } from './members';
 import { BEHIND_ADMITS, SEAT_ATTRS, initialSeats } from './seats';
 import { countClubCreated } from './users';
@@ -247,14 +255,7 @@ async function readyForZoneOnly(ctx: Ctx, clubId: string): Promise<Write> {
   const club = await get(ctx, keys.club(clubId));
   if (!club) throw notFound();
   const admits = club[BEHIND_ADMITS];
-  const items = await queryAll(ctx, {
-    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
-    ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
-    ExpressionAttributeValues: {
-      ':pk': keys.clubPartition(clubId)[ATTR.PK],
-      ':prefix': CLUB_COLLECTIONS.member,
-    },
-  });
+  const items = await queryClubCollection(ctx, clubId, 'member');
   const now = ctx.now();
   const active = items
     .map((i) => fromItem(MemberSchema, i))
