@@ -130,6 +130,7 @@ import {
   PROPERTY_PICK,
 } from '@huntclub/shared';
 import { mapStylePicture } from '@huntclub/shared/clubLayers';
+import { useLatest } from '@huntclub/shared/useLatest';
 import { Button } from '@huntclub/ui/components/button';
 import { ButtonGroup, ButtonGroupSeparator } from '@huntclub/ui/components/button-group';
 import {
@@ -725,8 +726,7 @@ export function ClubMap(props: {
     return () => document.removeEventListener('keydown', onKey);
   }, [picking]);
   const menuOpen = !!props.standMenu;
-  const closeMenu = useRef(props.standMenu?.onClose);
-  closeMenu.current = props.standMenu?.onClose;
+  const closeMenu = useLatest(props.standMenu?.onClose);
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -734,7 +734,7 @@ export function ClubMap(props: {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [menuOpen]);
+  }, [menuOpen, closeMenu]);
   // A pack whose archive cannot be read (packProtocol: a 404, not an archive) is drawn without,
   // and the map says so (PACK_UNREADABLE) rather than failing tile after tile.
   const givenPacks = props.packs ?? NO_PACKS;
@@ -933,8 +933,7 @@ export function ClubMap(props: {
   };
   // The wheel zooms around the pointer; React's wheel listener is passive, so this one is not.
   const surface = useRef<HTMLDivElement>(null);
-  const latest = useRef({ projection, width, height });
-  latest.current = { projection, width, height };
+  const latest = useLatest({ projection, width, height });
   useEffect(() => {
     const element = surface.current;
     if (!interactive || tilted || !element) return;
@@ -949,7 +948,7 @@ export function ClubMap(props: {
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
-  }, [interactive, tilted]);
+  }, [interactive, tilted, latest]);
 
   return (
     // Its own tooltips work wherever the map is drawn (the sign-in page has no shell).
@@ -2022,8 +2021,7 @@ function Ground(props: {
   const map = useRef<GroundMap | null>(null);
   // The style the map was last given.
   const drawn = useRef<MapStyle | null>(null);
-  const latest = useRef(props);
-  latest.current = props;
+  const latest = useLatest(props);
   useEffect(() => {
     let live = true;
     const up = (mount: MountGround) => {
@@ -2045,9 +2043,10 @@ function Ground(props: {
       map.current?.remove();
       map.current = null;
       drawn.current = null;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a useLatest ref: the cleanup tells the onMap of the latest render, on purpose
       latest.current.onMap(null);
     };
-  }, []);
+  }, [latest]);
   useEffect(() => {
     if (!map.current || drawn.current === props.style) return;
     drawn.current = props.style;
@@ -2066,13 +2065,13 @@ function Ground(props: {
     return () => {
       live = false;
     };
-  }, [threeD]);
+  }, [threeD, latest]);
   const { lon, lat, zoom } = props.view;
   useLayoutEffect(() => {
     const { view, threeD: now, motionMs } = latest.current;
     if (now === 'off') map.current?.jumpTo(groundCamera(view));
     else map.current?.easeTo(groundCamera(view), motionMs && TILT.moveMs);
-  }, [lon, lat, zoom]);
+  }, [lon, lat, zoom, latest]);
   return (
     <div
       ref={box}

@@ -1,6 +1,7 @@
 import type { LatLon } from '@huntclub/mesh';
 import { TAP_SLOP } from '@huntclub/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useLatest } from '@huntclub/shared/useLatest';
+import { useRef, useState } from 'react';
 import { PanResponder, type GestureResponderHandlers } from 'react-native';
 
 import { groundPoint, screenPoint, type CameraView } from '../../map/geo';
@@ -40,10 +41,7 @@ export function useMapDrag(
   options: MapDragOptions = {},
 ): GestureResponderHandlers {
   // The responder is made once; it reads the latest place, map and callbacks from these refs.
-  const latest = useRef({ at, frame, onMove, options });
-  useEffect(() => {
-    latest.current = { at, frame, onMove, options };
-  }, [at, frame, onMove, options]);
+  const latest = useLatest({ at, frame, onMove, options });
   const drag = useRef<{ from: LatLon; frame: MapFrame; to: LatLon | null } | null>(null);
   // eslint-disable-next-line react-hooks/refs -- the handlers read refs during gestures, never during render
   const [handlers] = useState(() => {

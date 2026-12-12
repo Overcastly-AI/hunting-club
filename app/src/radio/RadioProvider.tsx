@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -12,6 +11,7 @@ import {
 
 import { MemorySafetyStore } from '@huntclub/core';
 import type { ChannelSet, MeshClient } from '@huntclub/mesh';
+import { useLatest } from '@huntclub/shared/useLatest';
 
 import { BoardRadioContext } from '../board/BoardRadio';
 import { ChatRadioContext } from '../chat/ChatRadio';
@@ -122,10 +122,7 @@ export function RadioProvider({
 
   // The options the next services start from (read when a radio link comes or the club link
   // changes); set before the effect below runs.
-  const latest = useRef(options);
-  useEffect(() => {
-    latest.current = options;
-  }, [options]);
+  const latest = useLatest(options);
 
   // New services for each radio link, or another club; the old ones are disposed with it. Our
   // check-in, an Ask for a Hand and "Still out?" come back into the new ones (safetyStore).
@@ -143,7 +140,7 @@ export function RadioProvider({
       off();
       current?.dispose();
     };
-  }, [controller, linkKey]);
+  }, [controller, linkKey, latest]);
 
   // The same club reloaded (a sync, an admin's edit): into the live services, never rebuilt, so
   // an Ask for a Hand, our check-in, "Still out?" and what the board heard all carry on.

@@ -1,17 +1,11 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
+import { useLatest } from '@huntclub/shared/useLatest';
 import type { LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Pressable,
-  Text,
-  View,
-  type AccessibilityActionEvent,
-} from 'react-native';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
 
 import { ICON_SIZE, makeUiStyles, sizes, spacing, uiText, useUiTheme } from '../theme';
-import { DOUBLE_TAP_TO_CONFIRM, HOLD_COPY, HOLD_TO_CONFIRM_MS } from './confirm';
+import { confirmA11yProps, HOLD_COPY, HOLD_TO_CONFIRM_MS } from './confirm';
 
 type Props = {
   /** What it does, for example "Leave board". */
@@ -38,10 +32,7 @@ export function HoldToConfirm({
   const [progress] = useState(() => new Animated.Value(0));
   const [holding, setHolding] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const confirmRef = useRef(onConfirm);
-  useEffect(() => {
-    confirmRef.current = onConfirm;
-  }, [onConfirm]);
+  const confirmRef = useLatest(onConfirm);
 
   const stopTimer = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -77,17 +68,11 @@ export function HoldToConfirm({
     progress.setValue(0);
   };
 
-  const onAccessibilityAction = (e: AccessibilityActionEvent) => {
-    if (e.nativeEvent.actionName === 'activate') onConfirm();
-  };
-
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={DOUBLE_TAP_TO_CONFIRM}
-      accessibilityActions={[{ name: 'activate', label }]}
-      onAccessibilityAction={onAccessibilityAction}
+      {...confirmA11yProps({ label, onConfirm })}
       onPressIn={start}
       onPressOut={release}
       style={styles.track}

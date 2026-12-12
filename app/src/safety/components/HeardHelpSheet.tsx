@@ -2,7 +2,8 @@ import { answerOf, type HeardHelp } from '@huntclub/core';
 import { joinMeta } from '@huntclub/design';
 import type { LatLon } from '@huntclub/mesh';
 import { describeAge } from '@huntclub/shared';
-import { Fragment, useEffect, useRef } from 'react';
+import { useLatest } from '@huntclub/shared/useLatest';
+import { Fragment, useEffect } from 'react';
 import { Text, View } from 'react-native';
 
 import { useNow } from '../../hooks/useNow';
@@ -47,16 +48,13 @@ type Props = {
 export function HeardHelpSheet({ visible, onClose, me, onShowOnMap }: Props) {
   const radio = useSafetyRadio();
   const heard = useHeardHelp();
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
+  const close = useLatest(onClose);
   useEffect(() => {
     if (!radio || !visible) return undefined;
     return onStoppedAsking(radio.helpInbox, (_help, how, all) => {
       if (how === 'ended' && !all.some(stillAsking)) close.current();
     });
-  }, [radio, visible]);
+  }, [radio, visible, close]);
   return (
     <Sheet visible={visible} title={HEARD_HELP_TITLE} onClose={onClose}>
       {radio

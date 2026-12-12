@@ -32,6 +32,7 @@
     "./signInCopy": "./src/signInCopy.ts",
     "./useCooldown": "./src/useCooldown.ts",
     "./useCodeEntry": "./src/useCodeEntry.ts",
+    "./useLatest": "./src/useLatest.ts",
     "./useTileHost": "./src/useTileHost.ts",
     "./assets/*": "./assets/*"
   },
