@@ -29,7 +29,8 @@ import {
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
-import { ClubMap, DRAW_PADDING } from '../map/ClubMap';
+import { ClubMap } from '../map/ClubMap';
+import { DRAW_PADDING } from '../map/clubMapLayout';
 import { CLUB_LAYER_IDS, withClubLayers } from '../map/clubLayers';
 import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { DEFAULT_VIEW, panView, VIEW_ZOOM, viewProjection, zoomView } from '../map/plan';

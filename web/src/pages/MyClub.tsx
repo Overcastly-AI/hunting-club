@@ -140,15 +140,11 @@ import { useClubBasemap, useMapDrawing, useSurfaceTheme } from '../map/basemap';
 import { startPlanStep } from './Billing';
 import { ZoneFields } from '../map/ZoneFields';
 import { clubMapPlace, clubPanel, clubViewGrid, panelSection, sectionHead } from '../map/classes';
-import {
-  ZoneShape,
-  ClubMap,
-  DRAW_PADDING,
-  PropertyLine,
-  restPadding,
-  StandMarker,
-  type MapFrame,
-} from '../map/ClubMap';
+import { ZoneShape, PropertyLine } from '../map/mapShapes';
+import { ClubMap } from '../map/ClubMap';
+import { DRAW_PADDING, restPadding } from '../map/clubMapLayout';
+import { StandMarker } from '../map/StandMarker';
+import { type MapFrame } from '../map/mapTypes';
 import { EditSlotsContext, type EditSlots } from '../map/editSlots';
 import { MapPill } from '../map/MapPill';
 import { MapSheet, type SheetReveal } from '../map/MapSheet';

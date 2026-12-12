@@ -29,15 +29,11 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { Crosshair } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useToast } from '../components/Toasts';
-import {
-  LIFTED,
-  MapLayer,
-  mapPoint,
-  mapTarget,
-  StandMarker,
-  TargetHit,
-  type MapFrame,
-} from './ClubMap';
+import { LIFTED, StandMarker } from './StandMarker';
+import { MapLayer } from './MapLayer';
+import { mapPoint } from './clubMapLayout';
+import { mapTarget, TargetHit } from './mapTargets';
+import { type MapFrame } from './mapTypes';
 import { drawError, drawPanel } from './classes';
 import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
