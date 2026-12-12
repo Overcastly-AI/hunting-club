@@ -3,10 +3,10 @@
 import { ANONYMOUS, SERVICE, userActor } from '../actor';
 import { authorizeOperator, isInternalClub, isOperator } from '../authz';
 import {
-  cachedOperatorSubs,
+  cachedListParameter,
   NO_OPERATORS,
   OPERATOR_LIST_CACHE_MS,
-  parseOperatorSubs,
+  parseListParameter,
 } from '../operators';
 
 const OPERATOR = '00000000-0000-4000-8000-0000000000aa';
@@ -16,7 +16,7 @@ const listOf =
   () =>
     Promise.resolve(new Set(subs));
 
-describe('parseOperatorSubs', () => {
+describe('parseListParameter', () => {
   it.each([
     [undefined, []],
     ['', []],
@@ -25,15 +25,15 @@ describe('parseOperatorSubs', () => {
     // A StringList comes back comma separated; a hand-typed list may have spaces.
     [`${OPERATOR}, ${ADMIN} ,`, [OPERATOR, ADMIN]],
   ])('%p → %p', (value, subs) => {
-    expect([...parseOperatorSubs(value)]).toEqual(subs);
+    expect([...parseListParameter(value)]).toEqual(subs);
   });
 });
 
-describe('cachedOperatorSubs', () => {
+describe('cachedListParameter', () => {
   it('reads once per cache window, sharing one read between concurrent calls', async () => {
     let at = 0;
     const load = jest.fn(() => Promise.resolve(OPERATOR));
-    const subs = cachedOperatorSubs(load, { now: () => at });
+    const subs = cachedListParameter(load, { now: () => at });
     const [a, b] = await Promise.all([subs(), subs()]);
     expect([...a]).toEqual([OPERATOR]);
     expect(b).toBe(a);
@@ -47,7 +47,7 @@ describe('cachedOperatorSubs', () => {
 
   it('treats a missing parameter as nobody, and caches that too', async () => {
     const load = jest.fn(() => Promise.resolve(undefined));
-    const subs = cachedOperatorSubs(load, { now: () => 0 });
+    const subs = cachedListParameter(load, { now: () => 0 });
     expect((await subs()).size).toBe(0);
     await subs();
     expect(load).toHaveBeenCalledTimes(1);
@@ -59,7 +59,7 @@ describe('cachedOperatorSubs', () => {
       .fn<Promise<string | undefined>, []>()
       .mockRejectedValueOnce(new Error('AccessDenied'))
       .mockResolvedValueOnce(OPERATOR);
-    const subs = cachedOperatorSubs(load, { now: () => 0, onError });
+    const subs = cachedListParameter(load, { now: () => 0, onError });
     expect((await subs()).size).toBe(0);
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'AccessDenied' }));
     expect([...(await subs())]).toEqual([OPERATOR]);

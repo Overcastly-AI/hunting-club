@@ -7,6 +7,7 @@ import type { ShareRef } from '@huntclub/shared/shareLinks';
 import {
   GSIS,
   PARTITION_PREFIXES,
+  PRODUCT_EVENT_PREFIXES,
   RATE_SALT_PREFIXES,
   SITE_ANALYTICS_PREFIXES,
   SITE_FORM_PREFIXES,
@@ -122,6 +123,15 @@ export const keys = {
   /** A caller's page views in one rate window (its IP keyed by rateKey.ts); expires (TTL). */
   pageViewRate: (addressHash: string, windowStartIso: string) =>
     key(`${SITE_ANALYTICS_PREFIXES.rate}${addressHash}`, `WINDOW#${windowStartIso}`),
+  // The product events (PRODUCT_EVENT_PREFIXES): outside every club, in partitions of their own.
+  /** One event: its day's partition, its name, what makes it one action, and whose it is. */
+  productEvent: (day: string, event: string, scope: string, userHash: string) =>
+    key(`${PRODUCT_EVENT_PREFIXES.day}${day}`, `${event}#${scope}#${userHash}`),
+  /** An account whose first request was counted (account_created), and whether it is internal. */
+  eventAccount: (userHash: string) => key(eventUserPartition(userHash), 'ACCOUNT'),
+  /** The club's first event of this kind was counted (property_saved, stand_created). */
+  eventOnce: (clubId: string, event: string) =>
+    key(`${PRODUCT_EVENT_PREFIXES.once}${clubId}`, event),
 };
 
 /** Sort-key prefixes inside a day's visit counts: a page's counter, a linking site's, a share tag's. */
@@ -148,7 +158,13 @@ export const gsi1Keys = {
     gsi1(siteFormsPartition(kind), `${createdAt}#${id}`),
   siteFormsPartition: (kind: SiteFormKind) => siteFormsPartition(kind),
   plansPartition: () => PLANS_PARTITION,
+  /** Every product-event item of one account (its events and its marker), for its deletion. */
+  eventUser: (userHash: string, sortKey: string) => gsi1(eventUserPartition(userHash), sortKey),
+  eventUserPartition: (userHash: string) => eventUserPartition(userHash),
 };
+function eventUserPartition(userHash: string) {
+  return `${PRODUCT_EVENT_PREFIXES.user}${userHash}`;
+}
 const PLANS_PARTITION = 'PLANS';
 function siteFormsPartition(kind: SiteFormKind) {
   return `SITE_FORMS#${kind.toUpperCase()}`;

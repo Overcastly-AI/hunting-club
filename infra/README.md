@@ -35,6 +35,7 @@ Select an environment with `-c env=<name>` (default `dev`).
 - Stripe secrets are SSM Parameter Store SecureString parameters (standard tier, default `aws/ssm` key; values never in the repo). Dev is set up in Stripe test mode: `/hunt-club-mesh/dev/stripe-api-key` and `/hunt-club-mesh/dev/stripe-webhook-secret` (both version 1), a thin-event destination `ed_test_61VskyCDYTGqt36U616TW1LTMvSQB7bvmBRFLjGXwFfE` pointing at `StripeWebhookUrl`, and the test Price ids in `config/dev.ts` (`stripe.prices`).
 - Entitlement signing key: `/hunt-club-mesh/<env>/entitlement-signing-key`, SSM SecureString holding an Ed25519 private key as PKCS#8 PEM (`openssl genpkey -algorithm ed25519`). The club API signs club entitlements with it; its public key (base64url, the JWK `x`) goes in `entitlementKeys` of that environment in `packages/shared/src/cloud.ts`, which phones trust. Until both exist, entitlements go unsigned and club features stay closed on phones.
 - Operator allow-list (optional): `/hunt-club-mesh/<env>/operator-subs`, a plain String or StringList (not a secret, but kept out of the repo) of the Cognito `sub`s whose accounts are operators (the product owner; club-data `isOperator`). See [Operator access](#operator-access).
+- Product events (optional; product order items 1, 2 and 5): see [Product events](#product-events). Until the key exists, no events are recorded.
 - Universal links: the Apple Team ID (`APPLE_TEAM_ID` in `@huntclub/shared/app`) is set, so dev publishes `apple-app-site-association`. Android: add the signing SHA-256 fingerprints to `config/dev.ts`; until then no `assetlinks.json` is published.
 
 ## Operator access
@@ -49,12 +50,32 @@ aws ssm put-parameter --name /hunt-club-mesh/dev/operator-subs --type StringList
 # More than one operator: a comma list, e.g. --value <sub-1>,<sub-2>
 ```
 
-- The club API Lambda may only `ssm:GetParameter` that one parameter (`CLUB_API_CONFIG` in `config/types.ts`; its name comes to the Lambda as `OPERATOR_SUBS_PARAM`).
+- The club API and the map-pack builder may only `ssm:GetParameter` their plain parameters (`CLUB_DATA_CONFIG` in `config/types.ts`; this one's name comes to them as `OPERATOR_SUBS_PARAM`).
 - Each Lambda container reads it at first use and keeps it for 5 minutes (`OPERATOR_LIST_CACHE_MS`), so a change takes up to 5 minutes. Missing or empty: nobody is an operator and nothing errors; a failed read (e.g. access denied) is logged by error name only and also means nobody, until the next read.
 - To remove an operator, put the list without their sub (or `aws ssm delete-parameter --name /hunt-club-mesh/dev/operator-subs` for nobody).
 - The Operator area's **Site visits** section is the site's first-party visit report (launch order B2): `GET /operator/site-visits?days=30` (1 to 90) on the club API, JSON with each UTC day's views per page and the top linking sites. The counts come from the site's page-view script posting to the site-forms Function URL (`POST /pageview`): no cookies or browser storage, nothing sent or kept with Do Not Track or Sec-GPC, only the path, the linking host and the UTC day kept (`PAGEVIEWS#<day>` counters, TTL 400 days), /join a bare count, 60 views an hour per caller. The site-forms Lambda may only `UpdateItem` those partitions; the club API reads them and is denied writes to them.
 - The site's rate limits (forms and page views) never store an IP or a plain hash of one: club-data `rateKey.ts` keys it with HMAC-SHA256 under a random 32-byte salt per UTC day (`RATE_SALT#<day>`, made on first use by a conditional put, TTL two days after the day starts). The site-forms Lambda may only `GetItem` and `PutItem` that partition; the club API is denied every action on it.
 - Clubs whose creator is an operator, and clubs on a Stripe test-mode subscription (`livemode` false, kept on the subscription from the webhook), count as internal and are left out of product metrics (`isInternalClub`).
+
+## Product events
+
+Server-side, first-party lifecycle events (club-data `productEvents.ts`, schema `@huntclub/shared/productEvents`) in the shared club table: `EVENTS#<UTC day>` partitions, TTL 400 days. Each carries `ts`, `event`, `clubId`, `userHash` (HMAC-SHA256 of the account's Cognito sub), `internal`, `livemode` where the club has a Stripe subscription, and only its own allow-listed extras: never an email, name, position, key or token. Free users never call the backend, so they have none.
+
+```sh
+# The userHash key (required for any event; at least 32 characters). Never change it lightly:
+# a new key makes every account look new to the metrics (old rows can no longer be joined).
+aws ssm put-parameter --name /hunt-club-mesh/dev/event-user-key --type SecureString \
+  --value "$(openssl rand -base64 32)"
+# Internal and test accounts left out of metrics (optional): Cognito subs, club ids and emails,
+# comma separated. +uitest and +huntclubuat addresses are internal without being listed.
+aws ssm put-parameter --name /hunt-club-mesh/dev/internal-accounts --type StringList \
+  --value <sub>,<club id> --overwrite
+```
+
+- The club API records them (and, for `map_pack_built`, the map-pack builder, which may only `PutItem` in `EVENTS#` partitions). Both read the key (`EVENT_USER_KEY_PARAM`) and the lists (`INTERNAL_ACCOUNTS_PARAM`, `OPERATOR_SUBS_PARAM`); the club API also reads an account's email and creation date from the user pool (`AdminGetUser`) once, on its first request, for `account_created` and the `+uitest` check. The email is never stored or logged.
+- An account's email is checked against the list when the account is first seen; prefer listing subs, which apply to every later event at once.
+- Delete account (`DELETE /me`) deletes every row with the account's `userHash` (they are all on GSI1 under `EVENT_USER#<userHash>`), at once and again after its sign-in is deleted.
+- A failed recording never fails the request; it is logged as `product_event_unrecorded` with the error's name only.
 
 ## Deploying dev
 

@@ -37,6 +37,7 @@ import {
 } from '../db';
 import { ATTR, GSI1, gsi1Keys, keys, type Key } from '../items';
 import { removeClubPackFiles } from '../packFiles';
+import { emitEvent } from '../productEvents';
 import {
   authorizeClub,
   authorizeService,
@@ -133,6 +134,14 @@ export async function createClub(ctx: Ctx, actor: Actor, input: ClubProvision): 
     }
     throw e;
   }
+  await emitEvent(ctx, {
+    event: 'club_created',
+    userId: admin.userId,
+    clubId: club.id,
+    at: now,
+    scope: club.id,
+    extras: {},
+  });
   return club;
 }
 
