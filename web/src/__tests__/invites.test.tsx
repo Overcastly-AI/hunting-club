@@ -10,7 +10,7 @@ import { APP_NAME } from '@huntclub/shared/app';
 import { SHARE_INVITE } from '@huntclub/shared/shareLinks';
 import { CLUB_QR_SHEET, CLUB_QR_SIZE } from '../components/ClubQrSheet';
 import { SHARE_FAILED } from '../components/ShareButton';
-import { ACTIVE_INVITES, NO_OTHER_MEMBERS, ONLY_ADMINS_INVITE } from '../pages/Roster';
+import { ACTIVE_INVITES, NO_OTHER_MEMBERS, ONLY_ADMINS_INVITE } from '../pages/rosterCopy';
 import {
   INVITE_PLAN_NEEDED,
   INVITE_TITLE,

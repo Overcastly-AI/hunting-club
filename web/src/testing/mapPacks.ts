@@ -1,7 +1,8 @@
 // Drives the Map packs page the way an admin does: the header's Build map pack opens the build
 // Dialog, whose Start building asks for the pack; and reads each pack's Card.
 import { fireEvent, screen, within } from '@testing-library/react';
-import { BUILD_MAP_PACK, PACK_LIST, START_BUILD } from '../pages/MapPacks';
+import { BUILD_MAP_PACK, START_BUILD } from '../pages/MapPackBuild';
+import { PACK_LIST } from '../pages/PackGrid';
 import { findLoaded } from './app';
 
 /** The header's Build map pack. */

@@ -14,7 +14,7 @@ import {
   type Invite,
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { ACTIVE_INVITES } from '../pages/Roster';
+import { ACTIVE_INVITES } from '../pages/rosterCopy';
 import { YOUR_NAME } from '../pages/YourName';
 import { renderSignedIn } from '../testing/app';
 import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
