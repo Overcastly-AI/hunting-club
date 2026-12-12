@@ -65,7 +65,7 @@ import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { ResetClubKeyDialog } from '../components/ResetClubKeyDialog';
-import { StatusBadge, STATUSES } from '../components/StatusBadge';
+import { StatusBadge } from '../components/StatusBadge';
 import { ClubInvite } from '../components/ClubInvite';
 import { useToast } from '../components/Toasts';
 import { isOffline, useAsync } from '../components/useAsync';
