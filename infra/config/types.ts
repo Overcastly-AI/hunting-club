@@ -122,6 +122,12 @@ const CONFIG_PARAMETER_SLUGS: Record<ConfigParameterKey, string> = {
  */
 export const CLUB_DATA_CONFIG: readonly ConfigParameterKey[] = ['operatorSubs', 'internalAccounts'];
 
+/**
+ * The metrics Lambda (product order item 6) reads only the internal accounts, to leave them out:
+ * no secret, and no operator list (an operator's own events are already marked internal).
+ */
+export const METRICS_CONFIG: readonly ConfigParameterKey[] = ['internalAccounts'];
+
 /** Env var that carries a plain setting's parameter NAME, e.g. OPERATOR_SUBS_PARAM. */
 export function configParameterEnvVar(key: ConfigParameterKey): string {
   return parameterEnvVar(key);

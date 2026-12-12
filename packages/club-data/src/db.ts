@@ -181,6 +181,13 @@ export const put = (ctx: Ctx, item: Item, w: Write) =>
     ),
   );
 
+/**
+ * A put with no condition: replaces whatever is there. Only for items one writer owns and
+ * rewrites whole (the metrics job's snapshots, club facts and cursor).
+ */
+export const replace = (ctx: Ctx, item: Item) =>
+  ctx.doc.send(new PutCommand({ TableName: ctx.table, Item: item }));
+
 export const update = (ctx: Ctx, key: Key, updateExpression: string, w: Write) =>
   conditional(async () => {
     const out = await ctx.doc.send(

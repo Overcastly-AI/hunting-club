@@ -14,6 +14,7 @@ import { fetchedUrl } from '@huntclub/shared/testing';
 import { handler as clubApi } from '../lambda/club-api';
 import { handler as compPlans } from '../lambda/comp-plans';
 import { handler as mapPackBuilder, userAgent } from '../lambda/map-pack-builder';
+import { handler as metrics } from '../lambda/metrics';
 import { handler as siteForms } from '../lambda/site-forms';
 import { handler as stripeWebhook } from '../lambda/stripe-webhook';
 import { handler as tileJsonMirror } from '../lambda/tilejson-mirror';
@@ -142,6 +143,19 @@ describe('comp-plans entry', () => {
   it('rejects an event that is neither a grant nor the schedule', async () => {
     wireEnv();
     await expect(compPlans({ hello: 'world' })).rejects.toThrow();
+  });
+});
+
+describe('metrics entry', () => {
+  it('fails loudly and names what is missing when misconfigured', async () => {
+    wireEnv();
+    delete process.env[API_ENV.tableName];
+    await expect(metrics({ source: 'aws.events' })).rejects.toThrow(`missing ${API_ENV.tableName}`);
+  });
+
+  it('rejects an event that is not its schedule', async () => {
+    wireEnv();
+    await expect(metrics({ hello: 'world' })).rejects.toThrow('metrics: not the schedule');
   });
 });
 

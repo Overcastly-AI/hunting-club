@@ -2,11 +2,13 @@
  * Single-table item layout: how every entity is keyed. The README's access-pattern
  * table documents the same layout; change both together.
  */
+import type { MetricsPeriod } from '@huntclub/shared';
 import type { SiteFormKind } from '@huntclub/shared/siteForms';
 import type { ShareRef } from '@huntclub/shared/shareLinks';
 import {
   CLUB_PARTITION_PREFIX,
   GSIS,
+  METRICS_PREFIX,
   PARTITION_PREFIXES,
   PRODUCT_EVENT_PREFIXES,
   RATE_SALT_PREFIXES,
@@ -141,7 +143,19 @@ export const keys = {
   /** The club's first event of this kind was counted (property_saved, stand_created). */
   eventOnce: (clubId: string, event: string) =>
     key(`${PRODUCT_EVENT_PREFIXES.once}${clubId}`, event),
+  // The metrics (METRICS_PREFIX): outside every club, in partitions of their own.
+  /** One snapshot: its period's partition, sorted by its first day. */
+  metricsSnapshot: (period: MetricsPeriod, from: string) => key(metricsPartition(period), from),
+  metricsSnapshots: (period: MetricsPeriod) => metricsPartition(period),
+  /** One club's facts, folded from its events. */
+  metricsClub: (clubId: string) => key(METRICS_CLUBS_PARTITION, clubId),
+  metricsClubs: () => METRICS_CLUBS_PARTITION,
+  /** The last day the job folded into the club facts. */
+  metricsCursor: key(`${METRICS_PREFIX}STATE`, 'CURSOR'),
 };
+
+const metricsPartition = (period: MetricsPeriod) => `${METRICS_PREFIX}${period.toUpperCase()}`;
+const METRICS_CLUBS_PARTITION = `${METRICS_PREFIX}CLUBS`;
 
 /** The complimentary plans' end items' partition and their sort keys' prefix (keys.compPlanEnd). */
 export const COMP_PLANS_PARTITION = `${PARTITION_PREFIXES.subscription}COMP_PLANS`;

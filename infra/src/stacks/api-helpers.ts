@@ -126,18 +126,20 @@ export function grantConfigRead(fn: NodeLambda, config: EnvConfig, key: ConfigPa
 /**
  * Allows `actions` on the table only for items whose partition key matches `leadingKeys`: IAM
  * checks every item's partition key (dynamodb:LeadingKeys), for a Query and for each item of a
- * TransactWriteItems too.
+ * TransactWriteItems too. With `index`, on that index instead: a Query of it, whose partition
+ * key is the index's.
  */
 export function allowPartitions(
   fn: NodeLambda,
   table: dynamodb.ITable,
   actions: string[],
   leadingKeys: string[],
+  index?: string,
 ): void {
   fn.function.addToRolePolicy(
     new iam.PolicyStatement({
       actions,
-      resources: [table.tableArn],
+      resources: [index === undefined ? table.tableArn : `${table.tableArn}/index/${index}`],
       conditions: {
         'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': leadingKeys },
       },

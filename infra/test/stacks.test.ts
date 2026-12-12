@@ -803,9 +803,9 @@ describe('api stack', () => {
 
   it('looks up street addresses in the club API Lambda itself: no new resource, room for the Census', () => {
     // The geocode route (web admin address search) is one more route on the same pay-per-use
-    // Function URL: still five Lambdas (with the site forms' and comp plans') and three URLs, no
-    // API Gateway, nothing always on.
-    t.resourceCountIs('AWS::Lambda::Function', 5);
+    // Function URL: still six Lambdas (with the site forms', comp plans' and metrics') and three
+    // URLs, no API Gateway, nothing always on.
+    t.resourceCountIs('AWS::Lambda::Function', 6);
     t.resourceCountIs('AWS::Lambda::Url', 3);
     const [, fn] = Object.entries(t.findResources('AWS::Lambda::Function')).find(([id]) =>
       id.startsWith('ClubApi'),
@@ -854,7 +854,8 @@ describe('api stack', () => {
         ),
       );
       expect(urlTargets).not.toContain(id);
-      // The one schedule is the comp plans' (compPlans.test.ts), never the builder's.
+      // The schedules are the comp plans' and the metrics' (compPlans.test.ts, metrics.test.ts),
+      // never the builder's.
       const ruleTargets = JSON.stringify(t.findResources('AWS::Events::Rule'));
       expect(ruleTargets).not.toContain(id);
       // The shared tile cap (MAP_PACK_LIMITS) assumes exactly this timeout.

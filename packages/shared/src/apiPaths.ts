@@ -44,6 +44,8 @@ export const API_PATHS = {
   operatorSiteVisits: '/operator/site-visits',
   /** Operators only: GET the clubs on a complimentary plan; POST grants one (product item 9). */
   operatorCompPlans: '/operator/comp-plans',
+  /** Operators only: the latest daily and weekly metrics snapshots and their METRICS block. */
+  operatorMetrics: '/operator/metrics',
 } as const;
 
 export type ApiPath = (typeof API_PATHS)[keyof typeof API_PATHS];

@@ -17,6 +17,7 @@
  *   operator views (the site's contact messages) and grant complimentary club plans to pilot
  *   clubs (compPlans.ts). Club admins are not operators (they may never grant one, even to their
  *   own club), and operators get no other club rights from it.
+ * - Only the service (the metrics Lambda) writes the metrics snapshots; operators read them.
  * - Anyone signed in may delete their own account, never another's (account.ts; whether a club
  *   still needs them as its admin is a data rule there).
  *
@@ -101,6 +102,8 @@ export const POLICIES = {
   /** Subscriptions, Stripe events and plans. */
   writeBilling: never,
   readStripeEvents: never,
+  /** The metrics snapshots and the club facts behind them (repository/metrics.ts). */
+  writeMetrics: never,
 
   readHarvest: ((a, h: SharedOwned) =>
     isSelf(a, h.userId) || (h.shared && activeMember(a))) as Rule<SharedOwned>,

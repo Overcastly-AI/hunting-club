@@ -28,6 +28,8 @@ import {
   SHAPE_LIMITS,
   SITE_VISITS_REPORT,
   SiteVisitsReportSchema,
+  MetricsReportSchema,
+  formatMetricsReport,
   TEXT_PROBLEMS,
   ZONE_ONLY_UPDATE_TO_JOIN,
   hasClubFeatures,
@@ -1211,6 +1213,28 @@ describe('operator routes (read-only, operators only)', () => {
       [SITE_VISITS_REPORT.daysParam]: '999',
     });
     expect(badSpan.status).toBe(403);
+  });
+
+  it('GET /operator/metrics answers the latest snapshots and their block to operators only', async () => {
+    const none = await operatorCall('owner', API_PATHS.operatorMetrics);
+    expect(none.status).toBe(200);
+    expect(none.headers['cache-control']).toBe('no-store');
+    expect(MetricsReportSchema.parse(none.body)).toEqual({
+      day: null,
+      week: null,
+      text: 'METRICS: no snapshot yet',
+    });
+    const { day, week } = await w.data.writeMetricsSnapshots(SERVICE, new Set());
+    const owner = await operatorCall('owner', API_PATHS.operatorMetrics);
+    expect(MetricsReportSchema.parse(owner.body)).toEqual({
+      day,
+      week,
+      text: formatMetricsReport({ day, week }),
+    });
+    const admin = await operatorCall('max', API_PATHS.operatorMetrics);
+    expect(admin.status).toBe(403);
+    expect(admin.body.error.code).toBe('forbidden');
+    expect((await call('GET', API_PATHS.operatorMetrics)).status).toBe(401);
   });
 
   it('refuses a site-visits span outside 1 to 90 days with 400', async () => {

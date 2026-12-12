@@ -15,6 +15,7 @@ import * as harvests from './repository/harvests';
 import * as invites from './repository/invites';
 import * as mapPacks from './repository/mapPacks';
 import * as members from './repository/members';
+import * as metrics from './repository/metrics';
 import * as operator from './repository/operator';
 import * as places from './repository/places';
 import * as properties from './repository/properties';
@@ -93,6 +94,9 @@ const OPERATIONS = {
   listContactMessages: operator.listContactMessages,
   getSiteVisits: operator.getSiteVisits,
 
+  writeMetricsSnapshots: metrics.writeMetricsSnapshots,
+  getMetrics: metrics.getMetrics,
+
   deleteAccount: account.deleteAccount,
   deleteAccountEvents,
 
@@ -154,6 +158,8 @@ export { invalidMessage, validate } from './repository/common';
 export type { PackFileStore } from './packFiles';
 export type { ProductEventsOptions, UserProfile } from './productEvents';
 export * from './table';
+/** GSI1's partitions (infra scopes a Query of one, e.g. the beta list's, to it). */
+export { gsi1Keys } from './items';
 export { CLUB_STANDARD_PLAN_ID, PLACEHOLDER_PLANS } from './plans';
 export { ClubProvisionSchema, type ClubProvision } from './repository/clubs';
 export type { ApplyStripeEventResult } from './repository/billing';

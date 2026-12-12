@@ -23,6 +23,7 @@ import {
 } from '@huntclub/shared';
 import { z } from 'zod';
 import { log } from './log';
+import { isScheduledEvent } from './schedule';
 
 /** What the club API sends the comp-plans Lambda: an operator's grant (who, and the request). */
 export const CompPlanInvokeSchema = z.strictObject({
@@ -36,9 +37,6 @@ const CompPlanAnswerSchema = z.union([
   z.strictObject({ error: z.strictObject({ code: z.enum(CLUB_API_ERRORS), message: z.string() }) }),
 ]);
 type CompPlanAnswer = z.infer<typeof CompPlanAnswerSchema>;
-
-/** EventBridge's schedule (an events.Rule's Scheduled Event). */
-const ScheduledEventSchema = z.object({ source: z.literal('aws.events') });
 
 /** The comp-plans Lambda's work: club-data's grant and sweep. */
 export interface CompPlansDeps {
@@ -63,7 +61,7 @@ export function createCompPlans(deps: CompPlansDeps) {
         return { error: { code: error.code, message: error.message } };
       }
     }
-    if (!ScheduledEventSchema.safeParse(event).success) {
+    if (!isScheduledEvent(event)) {
       throw new Error('comp-plans: neither a grant nor the schedule');
     }
     const ended = await deps.data.endCompPlans(SERVICE);
