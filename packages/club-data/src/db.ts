@@ -82,8 +82,8 @@ interface ExprParts {
   ExpressionAttributeValues?: Record<string, unknown>;
 }
 export function expression(...parts: Expr[]): ExprParts {
-  const names: Record<string, string> = Object.assign({}, ...parts.map((p) => p.names ?? {}));
-  const values: Record<string, unknown> = Object.assign({}, ...parts.map((p) => p.values ?? {}));
+  const names = parts.reduce<Record<string, string>>((all, p) => ({ ...all, ...p.names }), {});
+  const values = parts.reduce<Record<string, unknown>>((all, p) => ({ ...all, ...p.values }), {});
   return {
     ...(Object.keys(names).length ? { ExpressionAttributeNames: names } : {}),
     ...(Object.keys(values).length ? { ExpressionAttributeValues: values } : {}),

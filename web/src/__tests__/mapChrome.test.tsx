@@ -234,11 +234,11 @@ describe('the icon stack', () => {
         name: 'Find me',
       });
     const fix = (accuracy: number) =>
-      act(() =>
+      act(() => {
         getCurrentPosition.mock.calls.at(-1)![0]({
           coords: { longitude: -89.99, latitude: 40.0, accuracy },
-        }),
-      );
+        });
+      });
     const ring = () => Number(document.querySelector(slot('youAccuracy'))!.getAttribute('r'));
     fireEvent.click(findMe());
     fix(30);
@@ -371,7 +371,7 @@ describe('the icon stack', () => {
     fireEvent.click(layers.getByRole('radio', { name: 'Topo' }));
     fireEvent.click(layers.getByRole('button', { name: RESET_LAYERS }));
     // The club map's defaults: Hybrid.
-    expect((layers.getByRole('radio', { name: 'Hybrid' }) as HTMLInputElement).checked).toBe(true);
+    expect(layers.getByRole<HTMLInputElement>('radio', { name: 'Hybrid' }).checked).toBe(true);
     // Recent is history: it stays.
     expect(layers.getByRole('button', { name: 'Recent: Club zones' })).toBeTruthy();
     localStorage.removeItem(LAYERS_STORAGE_KEY);
@@ -482,7 +482,7 @@ describe('the icon stack', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
       const panel = screen.getByRole('group', { name: 'Map layers' });
       const radios = basemapRadios(panel) as HTMLInputElement[];
-      const aerial = within(panel).getByRole('radio', { name: 'Aerial' }) as HTMLInputElement;
+      const aerial = within(panel).getByRole<HTMLInputElement>('radio', { name: 'Aerial' });
       // Not the first radio: the chosen one, as Tab would reach it.
       expect(radios[0]).not.toBe(aerial);
       expect(aerial.checked).toBe(true);
@@ -776,7 +776,7 @@ describe('the icon stack', () => {
     document.documentElement.setAttribute(THEME_ATTRIBUTE, 'light');
     await renderSignedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
-    expect((screen.getByRole('radio', { name: 'Topo' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Topo' }).checked).toBe(true);
     expect(screen.getByRole('switch', { name: 'Stands' }).getAttribute('aria-checked')).toBe(
       'false',
     );
@@ -800,7 +800,7 @@ describe('the icon stack', () => {
       'topo',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
-    expect((screen.getByRole('radio', { name: 'Topo' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Topo' }).checked).toBe(true);
     localStorage.removeItem(LAYERS_STORAGE_KEY);
   });
 });
@@ -817,15 +817,23 @@ describe('auto-hide', () => {
     const { idleMs } = mapChrome.autoHide;
     // A pan, a wheel zoom and another pan, each before the chrome came back.
     fireEvent.keyDown(ground(), { key: 'ArrowLeft' });
-    act(() => vi.advanceTimersByTime(idleMs - 200));
+    act(() => {
+      vi.advanceTimersByTime(idleMs - 200);
+    });
     fireEvent.wheel(ground(), { deltaY: -100, clientX: 100, clientY: 100 });
-    act(() => vi.advanceTimersByTime(idleMs - 200));
+    act(() => {
+      vi.advanceTimersByTime(idleMs - 200);
+    });
     fireEvent.keyDown(ground(), { key: 'ArrowUp' });
     expect(plan().hasAttribute('data-moving')).toBe(true);
     // Nothing but time since the last move: not back a millisecond early, back right on time.
-    act(() => vi.advanceTimersByTime(idleMs - 1));
+    act(() => {
+      vi.advanceTimersByTime(idleMs - 1);
+    });
     expect(plan().hasAttribute('data-moving')).toBe(true);
-    act(() => vi.advanceTimersByTime(1));
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
     expect(plan().hasAttribute('data-moving')).toBe(false);
   });
 
@@ -841,9 +849,13 @@ describe('auto-hide', () => {
         plan().querySelector(piece)!.classList.contains('group-data-[moving]/map:opacity-0'),
       ).toBe(true);
     expect(sheet().closest(slot('map'))).toBeNull();
-    act(() => vi.advanceTimersByTime(mapChrome.autoHide.idleMs - 1));
+    act(() => {
+      vi.advanceTimersByTime(mapChrome.autoHide.idleMs - 1);
+    });
     expect(plan().hasAttribute('data-moving')).toBe(true);
-    act(() => vi.advanceTimersByTime(1));
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
     expect(plan().hasAttribute('data-moving')).toBe(false);
     // A tap brings it back at once.
     fireEvent.keyDown(ground(), { key: '+' });

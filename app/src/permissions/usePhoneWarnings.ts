@@ -1,3 +1,4 @@
+import { promised } from '@huntclub/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { appAway, type AwayState } from '../notifications/away';
@@ -30,7 +31,7 @@ function useOnScreen<T>(read: () => Promise<T>, initial: T, away: AwayState): [T
   return [value, recheck];
 }
 
-const readBattery = async () => batteryOptimisation();
+const readBattery = () => promised(batteryOptimisation);
 
 /**
  * How far the phone lets alerts through, read on mount and again each time the app comes back

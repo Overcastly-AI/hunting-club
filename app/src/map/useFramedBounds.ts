@@ -12,6 +12,6 @@ import type { Bounds } from './tiles';
 export function useFramedBounds(points: readonly LatLon[]): Bounds | undefined {
   const framed = boundsAround(points);
   const key = framed?.join(',');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the box's corners, so a new array of the same box keeps the same object
   return useMemo(() => framed, [key]);
 }

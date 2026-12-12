@@ -9,6 +9,7 @@ import {
 } from '../config';
 import { API_PATHS, apiPath } from '@huntclub/shared';
 import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
+import { fetchedUrl } from '@huntclub/shared/testing';
 import { handler as clubApi } from '../lambda/club-api';
 import { handler as mapPackBuilder, userAgent } from '../lambda/map-pack-builder';
 import { handler as siteForms } from '../lambda/site-forms';
@@ -157,11 +158,14 @@ describe('tilejson-mirror entry', () => {
   /** Answers CloudFormation's signed URL; anything else (OpenFreeMap) is unexpected here. */
   const answers = () =>
     jest.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      if (url !== deploy.ResponseURL) throw new Error(`unexpected fetch ${String(url)}`);
+      if (url !== deploy.ResponseURL) throw new Error(`unexpected fetch ${fetchedUrl(url)}`);
       return new Response(null, { status: 200 });
     });
-  const answered = (spy: ReturnType<typeof answers>) =>
-    JSON.parse(String(spy.mock.calls[0]![1]!.body)) as { Status: string; Reason?: string };
+  const answered = (spy: ReturnType<typeof answers>) => {
+    const body = spy.mock.calls[0]![1]!.body;
+    if (typeof body !== 'string') throw new Error('the handler sent no JSON body');
+    return JSON.parse(body) as { Status: string; Reason?: string };
+  };
 
   it('fails a scheduled run loudly and names what is missing when misconfigured', async () => {
     await expect(tileJsonMirror({}, context)).rejects.toThrow(`missing ${API_ENV.tileBucket}`);

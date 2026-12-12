@@ -11,6 +11,7 @@ import {
   DEFAULT_LOCATION_POLICY,
   type LocationPolicy,
   MINUTE_MS,
+  promised,
 } from '@huntclub/shared';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, samplePack } from '@huntclub/shared/sample';
 import type { File } from 'expo-file-system';
@@ -256,13 +257,14 @@ export async function saveSamplePack(
 ): Promise<void> {
   const pack = samplePack(SAMPLE_CLUB_ID);
   const api = {
-    listMapPacks: async () => (archive.exists ? [{ ...pack, sizeBytes: archive.size }] : []),
+    listMapPacks: () =>
+      promised(() => (archive.exists ? [{ ...pack, sizeBytes: archive.size }] : [])),
   } as unknown as ClubApiClient;
   const files: MapPackFiles = {
-    download: async () => undefined,
+    download: () => Promise.resolve(undefined),
     exists: () => archive.exists,
-    remove: async () => undefined,
-    tidy: async () => undefined,
+    remove: () => Promise.resolve(undefined),
+    tidy: () => Promise.resolve(undefined),
   };
   const { failed } = await syncClubMapPacks(
     db,
@@ -311,9 +313,9 @@ export function screenshotClubServices(): ClubServices {
 }
 
 const noPairedRadio = {
-  load: async () => null,
-  save: async () => undefined,
-  clear: async () => undefined,
+  load: () => Promise.resolve(null),
+  save: () => Promise.resolve(undefined),
+  clear: () => Promise.resolve(undefined),
 };
 const noBackground = { start: () => undefined, stop: () => undefined };
 const noTransport = (): never => {

@@ -57,8 +57,11 @@ function appModule(): string {
     `// The Layers thumbnails (the shared basemapThumbName), bundled: they show with no signal.`,
     "import type { ImageSourcePropType } from 'react-native';",
     '',
+    '/** What Metro gives for a bundled image (require is untyped): its asset source. */',
+    'const image = (required: unknown) => required as ImageSourcePropType;',
+    '',
     'export const BASEMAP_THUMBS: Readonly<Record<string, ImageSourcePropType>> = {',
-    ...thumbs.map(([name]) => `  '${name}': require('${ASSET_IMPORT}/${name}.jpg'),`),
+    ...thumbs.map(([name]) => `  '${name}': image(require('${ASSET_IMPORT}/${name}.jpg')),`),
     '};',
     '',
   ];

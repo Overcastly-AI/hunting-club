@@ -176,7 +176,9 @@ describe('polling while a map pack builds', () => {
     expect(second).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(second).toHaveBeenCalledTimes(1);
-    act(() => window.dispatchEvent(new Event('focus')));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
     expect(second).toHaveBeenCalledTimes(2);
     expect(first).toHaveBeenCalledTimes(1);
   });
@@ -192,7 +194,9 @@ describe('polling while a map pack builds', () => {
     });
     expect(refresh).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(POLL.focusGapMs);
-    act(() => window.dispatchEvent(new Event('focus')));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 });
@@ -231,7 +235,9 @@ describe('map packs update themselves', () => {
     const { client } = await renderSignedIn(sampleData(), '#/maps');
     await packList();
     const lists = vi.spyOn(client, 'listMapPacks');
-    act(() => window.dispatchEvent(new Event('focus')));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
     await vi.waitFor(() => expect(lists).toHaveBeenCalledTimes(1));
   });
 });
@@ -239,7 +245,7 @@ describe('map packs update themselves', () => {
 describe('Harvests by season', () => {
   const today = localDay(new Date().toISOString(), TIME_ZONE);
   const current = Number(defaultSeason(today).from.slice(0, 4));
-  const seasonField = () => screen.findByLabelText('Season') as Promise<HTMLSelectElement>;
+  const seasonField = () => screen.findByLabelText<HTMLSelectElement>('Season');
 
   it('opens on the season under way, offers earlier ones and a custom range', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
@@ -268,7 +274,7 @@ describe('Harvests by season', () => {
     await renderSignedIn(sampleData(), '#/harvests');
     await seasonField();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${SEASON_DATES}`) }));
-    const start = (await screen.findByLabelText('Season starts')) as HTMLInputElement;
+    const start = await screen.findByLabelText<HTMLInputElement>('Season starts');
     expect(start.value).toBe(seasonOf(current).from);
     fireEvent.change(start, { target: { value: `${current}-11-01` } });
     expect((await seasonField()).value).toBe(CUSTOM_RANGE.value);
@@ -294,7 +300,7 @@ describe('Harvests by season', () => {
     fireEvent.change(await seasonField(), { target: { value: String(current - 2) } });
     expect(await screen.findByText(NO_HARVESTS.title)).toBeTruthy();
     // Still in the header (it keeps its shape), but disabled, and it says why.
-    const unavailable = screen.getByRole('button', { name: EXPORT_CSV }) as HTMLButtonElement;
+    const unavailable = screen.getByRole<HTMLButtonElement>('button', { name: EXPORT_CSV });
     expect(unavailable.disabled).toBe(true);
     expect(unavailable.getAttribute('aria-describedby')).toBeTruthy();
     expect(
@@ -305,7 +311,7 @@ describe('Harvests by season', () => {
     await vi.waitFor(async () =>
       expect((await statCells('Season at a glance'))[0]).toMatch(/^Total5/),
     );
-    const available = screen.getByRole('button', { name: EXPORT_CSV }) as HTMLButtonElement;
+    const available = screen.getByRole<HTMLButtonElement>('button', { name: EXPORT_CSV });
     expect(available.disabled).toBe(false);
     expect(available.hasAttribute('aria-describedby')).toBe(false);
     expect(loads).toHaveBeenCalledTimes(2);
@@ -315,7 +321,7 @@ describe('Harvests by season', () => {
   it('a custom range starts from the season shown, and its dates are the admin’s', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
     fireEvent.change(await seasonField(), { target: { value: CUSTOM_RANGE.value } });
-    const start = (await screen.findByLabelText('Season starts')) as HTMLInputElement;
+    const start = await screen.findByLabelText<HTMLInputElement>('Season starts');
     expect(start.value).toBe(seasonOf(current).from);
     fireEvent.change(screen.getByLabelText('Season ends'), { target: { value: '2000-01-01' } });
     expect((await screen.findByRole('alert')).textContent).toMatch(/on or after its start/);
@@ -324,7 +330,7 @@ describe('Harvests by season', () => {
   it('a custom range stays within the shared season bounds (min, max and its words)', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
     fireEvent.change(await seasonField(), { target: { value: CUSTOM_RANGE.value } });
-    const start = (await screen.findByLabelText('Season starts')) as HTMLInputElement;
+    const start = await screen.findByLabelText<HTMLInputElement>('Season starts');
     expect([start.min, start.max]).toEqual([SEASON_BOUNDS.earliest, SEASON_BOUNDS.latest]);
     fireEvent.change(start, { target: { value: '2001-01-01' } });
     expect((await screen.findByRole('alert')).textContent).toBe(DATE_PROBLEMS.seasonRange);

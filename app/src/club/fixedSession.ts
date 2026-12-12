@@ -6,16 +6,14 @@ import type { ClubSession } from '@huntclub/shared';
  * admin's Club tab) and the tests' fake session; the app itself uses ClubSession.
  */
 export function fixedClubSession(signedIn: boolean, userId: string): ClubSession {
-  const noService = async (): Promise<never> => {
-    throw new Error('No sign-in service here');
-  };
+  const noService = (): Promise<never> => Promise.reject(new Error('No sign-in service here'));
   return {
-    isSignedIn: async () => signedIn,
-    user: async () => (signedIn ? { userId } : undefined),
-    accessToken: async () => (signedIn ? 'token' : undefined),
-    refresh: async () => signedIn,
+    isSignedIn: () => Promise.resolve(signedIn),
+    user: () => Promise.resolve(signedIn ? { userId } : undefined),
+    accessToken: () => Promise.resolve(signedIn ? 'token' : undefined),
+    refresh: () => Promise.resolve(signedIn),
     requestCode: noService,
     confirmCode: noService,
-    signOut: async () => undefined,
+    signOut: () => Promise.resolve(undefined),
   } as unknown as ClubSession;
 }

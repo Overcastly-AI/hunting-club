@@ -130,25 +130,25 @@ export const forgetsAt = (before: number | undefined, at: number): boolean =>
   before === undefined || at < before;
 
 export type ChatStore = {
-  getSnapshot(): readonly ChatItem[];
-  subscribe(listener: () => void): () => void;
+  getSnapshot: () => readonly ChatItem[];
+  subscribe: (listener: () => void) => () => void;
   /** Each new or changed item; not called for `hydrate`. */
-  onChange(listener: (change: ChatChange) => void): () => void;
+  onChange: (listener: (change: ChatChange) => void) => () => void;
   /** Adds a message unless one with the same (sender, message id) is already here. */
-  add(item: ChatItem): void;
+  add: (item: ChatItem) => void;
   /**
    * Updates our own text or shape: by the Meshtastic packet id it went out under (the radio's
    * send state), or by its message id (a retry, or the id a Receipt names: a text's packet id,
    * kept on resend, or a shape's app message id).
    */
-  updateMine(by: 'packetId' | 'messageId', id: number, patch: TrackedPatch): void;
+  updateMine: (by: 'packetId' | 'messageId', id: number, patch: TrackedPatch) => void;
   /** Merges saved history in (by time), skipping what arrived again since start. */
-  hydrate(saved: readonly ChatItem[]): void;
+  hydrate: (saved: readonly ChatItem[]) => void;
   /**
    * Drops a whole conversation (a party left: its chat goes with it), or only what is older than
    * `before` (ms: what was said before the party now joined).
    */
-  forget(conversation: ConversationKey, before?: number): void;
+  forget: (conversation: ConversationKey, before?: number) => void;
 };
 
 /** Keeps the newest CHAT_HISTORY_LIMIT items of each conversation (by time). */

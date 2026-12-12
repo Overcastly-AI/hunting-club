@@ -6,6 +6,8 @@ const reactHooks = require('eslint-plugin-react-hooks');
 const expoConfig = require('eslint-config-expo/flat');
 const prettierConfig = require('eslint-config-prettier');
 
+const EXT = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
+const CODE = `*.${EXT}`;
 const TS_FILES = ['**/*.{ts,tsx,mts,cts}'];
 const JS_FILES = ['**/*.{js,jsx,mjs,cjs}'];
 const REACT_WORKSPACES = ['app/**', 'web/**', 'site/**', 'packages/ui/**'];
@@ -102,7 +104,31 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['**/bin/**', '**/scripts/**'],
+    // Tests only: mocks, JSON.parse and jest.requireActual are untyped by nature, and fakes
+    // answer async interfaces without awaiting. Production code stays strict; floating and
+    // misused promises stay errors here too.
+    files: [
+      `**/__tests__/**/${CODE}`,
+      `**/*.test.${EXT}`,
+      `**/testing/**/${CODE}`,
+      `**/test-utils/**/${CODE}`,
+      `**/__integration__/**/${CODE}`,
+      `infra/test/**/${CODE}`,
+      `**/testing.${EXT}`,
+      `**/jest.setup.${EXT}`,
+    ],
+    rules: {
+      '@typescript-eslint/require-await': 'off',
+      '@typescript-eslint/unbound-method': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
+    },
+  },
+  {
+    files: [`**/bin/**/${CODE}`, `**/scripts/**/${CODE}`],
     rules: { 'no-console': 'off' },
   },
   {

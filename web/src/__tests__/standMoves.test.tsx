@@ -45,7 +45,9 @@ function hold(el = marker()): [number, number] {
   const [x, y] = translateOf(el);
   vi.useFakeTimers();
   fireEvent.pointerDown(el, finger(x, y));
-  act(() => vi.advanceTimersByTime(STAND_HOLD_MS));
+  act(() => {
+    vi.advanceTimersByTime(STAND_HOLD_MS);
+  });
   vi.useRealTimers();
   return [x, y];
 }
@@ -93,7 +95,9 @@ describe('hold a stand to move it (admins)', () => {
     vi.useFakeTimers();
     fireEvent.pointerDown(marker(), finger(x, y));
     fireEvent.pointerMove(marker(), finger(x + 20, y)); // moved before the hold
-    act(() => vi.advanceTimersByTime(STAND_HOLD_MS));
+    act(() => {
+      vi.advanceTimersByTime(STAND_HOLD_MS);
+    });
     vi.useRealTimers();
     expect(marker().hasAttribute('data-lifted')).toBe(false);
     fireEvent.pointerUp(marker(), finger(x + 20, y));
@@ -113,7 +117,9 @@ describe('hold a stand to move it (admins)', () => {
       pointerId: 6,
       pointerType: 'touch',
     });
-    act(() => vi.advanceTimersByTime(STAND_HOLD_MS));
+    act(() => {
+      vi.advanceTimersByTime(STAND_HOLD_MS);
+    });
     vi.useRealTimers();
     expect(marker().hasAttribute('data-lifted')).toBe(false);
   });

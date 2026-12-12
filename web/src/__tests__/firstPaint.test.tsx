@@ -60,6 +60,7 @@ const SESSION = SECURE_KEYS.webClubRefreshToken;
 /** Runs the first-paint script at `url`, as the browser does in <head>. */
 function boot(url: string) {
   history.replaceState(null, '', url);
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the generated inline script, as the browser does
   new Function(firstPaintJs())();
 }
 

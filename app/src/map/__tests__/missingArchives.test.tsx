@@ -7,6 +7,7 @@ import {
   NOT_AVAILABLE_YET_NOTE,
   OVERLAY_LAYERS,
 } from '@huntclub/shared';
+import { fetchedUrl } from '@huntclub/shared/testing';
 import { render, screen } from '@testing-library/react-native';
 
 import { LayersSheet } from '../components/LayersSheet';
@@ -31,8 +32,8 @@ it('says the contours are not available yet while the host has no archive, and a
   // The contours are a 404; public land is up.
   const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(
     async (input) =>
-      new Response(String(input) === hostedArchiveUrl(CONTOUR_ARCHIVE) ? null : 'P', {
-        status: String(input) === hostedArchiveUrl(CONTOUR_ARCHIVE) ? 404 : 206,
+      new Response(fetchedUrl(input) === hostedArchiveUrl(CONTOUR_ARCHIVE) ? null : 'P', {
+        status: fetchedUrl(input) === hostedArchiveUrl(CONTOUR_ARCHIVE) ? 404 : 206,
       }),
   );
   const view = await render(sheet(false));

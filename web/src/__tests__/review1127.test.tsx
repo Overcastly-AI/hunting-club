@@ -167,9 +167,13 @@ describe('loading', () => {
       const status = within(container).getByRole('status');
       expect(status.getAttribute('aria-live')).toBe('polite');
       expect(container.querySelector(SKELETON)).toBeNull();
-      act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS - 1));
+      act(() => {
+        vi.advanceTimersByTime(SKELETON_DELAY_MS - 1);
+      });
       expect(container.querySelector(SKELETON)).toBeNull();
-      act(() => vi.advanceTimersByTime(1));
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
       expect(container.querySelector(shape)).toBeTruthy();
       // The shapes are hidden from screen readers, which hear the status once.
       for (const el of container.querySelectorAll(SKELETON))
@@ -183,7 +187,9 @@ describe('loading', () => {
   it("draws My club's view as it lands: the style's ground, the sheet's header row and Needs you rows", () => {
     vi.useFakeTimers();
     const { container } = render(<Loading layout="club" />);
-    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    act(() => {
+      vi.advanceTimersByTime(SKELETON_DELAY_MS);
+    });
     const map = container.querySelector<HTMLElement>('[data-shape="map"]')!;
     expect(map.classList).toContain('bg-(--map-style-ground)');
     expect(map.getAttribute(MAP_STYLE_ATTRIBUTE)).toBe(
@@ -201,7 +207,9 @@ describe('loading', () => {
     vi.useFakeTimers();
     openAt(pageHref('club'));
     const { container } = render(<ShellSkeleton />);
-    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    act(() => {
+      vi.advanceTimersByTime(SKELETON_DELAY_MS);
+    });
     const inset = container.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')!;
     for (const c of SHELL_INSET.split(' ')) expect(inset.classList).toContain(c);
     expect(inset.querySelector('[data-slot="loading"]')!.getAttribute('data-layout')).toBe('club');
@@ -228,7 +236,9 @@ describe('loading', () => {
     rememberPaidClub();
     vi.useFakeTimers();
     const { container } = render(<Loading layout="billing" />);
-    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    act(() => {
+      vi.advanceTimersByTime(SKELETON_DELAY_MS);
+    });
     // Under what needs attention (a paid club: none).
     const grid = container.querySelector<HTMLElement>('[data-shape="billing"] > :last-child')!;
     for (const c of BILLING_GRID.split(' ')) expect(grid.classList).toContain(c);
@@ -242,7 +252,9 @@ describe('loading', () => {
   it('draws skeleton table rows at the table row height, and keeps every skeleton still under reduced motion', () => {
     vi.useFakeTimers();
     const { container } = render(<Loading layout="table" />);
-    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    act(() => {
+      vi.advanceTimersByTime(SKELETON_DELAY_MS);
+    });
     const rows = container.querySelectorAll('[data-shape="table"] > div');
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.classList.contains('h-table-row')).toBe(true);

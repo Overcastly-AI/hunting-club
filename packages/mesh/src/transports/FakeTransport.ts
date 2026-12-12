@@ -38,6 +38,8 @@
  */
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import { Admin, Channel, Config, Mesh, Portnums, Telemetry } from '../protobufs';
+import { promised } from '@huntclub/shared';
+import { PORT } from '../codec/ports';
 import {
   BROADCAST_ADDR,
   DEFAULT_HOP_LIMIT,
@@ -495,8 +497,13 @@ export class FakeRadio implements Transport {
   }
 
   // ---- Transport ----
+  // Each answers as an async method would (a throw rejects), its work done at once.
 
-  async connect(): Promise<void> {
+  connect(): Promise<void> {
+    return promised(() => this.connectNow());
+  }
+
+  private connectNow(): void {
     if (this.connected) return;
     this.emitStatus('connecting');
     this.connected = true;
@@ -504,7 +511,11 @@ export class FakeRadio implements Transport {
     this.emitStatus('connected');
   }
 
-  async disconnect(): Promise<void> {
+  disconnect(): Promise<void> {
+    return promised(() => this.disconnectNow());
+  }
+
+  private disconnectNow(): void {
     if (!this.connected) return;
     this.connected = false;
     this.configured = false;
@@ -512,7 +523,11 @@ export class FakeRadio implements Transport {
     this.emitStatus('disconnected');
   }
 
-  async write(bytes: Uint8Array): Promise<void> {
+  write(bytes: Uint8Array): Promise<void> {
+    return promised(() => this.writeNow(bytes));
+  }
+
+  private writeNow(bytes: Uint8Array): void {
     if (!this.connected) throw new Error('FakeRadio: not connected');
     const msg = decodeToRadio(bytes);
     this.writes.push(msg);
@@ -701,7 +716,7 @@ export class FakeRadio implements Transport {
     const idx = this.channelIndexFor(p.channel.name, p.channel.psk);
     if (idx < 0) return answer(Mesh.Routing_Error.NO_CHANNEL);
     if (p.to !== BROADCAST_ADDR && !forUs) return { heard: true }; // Heard, not for us.
-    if (forUs && this.pki && Number(p.data.portnum) === Portnums.PortNum.TEXT_MESSAGE_APP) {
+    if (forUs && this.pki && Number(p.data.portnum) === PORT.text) {
       // Firmware 2.5+: "Rejecting legacy DM" (a direct text not encrypted to our key).
       return answer(Mesh.Routing_Error.NO_CHANNEL);
     }
@@ -795,7 +810,7 @@ export class FakeRadio implements Transport {
    * never answers with its position.
    */
   private answerPositionRequest(p: AirPacket, channelIndex: number): void {
-    if (Number(p.data.portnum) !== Portnums.PortNum.POSITION_APP || !p.data.wantResponse) return;
+    if (Number(p.data.portnum) !== PORT.position || !p.data.wantResponse) return;
     const key = `${p.from}:${p.id}:position`;
     if (this.answeredRequests.has(key)) return; // relay copies of the same request
     this.answeredRequests.add(key);
@@ -930,7 +945,7 @@ export class FakeRadio implements Transport {
       return;
     }
 
-    if (Number(data.portnum) === Portnums.PortNum.POSITION_APP && !this.position.fixedPosition) {
+    if (Number(data.portnum) === PORT.position && !this.position.fixedPosition) {
       // PositionModule: "Incoming update from MYSELF" becomes our position.
       try {
         this.localPosition = fromBinary(Mesh.PositionSchema, data.payload);

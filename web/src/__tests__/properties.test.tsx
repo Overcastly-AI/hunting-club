@@ -14,7 +14,6 @@ import {
   PROPERTY_PICK,
   PROPERTY_PROBLEMS,
   propertyLineProblem,
-  type Polygon,
 } from '@huntclub/shared';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ClubMap } from '../map/ClubMap';
@@ -47,7 +46,7 @@ const FIRST = sampleData().properties[0]!.name;
 const zoom = () => Number(ground().getAttribute('data-zoom'));
 /** The box of every property line drawn, in map px: [left, top, right, bottom]. */
 const linesBox = () => ground().getAttribute('data-line')!.split(' ').map(Number);
-const field = (label: string) => screen.getByRole('textbox', { name: label }) as HTMLInputElement;
+const field = (label: string) => screen.getByRole<HTMLInputElement>('textbox', { name: label });
 const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
 /** Draws a square on the map, `w` px wide, its top-left at (x, y), and closes it. */

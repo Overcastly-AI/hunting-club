@@ -18,6 +18,7 @@ type Result = { uri: string } | { statusCode: number; headers: { location: { val
 
 /** Runs the generated CloudFront Function source on a request URI. */
 function run(uri: string): Result {
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the generated inline script, as the browser does
   const handler = new Function(`${webPageRewriteSource()}\nreturn handler;`)() as (event: {
     request: { uri: string };
   }) => Result;

@@ -115,7 +115,7 @@ async function buildCell(cell: Cell, work: string, bands: readonly string[]): Pr
   const flush = async () => {
     await Promise.all(
       bands.map((file, i) =>
-        batches[i]!.length ? appendFile(file, batches[i]!.join('\n') + '\n') : undefined,
+        batches[i]!.length ? appendFile(file, batches[i]!.join('\n') + '\n') : Promise.resolve(),
       ),
     );
     batches = bands.map(() => []);

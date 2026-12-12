@@ -12,6 +12,7 @@ import {
   tileXY,
   type HostedArchive,
   type TileService,
+  promised,
 } from '@huntclub/shared';
 import { getEnvConfig, tileBucketName, tileUploadRoleName } from '../../config';
 
@@ -37,10 +38,11 @@ export const run = (command: string, args: string[], cwd?: string) =>
 export function archiveReader(at: string): [RangeReader, () => void] {
   if (/^https?:\/\//.test(at)) return [fetchRangeReader(at), () => undefined];
   const fd = openSync(at, 'r');
-  const read: RangeReader = async (offset, length) => {
-    const bytes = new Uint8Array(length);
-    return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
-  };
+  const read: RangeReader = (offset, length) =>
+    promised(() => {
+      const bytes = new Uint8Array(length);
+      return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
+    });
   return [read, () => closeSync(fd)];
 }
 

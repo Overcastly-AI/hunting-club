@@ -11,6 +11,7 @@ import {
   clubChannelSet,
   base64UrlEncode,
   type PhonePosition,
+  PORT,
 } from '@huntclub/mesh';
 import {
   STOCK_DEFAULT_CHANNEL,
@@ -23,7 +24,7 @@ import { PartyService } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
 import { HOME, T0, party } from '../testing/party';
 
-const { Channel, Config, Portnums } = Protobufs;
+const { Channel, Config } = Protobufs;
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
@@ -77,7 +78,7 @@ async function clubMembers() {
 }
 
 const positionsFrom = (air: { log: { from: number; data: { portnum: number } }[] }, node: number) =>
-  air.log.filter((p) => p.from === node && p.data.portnum === Portnums.PortNum.POSITION_APP).length;
+  air.log.filter((p) => p.from === node && Number(p.data.portnum) === PORT.position).length;
 
 it('two club radios: profile, discovery, DM, chat and positions only while checked in', async () => {
   const { air, phones } = await clubMembers();

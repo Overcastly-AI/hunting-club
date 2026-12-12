@@ -15,13 +15,7 @@ import { fetchRangeReader, parseHeader } from '@huntclub/pmtiles/reader';
 import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
 import { basemapPacks } from '../map/basemap';
 import { BASEMAP_THUMBS } from '../map/basemapThumbs';
-import {
-  missingTileJson,
-  onPackUnreadable,
-  packProtocol,
-  packSource,
-  type ReadyPack,
-} from '../map/packProtocol';
+import { missingTileJson, onPackUnreadable, packProtocol, packSource } from '../map/packProtocol';
 import { SAMPLE_PACK, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { readFileSync } from 'node:fs';
 import { samplePackFile } from '../../scripts/samplePackFile';

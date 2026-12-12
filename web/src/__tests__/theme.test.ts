@@ -176,6 +176,7 @@ describe('dark and light themes', () => {
   it('starts a fresh browser on System: no data-theme, so the device decides', () => {
     expect(DEFAULT_THEME_PREFERENCE).toBe('system');
     localStorage.removeItem(THEME_STORAGE_KEY);
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the generated inline script, as the browser does
     new Function(themeBootstrapJs())();
     expect(document.documentElement.hasAttribute(THEME_ATTRIBUTE)).toBe(false);
     expect(readThemePreference()).toBe('system');
@@ -183,6 +184,7 @@ describe('dark and light themes', () => {
 
   it('sets data-theme from the stored choice before the app runs', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the generated inline script, as the browser does
     new Function(themeBootstrapJs())();
     expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('light');
     localStorage.removeItem(THEME_STORAGE_KEY);

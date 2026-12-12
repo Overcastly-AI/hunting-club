@@ -32,7 +32,7 @@ import { mapStylePicture } from '@huntclub/shared/clubLayers';
 import { legendCard } from '../map/MapLegend';
 import { SAMPLE_GEOMETRY, SAMPLE_PLAN } from '../map/sampleProperty';
 import { slot } from '../map/slots';
-import { groundLoaded, liveGround, styleLayerIds, styleTiles } from '../testing/fakeGround';
+import { groundLoaded, liveGround, styleLayerIds } from '../testing/fakeGround';
 import { creditOf, shownCredit } from '../testing/credit';
 
 vi.mock('@huntclub/shared', async (importActual) => ({

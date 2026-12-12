@@ -376,9 +376,9 @@ describe('drawing the property line on My club', () => {
     expect(y2).toBeCloseTo(y + 40, 0);
     fireEvent.keyDown(corners().getByRole('button', { name: 'Corner 3 of 3' }), { key: 'Delete' });
     expect(corners().getAllByRole('button')).toHaveLength(2);
-    expect(
-      (screen.getByRole('button', { name: 'Close shape' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Close shape' }).disabled).toBe(
+      true,
+    );
     add();
     fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -499,7 +499,7 @@ const points = () =>
     .getAllByRole('button')
     .map((c) => cornerAt(c));
 const handle = () => screen.getByRole('button', { name: /^Move the whole property/ });
-const tool = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const tool = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 
 describe('moving and redrawing the property line by touch (UAT 2026-12-05, iPhone)', () => {
   it('drags the whole line by its middle handle with a finger, and one Undo puts it back', async () => {

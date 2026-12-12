@@ -5,7 +5,6 @@ import {
   derivedMeshId,
   isDerivedMeshId,
   propertyLinePolygon,
-  type ClubApiClient,
 } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 import { TEST_SQUARE } from '@huntclub/shared/testing';

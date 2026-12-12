@@ -23,8 +23,8 @@ export const NOT_FOUND_OBJECT = `/${NOT_FOUND_PAGE.file}`;
 
 /** Public site pages by path → their object in the bucket (the registry, plus /join). */
 export function sitePageObjects(): Record<string, string> {
-  return Object.fromEntries([
-    ...ROUTES.map((r) => [r.path, `/${outputFile(r.path)}`]),
+  return Object.fromEntries<string>([
+    ...ROUTES.map((r): [string, string] => [r.path, `/${outputFile(r.path)}`]),
     [JOIN_PAGE.path, `/${JOIN_PAGE.file}`],
   ]);
 }

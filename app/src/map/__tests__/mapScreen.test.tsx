@@ -1063,7 +1063,7 @@ describe("the club's property line and zones", () => {
       fakeCamera.fitBounds.mockClear();
       const { unmount } = await showMap({ ground: SCREENSHOT_GROUND, shot: { frame, detent: at } });
       const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
-      unmount();
+      await unmount();
       return { bounds, options };
     };
     const atPeek = await fitted('peek');
@@ -1094,7 +1094,7 @@ describe('the Layers sheet', () => {
     await fireEvent.press(screen.getByRole('switch', { name: 'Hunters checked in' }));
     await fireEvent.press(screen.getByRole('switch', { name: 'Stands' }));
     await act(async () => {}); // the save lands
-    unmount();
+    await unmount();
     await showMap();
     await act(async () => {}); // the saved choices are read
     await openLayers();

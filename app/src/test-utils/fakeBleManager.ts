@@ -9,6 +9,7 @@
  * drain (an empty read means the queue is empty), writes are recorded, and
  * tests can fail the next connects, notify fromNum or drop the link.
  */
+/* eslint-disable @typescript-eslint/only-throw-error, @typescript-eslint/prefer-promise-reject-errors -- react-native-ble-manager fails with strings; the fake fails the same way */
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import type {
   BleDisconnectPeripheralEvent,

@@ -298,7 +298,7 @@ describe('clubs and roster', () => {
 });
 
 describe('input rules on names and dates (refused on the way in, stored data still read)', () => {
-  const refused = (res: { status: number; body: any }, words: string) =>
+  const refused = (res: { status: number; body: unknown }, words: string) =>
     expect(res).toEqual({ status: 400, body: { error: { code: 'invalid', message: words } } });
 
   it('refuses a name with a line break or control character, never echoing it', async () => {

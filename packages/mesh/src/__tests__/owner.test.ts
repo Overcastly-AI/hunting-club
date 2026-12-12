@@ -106,7 +106,8 @@ describe('setOwner', () => {
 
   it('shares the new name in the node info we send', async () => {
     const { radio, client } = await connectedClient();
-    client.setOwner({ longName: 'Dale Earl', shortName: 'DE' });
+    // Our own node takes the name at once; the write to the radio runs on.
+    void client.setOwner({ longName: 'Dale Earl', shortName: 'DE' });
     expect(client.nodes.get(client.myNodeNum)?.user).toMatchObject({
       longName: 'Dale Earl',
       shortName: 'DE',
