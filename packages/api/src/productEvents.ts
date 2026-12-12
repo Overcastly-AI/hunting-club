@@ -32,6 +32,15 @@ const SSM_READERS: ParameterReaders = {
 };
 
 /**
+ * The internal-accounts list (subs, club ids, emails) from its plain SSM parameter (empty name:
+ * nobody), cached per container: the product events' internal flag and the metrics job's.
+ */
+export const internalAccountsFromParameter = (
+  parameterName: string,
+  read: ParameterReaders['plain'] = readOptionalParameter,
+) => listFromParameter(parameterName, 'internal_list_unread', read);
+
+/**
  * The product events' options, or undefined where no key parameter is named. The key is read on
  * first use and cached per container; a missing (or too short) key means no events. A failed read
  * is not cached: recording logs it, and Delete account fails, to be sent again.
@@ -52,11 +61,7 @@ export function productEventsFromParameters(
   });
   return {
     userKey,
-    internalAccounts: listFromParameter(
-      params.internalAccountsParam,
-      'internal_list_unread',
-      read.plain,
-    ),
+    internalAccounts: internalAccountsFromParameter(params.internalAccountsParam, read.plain),
     ...(params.userProfile ? { userProfile: params.userProfile } : {}),
     onError: (error) => log.error('product_event_unrecorded', errorFields(error)),
   };

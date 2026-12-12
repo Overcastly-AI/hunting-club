@@ -8,6 +8,9 @@ import type * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 import {
   CLUB_PARTITION_PREFIX,
+  GSIS,
+  gsi1Keys,
+  METRICS_PREFIX,
   PARTITION_PREFIXES,
   PRODUCT_EVENT_PREFIXES,
   RATE_SALT_PREFIXES,
@@ -22,6 +25,7 @@ import {
   CLUB_API_SECRETS,
   COMP_PLANS_SECRETS,
   MAP_PACK_BUILDER_SECRETS,
+  METRICS_CONFIG,
   PUBLIC_FUNCTIONS,
   type PublicFunction,
   reservedConcurrency,
@@ -156,6 +160,25 @@ export const RATE_SALT_LEADING_KEYS = Object.values(RATE_SALT_PREFIXES).map((p) 
 export const PRODUCT_EVENT_DAY_ACTIONS = ['dynamodb:PutItem'];
 export const PRODUCT_EVENT_DAY_LEADING_KEYS = [`${PRODUCT_EVENT_PREFIXES.day}*`];
 
+/**
+ * The metrics Lambda (product order item 6, club-data repository/metrics.ts): Query the product
+ * events' day partitions; read a club's billing item (GetItem only, never a write); Query the
+ * beta list's sign-ups on GSI1 (their one index partition); and read and write only its own
+ * METRICS# partitions (snapshots, club facts, cursor). No Scan, Update, Delete or Batch anywhere.
+ */
+export const METRICS_EVENT_ACTIONS = ['dynamodb:Query'];
+export const METRICS_BILLING_ACTIONS = ['dynamodb:GetItem'];
+export const METRICS_WAITLIST_ACTIONS = ['dynamodb:Query'];
+export const METRICS_WAITLIST_LEADING_KEYS = [gsi1Keys.siteFormsPartition('waitlist')];
+export const METRICS_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:PutItem'];
+export const METRICS_LEADING_KEYS = [`${METRICS_PREFIX}*`];
+
+/**
+ * When the metrics Lambda runs (UTC, daily): after the day it counts has ended, before the
+ * coordinator's morning status email.
+ */
+export const METRICS_SCHEDULE = { minute: '17', hour: '6' } as const;
+
 /** Partition keys of the visit counts: the site-forms Lambda adds to them, nothing else. */
 export const SITE_ANALYTICS_LEADING_KEYS = Object.values(SITE_ANALYTICS_PREFIXES).map(
   (p) => `${p}*`,
@@ -183,6 +206,7 @@ export class ApiStack extends Stack {
   readonly clubApi: NodeLambda;
   readonly mapPackBuilder: NodeLambda;
   readonly compPlans: NodeLambda;
+  readonly metrics: NodeLambda;
   readonly clubApiUrl: lambda.FunctionUrl;
   readonly stripeWebhook: NodeLambda;
   readonly stripeWebhookUrl: lambda.FunctionUrl;
@@ -206,6 +230,7 @@ export class ApiStack extends Stack {
 
     this.mapPackBuilder = this.buildMapPackBuilder(resources);
     this.compPlans = this.buildCompPlans(resources);
+    this.metrics = this.buildMetrics(resources);
     this.clubApi = this.buildClubApi(resources);
     // Cognito can't authorize Function URLs directly: the handler verifies the JWT.
     this.clubApiUrl = siteOriginFunctionUrl(this.clubApi, config, {
@@ -319,6 +344,41 @@ export class ApiStack extends Stack {
       targets: [new eventTargets.LambdaFunction(compPlans.function, { retryAttempts: 2 })],
     });
     return compPlans;
+  }
+
+  /**
+   * The metrics snapshots (product order item 6): a daily EventBridge rule runs it; it counts the
+   * last whole day and its week to date and writes the snapshots the club API answers operators
+   * with. It sends nothing (the coordinator pastes the METRICS block). No Function URL; pay per
+   * use, no always-on compute.
+   */
+  private buildMetrics({ config, table }: ApiResources): NodeLambda {
+    const metrics = new NodeLambda(this, 'Metrics', {
+      entry: 'metrics',
+      // The first run folds every retained day of events (one Query each) into the club facts.
+      timeout: Duration.minutes(1),
+      environment: {
+        ...tableEnvironment(config, table),
+        ...configEnvironment(config, METRICS_CONFIG),
+      },
+    });
+    for (const key of METRICS_CONFIG) grantConfigRead(metrics, config, key);
+    allowPartitions(metrics, table, METRICS_EVENT_ACTIONS, PRODUCT_EVENT_DAY_LEADING_KEYS);
+    allowPartitions(metrics, table, METRICS_BILLING_ACTIONS, BILLING_LEADING_KEYS);
+    allowPartitions(
+      metrics,
+      table,
+      METRICS_WAITLIST_ACTIONS,
+      METRICS_WAITLIST_LEADING_KEYS,
+      GSIS.gsi1.indexName,
+    );
+    allowPartitions(metrics, table, METRICS_TABLE_ACTIONS, METRICS_LEADING_KEYS);
+    new events.Rule(this, 'MetricsSchedule', {
+      description: 'Writes the daily and weekly metrics snapshots',
+      schedule: events.Schedule.cron(METRICS_SCHEDULE),
+      targets: [new eventTargets.LambdaFunction(metrics.function, { retryAttempts: 2 })],
+    });
+    return metrics;
   }
 
   /** Club API (its Function URL is added by the constructor). */

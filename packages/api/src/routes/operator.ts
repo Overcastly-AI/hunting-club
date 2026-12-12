@@ -13,7 +13,7 @@ import { type Ctx, route } from './context';
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
 /**
- * Operator (the product owner): their read-only views, and complimentary plans for pilot clubs.
+ * Operator (the product owner): their read-only views (messages, visits, metrics), and complimentary plans for pilot clubs.
  * club-data's authz decides (403 for anyone else); never cached anywhere, since the messages are
  * people's names, addresses and words.
  */
@@ -38,6 +38,12 @@ export function operatorRoutes(data: ClubData): Route<Ctx>[] {
       headers: NO_STORE,
       handle: (c) =>
         data.getSiteVisits(c.actor, c.query.get(SITE_VISITS_REPORT.daysParam) ?? undefined),
+    }),
+    route({
+      method: 'GET',
+      path: API_PATHS.operatorMetrics,
+      headers: NO_STORE,
+      handle: (c) => data.getMetrics(c.actor),
     }),
     route({
       method: 'GET',

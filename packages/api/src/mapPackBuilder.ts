@@ -13,6 +13,7 @@ import {
   type Tile,
   writePmtiles,
 } from '@huntclub/pmtiles';
+import { pool } from '@huntclub/shared/promised';
 import {
   BASEMAPS,
   CONTOUR_ARCHIVE,
@@ -91,22 +92,6 @@ export function politeTileFetcher(options: PoliteFetchOptions): TileFetcher {
       await sleep(TILE_FETCH_POLICY.backoffMs * 2 ** attempt);
     }
   };
-}
-
-/** Runs `work` over items with at most `limit` in flight. */
-async function pool<T, R>(
-  items: Iterable<T>,
-  limit: number,
-  work: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const queue = [...items];
-  const results: R[] = [];
-  const runners = Array.from({ length: Math.min(limit, queue.length) }, async () => {
-    for (let item = queue.shift(); item !== undefined; item = queue.shift())
-      results.push(await work(item));
-  });
-  await Promise.all(runners);
-  return results;
 }
 
 export interface MapPackBuilderDeps {

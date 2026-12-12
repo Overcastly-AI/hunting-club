@@ -20,6 +20,7 @@ export * from './api';
 export * from './entitlement';
 export * from './apiPaths';
 export * from './operator';
+export * from './metrics';
 export * from './errorCopy';
 export * from './apiClient';
 export * from './memberActions';

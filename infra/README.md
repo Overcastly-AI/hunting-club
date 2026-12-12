@@ -90,6 +90,10 @@ aws ssm put-parameter --name /hunt-club-mesh/dev/internal-accounts --type String
 - Delete account (`DELETE /me`) deletes every row with the account's `userHash` (they are all on GSI1 under `EVENT_USER#<userHash>`), at once and again after its sign-in is deleted.
 - A failed recording never fails the request; it is logged as `product_event_unrecorded` with the error's name only.
 
+## Metrics
+
+The weekly metrics snapshot (product order item 6; definitions, hand count and cost in [docs/METRICS.md](../docs/METRICS.md)). The `Metrics` Lambda runs daily at 06:17 UTC on its own EventBridge rule (`METRICS_SCHEDULE`), counts the last whole UTC day and its week to date from the product events, the billing items and the beta list, and writes `METRICS#DAY` / `METRICS#WEEK` snapshots (plus its club facts and cursor) in the shared table. It reads only the internal-accounts parameter (`INTERNAL_ACCOUNTS_PARAM`; `METRICS_CONFIG`), no secret; it may only Query `EVENTS#*`, GetItem `SUBSCRIPTION#*`, Query GSI1's `SITE_FORMS#WAITLIST`, and GetItem, Query and PutItem `METRICS#*`. It sends no email: operators read `GET /operator/metrics` (the latest snapshots and their METRICS block, `text`), and the coordinator pastes the block into the daily status email. Nothing to set up by hand: the first run backfills from the retained events.
+
 ## Billing backfill
 
 Clubs that subscribed before the lifecycle fields have none of them (`trialStartedAt`, `firstPaidAt`, ...), so their next paid invoice would count as a first payment. Run the backfill once after the deploy, for each such club (in dev, the two test clubs), from **CloudShell** in the dev account (`us-east-1`; CloudShell's credentials are used):

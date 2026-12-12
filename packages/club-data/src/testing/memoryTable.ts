@@ -1,7 +1,7 @@
 /**
  * The one in-memory stand-in for the club table in unit tests (no DynamoDB Local): GetItem,
  * PutItem and DeleteItem with club-data's existence conditions, TransactWriteItems of puts, and a
- * Query of one partition (of the table or of GSI1). Anything else fails the test, so a module that
+ * Query of one partition (of the table or of GSI1, with a sort-key condition, order and Limit). Anything else fails the test, so a module that
  * starts using more is noticed. Counts the calls by kind.
  */
 import {
@@ -46,13 +46,43 @@ function holds(items: Items, condition: string | undefined, id: string) {
 const conditionFailed = () =>
   new ConditionalCheckFailedException({ message: 'condition', $metadata: {} });
 
+/** Whether a sort key meets a key condition's sort part (`#sk = :v`, BETWEEN, begins_with...). */
+function sortKeyHolds(sort: string, part: string, values: Record<string, unknown>): boolean {
+  const value = (name: string) => String(values[name]);
+  const begins = /^begins_with\(\S+, (:\w+)\)$/.exec(part);
+  if (begins) return sort.startsWith(value(begins[1]!));
+  const between = /^\S+ BETWEEN (:\w+) AND (:\w+)$/.exec(part);
+  if (between) return sort >= value(between[1]!) && sort <= value(between[2]!);
+  const compare = /^\S+ (=|<|<=|>|>=) (:\w+)$/.exec(part);
+  if (!compare) throw new Error(`memoryTable: unsupported key condition ${part}`);
+  const v = value(compare[2]!);
+  return { '=': sort === v, '<': sort < v, '<=': sort <= v, '>': sort > v, '>=': sort >= v }[
+    compare[1] as '=' | '<' | '<=' | '>' | '>='
+  ];
+}
+
+/** DynamoDB's sort-key order (code units, never the locale's). */
+const byteOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * A Query of one partition (`#pk = :pk`), with a sort-key condition if any, in sort-key order
+ * (reversed for ScanIndexForward false), up to Limit.
+ */
 function query(items: Items, input: QueryCommand['input']) {
   const pk = input.IndexName === GSI1 ? ATTR.GPK : ATTR.PK;
+  const sk = input.IndexName === GSI1 ? ATTR.GSK : ATTR.SK;
   if (input.IndexName !== undefined && input.IndexName !== GSI1) {
     throw new Error(`memoryTable: unknown index ${input.IndexName}`);
   }
-  const value = input.ExpressionAttributeValues?.[':pk'];
-  return { Items: [...items.values()].filter((item) => item[pk] === value) };
+  const values = input.ExpressionAttributeValues ?? {};
+  const [, sortPart] = (input.KeyConditionExpression ?? '').split(/ AND (.*)/s);
+  const found = [...items.values()]
+    .filter((item) => item[pk] === values[':pk'] && item[sk] !== undefined)
+    .filter((item) => sortPart === undefined || sortKeyHolds(String(item[sk]), sortPart, values))
+    .sort((a, b) => byteOrder(String(a[sk]), String(b[sk])));
+  if (input.ScanIndexForward === false) found.reverse();
+  const page = found.slice(0, input.Limit ?? found.length);
+  return { Items: page, Count: page.length };
 }
 
 function transact(items: Items, input: TransactWriteCommand['input']) {

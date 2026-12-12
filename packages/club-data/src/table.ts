@@ -80,6 +80,17 @@ export const PRODUCT_EVENT_PREFIXES = {
   once: 'EVENT_ONCE#',
 } as const;
 
+/**
+ * Partition-key prefix of the metrics (product order item 6; repository/metrics.ts, written only by
+ * the metrics Lambda, read by the club API for operators): the daily and weekly snapshots, one
+ * partition each with an item per period; the club facts the job folds from the product events
+ * (one partition, an item per club: when it was made, first set up, first active, first trialed
+ * and first paid), so a run reads only the last days' events, never a year of them; and the
+ * job's cursor. Each is one Query, never a Scan. Nothing here holds an account, a userHash or a
+ * name.
+ */
+export const METRICS_PREFIX = 'METRICS#';
+
 /** Every key attribute above is a string ('S' in DynamoDB and CDK's AttributeType). */
 export const KEY_ATTRIBUTE_TYPE = 'S';
 

@@ -89,6 +89,7 @@ const EXPECTED: Record<
   manageBilling: ADMINS,
   writeBilling: SERVICE_ONLY,
   readStripeEvents: SERVICE_ONLY,
+  writeMetrics: SERVICE_ONLY,
 };
 
 describe('club-wide policies', () => {

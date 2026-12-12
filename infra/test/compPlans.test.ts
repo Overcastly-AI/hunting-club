@@ -51,10 +51,11 @@ describe('comp-plans Lambda', () => {
   });
 
   it('runs hourly on an EventBridge rule (pay per use, no always-on compute)', () => {
-    const rules = Object.values(t.findResources('AWS::Events::Rule'));
+    const rules = Object.values(t.findResources('AWS::Events::Rule')).filter((rule) =>
+      JSON.stringify(rule.Properties.Targets).includes(id),
+    );
     expect(rules).toHaveLength(1);
     expect(rules[0]!.Properties.ScheduleExpression).toBe('rate(1 hour)');
-    expect(JSON.stringify(rules[0]!.Properties.Targets)).toContain(id);
   });
 });
 
