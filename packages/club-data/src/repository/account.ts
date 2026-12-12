@@ -8,7 +8,7 @@
  *   canceled here) or other members still hunt there. The refusal names those clubs; nothing
  *   is deleted.
  * - A club where the account is the only member, with no plan on, goes with it
- *   (deleteClubWithLastMember; its billing records stay).
+ *   (deleteClubItems; its billing records stay).
  * - In every other club: the harvests it logged there, the invites it made, any removal record
  *   about it, then its membership (the seat counters move with it).
  * - Last, its own record across clubs (keys.user: clubs created, the free trial).
@@ -31,7 +31,7 @@ import { authorize } from '../authz';
 import { type Ctx, get, queryAll, removeIfExists } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
-import { deleteClubWithLastMember } from './clubs';
+import { deleteClubItems } from './clubs';
 import { clubCollectionItems, fromItem, getEntity, getMember } from './common';
 import { clubInviteItems } from './invites';
 import { takeOffRoster } from './members';
@@ -75,7 +75,7 @@ export async function deleteAccount(
   const done: AccountDeleted = { clubsLeft: 0, clubsDeleted: 0 };
   for (const outcome of outcomes) {
     if (outcome.kind === 'deleteClub') {
-      await deleteClubWithLastMember(ctx, outcome.clubId, userId);
+      await deleteClubItems(ctx, outcome.clubId, userId);
       done.clubsDeleted += 1;
     } else if (outcome.kind === 'leave') {
       await leaveClub(ctx, outcome.membership, outcome.clubExists);

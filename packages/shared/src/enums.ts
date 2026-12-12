@@ -168,8 +168,15 @@ export const CLUB_API_ERRORS = [
   /**
    * DELETE /me: the caller is the only admin of a club that can't be left without one (its plan is
    * still on, or other members hunt there). The error names those clubs (ApiErrorBody `clubs`).
+   * Leaving a club (DELETE their own membership) as its only admin while others are on it: the
+   * same, naming that club.
    */
   'sole_admin',
+  /**
+   * DELETE /clubs/{id}: the club's plan is still on (trialing, active or past due, so it still
+   * bills); it is canceled on Billing first (planKeepsClub).
+   */
+  'plan_active',
   /** The caller has created as many clubs as one account may (CLUBS_PER_USER_MAX). */
   'club_limit',
   /** A deployment setting (e.g. a plan's Stripe price) isn't configured yet. */
@@ -205,6 +212,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   invalid: true,
   last_admin: true,
   sole_admin: true,
+  plan_active: true,
   club_limit: true,
   not_configured: false,
   upstream: false,

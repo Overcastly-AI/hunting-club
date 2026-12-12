@@ -13,6 +13,7 @@ export const ERROR_STATUS: Record<ClubApiError, number> = {
   changed: 409,
   last_admin: 409,
   sole_admin: 409,
+  plan_active: 409,
   invite_not_found: 404,
   invite_expired: 410,
   invite_used_up: 410,

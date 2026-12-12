@@ -9,6 +9,9 @@ import {
   memberAddSchemaAt,
   MemberProfileUpdateSchema,
   MemberSchema,
+  leaveClubBlock,
+  planKeepsClub,
+  SubscriptionSchema,
   ZONE_ONLY_ADD_BY_INVITE,
   ZONE_ONLY_UPDATE_TO_JOIN,
 } from '@huntclub/shared';
@@ -35,6 +38,7 @@ import {
   authorizeClub,
   clubCollectionItems,
   fromItem,
+  getEntity,
   getMember,
   notFound,
   validate,
@@ -312,7 +316,34 @@ export async function removeMember(
   if (!current) throw notFound();
   // Leaving yourself is not a removal: your own invite still brings you back.
   const byAdmin = !(actor.kind === 'user' && actor.userId === userId);
+  if (!byAdmin && current.role === 'admin') await refuseSoleAdminLeaving(ctx, clubId, userId);
   await takeOffRoster(ctx, current, { removal: byAdmin });
+}
+
+/** What Leave club's refusals say (the clients show the shared words, clubEndRefusalWords). */
+const SOLE_ADMIN_LEAVING =
+  'you are the only admin and others are on the roster: make one of them an admin first, or delete the club';
+
+/**
+ * Leave club, for an admin: the shared rule (leaveClubBlock) on the club's roster as it is. The
+ * only admin can't leave while others are on it (`sole_admin`, naming the club, as Delete account
+ * does: make one of them an admin first), nor alone (`last_admin`: delete the club instead).
+ * takeOffRoster's seat counters hold the same line against a roster that changes meanwhile.
+ */
+async function refuseSoleAdminLeaving(ctx: Ctx, clubId: string, userId: string): Promise<void> {
+  const [clubItem, roster] = await Promise.all([
+    get(ctx, keys.club(clubId)),
+    clubCollectionItems(ctx, clubId, 'member'),
+  ]);
+  const members = roster.map((i) => fromItem(MemberSchema, i));
+  const block = leaveClubBlock(members, userId, ctx.now());
+  if (block === 'alone')
+    throw new ClubDataError('last_admin', 'you are the only one in the club: delete it instead');
+  if (block === 'soleAdmin') {
+    const subscription = await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId));
+    const club = { id: clubId, name: String(clubItem?.name), livePlan: planKeepsClub(subscription) };
+    throw new ClubDataError('sole_admin', SOLE_ADMIN_LEAVING, [club]);
+  }
 }
 
 /**
