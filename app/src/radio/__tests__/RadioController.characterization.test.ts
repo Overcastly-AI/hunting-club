@@ -5,7 +5,7 @@ import { STOCK_DEFAULT_CHANNEL, FakeAir, FakeRadio } from '@huntclub/mesh/testin
 
 import type { BluetoothAccess } from '../../permissions/bluetooth';
 import { fakeAway } from '../../test-utils/fakeAway';
-import { controllerPhone, untilSnapshot } from '../../test-utils/radioController';
+import { controllerPhone, readyPhone, untilSnapshot } from '../../test-utils/radioController';
 import {
   FOUND_RADIO,
   RADIO_A,
@@ -16,14 +16,6 @@ import {
 import { linkStateFor, waitsOnBluetoothPermission, type RadioLinkState } from '../radioLink';
 
 afterEach(() => jest.restoreAllMocks());
-
-/** A paired phone whose link is ready. */
-async function readyPhone(radio = new FakeRadio(RADIO_A)) {
-  const phone = controllerPhone(radio);
-  await phone.controller.pair(FOUND_RADIO);
-  await untilSnapshot(phone.controller, (s) => s.link === 'ready' && s.radio !== null);
-  return { ...phone, radio };
-}
 
 describe('linkStateFor: what the screens show for each client and transport state', () => {
   it.each([

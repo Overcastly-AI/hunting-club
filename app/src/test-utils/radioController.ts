@@ -1,9 +1,9 @@
 /** A RadioController over the mesh FakeRadio, for the controller's tests. */
-import { seededRandom, type FakeRadio } from '@huntclub/mesh/testing';
+import { FakeRadio, seededRandom } from '@huntclub/mesh/testing';
 
 import { RadioController } from '../radio/RadioController';
 import type { RadioControllerDeps, RadioSnapshot } from '../radio/radioLink';
-import { backgroundSpy, memoryStore } from './radioFixtures';
+import { FOUND_RADIO, RADIO_A, backgroundSpy, memoryStore } from './radioFixtures';
 
 /** One phone: a controller whose transport is the given FakeRadio (`deps` adds or replaces). */
 export function controllerPhone(
@@ -39,4 +39,12 @@ export function untilSnapshot(
       }
     });
   });
+}
+
+/** A phone paired with `radio` (RADIO_A by default) whose link is ready. */
+export async function readyPhone(radio = new FakeRadio(RADIO_A), store = memoryStore()) {
+  const phone = controllerPhone(radio, store);
+  await phone.controller.pair(FOUND_RADIO);
+  await untilSnapshot(phone.controller, (s) => s.link === 'ready' && s.radio !== null);
+  return { ...phone, radio };
 }
