@@ -5,7 +5,7 @@
 import { MAP_PACKS_PREFIX, mapPackPath } from '@huntclub/shared';
 import { ADMIN_PATH } from '@huntclub/shared/app';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { createGzip } from 'node:zlib';
 import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../../infra/src/security-headers';
@@ -32,6 +32,17 @@ const TYPES: Record<string, string> = {
 /** The types CloudFront compresses. */
 const COMPRESSED = /^(text\/|application\/json|image\/svg)/;
 
+/** The sample pack, whole or the range asked for: CloudFront answers a range of an S3 object with 206. */
+function servePack(req: IncomingMessage, res: ServerResponse, archive: Buffer) {
+  const [, from, to] = /bytes=(\d+)-(\d+)/.exec(req.headers.range ?? '')?.map(Number) ?? [];
+  res.setHeader('Content-Type', 'application/octet-stream');
+  if (from === undefined || to === undefined) return void res.end(archive);
+  const end = Math.min(to, archive.length - 1);
+  res.statusCode = 206;
+  res.setHeader('Content-Range', `bytes ${from}-${end}/${archive.length}`);
+  res.end(archive.subarray(from, end + 1));
+}
+
 /** Serves the kit build at a local origin (on `port`, or one the system picks). */
 export function serveKit(
   web = process.cwd(),
@@ -45,16 +56,7 @@ export function serveKit(
   const packPaths = [samplePack(sampleData().club!.id), SAMPLE_PACK].map(mapPackPath);
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (packPaths.includes(url.pathname)) {
-      // CloudFront answers a range of an S3 object with 206.
-      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(req.headers.range ?? '')?.map(Number) ?? [];
-      res.setHeader('Content-Type', 'application/octet-stream');
-      if (from === undefined || to === undefined) return void res.end(packArchive);
-      const end = Math.min(to, packArchive.length - 1);
-      res.statusCode = 206;
-      res.setHeader('Content-Range', `bytes ${from}-${end}/${packArchive.length}`);
-      return void res.end(packArchive.subarray(from, end + 1));
-    }
+    if (packPaths.includes(url.pathname)) return servePack(req, res, packArchive);
     // Any other pack is missing, and answers 404 as CloudFront does for a missing object (never
     // the admin's index.html, which the reader would take for a broken archive).
     if (url.pathname.startsWith(mapPackPath({ s3Key: MAP_PACKS_PREFIX }))) {

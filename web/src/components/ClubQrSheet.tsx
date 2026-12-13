@@ -87,29 +87,38 @@ export function ClubQrSheet(props: { qr: ClubQr | null; onClose: () => void }) {
             <div data-testid="club-qr-full" className={CLUB_QR_SIZE}>
               <QrCode value={qr.joinUrl} label={CLUB_QR_SHEET.imageLabel} />
             </div>
-            <p data-slot="club-qr-join-policy" className="m-0 text-body font-semibold text-balance">
-              {CLUB_QR_SHEET.joinPolicy}
-            </p>
-            <ol className="m-0 grid list-decimal gap-1 ps-6 text-left text-body print:text-lede">
-              {CLUB_QR_SHEET.steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            <p className="m-0 text-body text-muted-foreground print:text-foreground">
-              {CLUB_QR_SHEET.noApp} {worksUntil(qr.expiresAt)}
-            </p>
-            <div className="flex flex-wrap justify-center gap-2 print:hidden">
-              <Button variant="outline" onClick={() => window.print()}>
-                <Printer aria-hidden />
-                {CLUB_QR_SHEET.print}
-              </Button>
-              <DialogClose asChild>
-                <Button>{CLUB_QR_SHEET.done}</Button>
-              </DialogClose>
-            </div>
+            <SheetSteps expiresAt={qr.expiresAt} />
           </div>
         </DialogContent>
       ) : null}
     </Dialog>
+  );
+}
+
+/** Under the code: who it lets in, the member's steps, when it stops working, Print and Done. */
+function SheetSteps(props: { expiresAt: string }) {
+  return (
+    <>
+      <p data-slot="club-qr-join-policy" className="m-0 text-body font-semibold text-balance">
+        {CLUB_QR_SHEET.joinPolicy}
+      </p>
+      <ol className="m-0 grid list-decimal gap-1 ps-6 text-left text-body print:text-lede">
+        {CLUB_QR_SHEET.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <p className="m-0 text-body text-muted-foreground print:text-foreground">
+        {CLUB_QR_SHEET.noApp} {worksUntil(props.expiresAt)}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2 print:hidden">
+        <Button variant="outline" onClick={() => window.print()}>
+          <Printer aria-hidden />
+          {CLUB_QR_SHEET.print}
+        </Button>
+        <DialogClose asChild>
+          <Button>{CLUB_QR_SHEET.done}</Button>
+        </DialogClose>
+      </div>
+    </>
   );
 }

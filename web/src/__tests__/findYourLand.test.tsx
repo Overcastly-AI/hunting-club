@@ -99,7 +99,9 @@ describe('Find your land on the club map', () => {
     expect(FIND_ME_ZOOM).toBe(15);
     expect(zoom()).toBe(FIND_ME_ZOOM + TILE_ZOOM_OFFSET);
   });
+});
 
+describe('Find your land, put away', () => {
   it('never asks when the club has ground', async () => {
     await renderSignedIn();
     expect(plate()).toBeNull();
@@ -165,7 +167,9 @@ describe('searching for a place', () => {
     const address = placeView({ kind: 'address', bounds: null } as PlaceResult);
     expect(zoom()).toBe(address.kind === 'center' && address.tileZoom);
   });
+});
 
+describe('searching for a place, found nothing', () => {
   it('says plainly when nothing is found, with no signal, and when search fails', async () => {
     await openBareClub();
     await screen.findByRole('heading', { level: 3, name: FIND_YOUR_LAND.title });

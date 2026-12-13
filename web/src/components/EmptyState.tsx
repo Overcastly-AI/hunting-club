@@ -28,13 +28,7 @@ const PLACEMENT: Record<EmptyPlacement, { root: string; column: string }> = {
   inset: { root: '', column: '' },
 };
 
-/**
- * What an empty list or page says instead of "No X yet." (redesign spec 5, Empty): the 48 icon in
- * `--muted-foreground`, a 16/600 title as a heading, one line, the next steps where they help (in
- * order, so a numbered list) and at most one action. An empty screen is an invitation to act.
- * The one empty state of every page, Card and table (`placement`).
- */
-export function EmptyState(props: {
+interface EmptyStateProps {
   icon: LucideIcon;
   title: ReactNode;
   children?: ReactNode;
@@ -51,7 +45,15 @@ export function EmptyState(props: {
    * as Billing's invoices): the icon and words drawn as bars at their own size (shapes.tsx).
    */
   shape?: boolean;
-}) {
+}
+
+/**
+ * What an empty list or page says instead of "No X yet." (redesign spec 5, Empty): the 48 icon in
+ * `--muted-foreground`, a 16/600 title as a heading, one line, the next steps where they help (in
+ * order, so a numbered list) and at most one action. An empty screen is an invitation to act.
+ * The one empty state of every page, Card and table (`placement`).
+ */
+export function EmptyState(props: EmptyStateProps) {
   const Icon = props.icon;
   const placement = props.placement ?? 'inset';
   const place = PLACEMENT[placement];

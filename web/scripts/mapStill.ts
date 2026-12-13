@@ -89,14 +89,8 @@ interface Browser {
   close(): Promise<void>;
 }
 
-/**
- * Opens Chromium (WebGL on SwiftShader) and a local server for MapLibre's files; `still` draws a
- * style and returns its picture (PNG, or JPEG at `quality`). Close it when done.
- */
-export async function openStills() {
-  const load = createRequire(join(WEB, 'package.json'));
-  const dist = join(load.resolve('maplibre-gl/package.json'), '..', 'dist');
-  const protocol = await bundleProtocol(load);
+/** The local server for the still's page, MapLibre's files and the bundled pack protocol. */
+async function serveStillFiles(dist: string, protocol: string) {
   const server = createServer((req, res) => {
     if (req.url === '/pack-protocol.mjs') {
       res.writeHead(200, { 'content-type': 'text/javascript' }).end(protocol);
@@ -112,6 +106,18 @@ export async function openStills() {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   const origin = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+  return { server, origin };
+}
+
+/**
+ * Opens Chromium (WebGL on SwiftShader) and a local server for MapLibre's files; `still` draws a
+ * style and returns its picture (PNG, or JPEG at `quality`). Close it when done.
+ */
+export async function openStills() {
+  const load = createRequire(join(WEB, 'package.json'));
+  const dist = join(load.resolve('maplibre-gl/package.json'), '..', 'dist');
+  const protocol = await bundleProtocol(load);
+  const { server, origin } = await serveStillFiles(dist, protocol);
   const playwright = load(['play', 'wright'].join('')) as {
     chromium: { launch(o: object): Promise<Browser> };
   };

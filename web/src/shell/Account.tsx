@@ -124,7 +124,6 @@ function Who(props: Pick<AccountProps, 'user' | 'me' | 'noClub'> & { second: 'ro
  */
 export function AccountMenu(props: AccountProps) {
   const { state } = useSidebar();
-  const [theme, setTheme] = useThemePreference();
   if (props.loading) return <IdentityShape shape="round" />;
   return (
     <SidebarMenu>
@@ -146,28 +145,8 @@ export function AccountMenu(props: AccountProps) {
               <Who user={props.user} me={props.me} second="email" />
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {props.me && props.onYourName ? (
-              <>
-                <DropdownMenuItem onSelect={props.onYourName}>
-                  <UserRoundPen aria-hidden />
-                  {YOUR_NAME.title}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            ) : null}
-            <DropdownMenuLabel>{THEME_LABEL}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              aria-label={THEME_LABEL}
-              value={theme}
-              onValueChange={(next) => setTheme(next as ThemePreference)}
-            >
-              {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
-                <DropdownMenuRadioItem key={value} value={value}>
-                  {Icon ? <Icon aria-hidden /> : null}
-                  {label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+            {props.me && props.onYourName ? <YourNameMenuItem onSelect={props.onYourName} /> : null}
+            <ThemeMenuItems />
             <DropdownMenuSeparator />
             {LEGAL_LINKS.map(({ label, href, icon: Icon }) => (
               <DropdownMenuItem key={label} asChild>
@@ -178,20 +157,64 @@ export function AccountMenu(props: AccountProps) {
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={props.onSignOut}>
-              <LogOut aria-hidden />
-              {SIGN_OUT}
-            </DropdownMenuItem>
-            {props.onDeleteAccount ? (
-              <DropdownMenuItem variant="destructive" onSelect={props.onDeleteAccount}>
-                <UserRoundX aria-hidden />
-                {ACCOUNT_DELETION.action}
-              </DropdownMenuItem>
-            ) : null}
+            <SignOutMenuItems onSignOut={props.onSignOut} onDeleteAccount={props.onDeleteAccount} />
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+/** Your name, over the menu's Theme. */
+function YourNameMenuItem(props: { onSelect: () => void }) {
+  return (
+    <>
+      <DropdownMenuItem onSelect={props.onSelect}>
+        <UserRoundPen aria-hidden />
+        {YOUR_NAME.title}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
+  );
+}
+
+/** The account menu's Theme: System / Dark / Light as radio items. */
+function ThemeMenuItems() {
+  const [theme, setTheme] = useThemePreference();
+  return (
+    <>
+      <DropdownMenuLabel>{THEME_LABEL}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        aria-label={THEME_LABEL}
+        value={theme}
+        onValueChange={(next) => setTheme(next as ThemePreference)}
+      >
+        {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+          <DropdownMenuRadioItem key={value} value={value}>
+            {Icon ? <Icon aria-hidden /> : null}
+            {label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  );
+}
+
+/** Sign out, and Delete account where it is offered. */
+function SignOutMenuItems(props: Pick<AccountProps, 'onSignOut' | 'onDeleteAccount'>) {
+  return (
+    <>
+      <DropdownMenuItem onSelect={props.onSignOut}>
+        <LogOut aria-hidden />
+        {SIGN_OUT}
+      </DropdownMenuItem>
+      {props.onDeleteAccount ? (
+        <DropdownMenuItem variant="destructive" onSelect={props.onDeleteAccount}>
+          <UserRoundX aria-hidden />
+          {ACCOUNT_DELETION.action}
+        </DropdownMenuItem>
+      ) : null}
+    </>
   );
 }
 

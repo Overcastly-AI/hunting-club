@@ -16,15 +16,7 @@ import { LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { MAP_SLOTS } from './slots';
 
-/**
- * Find your land, and Search for a place, on the web admin's club map: the app's club map editor
- * has the same words and search (PlaceSearchPlate). A plate over the middle of the map with the
- * search field, the places found (each a 48 px row that moves the map there), what went wrong in
- * plain words, and Use my location. Names go to public USGS services straight from the browser
- * (placeSearchOrigins('web'), in the CSP's connect-src); a street address goes to the club API's
- * geocode route (`geocode`), which asks the Census, as the browser cannot (no CORS headers).
- */
-export function PlaceSearch(props: {
+interface PlaceSearchProps {
   /** `findLand`: the map has nowhere to open (shared asksToFindLand). `search`: Search opened it. */
   mode: 'findLand' | 'search';
   /** The street address lookup: the club API's geocode route for this club (ClubApi.searchAddress). */
@@ -38,25 +30,19 @@ export function PlaceSearch(props: {
   /** Location could not be found: said under the button. */
   locationNote: string | null;
   onClose: () => void;
-}) {
+}
+
+/**
+ * Find your land, and Search for a place, on the web admin's club map: the app's club map editor
+ * has the same words and search (PlaceSearchPlate). A plate over the middle of the map with the
+ * search field, the places found (each a 48 px row that moves the map there), what went wrong in
+ * plain words, and Use my location. Names go to public USGS services straight from the browser
+ * (placeSearchOrigins('web'), in the CSP's connect-src); a street address goes to the club API's
+ * geocode route (`geocode`), which asks the Census, as the browser cannot (no CORS headers).
+ */
+export function PlaceSearch(props: PlaceSearchProps) {
   const title = useId();
-  const [query, setQuery] = useState('');
-  const [searched, setSearched] = useState<PlaceSearched | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Only the newest search's answer shows.
-  const [search] = useState(() =>
-    newestPlaceSearch({ surface: 'web', ...(props.geocode ? { geocode: props.geocode } : {}) }),
-  );
-  const run = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    setBusy(true);
-    const answer = await search(query, props.near);
-    if (!answer) return;
-    setBusy(false);
-    setSearched(answer);
-  };
-  const { results, message } = placeSearchShown(searched);
+  const search = usePlaceQuery(props.geocode, props.near);
   const findLand = props.mode === 'findLand';
   return (
     <section
@@ -85,74 +71,135 @@ export function PlaceSearch(props: {
       {findLand ? (
         <p className="m-0 text-body text-muted-foreground">{FIND_YOUR_LAND.line}</p>
       ) : null}
-      <form role="search" className="flex items-start gap-2" onSubmit={(e) => void run(e)}>
-        <Input
-          type="search"
-          aria-label={PLACE_SEARCH_WORDS.field}
-          placeholder={PLACE_SEARCH_WORDS.placeholder}
-          autoComplete="off"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          autoFocus
-        />
-        <Button
-          type="submit"
-          size="icon"
-          aria-label={PLACE_SEARCH_WORDS.submit}
-          aria-busy={busy || undefined}
-          disabled={!query.trim()}
-        >
-          <Search aria-hidden />
-        </Button>
-      </form>
+      <SearchForm {...search} />
       <p role="status" className="m-0 text-body text-foreground empty:hidden">
-        {busy ? PLACE_SEARCH_WORDS.searching : message}
+        {search.busy ? PLACE_SEARCH_WORDS.searching : search.message}
       </p>
-      {results.length && !busy ? (
-        <div className="grid gap-1">
-          <ul
-            aria-label={PLACE_SEARCH_WORDS.results(results.length)}
-            className="m-0 grid list-none p-0"
-          >
-            {results.map((result) => (
-              <li key={result.id}>
-                <Button
-                  variant="ghost"
-                  className="h-auto min-h-12 w-full justify-start py-2 text-left whitespace-normal"
-                  aria-description={PLACE_SEARCH_WORDS.goTo}
-                  onClick={() => props.onPick(result)}
-                >
-                  <MapPin aria-hidden className="text-muted-foreground" />
-                  <span className="grid">
-                    <span>{result.name}</span>
-                    <span className="text-small font-normal text-muted-foreground">
-                      {result.detail}
-                    </span>
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <p className="m-0 text-small text-muted-foreground">{PLACE_SEARCH_WORDS.credit}</p>
-        </div>
+      {search.results.length && !search.busy ? (
+        <PlaceResults results={search.results} onPick={props.onPick} />
       ) : null}
       {findLand && props.onUseLocation ? (
-        <div className="grid justify-items-start gap-1">
-          <Button
-            variant="outline"
-            aria-busy={props.locating || undefined}
-            onClick={props.onUseLocation}
-          >
-            <LocateFixed aria-hidden />
-            {props.locating ? FIND_YOUR_LAND.locating : FIND_YOUR_LAND.useLocation}
-          </Button>
-          {props.locationNote ? (
-            <p role="alert" className="m-0 text-body text-foreground">
-              {props.locationNote}
-            </p>
-          ) : null}
-        </div>
+        <UseLocation
+          onUseLocation={props.onUseLocation}
+          locating={props.locating}
+          note={props.locationNote}
+        />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * What is typed and what it found: only the newest search's answer shows, busy until it
+ * answers. Names go to USGS from the browser, a street address to `geocode`.
+ */
+function usePlaceQuery(
+  geocode: PlaceSearchOptions['geocode'] | undefined,
+  near: PlaceSearchNear | null,
+) {
+  const [query, setQuery] = useState('');
+  const [searched, setSearched] = useState<PlaceSearched | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Only the newest search's answer shows.
+  const [search] = useState(() =>
+    newestPlaceSearch({ surface: 'web', ...(geocode ? { geocode } : {}) }),
+  );
+  const run = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!query.trim()) return;
+    setBusy(true);
+    const answer = await search(query, near);
+    if (!answer) return;
+    setBusy(false);
+    setSearched(answer);
+  };
+  return { query, setQuery, busy, run, ...placeSearchShown(searched) };
+}
+
+/** The search field and its button. */
+function SearchForm(props: {
+  query: string;
+  setQuery: (query: string) => void;
+  busy: boolean;
+  run: (e: FormEvent) => Promise<void>;
+}) {
+  return (
+    <form role="search" className="flex items-start gap-2" onSubmit={(e) => void props.run(e)}>
+      <Input
+        type="search"
+        aria-label={PLACE_SEARCH_WORDS.field}
+        placeholder={PLACE_SEARCH_WORDS.placeholder}
+        autoComplete="off"
+        value={props.query}
+        onChange={(e) => props.setQuery(e.target.value)}
+        autoFocus
+      />
+      <Button
+        type="submit"
+        size="icon"
+        aria-label={PLACE_SEARCH_WORDS.submit}
+        aria-busy={props.busy || undefined}
+        disabled={!props.query.trim()}
+      >
+        <Search aria-hidden />
+      </Button>
+    </form>
+  );
+}
+
+/** The places found, each a 48 px row that moves the map there, and whose data it is. */
+function PlaceResults(props: {
+  results: readonly PlaceResult[];
+  onPick: (result: PlaceResult) => void;
+}) {
+  const { results } = props;
+  return (
+    <div className="grid gap-1">
+      <ul
+        aria-label={PLACE_SEARCH_WORDS.results(results.length)}
+        className="m-0 grid list-none p-0"
+      >
+        {results.map((result) => (
+          <li key={result.id}>
+            <Button
+              variant="ghost"
+              className="h-auto min-h-12 w-full justify-start py-2 text-left whitespace-normal"
+              aria-description={PLACE_SEARCH_WORDS.goTo}
+              onClick={() => props.onPick(result)}
+            >
+              <MapPin aria-hidden className="text-muted-foreground" />
+              <span className="grid">
+                <span>{result.name}</span>
+                <span className="text-small font-normal text-muted-foreground">
+                  {result.detail}
+                </span>
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 text-small text-muted-foreground">{PLACE_SEARCH_WORDS.credit}</p>
+    </div>
+  );
+}
+
+/** Use my location, and why it could not be found. */
+function UseLocation(props: { onUseLocation: () => void; locating: boolean; note: string | null }) {
+  return (
+    <div className="grid justify-items-start gap-1">
+      <Button
+        variant="outline"
+        aria-busy={props.locating || undefined}
+        onClick={props.onUseLocation}
+      >
+        <LocateFixed aria-hidden />
+        {props.locating ? FIND_YOUR_LAND.locating : FIND_YOUR_LAND.useLocation}
+      </Button>
+      {props.note ? (
+        <p role="alert" className="m-0 text-body text-foreground">
+          {props.note}
+        </p>
+      ) : null}
+    </div>
   );
 }

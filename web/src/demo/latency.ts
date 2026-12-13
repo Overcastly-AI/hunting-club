@@ -1,7 +1,7 @@
 // Dev-only: how fast the demo's club service answers (demoServices.ts): never (`loading`), late
 // on every call (`slow`), or at once.
 import type { ClubApi } from '../api/types';
-import type { DemoScenario } from './demoServices';
+import type { DemoScenario } from './demoScenarios';
 
 /** The club service never answering: every page stays in its loading state (`loading`). */
 function neverAnswers(api: ClubApi): ClubApi {

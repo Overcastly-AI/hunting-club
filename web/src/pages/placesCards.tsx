@@ -238,17 +238,7 @@ export function PlacesListShape() {
         name="stands"
         shape
         title={<WordsShape>Stands</WordsShape>}
-        action={part(
-          'stands-filter',
-          // A block, not the field's inline box: an empty inline box would sit on the line's
-          // baseline and stand taller than the field.
-          <span className={cn('flex max-w-full', FILTER_WIDTH)}>
-            <span
-              data-shape="field"
-              className={cn(fieldClasses, FILTER_HEIGHT, filledShape, 'block')}
-            />
-          </span>,
-        )}
+        action={part('stands-filter', <FilterShape />)}
       >
         {part(
           'stands-table',
@@ -278,6 +268,18 @@ export function PlacesListShape() {
         {part('zones-empty', <EmptyShape {...NO_ZONES} />)}
       </PlacesCard>
     </div>
+  );
+}
+
+/**
+ * The Stands filter while it loads: a block, not the field's inline box (an empty inline box
+ * would sit on the line's baseline and stand taller than the field).
+ */
+function FilterShape() {
+  return (
+    <span className={cn('flex max-w-full', FILTER_WIDTH)}>
+      <span data-shape="field" className={cn(fieldClasses, FILTER_HEIGHT, filledShape, 'block')} />
+    </span>
   );
 }
 

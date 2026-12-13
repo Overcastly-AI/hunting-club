@@ -17,7 +17,6 @@ import {
   SHEET_TOGGLE,
   sheetDetentHeights,
   sheetLayout,
-  snapDetent,
   THEME_ATTRIBUTE,
   type SheetDetent,
   type SheetLayout,
@@ -27,19 +26,11 @@ import { Button } from '@huntclub/ui/components/button';
 import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { sheetFrame, sheetGrabber, sheetHandle } from './classes';
 import { MAP_SLOTS } from './slots';
-
-/**
- * Where the body scrolls once the sheet has moved: `to` (a section, brought to the top and
- * focused) or, with none, the top. A new `key` asks again.
- */
-export interface SheetReveal {
-  key: number;
-  to: (() => HTMLElement | null) | null;
-}
+import { useSheetDrag, useSheetReveal, type SheetReveal } from './useSheetDrag';
 
 /** The variables the sheet sets on its parent for the map's chrome, in px. */
 const chromeShifts = ({ footer, pillShift }: SheetLayout) => ({
@@ -49,12 +40,22 @@ const chromeShifts = ({ footer, pillShift }: SheetLayout) => ({
 });
 const SHIFTS = Object.keys(chromeShifts(sheetLayout({ width: 0, height: 0 }, 'peek')));
 
+/** The sheet at each detent, following a drag with no easing. */
+const SHEET_CLASS = cn(
+  // On a phone on its side, the side sheet: docked bottom left, the map open beside it.
+  sheetFrame,
+  'transition-[height] duration-200 ease-out data-dragging:h-(--sheet-drag) data-dragging:transition-none',
+  'data-[detent=peek]:h-(--map-chrome-sheet-peek) data-[detent=half]:h-(--map-chrome-sheet-half) data-[detent=full]:h-(--map-chrome-sheet-full)',
+  // An editor's peek holds its draw bar: the count line over the labelled tools.
+  'data-[detent=peek]:data-[surface=webEditor]:h-(--map-chrome-sheet-peek-editor)',
+);
+
 const step = (detent: SheetDetent, by: 1 | -1): SheetDetent => {
   const at = SHEET_DETENTS.indexOf(detent) + by;
   return SHEET_DETENTS[Math.max(0, Math.min(SHEET_DETENTS.length - 1, at))]!;
 };
 
-export function MapSheet(props: {
+interface MapSheetProps {
   /** Names the sheet for screen readers. */
   label: string;
   detent: SheetDetent;
@@ -76,88 +77,109 @@ export function MapSheet(props: {
    */
   theme?: ThemeName;
   children: ReactNode;
-}) {
-  const sheet = useRef<HTMLElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const scroller = body.current;
-    if (!props.reveal || !scroller) return;
-    const to = props.reveal.to?.();
-    // Only the body scrolls (never the page or the map): `to`'s top to the body's top.
-    scroller.scrollTop = to
-      ? scroller.scrollTop + to.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-      : 0;
-    to?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- scrolls once per reveal key, not on every render that passes a new reveal object
-  }, [props.reveal?.key]);
-  const drag = useRef<{
-    y: number;
-    from: number;
-    last: { y: number; t: number };
-    velocity: number;
-  } | null>(null);
-  const [dragging, setDragging] = useState(false);
-  // A phone on its side takes the short peek and the side sheet, as the stylesheet does.
-  const short = useMediaQuery(SHORT_MEDIA);
-  const surface = props.surface ?? 'web';
-  const heights = sheetDetentHeights(props.mapHeight, surface, short);
-  const height = (d: { y: number; from: number }, y: number) =>
-    Math.max(heights.peek, Math.min(heights.full, d.from + d.y - y));
-  /** Moves the map's chrome clear of the sheet, `px` tall (sheetLayout). */
+}
+
+/**
+ * Moves the map's chrome clear of the sheet (sheetLayout, as variables on the sheet's parent):
+ * at the detent's `height` whenever it or the map changes, and while dragging through the
+ * returned `lift` (the sheet `px` tall). Leaving, it takes them away.
+ */
+function useChromeLift(
+  sheet: RefObject<HTMLElement | null>,
+  at: {
+    mapWidth: number;
+    mapHeight: number;
+    detent: SheetDetent;
+    surface: 'web' | 'webEditor';
+    short: boolean;
+    height: number;
+  },
+) {
   const lift = (px: number) => {
-    const map = { width: props.mapWidth, height: props.mapHeight };
+    const map = { width: at.mapWidth, height: at.mapHeight };
     const style = sheet.current?.parentElement?.style;
-    const shifts = chromeShifts(sheetLayout(map, props.detent, surface, short, px));
+    const shifts = chromeShifts(sheetLayout(map, at.detent, at.surface, at.short, px));
     for (const [name, value] of Object.entries(shifts)) style?.setProperty(name, `${value}px`);
   };
-  const detentHeight = heights[props.detent];
   useLayoutEffect(() => {
-    lift(detentHeight);
+    lift(at.height);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lift and heights are new each render; this re-lifts only when the detent's height or the map changes
-  }, [props.detent, detentHeight, props.mapWidth, short, surface]);
+  }, [at.detent, at.height, at.mapWidth, at.short, at.surface]);
   useLayoutEffect(() => {
     const parent = sheet.current?.parentElement;
     return () => {
       for (const name of SHIFTS) parent?.style.removeProperty(name);
     };
-  }, []);
-  // While dragging, the chrome that rides the sheet follows it with no easing (`data-sheet-dragging`).
-  useLayoutEffect(() => {
-    sheet.current?.parentElement?.toggleAttribute('data-sheet-dragging', dragging);
-  }, [dragging]);
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || (e.target as Element).closest('button, a, input, select, textarea'))
-      return;
-    const y = e.clientY;
-    drag.current = { y, from: heights[props.detent], last: { y, t: e.timeStamp }, velocity: 0 };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    const dt = e.timeStamp - d.last.t;
-    if (dt > 0) d.velocity = (e.clientY - d.last.y) / dt;
-    d.last = { y: e.clientY, t: e.timeStamp };
-    setDragging(true);
-    // The live height goes straight to the element (CSSOM, which the strict CSP allows).
-    const now = height(d, e.clientY);
-    sheet.current?.style.setProperty('--sheet-drag', `${now}px`);
-    lift(now);
-  };
-  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    drag.current = null;
-    setDragging(false);
-    if (!d) return;
-    lift(heights[props.detent]);
-    const moved = Math.abs(e.clientY - d.y);
-    // A tap on the handle zone (no drag) raises a peeking sheet.
-    if (moved < 4) {
-      if (props.detent === 'peek') props.onDetent('half');
-      return;
-    }
-    props.onDetent(snapDetent(heights, props.detent, height(d, e.clientY), d.velocity));
-  };
+  }, [sheet]);
+  return lift;
+}
+
+/**
+ * Show more raises it a detent; Show less, at full, lowers it to half (as in the app). The up
+ * and down arrows move it too.
+ */
+function SheetToggle(props: { detent: SheetDetent; onDetent: (detent: SheetDetent) => void }) {
+  const top = props.detent === 'full';
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={top ? SHEET_TOGGLE.less : SHEET_TOGGLE.more}
+      aria-expanded={props.detent !== 'peek'}
+      onClick={() => props.onDetent(step(props.detent, top ? -1 : 1))}
+      onKeyDown={(e) => {
+        const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        if (!by) return;
+        e.preventDefault();
+        props.onDetent(step(props.detent, by));
+      }}
+    >
+      {top ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+    </Button>
+  );
+}
+
+/**
+ * The handle zone (48 px, dragged by `handlers`): the grabber, then its line and the toggle. At
+ * full it is edged off the body.
+ */
+function SheetHandle(props: {
+  detent: SheetDetent;
+  onDetent: (detent: SheetDetent) => void;
+  /** Its line (none at full, past the grabber). */
+  line: ReactNode;
+  handlers: ReturnType<typeof useSheetDrag>['handlers'];
+}) {
+  const top = props.detent === 'full';
+  return (
+    <div
+      data-slot={MAP_SLOTS.sheetHandle}
+      className={cn(
+        sheetHandle,
+        'cursor-grab touch-none select-none',
+        // The draw bar (MAP_SLOTS.drawBar) fills the editor's peek, Show more beside its count line.
+        'has-[[data-slot=draw-bar]]:items-start has-[[data-slot=draw-bar]]:pt-(--map-chrome-draw-bar-pad) has-[[data-slot=draw-bar]]:pb-0',
+        top && 'border-b border-border',
+      )}
+      {...props.handlers}
+    >
+      <span data-slot={MAP_SLOTS.sheetGrabber} aria-hidden="true" className={sheetGrabber} />
+      <div className="min-w-0 flex-1">{props.line}</div>
+      <SheetToggle detent={props.detent} onDetent={props.onDetent} />
+    </div>
+  );
+}
+
+export function MapSheet(props: MapSheetProps) {
+  const sheet = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useSheetReveal(body, props.reveal);
+  // A phone on its side takes the short peek and the side sheet, as the stylesheet does.
+  const short = useMediaQuery(SHORT_MEDIA);
+  const surface = props.surface ?? 'web';
+  const heights = sheetDetentHeights(props.mapHeight, surface, short);
+  const lift = useChromeLift(sheet, { ...props, surface, short, height: heights[props.detent] });
+  const { dragging, handlers } = useSheetDrag({ ...props, sheet, heights, lift });
   const top = props.detent === 'full';
   return (
     // What it portals out (a menu, a dialog) takes its theme too; a provider adds no element, so
@@ -171,52 +193,14 @@ export function MapSheet(props: {
         data-dragging={dragging || undefined}
         {...(props.theme ? { [THEME_ATTRIBUTE]: props.theme } : {})}
         aria-label={props.label}
-        className={cn(
-          // On a phone on its side, the side sheet: docked bottom left, the map open beside it.
-          sheetFrame,
-          'transition-[height] duration-200 ease-out data-dragging:h-(--sheet-drag) data-dragging:transition-none',
-          'data-[detent=peek]:h-(--map-chrome-sheet-peek) data-[detent=half]:h-(--map-chrome-sheet-half) data-[detent=full]:h-(--map-chrome-sheet-full)',
-          // An editor's peek holds its draw bar: the count line over the labelled tools.
-          'data-[detent=peek]:data-[surface=webEditor]:h-(--map-chrome-sheet-peek-editor)',
-        )}
+        className={SHEET_CLASS}
       >
-        <div
-          data-slot={MAP_SLOTS.sheetHandle}
-          className={cn(
-            sheetHandle,
-            'cursor-grab touch-none select-none',
-            // The draw bar (MAP_SLOTS.drawBar) fills the editor's peek, Show more beside its count line.
-            'has-[[data-slot=draw-bar]]:items-start has-[[data-slot=draw-bar]]:pt-(--map-chrome-draw-bar-pad) has-[[data-slot=draw-bar]]:pb-0',
-            top && 'border-b border-border',
-          )}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => {
-            drag.current = null;
-            setDragging(false);
-            lift(heights[props.detent]);
-          }}
-        >
-          <span data-slot={MAP_SLOTS.sheetGrabber} aria-hidden="true" className={sheetGrabber} />
-          <div className="min-w-0 flex-1">{top && !props.fullSummary ? null : props.summary}</div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={top ? SHEET_TOGGLE.less : SHEET_TOGGLE.more}
-            aria-expanded={props.detent !== 'peek'}
-            // Show more raises it a detent; Show less, at full, lowers it to half (as in the app).
-            onClick={() => props.onDetent(step(props.detent, top ? -1 : 1))}
-            onKeyDown={(e) => {
-              const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
-              if (!by) return;
-              e.preventDefault();
-              props.onDetent(step(props.detent, by));
-            }}
-          >
-            {top ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
-          </Button>
-        </div>
+        <SheetHandle
+          detent={props.detent}
+          onDetent={props.onDetent}
+          line={top && !props.fullSummary ? null : props.summary}
+          handlers={handlers}
+        />
         <div
           ref={body}
           data-slot={MAP_SLOTS.sheetBody}

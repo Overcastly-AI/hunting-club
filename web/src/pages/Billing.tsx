@@ -1,8 +1,6 @@
 import {
   BILLING_INTERVALS,
-  type BillingInterval,
   CLUB_PRICING,
-  ClubApiRequestError,
   entitlementFor,
   inDays,
   isEntitledStatus,
@@ -21,43 +19,30 @@ import {
   inGrace,
   rememberBillingShape,
   rememberedBillingShape,
-  type BillingOffer,
 } from '../billingShape';
 import { billingAlert, clubStatus, onCompPlan, planLabel, type PlanPrice } from '../billingStatus';
-import { BusyButton } from '../components/BusyButton';
-import { ChoiceGroup } from '../components/ChoiceGroup';
 import { FactList } from '../components/FactList';
-import { FormError } from '../components/FormError';
 import { COMP_PLAN } from './billingCopy';
-import { CheckoutConsent, RefundTerms } from './billingLegal';
+import { RefundTerms } from './billingLegal';
 import { formNote } from '../components/formText';
 import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { StatusBadge } from '../components/StatusBadge';
 import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
-import { useBusyAction } from '../components/useBusyAction';
 import { formatDate } from '../format';
-import { navigateTo } from '../navigate';
 import { pageHref } from '../shell/routes';
+import { ManageSubscription, offerOf, Pay } from './billingCheckout';
 import {
-  AttentionNotice,
   BillingLayout,
-  CYCLE_CHOICE,
   InvoicesCard,
-  MANAGE_SUBSCRIPTION,
-  ManageIcon,
   NoSubscriptionNotice,
-  Notice,
-  offerChoices,
   PLAN_FACTS,
   PlanCardFrame,
   PlanValue,
   RENEWS_ON,
-  startPlanStep,
-  SubscribeCardFrame,
-  SubscribeIcon,
 } from './billingCards';
+import { AttentionNotice } from './billingNotices';
 
 /** Billing never touches the mesh: said on every state of the page. */
 export const MESH_STAYS_FREE =
@@ -272,96 +257,4 @@ function PlanPrices(props: { prices: readonly PlanPrice[] }) {
       <span className="text-body font-normal text-muted-foreground"> / {price.per}</span>
     </Fragment>
   ));
-}
-
-/** The offer subscribing makes: the free trial while the club has one. */
-const offerOf = (trial: boolean): BillingOffer => (trial ? 'trial' : 'paid');
-
-type RedirectError = 'not_configured' | 'subscribed' | 'failed';
-
-export const REDIRECT_ERRORS: Record<RedirectError, string> = {
-  not_configured: "Payments aren't set up yet. Check back soon.",
-  // Checkout refused (409): the club subscribed since the page loaded, or in another tab.
-  subscribed: 'This club already has a subscription. Change it under Manage subscription.',
-  failed: 'Could not open the payment page. Try again.',
-};
-
-/** Which error copy a failed redirect gets: the club API's error code, else `failed`. */
-const redirectError = (e: unknown): RedirectError =>
-  e instanceof ClubApiRequestError && e.code === 'not_configured'
-    ? 'not_configured'
-    : e instanceof ClubApiRequestError && e.code === 'conflict'
-      ? 'subscribed'
-      : 'failed';
-
-/** Sends the browser to a Stripe page (Checkout or the portal), with the shared error copy. */
-function useStripeRedirect() {
-  const { busy, failed: error, run } = useBusyAction<RedirectError>();
-  const go = (open: () => Promise<string>) =>
-    run(async () => navigateTo(await open()), redirectError, { staysBusy: true });
-  const alert = <FormError>{error ? REDIRECT_ERRORS[error] : null}</FormError>;
-  return { busy, go, alert, error };
-}
-
-/** Change the plan or card, or cancel: Stripe's customer portal. */
-function ManageSubscription(props: { api: ClubApi }) {
-  const portal = useStripeRedirect();
-  return (
-    <>
-      <BusyButton
-        variant="outline"
-        busy={portal.busy}
-        busyLabel="Opening…"
-        icon={<ManageIcon aria-hidden />}
-        onClick={() => void portal.go(() => props.api.openBillingPortal())}
-      >
-        {MANAGE_SUBSCRIPTION}
-      </BusyButton>
-      {portal.alert}
-    </>
-  );
-}
-
-/** Subscribe: the interval, then Stripe Checkout (with the free trial while the club has one). */
-function Pay(props: { api: ClubApi; plans: readonly Plan[]; trial: boolean }) {
-  const [interval, setChosenInterval] = useState<BillingInterval>(CLUB_PRICING.defaultInterval);
-  const checkout = useStripeRedirect();
-  const plan = props.plans[0];
-
-  if (!plan)
-    return (
-      <Notice tone="info" title="Payments are not open yet.">
-        Check back soon.
-      </Notice>
-    );
-
-  const offer = offerOf(props.trial);
-  return (
-    <SubscribeCardFrame
-      offer={offer}
-      choices={
-        <ChoiceGroup<BillingInterval>
-          label={CYCLE_CHOICE}
-          choices={offerChoices(offer)}
-          value={interval}
-          onChange={setChosenInterval}
-        />
-      }
-      footer={
-        <>
-          <BusyButton
-            busy={checkout.busy}
-            busyLabel="Opening…"
-            icon={<SubscribeIcon aria-hidden />}
-            onClick={() => void checkout.go(() => props.api.startCheckout(plan.id, interval))}
-          >
-            {startPlanStep(props.trial)}
-          </BusyButton>
-          <CheckoutConsent interval={interval} trial={props.trial} />
-          {checkout.alert}
-          {checkout.error === 'subscribed' ? <ManageSubscription api={props.api} /> : null}
-        </>
-      }
-    />
-  );
 }

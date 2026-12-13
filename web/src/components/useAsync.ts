@@ -87,6 +87,30 @@ const ready = <T>(
   ...flags,
 });
 
+/** A loaded or changed value as kept: in the cache under `key`, else here alone. */
+const kept = <T>(key: string | null, value: T): CachedValue<T> =>
+  key ? writeCached(key, value) : { value, at: Date.now() };
+
+/**
+ * What a failed load shows: no club, or no access to it (forgetting what was cached for it), the
+ * last value marked stale where `keepLastOn` says so, else the failure.
+ */
+function failedState<T>(
+  error: unknown,
+  last: CachedValue<T> | null,
+  key: string | null,
+  options: AsyncOptions,
+): AsyncState<T> {
+  if (error instanceof NoClubError || error instanceof NoClubAccessError) {
+    if (key) forgetCached(key);
+    return { status: error instanceof NoClubError ? 'noClub' : 'noAccess' };
+  }
+  const message = () => loadFailedMessage(options.what ?? 'this', error);
+  if (last && options.keepLastOn?.(error))
+    return ready(last, { stale: true, ...(isOffline(error) ? {} : { problem: message() }) });
+  return { status: 'error', message: message() };
+}
+
 /**
  * Loads `load()` once per `deps` change or reload(); ignores results that arrive after unmount.
  * With `cache`, what was last loaded shows at once (from the cache) while it loads again.
@@ -108,10 +132,7 @@ export function useAsync<T>(
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const change = useCallback(
     (apply: (value: T) => T) => {
-      if (last.current) {
-        const value = apply(last.current.value);
-        last.current = key ? writeCached(key, value) : { value, at: Date.now() };
-      }
+      if (last.current) last.current = kept(key, apply(last.current.value));
       reload();
     },
     [key, reload],
@@ -129,25 +150,11 @@ export function useAsync<T>(
     load().then(
       (value) => {
         if (!live) return;
-        last.current = key ? writeCached(key, value) : { value, at: Date.now() };
+        last.current = kept(key, value);
         setState(ready(last.current));
       },
       (error: unknown) => {
-        if (!live) return;
-        if (error instanceof NoClubError) {
-          if (key) forgetCached(key);
-          setState({ status: 'noClub' });
-        } else if (error instanceof NoClubAccessError) {
-          if (key) forgetCached(key);
-          setState({ status: 'noAccess' });
-        } else if (last.current && options.keepLastOn?.(error)) {
-          const problem = isOffline(error)
-            ? {}
-            : { problem: loadFailedMessage(options.what ?? 'this', error) };
-          setState(ready(last.current, { stale: true, ...problem }));
-        } else {
-          setState({ status: 'error', message: loadFailedMessage(options.what ?? 'this', error) });
-        }
+        if (live) setState(failedState(error, last.current, key, options));
       },
     );
     return () => {

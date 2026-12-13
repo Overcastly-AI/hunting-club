@@ -93,7 +93,31 @@ function Report(props: { report: SiteVisitsReport }) {
   }
   // One scale for every strip: the busiest page-day is the full height.
   const peak = Math.max(...rows.flatMap((r) => r.daily.map((d) => d.views)));
-  const columns: DataTableColumn<PageRow>[] = [
+  const columns = pageColumns(peak, span);
+  return (
+    <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-8">
+      <div className="grid gap-3">
+        <p className="m-0 text-body">
+          <span className="font-semibold tabular-nums">{count(total)}</span>{' '}
+          {total === 1 ? 'page view' : 'page views'}, {span}
+        </p>
+        <DataTable
+          caption={OPERATOR_COPY.pagesCaption}
+          columns={columns}
+          data={rows}
+          getRowId={(r) => r.path}
+          initialSorting={[{ id: 'views', desc: true }]}
+        />
+      </div>
+      <Referrers report={report} />
+      <ShareLinks report={report} />
+    </div>
+  );
+}
+
+/** The pages table's columns: each page's name, its views, and its strip of days (`span`). */
+function pageColumns(peak: number, span: string): DataTableColumn<PageRow>[] {
+  return [
     {
       accessorKey: 'path',
       header: OPERATOR_COPY.page,
@@ -125,25 +149,6 @@ function Report(props: { report: SiteVisitsReport }) {
       cell: ({ row: { original: r } }) => <DayStrip daily={r.daily} peak={peak} />,
     },
   ];
-  return (
-    <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-8">
-      <div className="grid gap-3">
-        <p className="m-0 text-body">
-          <span className="font-semibold tabular-nums">{count(total)}</span>{' '}
-          {total === 1 ? 'page view' : 'page views'}, {span}
-        </p>
-        <DataTable
-          caption={OPERATOR_COPY.pagesCaption}
-          columns={columns}
-          data={rows}
-          getRowId={(r) => r.path}
-          initialSorting={[{ id: 'views', desc: true }]}
-        />
-      </div>
-      <Referrers report={report} />
-      <ShareLinks report={report} />
-    </div>
-  );
 }
 
 /**
