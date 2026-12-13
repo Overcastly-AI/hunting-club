@@ -188,6 +188,17 @@ const VIEWPORTS = [
   { width: 375, height: 667 },
 ];
 
+/** The whole set side by side (previewHtml), as one picture. */
+async function shootPreview(browser: Browser) {
+  const sheet = await browser.newContext({ viewport: { width: 1680, height: 900 } });
+  const page = await sheet.newPage();
+  await page.setContent(previewHtml(), { waitUntil: 'load' });
+  await page.evaluate('document.fonts.ready.then(() => true)');
+  await page.screenshot({ path: join(OUT, 'preview-full-set.png'), fullPage: true });
+  console.log('preview-full-set.png');
+  await sheet.close();
+}
+
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const load = createRequire(join(WEB, 'package.json'));
@@ -198,14 +209,7 @@ async function main(): Promise<void> {
   const browser = await chromium.launch();
   const problems: string[] = [];
   try {
-    const sheet = await browser.newContext({ viewport: { width: 1680, height: 900 } });
-    const page = await sheet.newPage();
-    await page.setContent(previewHtml(), { waitUntil: 'load' });
-    await page.evaluate('document.fonts.ready.then(() => true)');
-    await page.screenshot({ path: join(OUT, 'preview-full-set.png'), fullPage: true });
-    console.log('preview-full-set.png');
-    await sheet.close();
-
+    await shootPreview(browser);
     const web = await serveKit(WEB);
     const site = await serveSite(join(ROOT, 'site', 'dist'));
     const origins = { web: web.origin, site: site.origin };

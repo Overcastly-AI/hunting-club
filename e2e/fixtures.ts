@@ -6,7 +6,7 @@ import { expect, test as base, type Locator, type Page, type TestInfo } from '@p
 import { CLUB_SWITCHER } from '@huntclub/shared';
 import { ADMIN_PAGES, ADMIN_PATH, type AdminPagePath } from '@huntclub/shared/app';
 import { jobById, readJobs, type Job, type JobSurface } from '@huntclub/shared/jobs';
-import type { DemoScenario } from '../web/src/demo/demoServices';
+import type { DemoScenario } from '../web/src/demo/demoScenarios';
 import { DEMO_PARAM } from '../web/src/kit/routes';
 import { originOf } from './servers';
 

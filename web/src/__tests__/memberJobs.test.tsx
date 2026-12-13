@@ -272,10 +272,10 @@ describe('Revoke an unused invite (A11)', () => {
   });
 });
 
-describe('Your name (A22)', () => {
-  /** The Your name dialog, as it opens. */
-  const nameDialog = () => screen.findByRole('dialog', { name: YOUR_NAME.title });
+/** The Your name dialog, as it opens. */
+const nameDialog = () => screen.findByRole('dialog', { name: YOUR_NAME.title });
 
+describe('Your name (A22)', () => {
   it('opens the first-run name form from the account menu, starting from your name', async () => {
     const data = sampleData();
     await renderSignedIn(data);
@@ -315,7 +315,9 @@ describe('Your name (A22)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: YOUR_NAME.title })).toBeNull());
     expect(data.members[0]!.displayName).toBe(DALE);
   });
+});
 
+describe('Your name (A22), offline', () => {
   it('says plainly when there is no connection', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);

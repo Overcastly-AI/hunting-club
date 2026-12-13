@@ -11,7 +11,7 @@ import { useToast } from '../components/Toasts';
 import { useBusyAction } from '../components/useBusyAction';
 import { drawNote } from './classes';
 
-export function DeleteConfirm(props: {
+interface DeleteConfirmProps {
   /** "stand", "zone": the button says Delete stand. */
   noun: string;
   /** Its name, in the question ("Delete Creek Stand?"). */
@@ -22,7 +22,9 @@ export function DeleteConfirm(props: {
   disabled?: boolean;
   /** Opens at the confirm step (a stand's menu's Delete). */
   confirming?: boolean;
-}) {
+}
+
+export function DeleteConfirm(props: DeleteConfirmProps) {
   const [confirming, setConfirming] = useState(props.confirming ?? false);
   const { busy, run } = useBusyAction();
   const toast = useToast();

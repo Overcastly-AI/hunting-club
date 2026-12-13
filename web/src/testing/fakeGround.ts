@@ -65,10 +65,71 @@ export const styleTiles = (style: MapStyle): Record<string, string[]> =>
     ]),
   );
 
+/**
+ * Flat, where a place is on the map: the plan's own projection at the camera, on the map's box as
+ * a test lays it out (else the 960 by 640 every map falls back to).
+ */
+function projectOn(container: HTMLElement, camera: GroundCamera, [lon, lat]: [number, number]) {
+  const box = container.getBoundingClientRect();
+  return viewProjection(
+    { lon: camera.center[0], lat: camera.center[1], zoom: camera.zoom + TILE_ZOOM_OFFSET },
+    box.width || MAP_W,
+    box.height || MAP_H,
+  ).project(lon, lat);
+}
+
+/**
+ * The ground's markers, each at its place ([lon, lat]): placed where `project` says that place is
+ * now (a CSS translate, as MapLibre moves them), and placed again whenever the map moves.
+ */
+function fakeMarkers(container: HTMLElement, project: (at: [number, number]) => [number, number]) {
+  const markers = new Map<HTMLElement, [number, number]>();
+  const place = (element: HTMLElement, at: [number, number]) => {
+    markers.set(element, at);
+    const [x, y] = project(at);
+    element.setAttribute('data-marker-at', at.join(','));
+    element.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  return {
+    elements: () => markers.keys(),
+    moved: () => {
+      for (const [element, at] of markers) place(element, at);
+    },
+    add: (element: HTMLElement, at: [number, number]) => {
+      place(element, at);
+      container.append(element);
+      return {
+        moveTo: (next: [number, number]) => place(element, next),
+        remove() {
+          markers.delete(element);
+          element.remove();
+        },
+      };
+    },
+  };
+}
+
+/** Draws the ground's style as one empty element per layer (its id and source), then its markers. */
+function drawGround(ground: FakeGround, markers: Iterable<HTMLElement>) {
+  ground.container.setAttribute('data-style', ground.style.name);
+  ground.container.setAttribute('data-pitch', String(ground.pitch));
+  ground.container.replaceChildren(
+    ...ground.style.layers.map((layer) => {
+      const element = document.createElement('i');
+      element.setAttribute('data-layer', layer.id);
+      if (layer.source) element.setAttribute('data-source', layer.source);
+      return element;
+    }),
+    ...markers,
+  );
+}
+
 export const mountGround: MountGround = (container, style, camera) => {
   const listeners: ((camera: GroundCamera) => void)[] = [];
+  const project = (at: [number, number]) => projectOn(container, ground.camera, at);
+  const markers = fakeMarkers(container, project);
   const ground: FakeGround = {
-    project: (at) => project(at),
+    project,
     container,
     style,
     camera,
@@ -77,46 +138,15 @@ export const mountGround: MountGround = (container, style, camera) => {
     tiltMs: null,
     moveEnd(next) {
       ground.camera = next;
-      moved();
+      markers.moved();
       for (const listener of listeners) listener(next);
     },
   };
   grounds.push(ground);
-  const markers = new Map<HTMLElement, [number, number]>();
-  // Flat, where a place is on the map: the plan's own projection at the camera, on the map's
-  // box as a test lays it out (else the 960 by 640 every map falls back to).
-  const project = ([lon, lat]: [number, number]): [number, number] => {
-    const box = container.getBoundingClientRect();
-    return viewProjection(
-      {
-        lon: ground.camera.center[0],
-        lat: ground.camera.center[1],
-        zoom: ground.camera.zoom + TILE_ZOOM_OFFSET,
-      },
-      box.width || MAP_W,
-      box.height || MAP_H,
-    ).project(lon, lat);
-  };
-  const place = (element: HTMLElement) => {
-    const [x, y] = project(markers.get(element)!);
-    element.setAttribute('data-marker-at', markers.get(element)!.join(','));
-    element.style.transform = `translate(${x}px, ${y}px)`;
-  };
-  const moved = () => {
-    for (const element of markers.keys()) place(element);
-  };
-  const draw = () => {
-    container.setAttribute('data-style', ground.style.name);
-    container.setAttribute('data-pitch', String(ground.pitch));
-    container.replaceChildren(
-      ...ground.style.layers.map((layer) => {
-        const element = document.createElement('i');
-        element.setAttribute('data-layer', layer.id);
-        if (layer.source) element.setAttribute('data-source', layer.source);
-        return element;
-      }),
-      ...markers.keys(),
-    );
+  const draw = () => drawGround(ground, markers.elements());
+  const look = (next: GroundCamera) => {
+    ground.camera = next;
+    markers.moved();
   };
   draw();
   return {
@@ -124,14 +154,8 @@ export const mountGround: MountGround = (container, style, camera) => {
       ground.style = next;
       draw();
     },
-    jumpTo(next) {
-      ground.camera = next;
-      moved();
-    },
-    easeTo(next) {
-      ground.camera = next;
-      moved();
-    },
+    jumpTo: look,
+    easeTo: look,
     tilt(pitch, durationMs) {
       ground.pitch = pitch;
       ground.tiltMs = durationMs;
@@ -142,21 +166,7 @@ export const mountGround: MountGround = (container, style, camera) => {
       listeners.push(listener);
     },
     project,
-    addMarker(element, at) {
-      markers.set(element, at);
-      place(element);
-      container.append(element);
-      return {
-        moveTo(next) {
-          markers.set(element, next);
-          place(element);
-        },
-        remove() {
-          markers.delete(element);
-          element.remove();
-        },
-      };
-    },
+    addMarker: markers.add,
     resize() {},
     remove() {
       ground.removed = true;

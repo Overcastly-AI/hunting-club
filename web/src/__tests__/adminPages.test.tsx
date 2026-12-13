@@ -61,9 +61,10 @@ const BIG_OAK = { kind: 'stand' as const, id: 'big-oak' };
 const FIELD = { kind: 'stand' as const, id: 'field' };
 const NORTH = { kind: 'zone' as const, id: 'north-40' };
 
-describe('linking rows and markers (placeLinks)', () => {
-  const run = (...actions: PlaceLinkAction[]) => actions.reduce<PlaceLinks>(placeLinks, NO_LINKS);
+/** The links after `actions`, from none. */
+const run = (...actions: PlaceLinkAction[]) => actions.reduce<PlaceLinks>(placeLinks, NO_LINKS);
 
+describe('linking rows and markers (placeLinks)', () => {
   it('selecting a row selects its marker, centres the map on it and keeps the row in view', () => {
     const state = run({ type: 'select', ref: BIG_OAK, from: 'list' });
     expect(state.selected).toEqual(BIG_OAK);
@@ -92,7 +93,9 @@ describe('linking rows and markers (placeLinks)', () => {
     });
     expect(b.focus!.seq).toBeGreaterThan(a.focus!.seq);
   });
+});
 
+describe('linking rows and markers on hover (placeLinks)', () => {
   it('hovering a row highlights its marker, and brings it into view only when it is off the map', () => {
     const state = run(
       { type: 'select', ref: BIG_OAK, from: 'list' },

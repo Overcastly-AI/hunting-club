@@ -2,7 +2,8 @@
 // the people, places and operator data the screenshots and design review rely on.
 import { DAY_MS } from '@huntclub/shared';
 import { sampleData, samplePilotPlan } from '@huntclub/shared/memoryClub';
-import { demoServices, type DemoScenario } from '../demo/demoServices';
+import { demoServices } from '../demo/demoServices';
+import type { DemoScenario } from '../demo/demoScenarios';
 
 const NOW = Date.parse('2027-03-01T12:00:00.000Z');
 const api = (scenario: DemoScenario) => demoServices(scenario, NOW).api!;

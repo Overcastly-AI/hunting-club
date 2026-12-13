@@ -2,6 +2,7 @@ import { ACCOUNT_DELETION, ADMIN_PATH, type SignedInUser } from '@huntclub/share
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { bundleBuildId, newerBuildIsLive } from './buildVersion';
 import { invalidating } from './api/invalidating';
+import type { ClubApi } from './api/types';
 import type { WebClubServices } from './cloud';
 import { Loading } from './components/Loading';
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
@@ -45,15 +46,19 @@ function signInNotice(auth: Auth): string | undefined {
   return auth.expired ? SESSION_EXPIRED : undefined;
 }
 
-export function App(props: WebClubServices) {
-  const { session } = props;
-  // Every change made through it invalidates the cached queries it touches (MUTATION_TOUCHES).
-  const api = useMemo(() => props.api && invalidating(props.api), [props.api]);
-  const [auth, setAuth] = useState<Auth>({ kind: 'restoring' });
-  // The route asked for (deep link or reload). Sign-in never changes it, so the admin
-  // lands on that page once signed in.
-  const [path, setPath] = useState<PagePath | null>(currentPath);
+/** The tab's title: none until it is known (`null`: not ready), the page's, or Sign in. */
+function titleParts(auth: Auth | null, page: { label: string } | undefined): string[] {
+  if (!auth || auth.kind === 'restoring') return [];
+  return auth.kind === 'signedIn' ? [page?.label ?? NOT_FOUND_TITLE, ADMIN_TITLE] : [SIGN_IN_TITLE];
+}
 
+/**
+ * The route asked for (deep link or reload), following the hash. Sign-in never changes it, so
+ * the admin lands on that page once signed in.
+ */
+function useHashPath() {
+  const pathState = useState<PagePath | null>(currentPath);
+  const setPath = pathState[1];
   useEffect(() => {
     const onHash = () => {
       setPath(currentPath());
@@ -62,8 +67,14 @@ export function App(props: WebClubServices) {
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  }, [setPath]);
+  return pathState;
+}
 
+/** Who is signed in: restoring a kept session first, then signed in or out. */
+function useRestoredAuth(session: WebClubServices['session']) {
+  const authState = useState<Auth>({ kind: 'restoring' });
+  const setAuth = authState[1];
   useEffect(() => {
     if (!session) return;
     let live = true;
@@ -83,40 +94,44 @@ export function App(props: WebClubServices) {
     return () => {
       live = false;
     };
-  }, [session]);
+  }, [session, setAuth]);
+  return authState;
+}
 
+/** Part of the club cloud is not set up yet. */
+function NotReady() {
+  return (
+    <main className={cn(PAGE_COLUMN, 'pt-6')}>
+      <Alert variant="warning">
+        <TriangleAlert aria-hidden />
+        <AlertDescription>{NOT_READY}</AlertDescription>
+      </Alert>
+    </main>
+  );
+}
+
+/** A kept session will most likely land in the shell: its frame, with the page's placeholder. */
+function Restoring() {
+  return hasKeptSession() ? (
+    <ShellSkeleton />
+  ) : (
+    <main className={PAGE_COLUMN}>
+      <Loading />
+    </main>
+  );
+}
+
+export function App(props: WebClubServices) {
+  const { session } = props;
+  // Every change made through it invalidates the cached queries it touches (MUTATION_TOUCHES).
+  const api = useMemo(() => props.api && invalidating(props.api), [props.api]);
+  const [auth, setAuth] = useRestoredAuth(session);
+  const [path, setPath] = useHashPath();
   const notReady = !session || (auth.kind === 'signedIn' && !api);
   const page = PAGES.find((p) => p.path === path);
-  useDocumentTitle(
-    ...(notReady || auth.kind === 'restoring'
-      ? []
-      : auth.kind === 'signedIn'
-        ? [page?.label ?? NOT_FOUND_TITLE, ADMIN_TITLE]
-        : [SIGN_IN_TITLE]),
-  );
-
-  if (notReady) {
-    return (
-      <main className={cn(PAGE_COLUMN, 'pt-6')}>
-        <Alert variant="warning">
-          <TriangleAlert aria-hidden />
-          <AlertDescription>{NOT_READY}</AlertDescription>
-        </Alert>
-      </main>
-    );
-  }
-
-  if (auth.kind === 'restoring') {
-    // A kept session will most likely land in the shell: its frame, with the page's placeholder.
-    return hasKeptSession() ? (
-      <ShellSkeleton />
-    ) : (
-      <main className={PAGE_COLUMN}>
-        <Loading />
-      </main>
-    );
-  }
-
+  useDocumentTitle(...titleParts(notReady ? null : auth, page));
+  if (notReady) return <NotReady />;
+  if (auth.kind === 'restoring') return <Restoring />;
   if (auth.kind === 'signedOut' || !api) {
     return (
       <main id="main">
@@ -140,27 +155,46 @@ export function App(props: WebClubServices) {
   };
 
   return (
+    <SignedInApp
+      api={api}
+      user={auth.user}
+      page={page}
+      onSignOut={() => signOut()}
+      // The account is gone: the same sign-out (its refresh token can no longer be revoked,
+      // which is no error), and the sign-in screen says it is done.
+      onAccountDeleted={() => signOut(true)}
+    />
+  );
+}
+
+/** Signed in: the shell around the page asked for, each page mounting fresh. */
+function SignedInApp(props: {
+  api: ClubApi;
+  user: SignedInUser | undefined;
+  page: (typeof PAGES)[number] | undefined;
+  onSignOut: () => void;
+  onAccountDeleted: () => void;
+}) {
+  return (
     // Toasts outlive the view that raised them (an editor closes once its save went through).
     <ToastProvider>
       {/* Around the shell too: its club block reads the same account's cached data. */}
-      <SignedInUserContext.Provider value={auth.user}>
+      <SignedInUserContext.Provider value={props.user}>
         <Shell
-          api={api}
-          user={auth.user}
-          path={page ? page.path : null}
-          onSignOut={() => signOut()}
-          // The account is gone: the same sign-out (its refresh token can no longer be revoked,
-          // which is no error), and the sign-in screen says it is done.
-          onAccountDeleted={() => signOut(true)}
+          api={props.api}
+          user={props.user}
+          path={props.page ? props.page.path : null}
+          onSignOut={props.onSignOut}
+          onAccountDeleted={props.onAccountDeleted}
         >
           {/* Keyed by page: each page mounts fresh, and its heading takes focus. */}
           {/* A page's code loading: its own placeholder, header and all (a map page's edge to
               edge; another with no column around it takes one). */}
           <Suspense
-            key={page?.path ?? ''}
-            fallback={<Loading layout={page?.skeleton} heading padded={bleeds(page)} />}
+            key={props.page?.path ?? ''}
+            fallback={<Loading layout={props.page?.skeleton} heading padded={bleeds(props.page)} />}
           >
-            {page ? page.render(api) : <NotFound signedIn />}
+            {props.page ? props.page.render(props.api) : <NotFound signedIn />}
           </Suspense>
         </Shell>
       </SignedInUserContext.Provider>

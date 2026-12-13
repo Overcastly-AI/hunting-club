@@ -67,14 +67,14 @@ describe('the danger zone', () => {
   });
 });
 
-describe('Leave club', () => {
-  /** Dale is a member; Ruth runs the club. */
-  const memberData = () => {
-    const data = asMember(sampleData());
-    data.members[1] = { ...data.members[1]!, role: 'admin' };
-    return data;
-  };
+/** Dale is a member; Ruth runs the club. */
+const memberData = () => {
+  const data = asMember(sampleData());
+  data.members[1] = { ...data.members[1]!, role: 'admin' };
+  return data;
+};
 
+describe('Leave club', () => {
   it('says what happens, then takes the member off the roster and goes to My club', async () => {
     const data = memberData();
     const { container } = await renderSignedIn(data, SETTINGS);
@@ -108,7 +108,9 @@ describe('Leave club', () => {
     const words = clubEndRefusalWords('alone', WEB_PLACES);
     expect((await open(LEAVE_CLUB.action, words.title)).getByText(words.line)).toBeTruthy();
   });
+});
 
+describe('Leave club, refused or offline', () => {
   it("shows the club service's own refusal when the roster here was out of date", async () => {
     const data = memberData();
     const client = fakeClubClient(data);
@@ -169,7 +171,9 @@ describe('Delete club', () => {
     await backHomeWithNoClub();
     expect(data.club).toBeNull();
   });
+});
 
+describe('Delete club, refused', () => {
   it("shows the club service's plan_active refusal, and no signal in place", async () => {
     const data = noPlan();
     const client = fakeClubClient(data);

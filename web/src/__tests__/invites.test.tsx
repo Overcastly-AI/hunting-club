@@ -17,7 +17,7 @@ import {
   MEMBER_SIGNS_IN,
   REMOVED_NEED_NEW_INVITE,
   SHOW_FULL_SCREEN,
-} from '../components/ClubInvite';
+} from '../components/inviteCopy';
 import { renderSignedIn } from '../testing/app';
 import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import type { MemoryClubData } from '@huntclub/shared/testing';

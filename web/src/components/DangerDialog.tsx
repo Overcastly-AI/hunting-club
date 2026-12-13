@@ -62,7 +62,7 @@ export interface DangerBlock {
 export type DangerFailure =
   { kind: 'blocked'; block: DangerBlock } | { kind: 'failed'; words: string };
 
-export function DangerDialog(props: {
+interface DangerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   words: DangerWords;
@@ -74,7 +74,9 @@ export function DangerDialog(props: {
   failureOf: (error: unknown) => DangerFailure;
   /** Done: the dialog has closed. */
   onDone: () => void;
-}) {
+}
+
+export function DangerDialog(props: DangerDialogProps) {
   const { words, typed: confirm } = props;
   const [typed, setTyped] = useState('');
   const { busy, failed: failure, run, dismiss } = useBusyAction<DangerFailure>();
@@ -93,73 +95,123 @@ export function DangerDialog(props: {
     }, props.failureOf);
   };
   const block = failure?.kind === 'blocked' ? failure.block : props.blocked;
-  const Icon = props.icon;
   return (
     <AlertDialog open={props.open} onOpenChange={setOpen}>
       <AlertDialogContent className="max-w-dialog">
         {block ? (
-          <>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{block.title}</AlertDialogTitle>
-              <AlertDialogDescription>{block.intro}</AlertDialogDescription>
-            </AlertDialogHeader>
-            {block.body?.(() => setOpen(false))}
-            {block.note ? <p className={formNote}>{block.note}</p> : null}
-            <AlertDialogFooter>
-              <AlertDialogCancel>{words.cancel}</AlertDialogCancel>
-            </AlertDialogFooter>
-          </>
+          <BlockedStep block={block} cancel={words.cancel} close={() => setOpen(false)} />
         ) : (
-          <form
-            className="grid gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void go();
-            }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>{words.title}</AlertDialogTitle>
-              <AlertDialogDescription>{words.intro}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <ul className="m-0 grid list-disc gap-2 pl-5 text-body">
-              {words.effects.map((effect) => (
-                <li key={effect}>{effect}</li>
-              ))}
-            </ul>
-            {confirm ? (
-              <LabelledField label={confirm.label} hint={confirm.hint}>
-                {(a11y) => (
-                  <Input
-                    {...a11y}
-                    value={typed}
-                    autoComplete="off"
-                    autoCapitalize={confirm.autoCapitalize}
-                    spellCheck={false}
-                    onChange={(e) => setTyped(e.target.value)}
-                  />
-                )}
-              </LabelledField>
-            ) : null}
-            <FormError>{failure?.kind === 'failed' ? failure.words : null}</FormError>
-            <AlertDialogFooter>
-              <AlertDialogCancel type="button" disabled={busy}>
-                {words.cancel}
-              </AlertDialogCancel>
-              <BusyButton
-                type="submit"
-                variant="destructive"
-                busy={busy}
-                busyLabel={words.busy}
-                disabled={!confirmed}
-                icon={<Icon aria-hidden />}
-              >
-                {words.action}
-              </BusyButton>
-            </AlertDialogFooter>
-          </form>
+          <ConfirmForm
+            words={words}
+            icon={props.icon}
+            confirm={confirm}
+            typed={typed}
+            onTyped={setTyped}
+            confirmed={confirmed}
+            busy={busy}
+            failed={failure?.kind === 'failed' ? failure.words : null}
+            onSubmit={() => void go()}
+          />
         )}
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** Why it can't be done yet, in place of the form, with Cancel. */
+function BlockedStep(props: { block: DangerBlock; cancel: string; close: () => void }) {
+  const { block } = props;
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{block.title}</AlertDialogTitle>
+        <AlertDialogDescription>{block.intro}</AlertDialogDescription>
+      </AlertDialogHeader>
+      {block.body?.(props.close)}
+      {block.note ? <p className={formNote}>{block.note}</p> : null}
+      <AlertDialogFooter>
+        <AlertDialogCancel>{props.cancel}</AlertDialogCancel>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+interface ConfirmFormProps {
+  words: DangerWords;
+  icon: LucideIcon;
+  confirm: TypedConfirm | undefined;
+  typed: string;
+  onTyped: (typed: string) => void;
+  confirmed: boolean;
+  busy: boolean;
+  failed: string | null;
+  onSubmit: () => void;
+}
+
+/** What happens, the typed confirm where it asks, the failure, and the confirm button. */
+function ConfirmForm(props: ConfirmFormProps) {
+  const { words, confirm } = props;
+  const Icon = props.icon;
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSubmit();
+      }}
+    >
+      <AlertDialogHeader>
+        <AlertDialogTitle>{words.title}</AlertDialogTitle>
+        <AlertDialogDescription>{words.intro}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <ul className="m-0 grid list-disc gap-2 pl-5 text-body">
+        {words.effects.map((effect) => (
+          <li key={effect}>{effect}</li>
+        ))}
+      </ul>
+      {confirm ? (
+        <TypedField confirm={confirm} typed={props.typed} onTyped={props.onTyped} />
+      ) : null}
+      <FormError>{props.failed}</FormError>
+      <AlertDialogFooter>
+        <AlertDialogCancel type="button" disabled={props.busy}>
+          {words.cancel}
+        </AlertDialogCancel>
+        <BusyButton
+          type="submit"
+          variant="destructive"
+          busy={props.busy}
+          busyLabel={words.busy}
+          disabled={!props.confirmed}
+          icon={<Icon aria-hidden />}
+        >
+          {words.action}
+        </BusyButton>
+      </AlertDialogFooter>
+    </form>
+  );
+}
+
+/** The word or name typed to confirm. */
+function TypedField(props: {
+  confirm: TypedConfirm;
+  typed: string;
+  onTyped: (typed: string) => void;
+}) {
+  const { confirm } = props;
+  return (
+    <LabelledField label={confirm.label} hint={confirm.hint}>
+      {(a11y) => (
+        <Input
+          {...a11y}
+          value={props.typed}
+          autoComplete="off"
+          autoCapitalize={confirm.autoCapitalize}
+          spellCheck={false}
+          onChange={(e) => props.onTyped(e.target.value)}
+        />
+      )}
+    </LabelledField>
   );
 }
 

@@ -25,6 +25,8 @@
     "first-paint.ts",
     "first-render-budget.ts",
     "css-subset.ts",
+    "css-selectors.ts",
+    "css-syntax.ts",
     "scripts"
   ]
 }

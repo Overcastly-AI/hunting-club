@@ -7,9 +7,11 @@ import {
   DAY_MS,
   memoryTokenStore,
   type Member,
+  type Subscription,
 } from '@huntclub/shared';
 import { adminApi } from '../api/admin';
 import type { WebClubServices } from '../cloud';
+import type { DemoScenario } from './demoScenarios';
 import { served } from './latency';
 import { samplePack } from '@huntclub/shared/sample';
 import {
@@ -23,41 +25,6 @@ import {
   samplePilotPlan,
   sampleSiteVisits,
 } from '@huntclub/shared/memoryClub';
-
-export const DEMO_SCENARIOS = [
-  'trial',
-  'freeTrial',
-  'active',
-  'ending',
-  'pastDue',
-  'canceled',
-  'none',
-  'noPlans',
-  'noClub',
-  'signedOut',
-  'signUp',
-  'loading',
-  'slow',
-  'alone',
-  'noLine',
-  'smallZone',
-  'zoneProblem',
-  'oneStand',
-  'fiveStands',
-  'member',
-  'memberOneStand',
-  'memberFiveStands',
-  'operator',
-  'operatorEmpty',
-  'pilot',
-  'comp',
-  'clubs',
-  'clubLimit',
-] as const;
-export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
-
-export const isDemoScenario = (value: string | null): value is DemoScenario =>
-  (DEMO_SCENARIOS as readonly (string | null)[]).includes(value);
 
 const iso = (at: number) => new Date(at).toISOString();
 
@@ -109,28 +76,7 @@ function standsOf(data: MemoryClubData, count: 1 | 3 | 5) {
 /** More of a club than the tests need: people with radios, a guest whose pass ends soon. */
 function demoData(scenario: DemoScenario, now: number): MemoryClubData {
   const data = sampleData();
-  // The admin's row as the pattern, without their radio.
-  const { nodeId: _radio, ...first } = data.members[0]!;
-  const person = (
-    n: number,
-    displayName: string,
-    initials: string,
-    extra: Partial<Member> = {},
-  ) => ({
-    ...first,
-    userId: `${first.userId.slice(0, -2)}${String(n).padStart(2, '0')}`,
-    displayName,
-    initials,
-    role: 'member' as const,
-    ...extra,
-  });
-  data.members.push(
-    person(11, 'Marcus Webb', 'MW', { nodeId: 0x5a11c0de }),
-    person(12, 'Tom Avery', 'TA', { nodeId: 0x7a0400f3 }),
-    person(13, 'June Hadley', 'JH', { role: 'admin', nodeId: 0x1f2e3d4c }),
-    person(14, 'Lena Suggs', 'LS'),
-    person(15, 'Cal Reed', 'CR', { role: 'guest', expiresAt: iso(now + 3 * DAY_MS) }),
-  );
+  addDemoPeople(data, now);
   data.invites.push({
     id: '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d01',
     clubId: data.club!.id,
@@ -155,57 +101,84 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
     // June Hadley stays an admin: the club keeps one.
     if (stands.member) data.members[0] = { ...data.members[0]!, role: 'member' };
   }
-  const sub = data.subscription!;
+  const plan = PLAN_SCENARIOS[scenario];
+  if (plan) data.subscription = plan(data.subscription!, now);
+  clubScenario(data, scenario, now);
+  placeScenario(data, scenario);
+  return data;
+}
+
+/** Four more members (three with radios, one an admin) and a guest whose pass ends soon. */
+function addDemoPeople(data: MemoryClubData, now: number) {
+  // The admin's row as the pattern, without their radio.
+  const { nodeId: _radio, ...first } = data.members[0]!;
+  const person = (
+    n: number,
+    displayName: string,
+    initials: string,
+    extra: Partial<Member> = {},
+  ) => ({
+    ...first,
+    userId: `${first.userId.slice(0, -2)}${String(n).padStart(2, '0')}`,
+    displayName,
+    initials,
+    role: 'member' as const,
+    ...extra,
+  });
+  data.members.push(
+    person(11, 'Marcus Webb', 'MW', { nodeId: 0x5a11c0de }),
+    person(12, 'Tom Avery', 'TA', { nodeId: 0x7a0400f3 }),
+    person(13, 'June Hadley', 'JH', { role: 'admin', nodeId: 0x1f2e3d4c }),
+    person(14, 'Lena Suggs', 'LS'),
+    person(15, 'Cal Reed', 'CR', { role: 'guest', expiresAt: iso(now + 3 * DAY_MS) }),
+  );
+}
+
+/** The club's plan as each scenario has it, from the sample's (a trial, past due, a pilot plan, none). */
+const PLAN_SCENARIOS: Partial<
+  Record<DemoScenario, (sub: Subscription, now: number) => Subscription | null>
+> = {
+  trial: (sub, now) => ({
+    ...sub,
+    status: 'trialing',
+    interval: 'year',
+    paidThrough: iso(now + 2 * DAY_MS),
+  }),
+  // On the free trial with its end not near: the trial's line, no notice.
+  freeTrial: (sub, now) => ({
+    ...sub,
+    status: 'trialing',
+    interval: 'year',
+    paidThrough: iso(now + 10 * DAY_MS),
+  }),
+  active: (sub) => ({ ...sub, interval: 'year' }),
+  ending: (sub, now) => ({
+    ...sub,
+    interval: 'month',
+    cancelAtPeriodEnd: true,
+    paidThrough: iso(now + 12 * DAY_MS),
+  }),
+  pastDue: (sub, now) => ({
+    ...sub,
+    status: 'past_due',
+    interval: 'month',
+    paidThrough: iso(now - 2 * DAY_MS),
+  }),
+  canceled: (sub, now) => ({
+    ...sub,
+    status: 'canceled',
+    interval: 'year',
+    paidThrough: iso(now - 20 * DAY_MS),
+  }),
+  none: () => null,
+  noPlans: () => null,
+  comp: (sub, now) => samplePilotPlan(sub, now), // A pilot club (product order item 9).
+};
+
+/** The rest of the scenario: no club, the operator's, more clubs, a lone admin, odd zones. */
+function clubScenario(data: MemoryClubData, scenario: DemoScenario, now: number) {
   switch (scenario) {
-    case 'trial':
-      data.subscription = {
-        ...sub,
-        status: 'trialing',
-        interval: 'year',
-        paidThrough: iso(now + 2 * DAY_MS),
-      };
-      break;
-    case 'freeTrial':
-      // On the free trial with its end not near: the trial's line, no notice.
-      data.subscription = {
-        ...sub,
-        status: 'trialing',
-        interval: 'year',
-        paidThrough: iso(now + 10 * DAY_MS),
-      };
-      break;
-    case 'active':
-      data.subscription = { ...sub, interval: 'year' };
-      break;
-    case 'ending':
-      data.subscription = {
-        ...sub,
-        interval: 'month',
-        cancelAtPeriodEnd: true,
-        paidThrough: iso(now + 12 * DAY_MS),
-      };
-      break;
-    case 'pastDue':
-      data.subscription = {
-        ...sub,
-        status: 'past_due',
-        interval: 'month',
-        paidThrough: iso(now - 2 * DAY_MS),
-      };
-      break;
-    case 'canceled':
-      data.subscription = {
-        ...sub,
-        status: 'canceled',
-        interval: 'year',
-        paidThrough: iso(now - 20 * DAY_MS),
-      };
-      break;
-    case 'none':
-      data.subscription = null;
-      break;
     case 'noPlans':
-      data.subscription = null;
       data.plans = [];
       break;
     case 'noClub':
@@ -229,9 +202,6 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
       Object.assign(data, { operator: true, contactMessages: [] });
       if (scenario === 'pilot') data.subscription = null;
       break;
-    case 'comp':
-      data.subscription = samplePilotPlan(sub, now); // A pilot club (product order item 9).
-      break;
     case 'clubs':
       // Job A19: two more clubs, one as a member and one the sample admin made; one more may be made.
       data.otherClubs = [otherClub(0, 'member', false, now), otherClub(1, 'admin', true, now)];
@@ -245,6 +215,12 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
       // Only the signed-in admin: the roster's empty state.
       data.members = data.members.slice(0, 1);
       break;
+  }
+}
+
+/** The club's places as the scenario has them: a small zone, a zone to fix, or none at all. */
+function placeScenario(data: MemoryClubData, scenario: DemoScenario) {
+  switch (scenario) {
     case 'smallZone': {
       const [first] = data.zones;
       data.zones.push({
@@ -276,7 +252,6 @@ function demoData(scenario: DemoScenario, now: number): MemoryClubData {
       break;
     }
   }
-  return data;
 }
 
 /**
