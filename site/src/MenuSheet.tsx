@@ -9,7 +9,7 @@ import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { Cta } from './layout';
 import { MENU_LABEL, MENU_SHEET_ID } from './menu/menu';
-import { NAV_LINKS, SIGN_IN } from './routes';
+import { NAV_LINKS, SIGN_IN } from './links';
 
 /** A row of the menu sheet: 48 tall, so the rows touch and never overlap on touch. */
 const MENU_ROW = cn(

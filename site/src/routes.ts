@@ -1,17 +1,12 @@
-// The route registry: the one list of public pages. Navigation, the footer, canonical
+// The route registry: the one list of public pages. Navigation, the footer (links.ts), canonical
 // URLs, Open Graph meta, the prerender list, sitemap.xml, robots.txt rules and the
 // CloudFront allowlist and redirects (infra/src/web-pages.ts) all come from here. Add a
 // page here and it is built, linked, served and tested.
 import { themes } from '@huntclub/design';
 import { APP_NAME, CLUB_PRICING, FREE_PARTY_MAX_MEMBERS, LEGAL_DOCS } from '@huntclub/shared';
-import type { WaitlistRole } from '@huntclub/shared/siteForms';
 import {
   ADMIN_PATH,
-  BETA_ANCHOR,
-  BETA_SIGNUP_PATH,
   CHECKOUT_RETURN_PATHS,
-  DOWNLOAD_PATH,
-  JOIN_BETA_LABEL,
   JOIN_PATH,
   SITE_PAGE_PATHS,
   SUPPORT_EMAIL,
@@ -114,81 +109,6 @@ export const THEME_COLOR = {
 export const HOME_SECTIONS = {
   pricing: 'pricing',
 } as const;
-
-export interface SiteLink {
-  readonly label: string;
-  readonly href: string;
-}
-
-/** The support email as a link (Contact, Download and the footer). */
-export const SUPPORT_EMAIL_LINK: SiteLink = {
-  label: SUPPORT_EMAIL,
-  href: `mailto:${SUPPORT_EMAIL}`,
-};
-
-/** Header navigation, in order. */
-export const NAV_LINKS: readonly SiteLink[] = [
-  { label: 'Features', href: PAGE_PATHS.features },
-  { label: 'For clubs', href: PAGE_PATHS.clubs },
-  { label: 'Pricing', href: PAGE_PATHS.pricing },
-  { label: 'FAQ', href: PAGE_PATHS.faq },
-];
-
-export const SIGN_IN: SiteLink = { label: 'Sign in', href: ADMIN_PATH };
-
-/**
- * The beta list form on the download page, with "I am a" answered when `role` is given (the
- * forms script reads it from the query and focuses the email field).
- */
-export const betaSignupPath = (role?: WaitlistRole) =>
-  role
-    ? `${DOWNLOAD_PATH}?${new URLSearchParams({ role }).toString()}#${BETA_ANCHOR}`
-    : BETA_SIGNUP_PATH;
-
-/**
- * The site's two calls to action (launch order S1), the one source of their words and where they
- * go; layout.tsx `Cta` draws them. The app is in beta, so the hunter's is the beta list. Club
- * billing is in Stripe test mode, so nobody can buy a club plan yet and "Start your free trial"
- * would be untrue: the club's is early access, the beta list with "Club admin or president"
- * chosen. It goes back to CLUB_PRICING.cta (to the admin) when live billing opens.
- */
-export const CTAS = {
-  beta: { label: JOIN_BETA_LABEL, href: betaSignupPath() },
-  club: { label: 'Get club early access', href: betaSignupPath('club_admin') },
-} as const satisfies Record<string, SiteLink>;
-
-export type CtaKind = keyof typeof CTAS;
-
-/** Footer link groups, each with a heading. */
-export const FOOTER_GROUPS: readonly { heading: string; links: readonly SiteLink[] }[] = [
-  {
-    heading: 'Product',
-    links: [
-      { label: 'Features', href: PAGE_PATHS.features },
-      { label: 'Pricing', href: PAGE_PATHS.pricing },
-      { label: 'Download', href: PAGE_PATHS.download },
-      { label: 'FAQ', href: PAGE_PATHS.faq },
-    ],
-  },
-  {
-    heading: 'Clubs',
-    links: [{ label: 'For clubs', href: PAGE_PATHS.clubs }, SIGN_IN],
-  },
-  {
-    heading: 'Company',
-    links: [{ label: 'Contact', href: PAGE_PATHS.contact }, SUPPORT_EMAIL_LINK],
-  },
-  {
-    heading: 'Legal',
-    links: [
-      { label: LEGAL_DOCS.privacy.title, href: PAGE_PATHS.privacy },
-      { label: LEGAL_DOCS.terms.title, href: PAGE_PATHS.terms },
-    ],
-  },
-];
-
-/** Every footer link. */
-export const FOOTER_LINKS: readonly SiteLink[] = FOOTER_GROUPS.flatMap((g) => g.links);
 
 /** The canonical URL of a registered page. */
 export const canonicalUrl = (path: string) => `${SITE_ORIGIN}${path}`;

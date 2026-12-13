@@ -2,7 +2,7 @@ import { APP_NAME } from '@huntclub/shared';
 import { BETA_ANCHOR } from '@huntclub/shared/app';
 import { WaitlistForm } from '../forms/WaitlistForm';
 import { Band, PageHead, Rows, SectionHead, TextLink } from '../layout';
-import { CTAS, SUPPORT_EMAIL_LINK } from '../routes';
+import { CTAS, SUPPORT_EMAIL_LINK } from '../links';
 
 /**
  * The platform line, then the link to the beta list (launch lead, 2026-12-12): iPhone only for
@@ -16,6 +16,27 @@ export const BETA_POINTS = [
   'It is not in the App Store yet, so there is nothing to download here today.',
   'Features may still change before release.',
 ] as const;
+
+/** What a hunter needs: the phone and the radio. */
+const WHAT_YOU_NEED = [
+  { title: 'A phone', text: 'An iPhone.' },
+  {
+    title: 'A radio for each hunter',
+    text: 'A Meshtastic radio with GPS, running stock Meshtastic firmware. Sold separately.',
+  },
+];
+
+/** How someone joins a party or a club. */
+const JOINING = [
+  {
+    title: 'Hunting with a party',
+    text: 'Ask the host for the party QR code and scan it in the app.',
+  },
+  {
+    title: 'Joining a club',
+    text: 'Your club admin sends you an invite link or QR code.',
+  },
+];
 
 export function Download() {
   return (
@@ -51,31 +72,12 @@ export function Download() {
 
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
         <SectionHead title="What you need" />
-        <Rows
-          rows={[
-            { title: 'A phone', text: 'An iPhone.' },
-            {
-              title: 'A radio for each hunter',
-              text: 'A Meshtastic radio with GPS, running stock Meshtastic firmware. Sold separately.',
-            },
-          ]}
-        />
+        <Rows rows={WHAT_YOU_NEED} />
       </Band>
 
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
         <SectionHead title="Joining someone?" />
-        <Rows
-          rows={[
-            {
-              title: 'Hunting with a party',
-              text: 'Ask the host for the party QR code and scan it in the app.',
-            },
-            {
-              title: 'Joining a club',
-              text: 'Your club admin sends you an invite link or QR code.',
-            },
-          ]}
-        />
+        <Rows rows={JOINING} />
       </Band>
     </>
   );

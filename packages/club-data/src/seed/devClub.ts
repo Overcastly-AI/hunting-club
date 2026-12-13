@@ -81,6 +81,32 @@ export function profileFromEmail(email: string) {
   return { displayName, initials: initialsFor(displayName) };
 }
 
+/** Its one property, named after the club (as the properties migration names a first one). */
+async function seedProperty(data: ClubData, clubId: string): Promise<void> {
+  const [property] = await data.listProperties(SERVICE, clubId);
+  if (property)
+    await data.updateProperty(SERVICE, clubId, property.id, { boundary: UAT_CLUB.boundary });
+  else
+    await data.createProperty(SERVICE, clubId, {
+      name: UAT_CLUB.name,
+      boundary: UAT_CLUB.boundary,
+    });
+}
+
+/** The zone and the stands, each made once (a second seed leaves them as they are). */
+async function seedZoneAndStands(data: ClubData, clubId: string): Promise<void> {
+  const zones = await data.listZones(SERVICE, clubId);
+  if (!zones.some((z) => z.name === UAT_CLUB.zone.name)) {
+    await data.createZone(SERVICE, clubId, UAT_CLUB.zone);
+  }
+  // A stand's zone is where it stands (placeAt): the first two are in North Timber.
+  const standNames = new Set((await data.listStands(SERVICE, clubId)).map((s) => s.name));
+  for (const stand of UAT_CLUB.stands) {
+    if (standNames.has(stand.name)) continue;
+    await data.createStand(SERVICE, clubId, stand);
+  }
+}
+
 export async function seedDevClub(data: ClubData, input: DevSeedInput): Promise<DevSeedResult> {
   const now = input.now ?? new Date();
   await data.seedPlans(SERVICE);
@@ -95,15 +121,7 @@ export async function seedDevClub(data: ClubData, input: DevSeedInput): Promise<
         admin: { userId: input.adminSub, ...profileFromEmail(input.email) },
       })
     ).id;
-  // Its one property, named after the club (as the properties migration names a first one).
-  const [property] = await data.listProperties(SERVICE, clubId);
-  if (property)
-    await data.updateProperty(SERVICE, clubId, property.id, { boundary: UAT_CLUB.boundary });
-  else
-    await data.createProperty(SERVICE, clubId, {
-      name: UAT_CLUB.name,
-      boundary: UAT_CLUB.boundary,
-    });
+  await seedProperty(data, clubId);
 
   // featuresUntil = paidThrough + grace (entitlementFor), so pay through 90 days minus grace.
   const paid = new Date(now);
@@ -119,16 +137,7 @@ export async function seedDevClub(data: ClubData, input: DevSeedInput): Promise<
     paidThrough,
   });
 
-  const zones = await data.listZones(SERVICE, clubId);
-  if (!zones.some((z) => z.name === UAT_CLUB.zone.name)) {
-    await data.createZone(SERVICE, clubId, UAT_CLUB.zone);
-  }
-  // A stand's zone is where it stands (placeAt): the first two are in North Timber.
-  const standNames = new Set((await data.listStands(SERVICE, clubId)).map((s) => s.name));
-  for (const stand of UAT_CLUB.stands) {
-    if (standNames.has(stand.name)) continue;
-    await data.createStand(SERVICE, clubId, stand);
-  }
+  await seedZoneAndStands(data, clubId);
 
   const { featuresUntil } = await data.getEntitlement(SERVICE, clubId);
   return { clubId, created: !existing, featuresUntil };

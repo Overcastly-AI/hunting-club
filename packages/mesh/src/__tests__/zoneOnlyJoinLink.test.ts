@@ -7,11 +7,9 @@ import {
   ChannelUrlError,
   channelSetWithKey,
   decodeChannelSet,
-  decodeJoinUrl,
   encodeChannelSet,
-  encodeJoinUrl,
-  type JoinTarget,
 } from '../codec/channelUrl';
+import { decodeJoinUrl, encodeJoinUrl, type JoinTarget } from '../codec/joinUrl';
 import { base64UrlDecode, base64UrlEncode } from '@huntclub/shared';
 import { appJoinUrl, classifyJoinFragment, joinClubName } from '../codec/joinKind';
 import { parseQuery } from '../codec/query';

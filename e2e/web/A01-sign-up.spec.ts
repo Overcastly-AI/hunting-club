@@ -5,7 +5,7 @@
 // another email and Send a new code leave the code field unchecked (neither submits the form).
 import { RESEND_CODE_COOLDOWN_SECONDS, SECOND_MS, signInCopy } from '@huntclub/shared';
 import { testCode } from '@huntclub/shared/memoryClub';
-import { SIGN_IN } from '../../site/src/routes';
+import { SIGN_IN } from '../../site/src/links';
 import { expect, jobTest, test } from '../fixtures';
 
 test.use({ entry: 'site', scenario: 'signUp' });

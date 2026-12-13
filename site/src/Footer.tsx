@@ -5,7 +5,8 @@ import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { WaitlistForm } from './forms/WaitlistForm';
 import { Wrap } from './layout';
-import { FOOTER_GROUPS, JOIN_PAGE, PAGE_PATHS } from './routes';
+import { JOIN_PAGE, PAGE_PATHS } from './routes';
+import { FOOTER_GROUPS } from './links';
 
 /** Meshtastic's trademark notice: required wherever the name is used. */
 export const MESHTASTIC_ATTRIBUTION = `Meshtastic® is a registered trademark of Meshtastic LLC. ${APP_NAME} is not affiliated with or endorsed by the Meshtastic project.`;

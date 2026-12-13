@@ -30,6 +30,76 @@ export interface JoinPlan {
   tiles: number;
 }
 
+/** Every input's index, in order. Throws when there is none, or they differ in tile type or compression. */
+async function readIndexes(
+  inputs: readonly JoinInput[],
+  gunzip: Gunzip | undefined,
+): Promise<PmtilesIndex[]> {
+  const indexes: PmtilesIndex[] = [];
+  for (const input of inputs)
+    indexes.push(await readPmtilesIndex(input.read, gunzip ? { gunzip } : {}));
+  const first = indexes[0];
+  if (!first) throw new Error('nothing to join');
+  for (const { header } of indexes)
+    if (
+      header.tileType !== first.header.tileType ||
+      header.tileCompression !== first.header.tileCompression
+    )
+      throw new Error('the archives differ in tile type or compression');
+  return indexes;
+}
+
+/** Each stored content an input keeps, by its offset in the input, and where it goes. */
+type Kept = Map<number, { length: number; to: number }>;
+
+/** The tiles one input owns (each with its content's offset in the input), what it keeps and their zooms. */
+function ownedTiles(entries: readonly Entry[], owns: JoinInput['owns']) {
+  const kept: Kept = new Map();
+  const tiles: { tileId: number; from: number; length: number }[] = [];
+  const zooms = new Set<number>();
+  for (const e of entries)
+    for (let tileId = e.tileId; tileId < e.tileId + e.runLength; tileId++) {
+      const { z, x, y } = tileIdToZxy(tileId);
+      if (!owns(z, x, y)) continue;
+      tiles.push({ tileId, from: e.offset, length: e.length });
+      kept.set(e.offset, { length: e.length, to: 0 });
+      zooms.add(z);
+    }
+  return { tiles, kept, zooms: [...zooms] };
+}
+
+/**
+ * Places one input's kept contents (by offset in the input) after the `dataLength` bytes already
+ * placed, in the input's order so the copy reads it front to back; returns its ranges, coalesced,
+ * and where the placed data now ends.
+ */
+function placeContents(kept: Kept, dataLength: number): { ranges: Copy[]; end: number } {
+  const ranges: Copy[] = [];
+  let to = dataLength;
+  for (const from of [...kept.keys()].sort((a, b) => a - b)) {
+    const content = kept.get(from)!;
+    content.to = to;
+    to += content.length;
+    const last = ranges[ranges.length - 1];
+    if (last && last.offset + last.length === from) last.length += content.length;
+    else ranges.push({ offset: from, length: content.length });
+  }
+  return { ranges, end: to };
+}
+
+/** The box around every input's bounds. */
+const joinedBounds = (indexes: readonly PmtilesIndex[]) =>
+  indexes.reduce(
+    (b, { header: { bounds: h } }) =>
+      [
+        Math.min(b[0], h[0]),
+        Math.min(b[1], h[1]),
+        Math.max(b[2], h[2]),
+        Math.max(b[3], h[3]),
+      ] as const,
+    [Infinity, Infinity, -Infinity, -Infinity] as const,
+  );
+
 /**
  * The joined archive's layout: each input's owned tiles (runs split where ownership changes,
  * identical bytes within an input stored once), their data in input order, `metadata` over the
@@ -39,19 +109,8 @@ export async function planJoin(
   inputs: readonly JoinInput[],
   options: { metadata?: Record<string, unknown>; gunzip?: Gunzip } = {},
 ): Promise<JoinPlan> {
-  const indexes: PmtilesIndex[] = [];
-  for (const input of inputs)
-    indexes.push(
-      await readPmtilesIndex(input.read, options.gunzip ? { gunzip: options.gunzip } : {}),
-    );
-  const first = indexes[0];
-  if (!first) throw new Error('nothing to join');
-  for (const { header } of indexes)
-    if (
-      header.tileType !== first.header.tileType ||
-      header.tileCompression !== first.header.tileCompression
-    )
-      throw new Error('the archives differ in tile type or compression');
+  const indexes = await readIndexes(inputs, options.gunzip);
+  const first = indexes[0]!;
 
   const owned: { tileId: number; offset: number; length: number }[] = [];
   const copies: JoinPlan['copies'] = [];
@@ -60,29 +119,11 @@ export async function planJoin(
   let minZoom = Infinity;
   let maxZoom = -Infinity;
   indexes.forEach(({ header, entries }, i) => {
-    const owns = inputs[i]!.owns;
-    // Each stored content this input keeps, by its offset in the input, and where it goes.
-    const kept = new Map<number, { length: number; to: number }>();
-    const tiles: { tileId: number; from: number; length: number }[] = [];
-    for (const e of entries)
-      for (let tileId = e.tileId; tileId < e.tileId + e.runLength; tileId++) {
-        const { z, x, y } = tileIdToZxy(tileId);
-        if (!owns(z, x, y)) continue;
-        tiles.push({ tileId, from: e.offset, length: e.length });
-        kept.set(e.offset, { length: e.length, to: 0 });
-        minZoom = Math.min(minZoom, z);
-        maxZoom = Math.max(maxZoom, z);
-      }
-    // The kept contents in the input's order, so the copy reads it front to back, coalesced.
-    const ranges: Copy[] = [];
-    for (const from of [...kept.keys()].sort((a, b) => a - b)) {
-      const content = kept.get(from)!;
-      content.to = dataLength;
-      dataLength += content.length;
-      const last = ranges[ranges.length - 1];
-      if (last && last.offset + last.length === from) last.length += content.length;
-      else ranges.push({ offset: from, length: content.length });
-    }
+    const { tiles, kept, zooms } = ownedTiles(entries, inputs[i]!.owns);
+    minZoom = Math.min(minZoom, ...zooms);
+    maxZoom = Math.max(maxZoom, ...zooms);
+    const { ranges, end } = placeContents(kept, dataLength);
+    dataLength = end;
     contents += kept.size;
     copies.push({ dataOffset: header.dataOffset, ranges });
     for (const t of tiles)
@@ -94,20 +135,10 @@ export async function planJoin(
   const entries: Entry[] = [];
   for (const t of owned) pushEntry(entries, t.tileId, t.offset, t.length);
 
-  const bounds = indexes.reduce(
-    (b, { header: { bounds: h } }) =>
-      [
-        Math.min(b[0], h[0]),
-        Math.min(b[1], h[1]),
-        Math.max(b[2], h[2]),
-        Math.max(b[3], h[3]),
-      ] as const,
-    [Infinity, Infinity, -Infinity, -Infinity] as const,
-  );
   const head = archiveHead(entries, {
     tileType: first.header.tileType,
     tileCompression: first.header.tileCompression,
-    bounds,
+    bounds: joinedBounds(indexes),
     minZoom,
     maxZoom,
     metadata: { ...first.metadata, ...options.metadata },

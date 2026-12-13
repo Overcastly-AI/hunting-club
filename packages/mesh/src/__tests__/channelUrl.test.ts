@@ -5,20 +5,17 @@ import {
   ChannelUrlError,
   channelSetWithKey,
   clubChannelSet,
-  JOIN_WEB_HOSTS,
-  JOIN_WEB_PATH,
   channelHash,
   decodeChannelSet,
   decodeChannelSetUrl,
-  decodeJoinUrl,
   encodeChannelSet,
   encodeChannelSetUrl,
-  encodeJoinUrl,
   expandPsk,
   generatePartyChannelSet,
   newClubChannelKey,
   sameChannelSet,
 } from '../codec/channelUrl';
+import { JOIN_WEB_HOSTS, JOIN_WEB_PATH, decodeJoinUrl, encodeJoinUrl } from '../codec/joinUrl';
 import { ClubSecretPutRequestSchema } from '@huntclub/shared';
 import { base64UrlEncode } from '@huntclub/shared';
 import { seededRandom } from '../testing/seededRandom';

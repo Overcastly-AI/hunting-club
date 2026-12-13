@@ -190,7 +190,7 @@
   "infra": {
     "lines": 80,
     "branches": 52,
-    "functions": 77,
+    "functions": 78,
     "statements": 79
   },
   "packages/api": {
@@ -252,9 +252,9 @@
     "statements": 93
   },
   "packages/pmtiles": {
-    "lines": 93,
+    "lines": 94,
     "branches": 87,
-    "functions": 70,
+    "functions": 72,
     "statements": 92
   },
   "packages/shared": {
@@ -270,7 +270,7 @@
     "statements": 88
   },
   "site": {
-    "lines": 65,
+    "lines": 66,
     "branches": 65,
     "functions": 82,
     "statements": 64

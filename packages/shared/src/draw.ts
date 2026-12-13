@@ -93,6 +93,32 @@ export function startDrawing(
 const shape = (state: DrawState): Shape => ({ corners: state.corners, closed: state.closed });
 const record = (state: DrawState): Shape[] => [...state.history, shape(state)];
 
+/** Moves one corner (and selects it); a drag records only its last move. */
+function moveCorner(state: DrawState, action: Extract<DrawAction, { type: 'move' }>): DrawState {
+  if (!state.corners[action.index]) return state;
+  const corners = state.corners.map((c, i): LonLat => (i === action.index ? action.to : c));
+  return {
+    ...state,
+    corners,
+    selected: action.index,
+    history: action.record ? record(state) : state.history,
+  };
+}
+
+/** Removes one corner; nothing is selected after. */
+function removeCorner(state: DrawState, index: number): DrawState {
+  if (!state.corners[index]) return state;
+  const corners = state.corners.filter((_, i) => i !== index);
+  return {
+    ...state,
+    corners,
+    // Below the fewest corners a property can have, the shape opens again.
+    closed: state.closed && corners.length >= PROPERTY_LINE_LIMITS.minPoints,
+    selected: null,
+    history: record(state),
+  };
+}
+
 export function drawReducer(state: DrawState, action: DrawAction): DrawState {
   switch (action.type) {
     case 'add':
@@ -104,30 +130,12 @@ export function drawReducer(state: DrawState, action: DrawAction): DrawState {
         selected: state.corners.length,
         history: record(state),
       };
-    case 'move': {
-      if (!state.corners[action.index]) return state;
-      const corners = state.corners.map((c, i): LonLat => (i === action.index ? action.to : c));
-      return {
-        ...state,
-        corners,
-        selected: action.index,
-        history: action.record ? record(state) : state.history,
-      };
-    }
+    case 'move':
+      return moveCorner(state, action);
     case 'select':
       return { ...state, selected: action.index };
-    case 'remove': {
-      if (!state.corners[action.index]) return state;
-      const corners = state.corners.filter((_, i) => i !== action.index);
-      return {
-        ...state,
-        corners,
-        // Below the fewest corners a property can have, the shape opens again.
-        closed: state.closed && corners.length >= PROPERTY_LINE_LIMITS.minPoints,
-        selected: null,
-        history: record(state),
-      };
-    }
+    case 'remove':
+      return removeCorner(state, action.index);
     case 'moveShape': {
       if (!state.corners.length) return state;
       return {

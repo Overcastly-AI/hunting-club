@@ -4,7 +4,8 @@
 import { PHONE_VIEWPORTS } from './phones';
 import { breakpoints, radii, sizes, spacing } from './sizes';
 import type { ThemeColorToken, ThemeEffects } from './theme';
-import { fitText, fontSize, fontWeight, fontWidth, textScale, textWidth } from './type';
+import { fitText, textWidth } from './textFit';
+import { fontSize, fontWeight, fontWidth, textScale } from './type';
 
 /** The sheet's draggable zone at its top, px: one tap target tall. */
 const HANDLE_ZONE = sizes.minTapTarget;

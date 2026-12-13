@@ -91,12 +91,44 @@ const ownWords = (problems: Record<string, string>): Record<string, string> =>
     ]),
   );
 
+/** Hides the form's fields and shows its thank-you, with the focus on it. */
+function showDone(form: HTMLFormElement) {
+  const fields = form.querySelector<HTMLElement>(`[${FORM_FIELDS_ATTR}]`);
+  const done = form.querySelector<HTMLElement>(`[${FORM_DONE_ATTR}]`);
+  if (fields) fields.hidden = true;
+  if (done) {
+    done.hidden = false;
+    done.focus();
+  }
+}
+
+/**
+ * Shows the Lambda's answer: the thank-you, "too many tries", the fields it refused (in the
+ * form's own words), or that the send failed. Throws when the answer is not JSON.
+ */
+async function showAnswer(
+  form: HTMLFormElement,
+  res: Awaited<ReturnType<FormFetch>>,
+  say: (words: string) => void,
+): Promise<void> {
+  if (res.status === 200) {
+    say('');
+    return showDone(form);
+  }
+  if (res.status === 429) return say(SITE_FORM_COPY.rateLimited);
+  const answer = JSON.parse(await res.text()) as SiteFormResponse;
+  const problems = 'error' in answer ? answer.error.fields : undefined;
+  if (res.status === 400 && problems) {
+    showProblems(form, ownWords(problems));
+    return say('');
+  }
+  say(SITE_FORM_COPY.failed);
+}
+
 /** Wires one form. Returns its submit handler (tests await it). */
 export function setUpForm(form: HTMLFormElement, fetch: FormFetch): () => Promise<void> {
   const kind = form.getAttribute(FORM_KIND_ATTR);
   const status = form.querySelector<HTMLElement>(`[${FORM_STATUS_ATTR}]`);
-  const fields = form.querySelector<HTMLElement>(`[${FORM_FIELDS_ATTR}]`);
-  const done = form.querySelector<HTMLElement>(`[${FORM_DONE_ATTR}]`);
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
   const say = (words: string) => {
     if (status) status.textContent = words;
@@ -120,23 +152,7 @@ export function setUpForm(form: HTMLFormElement, fetch: FormFetch): () => Promis
         // What the person typed, as typed: the Lambda checks and normalizes it again.
         body: JSON.stringify(values),
       });
-      if (res.status === 200) {
-        say('');
-        if (fields) fields.hidden = true;
-        if (done) {
-          done.hidden = false;
-          done.focus();
-        }
-        return;
-      }
-      if (res.status === 429) return say(SITE_FORM_COPY.rateLimited);
-      const answer = JSON.parse(await res.text()) as SiteFormResponse;
-      const problems = 'error' in answer ? answer.error.fields : undefined;
-      if (res.status === 400 && problems) {
-        showProblems(form, ownWords(problems));
-        return say('');
-      }
-      say(SITE_FORM_COPY.failed);
+      await showAnswer(form, res, say);
     } catch {
       say(SITE_FORM_COPY.failed);
     } finally {

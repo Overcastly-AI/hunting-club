@@ -1,4 +1,4 @@
-// A phone's create sent again (createOnce, places.ts): the place's own id from the phone is its
+// A phone's create sent again (createOnce, newPlaces.ts): the place's own id from the phone is its
 // idempotency key, so a retry (a lost response, two syncs at once) never saves a second place
 // under another mesh id.
 import { derivedMeshId, isDerivedMeshId } from '@huntclub/shared';

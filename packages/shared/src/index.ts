@@ -51,6 +51,7 @@ export * from './draw';
 export * from './standDraft';
 export * from './standMove';
 export * from './zones';
+export * from './zoneSnap';
 export * from './zoneDraft';
 export * from './locationPrivacy';
 export * from './legal';

@@ -16,11 +16,13 @@ import {
   TOPO_GROUNDS,
 } from '../../src/testing';
 import { blendOver, contrastRatio, MIN_TEXT_CONTRAST } from '../../src/contrast';
-import { mapChromeVariables, rootVariablesCss } from '../../src/css';
+import { rootVariablesCss } from '../../src/css';
+import { mapChromeVariables } from '../../src/mapChromeCss';
 import { SHORT_MEDIA } from '../../src/cssTokens';
 import { HUD_ALPHA, MAP_BACKING_ALPHA, themes } from '../../src/theme';
 import { THEME_NAMES } from '../../src/themeNames';
-import { fitText, fontSize, fontWeight, textScale } from '../../src/type';
+import { fitText } from '../../src/textFit';
+import { fontSize, fontWeight, textScale } from '../../src/type';
 import {
   chromePinned,
   coverageBudget,

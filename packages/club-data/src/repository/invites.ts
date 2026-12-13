@@ -129,6 +129,57 @@ export async function deleteInvite(
   }
 }
 
+/** The invite `token` names; invite_not_found when there is none. */
+async function readInvite(ctx: Ctx, token: string): Promise<Invite> {
+  const item = await get(ctx, keys.invite(token));
+  if (!item) throw new ClubDataError('invite_not_found');
+  return fromItem(InviteSchema, item);
+}
+
+/** Refuses an invite past its expiry (invite_expired) or with no uses left (invite_used_up). */
+function refuseUnusable(invite: Invite, now: string): void {
+  if (invite.expiresAt <= now) throw new ClubDataError('invite_expired');
+  if (invite.maxUses !== undefined && invite.uses >= invite.maxUses) {
+    throw new ClubDataError('invite_used_up');
+  }
+}
+
+/** Counts one use of the invite, only while it is unexpired and has uses left. */
+function useInvite(ctx: Ctx, token: string, now: string): TxItem {
+  const unexpired = notExpired(ctx.now());
+  return {
+    update: keys.invite(token),
+    set: 'SET uses = uses + :one, updatedAt = :now',
+    condition: `attribute_exists(#pk) AND ${unexpired.condition} AND (attribute_not_exists(maxUses) OR uses < maxUses)`,
+    names: { ...unexpired.names, '#pk': ATTR.PK },
+    values: { ...unexpired.values, ':one': 1, ':now': now },
+  };
+}
+
+/**
+ * What an invite gives the membership it makes: its role and guest pass expiry. A renewed guest
+ * pass keeps when it was first made.
+ */
+function inviteTerms(invite: Invite, existing: Member | undefined, now: string) {
+  return {
+    role: invite.role,
+    ...(invite.memberExpiresAt ? { expiresAt: invite.memberExpiresAt } : {}),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
+
+/** member_joined, for a membership an invite made. */
+const emitJoined = (ctx: Ctx, member: Member, now: string) =>
+  emitEvent(ctx, {
+    event: 'member_joined',
+    userId: member.userId,
+    clubId: member.clubId,
+    at: now,
+    scope: `${member.clubId}#${now}`,
+    extras: { via: 'invite', role: member.role },
+  });
+
 /**
  * Joins the caller to the invite's club (SPEC "Setting up a club", step 4).
  *
@@ -156,19 +207,14 @@ export async function redeemInvite(
 ): Promise<Member> {
   const userId = requireUser(actor);
   const { appLevel: reported, ...join } = validate(MemberRedeemSchema, profile);
-  const inviteItemFound = await get(ctx, keys.invite(token));
-  if (!inviteItemFound) throw new ClubDataError('invite_not_found');
-  const invite = fromItem(InviteSchema, inviteItemFound);
+  const invite = await readInvite(ctx, token);
   const { clubId } = invite;
 
   const existing = await getMember(ctx, clubId, userId);
   if (existing && isActiveMembership(existing, ctx.now())) return existing;
 
   const now = ctx.nowIso();
-  if (invite.expiresAt <= now) throw new ClubDataError('invite_expired');
-  if (invite.maxUses !== undefined && invite.uses >= invite.maxUses) {
-    throw new ClubDataError('invite_used_up');
-  }
+  refuseUnusable(invite, now);
   const open = await openPlan(ctx, clubId);
   // A renewed guest pass keeps the level its app reported before (levels only go up).
   const level = raisedAppLevel(existing?.appLevel, reported);
@@ -179,21 +225,11 @@ export async function redeemInvite(
     userId,
     ...join,
     ...level,
-    role: invite.role,
-    ...(invite.memberExpiresAt ? { expiresAt: invite.memberExpiresAt } : {}),
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
+    ...inviteTerms(invite, existing, now),
   };
   const seats = seatChange(clubId, { to: member.role, ...seatLimitOf(open), admitsBehind: behind });
-  const unexpired = notExpired(ctx.now());
   const tx: TxItem[] = [
-    {
-      update: keys.invite(token),
-      set: 'SET uses = uses + :one, updatedAt = :now',
-      condition: `attribute_exists(#pk) AND ${unexpired.condition} AND (attribute_not_exists(maxUses) OR uses < maxUses)`,
-      names: { ...unexpired.names, '#pk': ATTR.PK },
-      values: { ...unexpired.values, ':one': 1, ':now': now },
-    },
+    useInvite(ctx, token, now),
     stillOpen(clubId, open),
     { put: memberItem(member), ...memberSlotFree(ctx.now()) },
     // Not removed by an admin since the invite was made (member_removed).
@@ -207,14 +243,7 @@ export async function redeemInvite(
     return redeemFailure(ctx, e.failed, { token, clubId, userId, behind });
   }
   // Only a join that happened: a repeat redemption returned the membership above.
-  await emitEvent(ctx, {
-    event: 'member_joined',
-    userId,
-    clubId,
-    at: now,
-    scope: `${clubId}#${now}`,
-    extras: { via: 'invite', role: invite.role },
-  });
+  await emitJoined(ctx, member, now);
   return member;
 }
 

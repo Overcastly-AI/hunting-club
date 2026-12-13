@@ -7,13 +7,13 @@ import {
 } from '@huntclub/shared';
 import {
   JOIN_PAGE,
-  NAV_LINKS,
   NOT_FOUND_PAGE,
   ROUTES,
   sitemapXml,
   SITEMAP_FILE,
   THEME_COLOR,
 } from '@huntclub/site/routes';
+import { NAV_LINKS } from '@huntclub/site/links';
 import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import { OPENFREEMAP_TILEJSON, tileHostName, viaTileHost } from '@huntclub/shared/tileHost';
 import { dev } from '../config/dev';
