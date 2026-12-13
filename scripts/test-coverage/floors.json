@@ -2,7 +2,7 @@
   "app": {
     "lines": 93,
     "branches": 88,
-    "functions": 90,
+    "functions": 91,
     "statements": 92,
     "files": {
       "src/checkin/CheckInHeader.tsx": {
@@ -42,10 +42,10 @@
         "statements": 100
       },
       "src/checkin/placement.ts": {
-        "lines": 92,
-        "branches": 86,
-        "functions": 92,
-        "statements": 91
+        "lines": 98,
+        "branches": 91,
+        "functions": 96,
+        "statements": 98
       },
       "src/checkin/useCheckInScreen.ts": {
         "lines": 100,
@@ -235,7 +235,7 @@
   },
   "packages/core": {
     "lines": 94,
-    "branches": 86,
+    "branches": 87,
     "functions": 93,
     "statements": 92
   },

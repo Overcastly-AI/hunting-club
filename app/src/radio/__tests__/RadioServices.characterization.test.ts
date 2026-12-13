@@ -86,7 +86,8 @@ describe('RadioServices putting the hunt radio profile on the radio', () => {
     const seen = setupStatuses(s);
     expect(await clubChannelOf(s)).toBe('applied');
     // The radio reboots onto the new channels; its next connect, queued behind the write, checks
-    // again and finds it done.
+    // again and finds it done. Intended (decided after #466): the check after the reboot confirms
+    // the radio kept the write, and the screens treat 'applied' and 'already' alike (no notice).
     expect(seen).toEqual(['applied', 'already']);
   });
 
@@ -184,15 +185,33 @@ describe('RadioServices Ask for a Hand when the phone cannot find where it is', 
 });
 
 describe('RadioServices under Zone only with no fix anywhere', () => {
-  it('on the move, never says a zone (no radio GPS, no phone fix)', async () => {
-    const { s, air } = await testServices(testClub({ locationPolicy: 'zone' }));
-    await clubChannelOf(s);
+  const zoneOnly = async () => {
+    const services = await testServices(testClub({ locationPolicy: 'zone' }));
+    await clubChannelOf(services.s);
+    return services;
+  };
+  const dwell = () =>
+    tick(CORE_CONFIG.zonePresence.dwellMs + 3 * CORE_CONFIG.zonePresence.fixEveryMs);
+
+  it('on the move, never says a zone, and where is unknown (no radio GPS, no phone fix)', async () => {
+    const { s, air } = await zoneOnly();
     s.checkIns.checkIn({ mode: CheckInMode.Moving });
-    await tick(CORE_CONFIG.zonePresence.dwellMs + 3 * CORE_CONFIG.zonePresence.fixEveryMs);
+    await dwell();
     expect(s.checkIns.share).toBe('zone');
-    expect(s.checkIns.current?.where).toEqual({});
+    expect(s.checkIns.current?.where).toBeUndefined();
     const sent = onAir(air, AppMessageType.CheckIn);
     expect(sent).toHaveLength(1);
     for (const field of ['pin', 'propertyId', 'zoneId']) expect(sent[0]).not.toHaveProperty(field);
+  });
+
+  it('from a zone to On the move, keeps the zone, so the party still sees where the hunter is', async () => {
+    const { s, air } = await zoneOnly();
+    s.checkIns.checkIn({ mode: CheckInMode.Zone, zoneId: 1 });
+    await dwell();
+    s.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await dwell();
+    expect(s.checkIns.current?.where).toEqual({ zoneId: 1 });
+    const sent = onAir(air, AppMessageType.CheckIn);
+    expect(sent.at(-1)).toMatchObject({ mode: CheckInMode.Moving, zoneId: 1 });
   });
 });

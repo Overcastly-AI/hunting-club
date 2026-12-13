@@ -114,7 +114,7 @@ it('a Bluetooth drop and reconnect keeps the services: the Ask for a Hand goes o
   // Out of range of the radio (or the radio rebooting) for five minutes.
   await act(async () => me.radio.dropLink());
   await wait(MINUTE);
-  expect(me.contexts.radio!.link).toBe('disconnected');
+  expect(me.contexts.radio!.link).toBe('reconnecting');
   const sentWhileDown = ourHelp(air).length;
   await wait(4 * MINUTE);
   // Nothing can reach the air without the radio, and nothing piles up meanwhile.

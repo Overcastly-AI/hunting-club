@@ -337,7 +337,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
         if (this.ctx.client.myNodeNum) {
           this.send(open.placement, open.until);
         } else {
-          this.open = { ...open, ...this.shared(open.placement, policy, share) };
+          this.open = { ...open, ...this.shared(open.placement, policy, share, open) };
           this.emit('change', this.open);
           this.announceWhenReady();
         }
@@ -357,13 +357,19 @@ export class CheckInController extends Emitter<CheckInEvents> {
     return { policy, share: checkInShare(policy, this.privacy.showExact) };
   }
 
-  /** The privacy fields of an open check-in sharing `share` at `placement`. */
+  /**
+   * The privacy fields of an open check-in sharing `share` at `placement`. Sharing zone only, where
+   * the phone can't tell (on the move with no fix yet), the zone our last check-in said is kept
+   * (a stand to On the move after a deer): never "Off the property" for want of a fix.
+   */
   private shared(
     placement: Placement,
     policy: LocationPolicy,
     share: LocationPolicy,
+    prev: OpenCheckIn | null,
   ): Pick<OpenCheckIn, 'policy' | 'share' | 'where'> {
-    const where = share === 'zone' ? zoneWhereOf(placement, this.zoneOf) : undefined;
+    const where =
+      share === 'zone' ? (knownZoneWhere(placement, this.zoneOf) ?? prev?.where) : undefined;
     return { policy, share, ...(where ? { where } : {}) };
   }
 
@@ -388,7 +394,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
     const messageId = randomUint32(random);
     const prev = this.open;
     const { policy, share } = this.sharingFor(prev);
-    const privacy = this.shared(placement, policy, share);
+    const privacy = this.shared(placement, policy, share, prev);
     const message: CheckIn = {
       type: AppMessageType.CheckIn,
       id: messageId,

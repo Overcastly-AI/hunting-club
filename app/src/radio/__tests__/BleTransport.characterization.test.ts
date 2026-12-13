@@ -6,6 +6,7 @@ import { BleState } from 'react-native-ble-manager';
 import { BLE_RADIO_ID as ID, bleTransport, flushBle } from '../../test-utils/bleTransport';
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
 import { resetBleStartedForTests } from '../bleManager';
+import { CONNECT_CANCELLED } from '../bleTransportOptions';
 
 jest.mock(
   'react-native-ble-manager',
@@ -144,27 +145,27 @@ describe('BleTransport disconnect()', () => {
 });
 
 describe('BleTransport disconnect() mid-attempt', () => {
-  it('during the connect: connect() resolves with no link, and notifications never start', async () => {
+  it('during the connect: connect() rejects as cancelled, and notifications never start', async () => {
     const release = fakeBle.hold('connect');
     const { transport, statuses } = bleTransport();
     const connecting = transport.connect();
     await flushBle();
     await transport.disconnect();
     release();
-    // Pinned as it is: connect() resolves although no link came up.
-    await expect(connecting).resolves.toBeUndefined();
+    // No caller takes a cancelled connect for a link.
+    await expect(connecting).rejects.toThrow(CONNECT_CANCELLED);
     expect(fakeBle.calls.some((c) => c.startsWith('startNotification'))).toBe(false);
     expect(statuses).toEqual(['connecting', 'disconnected']);
   });
 
-  it('while fromNum notifications start: connect() resolves with no link and nothing is read', async () => {
+  it('while fromNum notifications start: connect() rejects as cancelled and nothing is read', async () => {
     const release = fakeBle.hold('startNotification');
     const { transport, statuses } = bleTransport();
     const connecting = transport.connect();
     await flushBle();
     await transport.disconnect();
     release();
-    await expect(connecting).resolves.toBeUndefined();
+    await expect(connecting).rejects.toThrow(CONNECT_CANCELLED);
     await flushBle();
     expect(fakeBle.readCount).toBe(0);
     expect(statuses).toEqual(['connecting', 'disconnected']);
