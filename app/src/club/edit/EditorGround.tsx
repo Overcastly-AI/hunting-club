@@ -42,40 +42,15 @@ type Props = {
  * property lines and their names, the shape being drawn with its handles, the stands (one in hand
  * where it is carried, one put down where it went) and your dot.
  */
-export function EditorGround({
-  plan,
-  state,
-  dispatch,
-  actions,
-  camera,
-  layout,
-  layers,
-  subject,
-}: Props) {
-  const { edit, lift } = state;
+export function EditorGround(props: Props) {
+  const { plan, state, actions, camera, layers, subject } = props;
+  const { edit } = state;
   const { frame } = camera;
   const editingZone = edit?.kind === 'zone' ? edit.zoneId : undefined;
   const shownZones = plan.zones.filter((a) => a.id !== editingZone);
   const editingProperty = edit?.kind === 'property' ? (edit.propertyId ?? '') : undefined;
   const shownProperties = plan.properties.filter((p) => p.id !== editingProperty);
-  const placedNames = usePlacedNames(plan, shownZones, shownProperties, camera, layout);
-  const zoneName = (id: string) => plan.zones.find((a) => a.id === id)?.name ?? '';
-  const propertyName = (labelId: string) =>
-    plan.properties.find((p) => p.id === propertyOfLabelId(labelId))?.name ?? '';
-  const editingId = edit?.kind === 'stand' ? edit.draft.id : undefined;
-  const stands = standsShown(plan.stands, lift ?? state.placing);
-  // At rest only, and never while another stand is in hand or a save is on its way.
-  const holdOf = (s: PlanStand) =>
-    edit || actions.busy || (lift && lift.id !== s.id)
-      ? undefined
-      : {
-          lifted: lift?.id === s.id,
-          frame,
-          onLift: () => dispatch({ type: 'hold', stand: s }),
-          onCarry: (to: { lat: number; lon: number }) => dispatch({ type: 'carry', to }),
-          onLetGo: actions.letGo,
-          onMenu: () => dispatch({ type: 'openMenu', id: s.id }),
-        };
+  const placedNames = usePlacedNames(plan, shownZones, shownProperties, camera, props.layout);
   return (
     <MapGround>
       <ZonesLayer
@@ -87,6 +62,38 @@ export function EditorGround({
       {shownProperties.length ? (
         <PropertyLineLayer id="club-line" shapes={shownProperties.map((p) => p.boundary)} />
       ) : null}
+      <GroundNames {...props} placedNames={placedNames} />
+      {edit && edit.kind !== 'stand' ? (
+        <>
+          <DrawnShape state={edit.draw} />
+          <CornerHandles
+            state={edit.draw}
+            frame={frame}
+            dispatch={actions.draw}
+            label={subject!.corners}
+          />
+          <ShapeHandle state={edit.draw} frame={frame} dispatch={actions.draw} subject={subject!} />
+        </>
+      ) : null}
+      <GroundStands {...props} />
+      {/* Where Find me found you (UI review 2026-12-08: the map moved with no dot). */}
+      {camera.you ? <YouMarker position={camera.you} accuracy={camera.accuracy} /> : null}
+    </MapGround>
+  );
+}
+
+/** The zones' and properties' names: at rest each opens its zone or property. */
+function GroundNames({
+  plan,
+  state: { edit },
+  actions,
+  placedNames,
+}: Props & { placedNames: ReturnType<typeof usePlacedNames> }) {
+  const zoneName = (id: string) => plan.zones.find((a) => a.id === id)?.name ?? '';
+  const propertyName = (labelId: string) =>
+    plan.properties.find((p) => p.id === propertyOfLabelId(labelId))?.name ?? '';
+  return (
+    <>
       <ZoneNames
         labels={placedNames.zones}
         {...(edit
@@ -102,18 +109,29 @@ export function EditorGround({
               spoken: (id) => editCopy.propertyName(propertyName(id)),
             })}
       />
-      {edit && edit.kind !== 'stand' ? (
-        <>
-          <DrawnShape state={edit.draw} />
-          <CornerHandles
-            state={edit.draw}
-            frame={frame}
-            dispatch={actions.draw}
-            label={subject!.corners}
-          />
-          <ShapeHandle state={edit.draw} frame={frame} dispatch={actions.draw} subject={subject!} />
-        </>
-      ) : null}
+    </>
+  );
+}
+
+/** The stands (one in hand where it is carried, one put down where it went), and one being placed. */
+function GroundStands({ plan, state, dispatch, actions, camera: { frame } }: Props) {
+  const { edit, lift } = state;
+  const editingId = edit?.kind === 'stand' ? edit.draft.id : undefined;
+  const stands = standsShown(plan.stands, lift ?? state.placing);
+  // At rest only, and never while another stand is in hand or a save is on its way.
+  const holdOf = (s: PlanStand) =>
+    edit || actions.busy || (lift && lift.id !== s.id)
+      ? undefined
+      : {
+          lifted: lift?.id === s.id,
+          frame,
+          onLift: () => dispatch({ type: 'hold', stand: s }),
+          onCarry: (to: { lat: number; lon: number }) => dispatch({ type: 'carry', to }),
+          onLetGo: actions.letGo,
+          onMenu: () => dispatch({ type: 'openMenu', id: s.id }),
+        };
+  return (
+    <>
       {stands
         .filter((s) => s.id !== editingId)
         .map((s: PlanStand) => (
@@ -138,9 +156,7 @@ export function EditorGround({
           onMove={actions.placeStand}
         />
       ) : null}
-      {/* Where Find me found you (UI review 2026-12-08: the map moved with no dot). */}
-      {camera.you ? <YouMarker position={camera.you} accuracy={camera.accuracy} /> : null}
-    </MapGround>
+    </>
   );
 }
 

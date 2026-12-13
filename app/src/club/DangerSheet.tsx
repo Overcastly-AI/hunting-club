@@ -48,22 +48,7 @@ export type DangerOutcome =
   | { status: 'blocked'; block: DangerSheetBlock }
   | { status: 'problem'; words: string };
 
-/**
- * The confirm sheet of a step that can't be undone (Delete account, Leave club, Delete club),
- * in the words the web admin's dialog uses too: what happens, one point each, then, where it
- * asks, the word or name typed to confirm (typedToConfirm). A refusal shows what to sort out first
- * and where; no signal or another failure is said in place, and the sheet stays open to try again.
- */
-export function DangerSheet({
-  visible,
-  onClose,
-  words,
-  icon,
-  typed: confirm,
-  blocked = null,
-  run,
-  onDone,
-}: {
+interface DangerSheetProps {
   visible: boolean;
   onClose: () => void;
   words: DangerSheetWords;
@@ -74,13 +59,27 @@ export function DangerSheet({
   run: () => Promise<DangerOutcome>;
   /** Done: the sheet has closed. */
   onDone?: () => void;
-}) {
-  const styles = useStyles();
+}
+
+/**
+ * The confirm sheet of a step that can't be undone (Delete account, Leave club, Delete club),
+ * in the words the web admin's dialog uses too: what happens, one point each, then, where it
+ * asks, the word or name typed to confirm (typedToConfirm). A refusal shows what to sort out first
+ * and where; no signal or another failure is said in place, and the sheet stays open to try again.
+ */
+export function DangerSheet({ blocked = null, ...props }: DangerSheetProps) {
+  const step = useDangerStep(props);
+  const block = step.refused ?? blocked;
+  if (block) return <BlockedSheet {...props} block={block} close={step.close} />;
+  return <ConfirmSheet {...props} step={step} />;
+}
+
+/** The step's state: what is typed, whether it is under way, and a refusal or problem it left. */
+function useDangerStep({ run, onClose, onDone }: DangerSheetProps) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [refused, setBlock] = useState<DangerSheetBlock | null>(null);
-  const block = refused ?? blocked;
   const close = () => {
     if (busy) return;
     setTyped('');
@@ -99,37 +98,61 @@ export function DangerSheet({
     } else if (outcome.status === 'blocked') setBlock(outcome.block);
     else setProblem(outcome.words);
   };
-  if (block)
-    return (
-      <Sheet
-        visible={visible}
-        title={block.title}
-        {...(block.intro ? { description: block.intro } : {})}
-        onClose={close}
-        footer={
-          <View style={styles.actions}>
-            {block.billing ? (
-              <Button
-                variant="outline"
-                icon={Globe}
-                label={copy.openBilling}
-                onPress={() => openWebAdmin('billing')}
-              />
-            ) : null}
-            <Button variant="outline" label={words.cancel} onPress={close} />
-          </View>
-        }
-      >
-        <View style={styles.lines}>
-          {block.lines.map((line) => (
-            <Text key={line} style={styles.line}>
-              {block.intro ? `• ${line}` : line}
-            </Text>
-          ))}
-          {block.note ? <Text style={styles.muted}>{block.note}</Text> : null}
+  return { typed, setTyped, busy, problem, refused, close, go };
+}
+
+type DangerStep = ReturnType<typeof useDangerStep>;
+
+/** Why it can't be done yet, in place of the confirm step, with Billing where that is the fix. */
+function BlockedSheet({
+  visible,
+  words,
+  block,
+  close,
+}: DangerSheetProps & { block: DangerSheetBlock; close: () => void }) {
+  const styles = useStyles();
+  return (
+    <Sheet
+      visible={visible}
+      title={block.title}
+      {...(block.intro ? { description: block.intro } : {})}
+      onClose={close}
+      footer={
+        <View style={styles.actions}>
+          {block.billing ? (
+            <Button
+              variant="outline"
+              icon={Globe}
+              label={copy.openBilling}
+              onPress={() => openWebAdmin('billing')}
+            />
+          ) : null}
+          <Button variant="outline" label={words.cancel} onPress={close} />
         </View>
-      </Sheet>
-    );
+      }
+    >
+      <View style={styles.lines}>
+        {block.lines.map((line) => (
+          <Text key={line} style={styles.line}>
+            {block.intro ? `• ${line}` : line}
+          </Text>
+        ))}
+        {block.note ? <Text style={styles.muted}>{block.note}</Text> : null}
+      </View>
+    </Sheet>
+  );
+}
+
+/** The confirm step: what happens, then, where it asks, the word or name typed to confirm. */
+function ConfirmSheet({
+  visible,
+  words,
+  icon,
+  typed: confirm,
+  step,
+}: DangerSheetProps & { step: DangerStep }) {
+  const styles = useStyles();
+  const { typed, busy, close } = step;
   return (
     <Sheet
       visible={visible}
@@ -143,7 +166,7 @@ export function DangerSheet({
             label={busy ? words.busy : words.action}
             loading={busy}
             disabled={confirm ? !typedToConfirm(typed, confirm.expected) : false}
-            onPress={() => void go()}
+            onPress={() => void step.go()}
           />
           <Button variant="outline" label={words.cancel} disabled={busy} onPress={close} />
         </View>
@@ -155,24 +178,29 @@ export function DangerSheet({
             {`• ${effect}`}
           </Text>
         ))}
-        {confirm ? (
-          <TextField
-            label={confirm.label}
-            {...(confirm.description ? { description: confirm.description } : {})}
-            value={typed}
-            onChangeText={setTyped}
-            autoCapitalize={confirm.autoCapitalize}
-            autoCorrect={false}
-            editable={!busy}
-          />
-        ) : null}
-        {problem ? (
+        {confirm ? <TypedField confirm={confirm} step={step} /> : null}
+        {step.problem ? (
           <Alert variant="warning" live>
-            {problem}
+            {step.problem}
           </Alert>
         ) : null}
       </View>
     </Sheet>
+  );
+}
+
+/** The word or name typed to confirm. */
+function TypedField({ confirm, step }: { confirm: TypedConfirm; step: DangerStep }) {
+  return (
+    <TextField
+      label={confirm.label}
+      {...(confirm.description ? { description: confirm.description } : {})}
+      value={step.typed}
+      onChangeText={step.setTyped}
+      autoCapitalize={confirm.autoCapitalize}
+      autoCorrect={false}
+      editable={!step.busy}
+    />
   );
 }
 

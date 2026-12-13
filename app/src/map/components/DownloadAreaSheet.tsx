@@ -75,18 +75,64 @@ export function overlaysNote(
 export const DOWNLOAD_THIS_AREA = 'Download this area';
 
 /** "Download the map for this area": choose layers and detail, see the size, start. */
-export function DownloadAreaSheet({
-  visible,
-  bounds,
-  overlays = [],
-  onStart,
-  onClose,
-  intro = DEFAULT_INTRO,
-}: Props) {
+export function DownloadAreaSheet({ visible, intro = DEFAULT_INTRO, ...props }: Props) {
   const styles = useStyles();
+  const area = useDownloadArea(props);
+  const { busy, chosen } = area;
+  return (
+    <Sheet visible={visible} title={DOWNLOAD_THIS_AREA} onClose={props.onClose}>
+      <Text style={styles.body}>{intro}</Text>
+
+      <Text accessibilityRole="header" style={styles.heading}>
+        Layers
+      </Text>
+      <RadioGroup value={area.layer} onValueChange={area.setLayer}>
+        {LAYER_CHOICES.map((choice) => (
+          <RadioGroupItem key={choice.id} value={choice.id} label={choice.label} />
+        ))}
+      </RadioGroup>
+      {area.note ? <Text style={styles.caption}>{area.note}</Text> : null}
+
+      <DetailChoices area={area} />
+
+      <TextField
+        label="Name this area (optional)"
+        value={area.name}
+        onChangeText={area.setName}
+        maxLength={40}
+      />
+
+      <Button
+        variant="default"
+        size="lg"
+        icon={Download}
+        label={busy ? 'Starting download…' : 'Download'}
+        detail={chosen && !chosen.tooBig ? `About ${formatBytes(chosen.bytes)}` : undefined}
+        loading={busy}
+        disabled={!busy && !area.canStart}
+        onPress={() => void area.start()}
+      />
+      {area.refused ? (
+        <Text accessibilityRole="alert" style={styles.refused}>
+          {area.refused}
+        </Text>
+      ) : null}
+    </Sheet>
+  );
+}
+
+/** What the sheet has chosen: the layers (both, at first), the detail (the most) and a name. */
+function useDownloadChoices() {
   const [layer, setLayer] = useState<LayerChoice>('both');
   const [levelId, setLevelId] = useState(DETAIL_LEVELS[DETAIL_LEVELS.length - 1]!.id);
   const [name, setName] = useState('');
+  return { layer, setLayer, levelId, setLevelId, name, setName };
+}
+
+/** The sheet's choices, each detail level's size, and Download. */
+function useDownloadArea({ bounds, overlays = [], onStart, onClose }: Omit<Props, 'visible'>) {
+  const choices = useDownloadChoices();
+  const { layer, levelId, name } = choices;
   const [busy, setBusy] = useState(false);
   // Why the last Download was refused (no room on the phone), until the next try.
   const [refused, setRefused] = useState<string | null>(null);
@@ -96,7 +142,6 @@ export function DownloadAreaSheet({
   const estimates = bounds
     ? DETAIL_LEVELS.map((level) => ({ level, ...estimateForLayers(bounds, level, saved) }))
     : [];
-  const note = overlaysNote(saved, basemaps);
   const chosen = estimates.find((e) => e.level.id === levelId);
   const canStart = !!bounds && !!chosen && !chosen.tooBig && !busy;
 
@@ -120,26 +165,20 @@ export function DownloadAreaSheet({
       setBusy(false);
     }
   };
+  const note = overlaysNote(saved, basemaps);
+  return { ...choices, busy, refused, estimates, note, chosen, canStart, start };
+}
 
+/** Detail: each level with its size (or too big), and the limit per layer. */
+function DetailChoices({ area }: { area: ReturnType<typeof useDownloadArea> }) {
+  const styles = useStyles();
   return (
-    <Sheet visible={visible} title={DOWNLOAD_THIS_AREA} onClose={onClose}>
-      <Text style={styles.body}>{intro}</Text>
-
-      <Text accessibilityRole="header" style={styles.heading}>
-        Layers
-      </Text>
-      <RadioGroup value={layer} onValueChange={setLayer}>
-        {LAYER_CHOICES.map((choice) => (
-          <RadioGroupItem key={choice.id} value={choice.id} label={choice.label} />
-        ))}
-      </RadioGroup>
-      {note ? <Text style={styles.caption}>{note}</Text> : null}
-
+    <>
       <Text accessibilityRole="header" style={styles.heading}>
         Detail
       </Text>
-      <RadioGroup value={levelId} onValueChange={setLevelId}>
-        {estimates.map(({ level, bytes, tooBig }) => (
+      <RadioGroup value={area.levelId} onValueChange={area.setLevelId}>
+        {area.estimates.map(({ level, bytes, tooBig }) => (
           <RadioGroupItem
             key={level.id}
             value={level.id}
@@ -153,30 +192,7 @@ export function DownloadAreaSheet({
         Limit: {DOWNLOAD_LIMITS.maxTiles.toLocaleString()} map tiles or{' '}
         {formatBytes(DOWNLOAD_LIMITS.maxBytes)} per layer.
       </Text>
-
-      <TextField
-        label="Name this area (optional)"
-        value={name}
-        onChangeText={setName}
-        maxLength={40}
-      />
-
-      <Button
-        variant="default"
-        size="lg"
-        icon={Download}
-        label={busy ? 'Starting download…' : 'Download'}
-        detail={chosen && !chosen.tooBig ? `About ${formatBytes(chosen.bytes)}` : undefined}
-        loading={busy}
-        disabled={!busy && !canStart}
-        onPress={() => void start()}
-      />
-      {refused ? (
-        <Text accessibilityRole="alert" style={styles.refused}>
-          {refused}
-        </Text>
-      ) : null}
-    </Sheet>
+    </>
   );
 }
 

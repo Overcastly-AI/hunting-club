@@ -1,31 +1,29 @@
-import { Camera, Map, type CameraRef } from '@maplibre/maplibre-react-native';
-import { useRef } from 'react';
+import { Camera, Map } from '@maplibre/maplibre-react-native';
 import { Text, View } from 'react-native';
 
 import { DetentSheet } from '../../map/components/DetentSheet';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../../map/components/MapLayers';
 import { MapStyleThemeProvider, MapSurfaces } from '../../map/mapStyleTheme';
 import { initialViewOf } from '../../map/resetCamera';
-import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { makeUiStyles, spacing, uiText, uiThemes } from '../../theme';
 import { Button } from '../../ui';
-import { useClub } from '../ClubProvider';
-import { adminToolsOpen } from '../entitlement';
 import { editCopy } from './copy';
 import { EditorChrome, EditorLayersSheet, EditorPill } from './EditorChrome';
 import { editorMode, type EditorOpening } from './editorState';
 import { EditorGround } from './EditorGround';
 import { editorPanel, subjectOf } from './panels/editorPanel';
 import { PanelStatus, PanelTools } from './ShapeTools';
-import { useEditorActions } from './useEditorActions';
-import { useEditorCamera } from './useEditorCamera';
-import { useEditorLayers } from './useEditorLayers';
-import { useEditorLayout } from './useEditorLayout';
-import { useClubPlan, usePlanFollows } from './useEditorPlan';
-import { useEditorState } from './useEditorState';
-import { useFindLand } from './useFindLand';
+import { type ClubMapEditorModel, useClubMapEditor } from './useClubMapEditor';
 
 export type { EditorOpening } from './editorState';
+
+interface ClubMapEditorProps {
+  clubId: string;
+  onClose: () => void;
+  now?: () => number;
+  /** What the editor opens on once the plan loads; at rest unless set. */
+  opening?: EditorOpening | undefined;
+}
 
 /**
  * The club map editor (club admins only; docs/DESIGN.md "Map chrome" 7: editing is its own
@@ -47,67 +45,12 @@ export type { EditorOpening } from './editorState';
  * stand put down) saves on the phone at once and sends when there is signal (edits.ts), so it all
  * works offline, the same on iOS and Android.
  */
-export function ClubMapEditor({
-  clubId,
-  onClose,
-  now = Date.now,
-  opening,
-}: {
-  clubId: string;
-  onClose: () => void;
-  now?: () => number;
-  /** What the editor opens on once the plan loads; at rest unless set. */
-  opening?: EditorOpening | undefined;
-}) {
+export function ClubMapEditor({ clubId, onClose, now = Date.now, opening }: ClubMapEditorProps) {
   const styles = useStyles();
-  const reduceMotion = useReduceMotion();
-  const club = useClub().clubs.find((c) => c.id === clubId);
-  const canEdit = !!club && adminToolsOpen(club, now());
-  const [state, dispatch] = useEditorState();
-  const { plan, setPlan, reloadPlan } = useClubPlan(clubId);
-  const layers = useEditorLayers(clubId);
-  const layout = useEditorLayout(state.detent);
-  const { basemapPacks, ownPacks } = layers;
-  const cameraRef = useRef<CameraRef>(null);
-  const camera = useEditorCamera({
-    cameraRef,
-    plan,
-    editing: state.edit !== null,
-    layout,
-    packs: basemapPacks.length ? basemapPacks : ownPacks,
-  });
-  const findLand = useFindLand(state, dispatch, plan, camera, cameraRef);
-  const actions = useEditorActions({
-    clubId,
-    clubName: club?.name,
-    plan,
-    reloadPlan,
-    state,
-    dispatch,
-    camera,
-  });
-  // Once the plan is here, opens on what `opening` names, through the menu's own steps.
-  usePlanFollows({
-    clubId,
-    canEdit,
-    opening,
-    setPlan,
-    reloadPlan,
-    dispatch,
-    onLoaded: (on, loaded) => {
-      if (on.kind === 'property') {
-        const named = loaded.properties.find((p) => p.name === on.name);
-        actions.editProperty(named ?? loaded.properties[0], loaded);
-      } else if (on.kind === 'stand') actions.addStand();
-      else if (on.kind === 'search') dispatch({ type: 'overMap', overMap: 'search' });
-      else {
-        const zone = loaded.zones.find((a) => a.name === on.name);
-        if (zone) actions.editZone(zone);
-      }
-    },
-  });
+  const editor = useClubMapEditor({ clubId, now, opening });
+  const { state, dispatch, plan, layers, layout } = editor;
 
-  if (!canEdit) {
+  if (!editor.canEdit) {
     return (
       <View style={[styles.root, styles.refused, { paddingTop: layout.insets.top + spacing.lg }]}>
         <Text style={styles.body}>{editCopy.adminsOnly}</Text>
@@ -116,18 +59,15 @@ export function ClubMapEditor({
     );
   }
 
-  const mode = editorMode(state, plan?.stands ?? []);
   const { title, panel, body } = editorPanel({
     clubId,
-    clubName: club?.name,
+    clubName: editor.clubName,
     plan,
     state,
     dispatch,
-    actions,
-    atCross: camera.atCross,
+    actions: editor.actions,
+    atCross: editor.camera.atCross,
   });
-  const { insets, mapTop, sheetMap } = layout;
-  const shared = { state, dispatch, layout };
   return (
     <View
       // Its own fill (where a sliding sheet shows it) in the surfaces' theme, as they are.
@@ -137,72 +77,128 @@ export function ClubMapEditor({
     >
       {/* Everything on and over the map draws in its style (its words, marks and cross). */}
       <MapStyleThemeProvider value={layers.drawnIn}>
-        {plan ? (
-          <Map
-            testID="map"
-            style={styles.map}
-            mapStyle={layers.mapStyle}
-            {...MAP_CHROME_OFF}
-            {...FLAT_NORTH_UP}
-            onRegionWillChange={camera.onRegionWillChange}
-            onRegionDidChange={camera.onRegionDidChange}
-            onPress={actions.onMapPress}
-          >
-            <Camera
-              ref={cameraRef}
-              initialViewState={initialViewOf(camera.opensOn, camera.fitPadding())}
-            />
-            <EditorGround
-              {...shared}
-              plan={plan}
-              actions={actions}
-              camera={camera}
-              layers={layers}
-              subject={subjectOf(state.edit)}
-            />
-          </Map>
-        ) : null}
+        <EditorMap editor={editor} />
 
         {/* Everything floating over the map in its style's surfaces' theme, as on the Map tab. */}
-        <MapSurfaces>
-          <EditorChrome
-            {...shared}
-            camera={camera}
-            placing={state.edit !== null || mode === 'move'}
-            findLand={findLand}
-            legend={layers.legend}
-          />
-          <EditorPill {...shared} title={title} mode={mode} actions={actions} onClose={onClose} />
-          <DetentSheet
-            testID="edit-sheet"
-            surface="editor"
-            mapTop={mapTop}
-            mapHeight={sheetMap.height}
-            mapLeft={insets.left}
-            mapWidth={sheetMap.width}
-            title={title}
-            detent={state.detent}
-            onDetent={(detent) => dispatch({ type: 'detent', detent })}
-            {...layout.measured}
-            reduceMotion={reduceMotion}
-            status={<PanelStatus text={panel.status} />}
-            statusSpoken={panel.status}
-            actions={<PanelTools>{panel.actions}</PanelTools>}
-          >
-            {body}
-          </DetentSheet>
-          <EditorLayersSheet
-            layers={layers}
-            savedMaps={camera.savedMaps}
-            visible={state.overMap === 'layers'}
-            onClose={() => dispatch({ type: 'overMap', overMap: null })}
-          />
-        </MapSurfaces>
+        <EditorSurfaces editor={editor} title={title} panel={panel} onClose={onClose}>
+          {body}
+        </EditorSurfaces>
       </MapStyleThemeProvider>
     </View>
   );
 }
 
+type Panel = ReturnType<typeof editorPanel>['panel'];
+
+/** Everything floating over the map in its style's surfaces' theme, as on the Map tab. */
+function EditorSurfaces({
+  editor,
+  title,
+  panel,
+  onClose,
+  children,
+}: {
+  editor: ClubMapEditorModel;
+  title: string;
+  panel: Panel;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const { state, dispatch, layout, camera, layers, actions } = editor;
+  const shared = { state, dispatch, layout };
+  const mode = editorMode(state, editor.plan?.stands ?? []);
+  return (
+    <MapSurfaces>
+      <EditorChrome
+        {...shared}
+        camera={camera}
+        placing={state.edit !== null || mode === 'move'}
+        findLand={editor.findLand}
+        legend={layers.legend}
+      />
+      <EditorPill {...shared} title={title} mode={mode} actions={actions} onClose={onClose} />
+      <EditorSheet editor={editor} title={title} panel={panel}>
+        {children}
+      </EditorSheet>
+      <EditorLayersSheet
+        layers={layers}
+        savedMaps={camera.savedMaps}
+        visible={state.overMap === 'layers'}
+        onClose={() => dispatch({ type: 'overMap', overMap: null })}
+      />
+    </MapSurfaces>
+  );
+}
+
+/** The map edge to edge, once the plan is here, with the club's ground drawn on it. */
+function EditorMap({ editor }: { editor: ClubMapEditorModel }) {
+  const styles = useStyles();
+  const { plan, layers, camera, actions, state, dispatch, layout, cameraRef } = editor;
+  if (!plan) return null;
+  return (
+    <Map
+      testID="map"
+      style={styles.map}
+      mapStyle={layers.mapStyle}
+      {...MAP_CHROME_OFF}
+      {...FLAT_NORTH_UP}
+      onRegionWillChange={camera.onRegionWillChange}
+      onRegionDidChange={camera.onRegionDidChange}
+      onPress={actions.onMapPress}
+    >
+      <Camera
+        ref={cameraRef}
+        initialViewState={initialViewOf(camera.opensOn, camera.fitPadding())}
+      />
+      <EditorGround
+        state={state}
+        dispatch={dispatch}
+        layout={layout}
+        plan={plan}
+        actions={actions}
+        camera={camera}
+        layers={layers}
+        subject={subjectOf(state.edit)}
+      />
+    </Map>
+  );
+}
+
+/** The map's own sheet: the draw bar at its peek, the fields above it. */
+function EditorSheet({
+  editor,
+  title,
+  panel,
+  children,
+}: {
+  editor: ClubMapEditorModel;
+  title: string;
+  panel: Panel;
+  children: React.ReactNode;
+}) {
+  const { state, dispatch, layout } = editor;
+  const { insets, mapTop, sheetMap } = layout;
+  return (
+    <DetentSheet
+      testID="edit-sheet"
+      surface="editor"
+      mapTop={mapTop}
+      mapHeight={sheetMap.height}
+      mapLeft={insets.left}
+      mapWidth={sheetMap.width}
+      title={title}
+      detent={state.detent}
+      onDetent={(detent) => dispatch({ type: 'detent', detent })}
+      {...layout.measured}
+      reduceMotion={editor.reduceMotion}
+      status={<PanelStatus text={panel.status} />}
+      statusSpoken={panel.status}
+      actions={<PanelTools>{panel.actions}</PanelTools>}
+    >
+      {children}
+    </DetentSheet>
+  );
+}
 const useStyles = makeUiStyles((ui) => ({
   root: { flex: 1, overflow: 'hidden' },
   refused: { padding: spacing.lg, gap: spacing.md },
