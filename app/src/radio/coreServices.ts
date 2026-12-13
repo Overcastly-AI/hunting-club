@@ -25,6 +25,7 @@ import {
 } from '@huntclub/core';
 import type { LatLon, MeshClient, Unsubscribe } from '@huntclub/mesh';
 
+import { recordCaught } from '../crash/recordCaught';
 import type { PositionFixes } from './positionFixes';
 import { PRIMARY_CHANNEL } from './radioLink';
 import type { RadioServicesOptions } from './radioServicesOptions';
@@ -113,6 +114,8 @@ function partyServices({ ctx, options, hooks }: Setup, { checkIns }: CheckInServ
   const party = new PartyService(ctx, {
     store: partyStore ?? new MemoryPartyStore(),
     sharingLocation: () => checkIns.sharingLocation,
+    // A saved party the phone could not read or rewrite: kept in the error log (scrubbed).
+    reportError: (error) => recordCaught(error),
     ...(partyConfig ? { config: partyConfig } : {}),
     // Inside a club, a party is a secondary channel next to the club's (no cap).
     ...(clubInfo?.channelSet ? { clubChannelSet: clubInfo.channelSet } : {}),

@@ -18,7 +18,7 @@ import {
 } from '@huntclub/mesh';
 import type { FakeAir } from '@huntclub/mesh/testing';
 import { CheckInBoard, CheckInController, type CheckInOptions } from '../checkIn';
-import type { StoredParty } from '../partyStore';
+import { MemoryPartyStore, type StoredParty } from '../partyStore';
 import { DeliveryTracker, ReceiptService, type ReceiptPolicy } from '../receipts';
 
 /** A fixed test location (central Minnesota). */
@@ -148,4 +148,36 @@ export function savedParty(
     members: [],
     ...overrides,
   };
+}
+
+/**
+ * A party store whose first `step` (load or save) fails as a phone's can (bad JSON, a SQLite error,
+ * a Keystore that will not decrypt), with words a report must never repeat: they quote the saved
+ * join link, which holds the channel key. Later calls work.
+ */
+export class FailingPartyStore extends MemoryPartyStore {
+  readonly error: Error;
+  private failing = true;
+
+  constructor(
+    private readonly step: 'load' | 'save',
+    saved: StoredParty | null = null,
+  ) {
+    super(saved);
+    this.error = new SyntaxError(`Unexpected token in JSON: ${saved?.joinLink ?? 'huntclub://'}`);
+  }
+
+  override load(): Promise<StoredParty | null> {
+    return this.failsAt('load') ? Promise.reject(this.error) : super.load();
+  }
+
+  override save(party: StoredParty): Promise<void> {
+    return this.failsAt('save') ? Promise.reject(this.error) : super.save(party);
+  }
+
+  private failsAt(step: 'load' | 'save'): boolean {
+    if (!this.failing || step !== this.step) return false;
+    this.failing = false;
+    return true;
+  }
 }

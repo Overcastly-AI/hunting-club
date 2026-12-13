@@ -26,9 +26,13 @@ export function ChatHistorySync() {
   useEffect(() => {
     if (!party) return;
     let live = true;
-    void party.restored.then((current) => {
-      if (live) chatStore.forget(PARTY_CHAT, current ? partyChatSince(current) : undefined);
-    });
+    void party.restored.then(
+      (current) => {
+        if (live) chatStore.forget(PARTY_CHAT, current ? partyChatSince(current) : undefined);
+      },
+      // The saved party could not be read: which party the chat was is not known, so it stays.
+      () => undefined,
+    );
     const offLeft = party.on('left', () => chatStore.forget(PARTY_CHAT));
     return () => {
       live = false;
