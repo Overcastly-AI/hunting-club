@@ -66,7 +66,12 @@ export const skipLinkClass = cn(
 export type ButtonProps = ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & { asChild?: boolean };
 
-export function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+/**
+ * A native button is `type="button"` unless it says `type="submit"`: HTML's default is submit, so a
+ * Back or Resend inside a form would also send the form (the sign-in's "Use another email" did).
+ * With `asChild` the child keeps its own type (an `<a>` has none).
+ */
+export function Button({ className, variant, size, asChild = false, type, ...props }: ButtonProps) {
   const Comp = asChild ? Slot.Root : 'button';
   return (
     <Comp
@@ -74,6 +79,7 @@ export function Button({ className, variant, size, asChild = false, ...props }: 
       data-variant={variant ?? 'default'}
       data-size={size ?? 'default'}
       className={cn(buttonVariants({ variant, size }), className)}
+      type={asChild ? type : (type ?? 'button')}
       {...props}
     />
   );

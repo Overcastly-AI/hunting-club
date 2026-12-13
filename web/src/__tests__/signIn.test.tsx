@@ -46,18 +46,6 @@ describe('sign in, step by step', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(signInCopy.errors.unknown);
   });
 
-  it('goes back to the email step for another email, keeping the one typed', async () => {
-    renderSignedOut();
-    await requestCode();
-    await heading(signInCopy.checkEmail);
-    fireEvent.click(screen.getByRole('button', { name: signInCopy.useOtherEmail }));
-    await heading(signInCopy.title);
-    expect(screen.getByLabelText<HTMLInputElement>(signInCopy.email).value).toBe(
-      'dale@example.com',
-    );
-    expect(screen.getByRole('button', { name: signInCopy.sendCode })).toBeTruthy();
-  });
-
   it('keeps the one field from the email step to the code step, so it keeps focus', async () => {
     renderSignedOut();
     const email = await screen.findByLabelText(signInCopy.email);
@@ -65,5 +53,24 @@ describe('sign in, step by step', () => {
     const code = await requestCode();
     expect(code).toBe(email);
     expect(document.activeElement).toBe(code);
+  });
+});
+
+describe('sign in, Use another email', () => {
+  it('goes back to the email step for another email, keeping the one typed', async () => {
+    const auth = renderSignedOut();
+    const asked = vi.spyOn(auth, 'requestCode');
+    await requestCode();
+    await heading(signInCopy.checkEmail);
+    fireEvent.click(screen.getByRole('button', { name: signInCopy.useOtherEmail }));
+    await heading(signInCopy.title);
+    const email = screen.getByLabelText<HTMLInputElement>(signInCopy.email);
+    expect(email.value).toBe('dale@example.com');
+    expect(screen.getByRole('button', { name: signInCopy.sendCode })).toBeTruthy();
+    // Going back only goes back: it submits nothing, so no code check and no new code.
+    expect(email.getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByText(signInCopy.codeIncomplete('signIn'))).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 });

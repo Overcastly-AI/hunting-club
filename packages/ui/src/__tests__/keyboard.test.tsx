@@ -24,6 +24,20 @@ describe('Button', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('submits its form only when it says type="submit"', () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Button>Back</Button>
+        <Button type="submit">Save</Button>
+      </form>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it('names an icon-only button and shows its tooltip on keyboard focus', async () => {
     renderKitSection('buttons');
     const button = screen.getByRole('button', { name: 'Add stand' });
