@@ -12,7 +12,9 @@ import { FlatList, View } from 'react-native';
 
 import { Alert, Button, Empty } from '../ui';
 import { useChatStyles } from './chatStyles';
-import { Composer, MessageBubble, QuickReplies, ShapeBubble, SystemCard } from './components';
+import { MessageBubble, ShapeBubble } from './components';
+import { Composer, QuickReplies } from './Composer';
+import { SystemCard } from './SystemCard';
 import type { ChatItem, TrackedItem } from './model';
 import { shapeCopy } from './shapes';
 import { scrollToMessage, type useChatSend } from './useChatThread';

@@ -6,7 +6,7 @@ import { MapPin, Pentagon } from 'lucide-react-native';
 import { CHAT_DALE as DALE } from '../../test-utils/chatFixtures';
 import { iconsOf } from '../../test-utils/icons';
 import { NOW } from '../../test-utils/mapFixtures';
-import { SystemCard } from '../components';
+import { SystemCard } from '../SystemCard';
 import { chatItemId, groupConversation, type ChatItem } from '../model';
 
 const harvest = (over: Partial<Extract<ChatItem, { kind: 'system' }>> = {}) =>
