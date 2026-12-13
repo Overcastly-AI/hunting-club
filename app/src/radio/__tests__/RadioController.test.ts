@@ -113,8 +113,9 @@ describe('RadioController with the mesh FakeRadio', () => {
     await controller.pair(FOUND_RADIO);
     await until(controller, (x) => x.link === 'ready');
 
+    // A link that was up is always retried by the transport: reconnecting, event or not.
     radio.dropLink();
-    expect(controller.getSnapshot().link).toBe('disconnected');
+    expect(controller.getSnapshot().link).toBe('reconnecting');
 
     radio.restoreLink();
     await until(controller, (x) => x.link === 'ready');

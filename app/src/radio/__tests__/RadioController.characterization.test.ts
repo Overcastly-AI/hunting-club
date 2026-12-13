@@ -140,14 +140,14 @@ describe('RadioController channels and sessions', () => {
 });
 
 describe('RadioController sessions that fail', () => {
-  it('on launch, a remembered radio that fails its first connect: init settles, still connecting', async () => {
+  it('on launch, a remembered radio that fails its first connect: init settles, reconnecting', async () => {
     const radio = new FakeRadio(RADIO_A);
     jest.spyOn(radio, 'connect').mockRejectedValueOnce(new Error('out of range'));
     const { controller, background } = controllerPhone(radio, memoryStore(REMEMBERED_RADIO));
     await expect(controller.init()).resolves.toBeUndefined();
     // The transport keeps trying (retryFirstConnect): the session stays, and so does the service.
-    // A transport that says nothing more (no reconnecting event) shows as disconnected.
-    expect(controller.getSnapshot().link).toBe('disconnected');
+    // It shows as reconnecting even from a transport that sends no reconnecting event.
+    expect(controller.getSnapshot().link).toBe('reconnecting');
     expect(controller.client).not.toBeNull();
     expect(background.running).toBe(true);
     await controller.dispose();
@@ -260,8 +260,8 @@ describe('RadioController back on screen, link not made', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(createTransport).toHaveBeenCalledTimes(1);
     expect(controller.getSnapshot().link).toBe('permissionDenied');
-    // Pinned as it is: the background link was started for the try, and is left running.
-    expect(background.running).toBe(true);
+    // The background link started for the try stops with it: no service with no link to keep.
+    expect(background.running).toBe(false);
     await controller.dispose();
   });
 
