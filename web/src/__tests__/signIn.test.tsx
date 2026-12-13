@@ -46,6 +46,17 @@ describe('sign in, step by step', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(signInCopy.errors.unknown);
   });
 
+  it('keeps the one field from the email step to the code step, so it keeps focus', async () => {
+    renderSignedOut();
+    const email = await screen.findByLabelText(signInCopy.email);
+    email.focus();
+    const code = await requestCode();
+    expect(code).toBe(email);
+    expect(document.activeElement).toBe(code);
+  });
+});
+
+describe('sign in, Use another email', () => {
   it('goes back to the email step for another email, keeping the one typed', async () => {
     const auth = renderSignedOut();
     const asked = vi.spyOn(auth, 'requestCode');
@@ -61,14 +72,5 @@ describe('sign in, step by step', () => {
     expect(screen.queryByText(signInCopy.codeIncomplete('signIn'))).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(asked).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the one field from the email step to the code step, so it keeps focus', async () => {
-    renderSignedOut();
-    const email = await screen.findByLabelText(signInCopy.email);
-    email.focus();
-    const code = await requestCode();
-    expect(code).toBe(email);
-    expect(document.activeElement).toBe(code);
   });
 });
