@@ -18,6 +18,7 @@ import { CircleMinus, Crosshair, Eraser, Move, Pentagon, Plus, Undo2 } from 'luc
 import type { ReactNode } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { lonLat } from '../../map/geo';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 import { Button } from '../../ui';
 import { editCopy } from './copy';
@@ -31,8 +32,6 @@ import { editCopy } from './copy';
 
 /** The editor's pill's bottom, from the map's top. */
 export const PILL_BOTTOM = mapChrome.inset + mapChrome.pill.height;
-
-const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
 
 /**
  * The one top pill while drawing: what is being drawn, then its buttons (Cancel, and Done or

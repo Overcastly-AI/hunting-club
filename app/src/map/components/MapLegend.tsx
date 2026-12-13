@@ -18,7 +18,7 @@ import {
   useTextScale,
   useUiTheme,
 } from '../../theme';
-import { hitSlop } from '../../ui/hit';
+import { hitSlop, TAP_TARGET_BOX } from '../../ui/hit';
 import { ControlIcon } from '../../ui/icon';
 import { useStylePicture } from '../mapStyleTheme';
 import { HaloText } from './HaloText';
@@ -221,12 +221,7 @@ const useStyles = makeUiStyles((ui) => ({
 const useOpenStyles = makeUiStyles((ui) => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { flex: 1 },
-  dismiss: {
-    width: sizes.minTapTarget,
-    height: sizes.minTapTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  dismiss: TAP_TARGET_BOX,
   dismissFace: {
     width: LEGEND.dismiss,
     height: LEGEND.dismiss,
