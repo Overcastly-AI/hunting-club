@@ -52,9 +52,8 @@ export function EditorChrome({
   legend,
 }: Props & { findLand: FindLand; legend: EditorLayers['legend'] }) {
   const styles = useStyles();
-  const { insets, chromeTop, sheet } = layout;
+  const { insets, chromeTop } = layout;
   const stackAt = [styles.stack, { top: chromeTop, right: insets.right + mapChrome.inset }];
-  const searchMode = state.overMap === 'search' ? 'search' : 'findLand';
   const peekFooter = layout.peekLayout.footer;
   return (
     <>
@@ -72,20 +71,7 @@ export function EditorChrome({
         </View>
       )}
       {findLand.searching ? (
-        <PlaceSearchPlate
-          mode={searchMode}
-          near={placeSearchNear(camera.you, camera.view?.center, searchMode)}
-          onPick={findLand.goToPlace}
-          onUseLocation={() => void findLand.goToYou()}
-          locating={findLand.locating}
-          locationNote={findLand.locationNote}
-          onClose={findLand.closeSearch}
-          style={{
-            top: chromeTop,
-            left: insets.left + sheet.pillShift + mapChrome.inset,
-            right: insets.right + 2 * mapChrome.inset + GROUP_WIDTH,
-          }}
-        />
+        <EditorSearch findLand={findLand} camera={camera} layout={layout} overMap={state.overMap} />
       ) : null}
       {/* The legend chips sit above the sheet's peek (or beside a side sheet), as on the Map tab. */}
       {legend.legends.length && !placing ? (
@@ -107,6 +93,47 @@ export function EditorChrome({
   );
 }
 
+type EditorPillProps = Omit<Props, 'camera' | 'placing'> & {
+  title: string;
+  mode: EditorMode;
+  actions: EditorActions;
+  onClose: () => void;
+};
+
+/**
+ * Search for a place under the pill (left of the icon group): Search, or Find your land when the
+ * club map has nowhere to open.
+ */
+function EditorSearch({
+  findLand,
+  camera,
+  layout: { insets, chromeTop, sheet },
+  overMap,
+}: {
+  findLand: FindLand;
+  camera: EditorCamera;
+  layout: EditorLayout;
+  overMap: EditorState['overMap'];
+}) {
+  const searchMode = overMap === 'search' ? 'search' : 'findLand';
+  return (
+    <PlaceSearchPlate
+      mode={searchMode}
+      near={placeSearchNear(camera.you, camera.view?.center, searchMode)}
+      onPick={findLand.goToPlace}
+      onUseLocation={() => void findLand.goToYou()}
+      locating={findLand.locating}
+      locationNote={findLand.locationNote}
+      onClose={findLand.closeSearch}
+      style={{
+        top: chromeTop,
+        left: insets.left + sheet.pillShift + mapChrome.inset,
+        right: insets.right + 2 * mapChrome.inset + GROUP_WIDTH,
+      }}
+    />
+  );
+}
+
 /**
  * The pill: what is being changed, with Cancel and Done while editing (Cancel while a stand is
  * moved by Move, Close on its menu and at rest). Beside a side sheet that reaches it, as the Map
@@ -120,12 +147,7 @@ export function EditorPill({
   actions,
   onClose,
   mode,
-}: Omit<Props, 'camera' | 'placing'> & {
-  title: string;
-  mode: EditorMode;
-  actions: EditorActions;
-  onClose: () => void;
-}) {
+}: EditorPillProps) {
   const { insets, mapTop, sheet } = layout;
   const { busy } = actions;
   return (
