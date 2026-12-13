@@ -3,7 +3,7 @@
  * mesh (FakeAir), for the radio lifecycle tests: club reloads, link drops, relaunches, club
  * switches. Each phone exposes what its screens get from the provider.
  */
-import type { PartyService, ReceiptPolicy, SafetyStore } from '@huntclub/core';
+import type { PartyService, PartyStore, ReceiptPolicy, SafetyStore } from '@huntclub/core';
 import { T0, fixedSun } from '@huntclub/core/testing';
 import { FakeAir, FakeRadio } from '@huntclub/mesh/testing';
 import { act } from '@testing-library/react-native';
@@ -93,6 +93,8 @@ export type PhoneOptions = {
   club?: RadioClub | null;
   /** Where the safety state is kept (the app: SQLite); shared to relaunch the same phone. */
   safetyStore?: SafetyStore;
+  /** Where the party is kept (the app: SQLite and secure storage). Default: in memory. */
+  partyStore?: PartyStore;
   /** The phone's radio, to relaunch the app with the radio it already has. */
   radio?: FakeRadio;
 };
@@ -106,8 +108,9 @@ export async function phone(
     ui = <></>,
     receipts = { jitterMs: 0 },
     club = clubLoad(),
-    safetyStore,
     radio: existing,
+    // Where the safety state and the party are kept, when the test gives them.
+    ...stores
   }: PhoneOptions = {},
 ) {
   const radio = existing ?? new FakeRadio(fixture);
@@ -136,7 +139,7 @@ export async function phone(
       seed,
       mapStore,
       ...(club ? { club } : {}),
-      services: { receipts, sun: fixedSun(), ...(safetyStore ? { safetyStore } : {}) },
+      services: { receipts, sun: fixedSun(), ...stores },
     },
   );
   /** The club layer reloads (a sync), or the account changes: the provider gets the club again. */

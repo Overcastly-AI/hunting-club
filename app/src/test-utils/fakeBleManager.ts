@@ -28,7 +28,14 @@ type Listener<T> = (event: T) => void;
 
 /** Calls a test can fail once (failNext) beyond connect, read and write, which have their own. */
 export type FailableCall =
-  'checkState' | 'disconnect' | 'stopNotification' | 'refreshCache' | 'requestMTU' | 'scan';
+  | 'checkState'
+  | 'disconnect'
+  | 'stopNotification'
+  | 'refreshCache'
+  | 'requestMTU'
+  | 'retrieveServices'
+  | 'startNotification'
+  | 'scan';
 /** Calls a test can hold pending until it releases them (hold). */
 export type HoldableCall = 'checkState' | 'connect' | 'startNotification';
 
@@ -177,12 +184,14 @@ export class FakeBleManager {
   }
   async retrieveServices(peripheralId: string, services: string[] = []) {
     this.log(`retrieveServices ${services.join(',')}`);
+    this.failIfAsked('retrieveServices');
     return { id: peripheralId, rssi: 0, advertising: {} };
   }
   async startNotification(_p: string, _s: string, characteristic: string) {
     this.log(`startNotification ${characteristic}`);
     const held = this.held.get('startNotification');
     if (held) await held;
+    this.failIfAsked('startNotification');
   }
   async stopNotification(_p: string, _s: string, characteristic: string) {
     this.log(`stopNotification ${characteristic}`);

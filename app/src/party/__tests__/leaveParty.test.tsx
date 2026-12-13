@@ -4,18 +4,20 @@
  * chat go, in memory and on the phone, and our check-in to it ends while the party still hears it.
  */
 import { HOUR_MS, type OpenCheckIn, type SafetySnapshot } from '@huntclub/core';
-import { T0 } from '@huntclub/core/testing';
-import { CheckInMode } from '@huntclub/mesh';
-import { FakeAir } from '@huntclub/mesh/testing';
+import { FailingPartyStore, T0, savedParty } from '@huntclub/core/testing';
+import { CheckInMode, generatePartyChannelSet } from '@huntclub/mesh';
+import { FakeAir, seededRandom } from '@huntclub/mesh/testing';
 import { act, screen } from '@testing-library/react-native';
 
 import { ChatHistorySync } from '../../chat/ChatHistorySync';
 import { chatStore } from '../../chat/chatStore';
 import { conversationItems, directConversation, groupConversation } from '../../chat/model';
+import { readErrorLog } from '../../crash/errorLog';
 import { sqliteChatHistory } from '../../db/chatHistory';
 import { sqliteSafetyStore } from '../../db/safetyStore';
 import { HELP_ENDED_LEFT_PARTY } from '../../safety/wording';
 import { incomingText } from '../../test-utils/chatFixtures';
+import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
 import { PIN, phone, wait } from '../../test-utils/radioPhones';
@@ -23,8 +25,13 @@ import { PartySection } from '../PartySection';
 
 let mockDb: Awaited<ReturnType<typeof createMigratedTestDatabase>>;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock(
+  '../../storage/documents',
+  () => jest.requireActual('../../test-utils/memoryDocuments').memoryDocumentsModule,
+);
 
 beforeEach(async () => {
+  memoryDocuments.reset();
   mockDb = await createMigratedTestDatabase();
   jest.useFakeTimers({ now: T0 });
 });
@@ -136,9 +143,12 @@ it('an Ask for a Hand made while not checked in ends on leaving, and the Club ta
   expect(screen.queryByText(HELP_ENDED_LEFT_PARTY)).toBeNull();
 });
 
-it('what a party left before this app run kept on the phone goes at the start (no party now)', async () => {
-  // Left while the app was killed, or with a build that kept it: Dale's pin and Ask for a Hand
-  // (one noted as the old party's, one kept before parties were noted), and the party's chat.
+/**
+ * Kept on the phone from a party left while the app was killed, or with a build that kept it:
+ * our check-in, Dale's pin and Ask for a Hand (one noted as the old party's, one kept before
+ * parties were noted), the party's chat and a direct message.
+ */
+async function keptFromAnOldParty() {
   const safetyStore = sqliteSafetyStore(mockDb);
   const before = T0 - HOUR_MS;
   const ours: OpenCheckIn = {
@@ -169,7 +179,11 @@ it('what a party left before this app run kept on the phone goes at the start (n
   const dm = incomingText(directConversation(RADIO_B.nodeNum), 4, before, RADIO_B.nodeNum);
   await history.add(incomingText(PARTY, 3, before, RADIO_B.nodeNum));
   await history.add(dm);
+  return { safetyStore, dm };
+}
 
+it('what a party left before this app run kept on the phone goes at the start (no party now)', async () => {
+  const { safetyStore, dm } = await keptFromAnOldParty();
   const me = await phone(new FakeAir(), RADIO_A, 1, {
     club: null,
     safetyStore,
@@ -187,4 +201,29 @@ it('what a party left before this app run kept on the phone goes at the start (n
   expect(conversationItems(chatStore.getSnapshot(), PARTY)).toEqual([]);
   expect(chatStore.getSnapshot()).toContainEqual(dm);
   expect(savedConversations()).toEqual([dm.conversation]);
+});
+
+it('the saved party cannot be read: everything kept comes back, keeps being saved, and is logged safely', async () => {
+  const { safetyStore, dm } = await keptFromAnOldParty();
+  const saved = savedParty(generatePartyChannelSet({ random: seededRandom(5) }));
+  const me = await phone(new FakeAir(), RADIO_A, 1, {
+    club: null,
+    safetyStore,
+    partyStore: new FailingPartyStore('load', saved),
+    ui: <ChatHistorySync />,
+  });
+  await wait(1_000);
+  // Not known which party this phone was in: nothing heard, and no chat, is dropped on a guess.
+  expect(me.contexts.checkIn!.checkIns.current).toMatchObject({ messageId: 3 });
+  expect(me.contexts.board!.board.all).toHaveLength(1);
+  expect(me.contexts.safety!.helpInbox.all).toHaveLength(1);
+  expect(conversationItems(chatStore.getSnapshot(), PARTY)).toHaveLength(1);
+  expect(chatStore.getSnapshot()).toContainEqual(dm);
+  // Kept from here on: the check-out is saved.
+  await act(async () => void me.contexts.checkIn!.checkIns.checkOut());
+  await wait(1_000);
+  expect(await safetyStore.load()).toMatchObject({ checkIn: null });
+  // In the on-phone error log, by kind only: never the saved link (it holds the channel key).
+  expect(readErrorLog()).toEqual([expect.objectContaining({ name: 'PartyRestoreError' })]);
+  expect(JSON.stringify(readErrorLog())).not.toContain(saved.joinLink);
 });

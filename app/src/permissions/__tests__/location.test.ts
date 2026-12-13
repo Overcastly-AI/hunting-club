@@ -117,6 +117,19 @@ describe('ensureLocationPermission', () => {
   });
 });
 
+describe('ensureLocationPermission when the cached fix cannot be read', () => {
+  it('the read rejects: still waits for the first fix from location updates', async () => {
+    fakeLocationManager.getCurrentPosition.mockRejectedValueOnce(new Error('location unavailable'));
+    const found = ensureLocationPermission();
+    await act(async () => {});
+    expect(locationListenerCount()).toBe(1);
+
+    fixArrives(HERE);
+    await expect(found).resolves.toEqual(HERE);
+    expect(locationListenerCount()).toBe(0);
+  });
+});
+
 describe('askLocationPermission', () => {
   it('is allowed once the system allows it, with or without a fix', async () => {
     fakeLocationManager.addListener.mockClear();

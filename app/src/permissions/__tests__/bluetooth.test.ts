@@ -30,6 +30,8 @@ jest.mock(
 const iosAuthorization = jest.mocked(bluetoothAuthorization);
 
 const P = PermissionsAndroid.PERMISSIONS;
+/** Lets pending promise chains run (the explanation, Bluetooth starting). */
+const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 const names = (api: number) => androidBluetoothPermissions(api).map((r) => r.permission);
 
 beforeEach(() => {
@@ -172,6 +174,49 @@ describe('ensureBluetoothPermission (iOS)', () => {
     fakeBle.state = 'off';
     await expect(ensureBluetoothPermission()).resolves.toBe('bluetoothOff');
     expect(alerts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ensureBluetoothPermission (iOS, the prompt still up)', () => {
+  // Starting Bluetooth shows the iOS prompt; until it is answered iOS has not decided
+  // (CBManager.authorization notDetermined, Bluetooth's state Unknown). That is no answer.
+  const continueThenNotNow = () =>
+    answerAlerts((title) =>
+      title === BLUETOOTH_PERMISSION_COPY.askTitle
+        ? PERMISSION_BUTTONS.continue
+        : PERMISSION_BUTTONS.notNow,
+    );
+
+  it.each([
+    ['refuses', 'denied', 'unauthorized', 'denied'],
+    ['allows', 'granted', 'on', 'granted'],
+  ] as const)('reads the authorization once the hunter %s', async (_n, decided, state, outcome) => {
+    const alerts = continueThenNotNow();
+    iosAuthorization.mockReturnValue('notDetermined');
+    fakeBle.state = 'unknown';
+    const asked = ensureBluetoothPermission();
+    await flushPromises();
+    expect(fakeBle.calls).toContain('start');
+
+    iosAuthorization.mockReturnValue(decided);
+    fakeBle.setBluetoothState(state);
+    await expect(asked).resolves.toBe(outcome);
+    expect(alerts).toHaveBeenCalledTimes(outcome === 'denied' ? 2 : 1);
+  });
+
+  it('without the module: Unknown is no answer; Unauthorized after it is a refusal', async () => {
+    continueThenNotNow();
+    fakeBle.state = 'unknown';
+    const asked = ensureBluetoothPermission();
+    await flushPromises();
+    fakeBle.setBluetoothState('unauthorized');
+    await expect(asked).resolves.toBe('denied');
+  });
+
+  it('a Bluetooth state that cannot be read is taken as answered, then read again', async () => {
+    continueThenNotNow();
+    fakeBle.failNext.checkState = 'checkState failed';
+    await expect(ensureBluetoothPermission()).resolves.toBe('granted');
   });
 });
 

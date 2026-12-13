@@ -2,7 +2,7 @@ import { MESHTASTIC_BLE, type Transport } from '@huntclub/mesh';
 import BleManager, { BleState } from 'react-native-ble-manager';
 
 import { classifyDisconnect, classifyError, type BleFailure } from './bleErrors';
-import { ensureBleStarted, sameUuid } from './bleManager';
+import { ensureBleStarted, meshtasticHandshake, sameUuid } from './bleManager';
 import {
   BLUETOOTH_DOWN,
   BLUETOOTH_OFF,
@@ -149,6 +149,8 @@ export class BleTransport extends BleLinkEvents implements Transport {
       if (abandoned()) throw new Error(BLUETOOTH_OFF);
       if (!this.wanted) throw new Error(CONNECT_CANCELLED);
     };
+    /** The radio took the connect: a failure after it must let the link go again. */
+    let linked = false;
     this.attempting = true;
     this.setStatus('connecting');
     try {
@@ -164,22 +166,18 @@ export class BleTransport extends BleLinkEvents implements Transport {
       }
       // iOS: no timeout, so iOS completes it when the radio comes back in range.
       await BleManager.connect(this.peripheralId);
+      linked = true;
       stillCurrent();
-      if (this.settings.platform === 'android') {
-        this.negotiatedMtu = await BleManager.requestMTU(
-          this.peripheralId,
-          MESHTASTIC_BLE.preferredMtu,
-        ).catch(() => undefined);
-      }
-      await BleManager.retrieveServices(this.peripheralId, [MESHTASTIC_BLE.serviceUuid]);
-      await BleManager.startNotification(
-        this.peripheralId,
-        MESHTASTIC_BLE.serviceUuid,
-        MESHTASTIC_BLE.fromNumUuid,
-      );
+      this.negotiatedMtu = await meshtasticHandshake(this.peripheralId, this.settings.platform);
       stillCurrent();
       this.linkReady();
     } catch (error) {
+      // A radio takes one phone at a time: a link left up after a failed handshake (services or
+      // notifications refused) would hold its slot, on iOS and Android alike. Not when abandoned:
+      // a newer attempt may already be linking the same radio.
+      if (linked && !abandoned()) {
+        await BleManager.disconnect(this.peripheralId).catch(() => undefined);
+      }
       // Abandoned (Bluetooth off) or cancelled (disconnect()): the failure is not this attempt's.
       if (!abandoned() && this.wanted) this.attemptFailed(error);
       throw error;

@@ -118,10 +118,44 @@ async function iosGranted(): Promise<boolean> {
   return state === BleState.On || state === BleState.Off;
 }
 
-/** Starting Bluetooth shows the iOS prompt the first time; Unauthorized means refused. */
+/**
+ * Starting Bluetooth shows the iOS prompt the first time. While it is up iOS has not decided
+ * (CBManager.authorization notDetermined, Bluetooth's state Unknown), which is no answer: the
+ * answer is read as iosGranted reads it, once iOS has one.
+ */
 async function iosRequest(): Promise<boolean> {
   await ensureBleStarted();
-  return (await BleManager.checkState()) !== BleState.Unauthorized;
+  await iosAnswered();
+  return iosGranted();
+}
+
+/**
+ * Whether iOS has yet to decide about Bluetooth for the app (its prompt is up): the authorization
+ * says not determined, or cannot be read, and Bluetooth's state is still Unknown.
+ */
+async function iosUndecided(): Promise<boolean> {
+  const authorization = bluetoothAuthorization();
+  if (authorization && authorization !== 'notDetermined') return false;
+  return (await BleManager.checkState()) === BleState.Unknown;
+}
+
+/**
+ * Settles once iOS has answered its Bluetooth prompt (at once if it already had): the answer
+ * comes as a Bluetooth state update. A state that cannot be read counts as answered.
+ */
+function iosAnswered(): Promise<void> {
+  return new Promise((resolve) => {
+    const answered = () => {
+      update.remove();
+      resolve();
+    };
+    const check = () =>
+      iosUndecided().then((undecided) => {
+        if (!undecided) answered();
+      }, answered);
+    const update = BleManager.onDidUpdateState(() => void check());
+    void check();
+  });
 }
 
 /**

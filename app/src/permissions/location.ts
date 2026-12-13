@@ -181,9 +181,13 @@ export function waitForFix(
     // Listening starts the phone's location updates (iOS and Android only report a
     // last fix once something has started them).
     LocationManager.addListener(onUpdate);
-    void LocationManager.getCurrentPosition().then((position) => {
-      if (accept(position)) finish(position);
-    });
+    // A cached fix that cannot be read is none: the updates (or the timeout) still answer.
+    void LocationManager.getCurrentPosition().then(
+      (position) => {
+        if (accept(position)) finish(position);
+      },
+      () => undefined,
+    );
   });
 }
 

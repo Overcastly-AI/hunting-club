@@ -222,6 +222,37 @@ describe('Check In: Right here needs a precise fix', () => {
   });
 });
 
+describe('Check In: Right here when the phone refuses to answer', () => {
+  it.each([
+    [
+      'iOS, the full accuracy prompt rejects',
+      () => {
+        asPhone('ios');
+        jest.mocked(locationAccuracy).mockResolvedValue('reduced');
+        jest.mocked(requestFullAccuracy).mockRejectedValue(new Error('CLLocationManager failed'));
+      },
+    ],
+    [
+      'Android, the precise location request rejects',
+      () => {
+        asPhone('android');
+        const P = PermissionsAndroid.PERMISSIONS;
+        jest
+          .spyOn(PermissionsAndroid, 'check')
+          .mockImplementation(async (permission) => permission === P.ACCESS_COARSE_LOCATION);
+        jest.spyOn(PermissionsAndroid, 'request').mockRejectedValue(new Error('activity gone'));
+      },
+    ],
+  ])('%s: the spinner stops and the slide waits for a fix', async (_name, phoneFails) => {
+    phoneFails();
+    await show(checkInRadio('party'));
+    await pick(/^Right here/);
+    expect(screen.queryByText('Getting your location…')).toBeNull();
+    expect(screen.getByText('Waiting for your location')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Slide to check in' })).toBeDisabled();
+  });
+});
+
 describe('useCheckInActions (Check In, the map sheet and Still out?)', () => {
   it('with no radio, sends nothing and says nothing', async () => {
     const { result } = await renderHook(() => useCheckInActions(null));

@@ -108,6 +108,22 @@ export interface PartyServiceEvents {
   left: PartyLeft;
 }
 
+/**
+ * The phone could not read the saved party (`load`: bad JSON, a SQLite error, a Keystore that will
+ * not decrypt) or write back its new slot (`save`), at restore(). Its words never repeat the
+ * store's, which could quote the join link (the channel key): only the step and the kind of error.
+ */
+export class PartyRestoreError extends Error {
+  constructor(
+    readonly step: 'load' | 'save',
+    cause: unknown,
+  ) {
+    const kind = cause instanceof Error ? cause.name : typeof cause;
+    super(`The saved party could not be ${step === 'load' ? 'read' : 'saved'} (${kind})`);
+    this.name = 'PartyRestoreError';
+  }
+}
+
 /** Which party we left, and whether it was a join refused as full (we were never in it). */
 export interface PartyLeft {
   id: string;
@@ -133,6 +149,8 @@ export interface PartyServiceOptions {
   clubChannelsMissing?: boolean;
   /** Checked in now (CheckInController.sharingLocation): every radio write shares positions then. */
   sharingLocation?: () => boolean;
+  /** Told when restore() could not read or rewrite the saved party (the app's error log). */
+  reportError?: (error: PartyRestoreError) => void;
 }
 
 /** Radio channel of a party inside a club (index 0 is the club's). */
@@ -155,12 +173,19 @@ export class PartyService extends Emitter<PartyServiceEvents> {
   private readonly offHeard: Unsubscribe;
   private busy = false;
   private readonly sharingLocation: () => boolean;
+  private readonly reportError: (error: PartyRestoreError) => void;
   private settleRestored!: (party: PartyView | null) => void;
+  private failRestored!: (error: PartyRestoreError) => void;
   /**
    * The saved party, once restore() has put it back (null: none): what was kept for another party
-   * can then be told apart and forgotten (heardIn.ts, the app's party chat).
+   * can then be told apart and forgotten (heardIn.ts, the app's party chat). Rejects with a
+   * PartyRestoreError when it could not be read: which party this phone was in is then not known,
+   * so nothing is forgotten on a guess (the safety keeper and party chat keep what they have).
    */
-  readonly restored = new Promise<PartyView | null>((settle) => (this.settleRestored = settle));
+  readonly restored = new Promise<PartyView | null>((settle, fail) => {
+    this.settleRestored = settle;
+    this.failRestored = fail;
+  });
 
   constructor(ctx: CoreContext, opts: PartyServiceOptions) {
     super();
@@ -170,6 +195,9 @@ export class PartyService extends Emitter<PartyServiceEvents> {
     this.clubChannelSet = opts.clubChannelSet;
     this.clubChannelsMissing = !opts.clubChannelSet && (opts.clubChannelsMissing ?? false);
     this.sharingLocation = opts.sharingLocation ?? (() => false);
+    this.reportError = opts.reportError ?? (() => undefined);
+    // Handled for whoever never waits on it; those who do still see the rejection.
+    this.restored.catch(() => undefined);
     this.maxMembers = this.clubChannelSet ? null : (opts.maxMembers ?? FREE_PARTY_MAX_MEMBERS);
     this.partyChannel = this.clubChannelSet ? CLUB_PARTY_CHANNEL : 0;
     this.offHeard = this.ctx.client.on('heard', (e) => this.onHeard(e));
@@ -187,16 +215,40 @@ export class PartyService extends Emitter<PartyServiceEvents> {
    * so it never listens on, or sends to, the old club's slot.
    */
   async restore(): Promise<PartyView | null> {
-    const party = await this.store.load();
+    let party: StoredParty | null;
+    try {
+      party = await this.store.load();
+    } catch (error) {
+      // No party, as with none saved, and `restored` settles, so the safety keeper still puts our
+      // check-in and Ask for a Hand back and keeps saving; the hunter can start or join one.
+      this.party = null;
+      this.refused = [];
+      this.emit('change', null);
+      this.failRestored(this.reported(new PartyRestoreError('load', error)));
+      return null;
+    }
     if (party && party.channelIndex !== this.partyChannel) {
       party.channelIndex = this.partyChannel;
-      await this.store.save(party);
+      // Used at its new slot even when not written: the next save writes it (or the next start).
+      await this.store
+        .save(party)
+        .catch((error: unknown) => this.reported(new PartyRestoreError('save', error)));
     }
     this.party = party;
     this.refused = [];
     this.emit('change', this.current);
     this.settleRestored(this.current);
     return this.current;
+  }
+
+  /** Hands a restore failure to the app; a faulty reporter never stops the restore. */
+  private reported(error: PartyRestoreError): PartyRestoreError {
+    try {
+      this.reportError(error);
+    } catch {
+      // The report is a convenience: the restore goes on without it.
+    }
+    return error;
   }
 
   /**

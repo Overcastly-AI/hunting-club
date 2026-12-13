@@ -1,3 +1,4 @@
+import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import BleManager from 'react-native-ble-manager';
 
 /**
@@ -33,6 +34,26 @@ export function ensureBleStarted(): Promise<void> {
  */
 export function bleRunning(): boolean {
   return running;
+}
+
+/**
+ * Sets up the Meshtastic link on a radio just connected: on Android the larger MTU first (none if
+ * refused), then the service and fromNum notifications. Resolves with the MTU Android granted.
+ */
+export async function meshtasticHandshake(
+  peripheralId: string,
+  platform: 'ios' | 'android',
+): Promise<number | undefined> {
+  const mtu =
+    platform === 'android'
+      ? await BleManager.requestMTU(peripheralId, MESHTASTIC_BLE.preferredMtu).catch(
+          () => undefined,
+        )
+      : undefined;
+  await BleManager.retrieveServices(peripheralId, [MESHTASTIC_BLE.serviceUuid]);
+  const { serviceUuid, fromNumUuid } = MESHTASTIC_BLE;
+  await BleManager.startNotification(peripheralId, serviceUuid, fromNumUuid);
+  return mtu;
 }
 
 /** For tests only. */

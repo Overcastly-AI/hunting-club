@@ -1,10 +1,8 @@
 import {
-  MeshClient,
   Emitter,
-  type LinkStatus,
+  type MeshClient,
   type Owner,
   type SignalInput,
-  type Transport,
   type TracerouteResult,
   type Unsubscribe,
 } from '@huntclub/mesh';
@@ -17,21 +15,11 @@ import {
   linkStateFor,
   radioInfoOf,
   waitsOnBluetoothPermission,
-  type LinkEvents,
   type RadioControllerDeps,
   type RadioSnapshot,
 } from './radioLink';
+import { newRadioSession, type RadioSession as Session } from './radioSession';
 import type { FoundRadio } from './scan';
-
-type Session = {
-  client: MeshClient;
-  transport: Transport & LinkEvents;
-  transportStatus: LinkStatus;
-  retrying: boolean;
-  /** The transport retries a lost link by itself: once it was up, or with retryFirstConnect. */
-  autoReconnect: boolean;
-  subscriptions: Unsubscribe[];
-};
 
 /**
  * Owns the radio link: one transport + MeshClient at a time, the remembered
@@ -104,11 +92,11 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
    * owner). Returns false when the radio isn't ready to take it.
    */
   setOwner = (owner: Owner): boolean => {
-    const client = this.session?.client;
-    if (!client || client.state !== 'ready' || !this.snapshot.radio) return false;
-    // Written in its own settings change (one reboot), after any other in flight.
-    void client.setOwner(owner);
-    this.set({ radio: { ...this.snapshot.radio, ...owner } });
+    const session = this.session;
+    if (!session || session.client.state !== 'ready' || !this.snapshot.radio) return false;
+    // Written in its own settings change (one reboot), after any other in flight; retried until
+    // the radio takes it.
+    session.owner.write(owner);
     return true;
   };
 
@@ -154,6 +142,7 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     if (!session) return;
     this.session = null;
     this.emit('client', null);
+    session.owner.stop();
     for (const off of session.subscriptions) off();
     await session.client.close().catch(() => undefined);
     this.set({ link: 'disconnected' });
@@ -207,7 +196,10 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     // The app wants a link now, while it is on screen (launch, pairing, a reconnect): Android
     // refuses to start the background service once the app has left the screen.
     this.deps.background.start();
-    const session = this.newSession(target, opts.retryFirstConnect);
+    // The radio took the hunter's name: shown from its own record, as the radio now has it.
+    const session = newRadioSession(this.deps, target, opts.retryFirstConnect, (written) =>
+      this.refreshRadio(written),
+    );
     const { client } = session;
     this.session = session;
     this.emit('client', client);
@@ -218,6 +210,8 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     this.set({ link: 'connecting' });
     try {
       await client.connect();
+      // Paired only once remembered: a radio that could not be saved is a failed pairing.
+      if (opts.remember) await session.remembering;
     } catch (error) {
       // The transport keeps retrying a remembered radio (retryFirstConnect), event or not.
       if (opts.retryFirstConnect) this.retrying(session);
@@ -226,23 +220,11 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     }
   }
 
-  /** A transport and client for `target`; one that can't be made stops the background service. */
-  private newSession(target: PairedRadio, retryFirstConnect: boolean): Session {
-    let transport: Session['transport'];
-    try {
-      transport = this.deps.createTransport(target, { retryFirstConnect });
-    } catch (error) {
-      this.deps.background.stop();
-      throw error;
-    }
-    return {
-      client: new MeshClient({ ...this.deps.clientOptions, transport }),
-      transport,
-      transportStatus: 'disconnected',
-      retrying: false,
-      autoReconnect: retryFirstConnect,
-      subscriptions: [],
-    };
+  /** Saves the radio as remembered; shown as remembered only once it is saved. */
+  private async remember(session: Session, target: PairedRadio): Promise<void> {
+    const remembered = { ...target, pairedAt: this.now() };
+    await this.deps.store.save(remembered);
+    if (this.session === session) this.set({ pairedRadio: remembered });
   }
 
   /** The session's transport is retrying on its own (BleTransport's contract): "reconnecting". */
@@ -264,9 +246,9 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
           // Already running from start(); tries again if that start was refused.
           this.deps.background.start();
           if (remember) {
-            const remembered = { ...target, pairedAt: this.now() };
-            void this.deps.store.save(remembered);
-            this.set({ pairedRadio: remembered });
+            session.remembering = this.remember(session, target);
+            // pair() waits for the first; a later one that fails leaves it remembered as it was.
+            session.remembering.catch(() => undefined);
           }
         }
         this.refreshLink(session);

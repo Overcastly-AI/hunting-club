@@ -14,6 +14,7 @@ import {
 } from '../heardIn';
 import { answerOf } from '../helpAnswers';
 import { OverdueMonitor } from '../overdue';
+import { PartyService } from '../partyService';
 import { ReceiptService } from '../receipts';
 import {
   MemorySafetyStore,
@@ -22,7 +23,16 @@ import {
   type SafetySnapshot,
   type SafetyStore,
 } from '../safetyStore';
-import { HOME, T0, fixedSun, onAir, packetsOnAir, party, type Phone } from '../testing/party';
+import {
+  FailingPartyStore,
+  HOME,
+  T0,
+  fixedSun,
+  onAir,
+  packetsOnAir,
+  party,
+  type Phone,
+} from '../testing/party';
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
@@ -41,7 +51,10 @@ function safety(
   p: Phone,
   store: SafetyStore,
   group = 'party',
-  { partyOf, stale }: { partyOf?: PartyOfPacket; stale?: HeardFilter } = {},
+  {
+    partyOf,
+    stale,
+  }: { partyOf?: PartyOfPacket; stale?: HeardFilter | Promise<HeardFilter | undefined> } = {},
 ) {
   p.receipts.stop();
   const receipts = new ReceiptService(p.ctx, { jitterMs: 0 }).start();
@@ -796,6 +809,27 @@ describe('a party left before this app run (killed while leaving, or by a build 
     expect(after.board.all).toHaveLength(1);
     expect(after.helpInbox.all).toHaveLength(1);
     after.dispose();
+  });
+
+  it('the saved party cannot be read: everything comes back, and every change is kept', async () => {
+    const { alice, store, open } = await heardInPartyA();
+    // As the app wires them (coreServices): the keeper waits on the saved party.
+    const partyService = new PartyService(alice.ctx, { store: new FailingPartyStore('load') });
+    const stale = partyService.restored.then((p) => heardOutsideParty(p, { wholeBoard: true }));
+    const after = safety(alice, store, 'party', { stale });
+    await partyService.restore();
+    await after.keeper.restored;
+    // Which party this phone is in is not known: nothing heard is dropped on a guess.
+    expect(after.checkIns.current).toEqual(open);
+    expect(after.board.all).toHaveLength(1);
+    expect(after.helpInbox.all).toHaveLength(1);
+    // Kept from here on: a check-out, then a new Ask for a Hand.
+    after.checkIns.checkOut();
+    const asked = after.help.ask();
+    await after.keeper.flushed();
+    expect(await store.load()).toMatchObject({ checkIn: null, help: { id: asked.id } });
+    after.dispose();
+    partyService.dispose();
   });
 
   it('in another party, or none: what was heard in it never comes back and goes from the store, once', async () => {

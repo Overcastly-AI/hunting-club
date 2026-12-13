@@ -7,8 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { makeUiStyles, spacing as space, uiText } from '../theme';
 import { Button, Empty } from '../ui';
 import { crashCopy } from './copy';
-import { errorCodeOf, recordError } from './errorLog';
-import { reportCaughtError } from './sentry';
+import { errorCodeOf } from './errorLog';
+import { recordCaught } from './recordCaught';
 import { shareErrorLog } from './shareErrorLog';
 
 type Scope = Exclude<keyof typeof crashCopy.fallback, 'retry' | 'code'>;
@@ -56,12 +56,6 @@ export function ErrorFallback({
       </Empty>
     </SafeAreaView>
   );
-}
-
-/** Records a caught React error: the on-phone log, and Sentry when it is on. */
-function recordCaught(error: unknown, componentStack?: string | null): void {
-  recordError(error, { fatal: false, componentStack });
-  reportCaughtError(error, componentStack);
 }
 
 /**

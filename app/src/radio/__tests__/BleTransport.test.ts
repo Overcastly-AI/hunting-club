@@ -374,3 +374,51 @@ describe('BleTransport pairing problems', () => {
     expect(repairs).toEqual(['auth']);
   });
 });
+
+describe('BleTransport handshake failing after the connect', () => {
+  // A Meshtastic radio takes one phone at a time: a link left up after a failed handshake keeps
+  // the slot, so neither a retry nor another phone could link.
+  it.each([
+    ['ios', 'retrieveServices'],
+    ['android', 'retrieveServices'],
+    ['ios', 'startNotification'],
+    ['android', 'startNotification'],
+  ] as const)('%s, %s fails: the radio is disconnected again', async (platform, step) => {
+    const { transport, statuses } = setup({ platform });
+    fakeBle.failNext[step] = `${step} failed`;
+
+    await expect(transport.connect()).rejects.toBe(`${step} failed`);
+
+    expect(fakeBle.calls.at(-1)).toBe(`disconnect ${ID}`);
+    expect(fakeBle.connected.has(ID)).toBe(false);
+    expect(statuses).toEqual(['connecting', 'disconnected']);
+  });
+
+  it('a radio that also refuses the disconnect: the handshake failure is what connect() says', async () => {
+    const { transport } = setup();
+    fakeBle.failNext.retrieveServices = 'retrieveServices failed';
+    fakeBle.failNext.disconnect = 'disconnect failed';
+    await expect(transport.connect()).rejects.toBe('retrieveServices failed');
+    expect(transport.linkStatus).toBe('disconnected');
+  });
+
+  it('a remembered radio is disconnected, then retried, and links on the retry', async () => {
+    const { transport, reconnects } = setup({ retryFirstConnect: true, initialBackoffMs: 1000 });
+    fakeBle.failNext.startNotification = 'startNotification failed';
+
+    await expect(transport.connect()).rejects.toBe('startNotification failed');
+    expect(fakeBle.connected.has(ID)).toBe(false);
+    expect(reconnects).toEqual([1000]);
+
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(transport.linkStatus).toBe('connected');
+    expect(fakeBle.connected.has(ID)).toBe(true);
+  });
+
+  it('a connect that never got through is not disconnected again', async () => {
+    const { transport } = setup();
+    fakeBle.connectErrors = ['Connection error'];
+    await expect(transport.connect()).rejects.toBe('Connection error');
+    expect(fakeBle.calls).not.toContain(`disconnect ${ID}`);
+  });
+});
