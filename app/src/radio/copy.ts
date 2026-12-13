@@ -46,11 +46,6 @@ export const radioCopy = {
     askForHand: 'Ask for a Hand pings your party over your radio, with no cell service.',
     chat: 'Messages travel over your radio, with no cell service.',
   },
-  signal: {
-    strong: 'Strong signal',
-    good: 'Good signal',
-    weak: 'Weak signal',
-  },
   /**
    * How well your radio hears another person's radio over the mesh (meshSignal.ts reads
    * @huntclub/mesh readSignal). Honest about relays: a relayed packet's signal is the nearest

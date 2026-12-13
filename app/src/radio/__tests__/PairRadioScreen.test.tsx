@@ -16,6 +16,7 @@ import { RADIO_A } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../../test-utils/resetBluetooth';
 import { radioCopy } from '../copy';
+import { signalLevelLabel } from '../meshSignal';
 import { PairRadioScreen } from '../ui/PairRadioScreen';
 
 jest.mock(
@@ -73,11 +74,11 @@ describe('PairRadioScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.findRadios }));
 
     const near = await screen.findByRole('button', {
-      name: `${radioCopy.pair.connect} Near radio, ${radioCopy.signal.strong}`,
+      name: `${radioCopy.pair.connect} Near radio, ${signalLevelLabel('strong')}`,
     });
     expect(
       screen.getByRole('button', {
-        name: `${radioCopy.pair.connect} Far radio, ${radioCopy.signal.weak}`,
+        name: `${radioCopy.pair.connect} Far radio, ${signalLevelLabel('weak')}`,
       }),
     ).toBeTruthy();
 

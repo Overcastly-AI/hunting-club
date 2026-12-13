@@ -70,6 +70,7 @@ import { onboardingCopy } from '../onboarding/copy';
 import { nameCopy } from '../profile/copy';
 import { PermissionsStep } from '../onboarding/PermissionsStep';
 import { radioCopy } from '../radio/copy';
+import { signalLevelLabel } from '../radio/meshSignal';
 import { PairRadioScreen } from '../radio/ui/PairRadioScreen';
 import { a11yProblems, setLargeText, setPhoneTextAt100 } from '../test-utils/a11yAudit';
 import { CHAT_DALE, DALE_ROUTE_ITEM, fakeChatRadio } from '../test-utils/chatFixtures';
@@ -546,7 +547,7 @@ const CASES: Record<string, Case> = {
       await screen.findByText('Near radio');
     },
     buttons: [
-      `${radioCopy.pair.connect} Near radio, ${radioCopy.signal.strong}`,
+      `${radioCopy.pair.connect} Near radio, ${signalLevelLabel('strong')}`,
       radioCopy.pair.setUpLater,
       radioCopy.repair.openSettings,
     ],

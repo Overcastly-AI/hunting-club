@@ -23,7 +23,7 @@ import {
 } from '../../ui';
 import { radioCopy } from '../copy';
 import type { FoundRadio } from '../scan';
-import { signalLabel } from '../signal';
+import { scanSignalLabel } from '../meshSignal';
 import { RadioStatus } from './RadioStatus';
 
 const ANDROID_BLUETOOTH_SETTINGS = 'android.settings.BLUETOOTH_SETTINGS';
@@ -207,13 +207,13 @@ export function FoundRadioList({
             key={radio.id}
             leading={<ListRowIcon icon={Radio} />}
             title={radio.name}
-            detail={signalLabel(radio.rssi)}
+            detail={scanSignalLabel(radio.rssi)}
             trailing={
               <Text style={styles.action}>
                 {busy ? radioCopy.pair.connecting : radioCopy.pair.connect}
               </Text>
             }
-            accessibilityLabel={`${radioCopy.pair.connect} ${radio.name}, ${signalLabel(radio.rssi)}`}
+            accessibilityLabel={`${radioCopy.pair.connect} ${radio.name}, ${scanSignalLabel(radio.rssi)}`}
             disabled={connectingId !== null}
             busy={busy}
             onPress={() => onConnect(radio)}

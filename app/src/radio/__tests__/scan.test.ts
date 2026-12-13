@@ -2,7 +2,7 @@ import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
 import { resetBleStartedForTests } from '../bleManager';
 import { scanForRadios, toFoundRadio, type FoundRadio } from '../scan';
-import { signalLabel, signalLevel } from '../signal';
+import { scanSignalLabel } from '../meshSignal';
 
 jest.mock(
   'react-native-ble-manager',
@@ -57,10 +57,9 @@ describe('scanForRadios', () => {
 });
 
 describe('signal labels', () => {
-  it('uses words, not numbers', () => {
-    expect(signalLevel(-55)).toBe('strong');
-    expect(signalLevel(-80)).toBe('good');
-    expect(signalLevel(-95)).toBe('weak');
-    expect(signalLabel(-55)).toBe('Strong signal');
+  it('uses words, not numbers, on the one Strong / OK / Weak scale', () => {
+    expect(scanSignalLabel(-55)).toBe('Strong signal');
+    expect(scanSignalLabel(-80)).toBe('OK signal');
+    expect(scanSignalLabel(-95)).toBe('Weak signal');
   });
 });

@@ -1,5 +1,6 @@
 import { joinMeta } from '@huntclub/design';
 import {
+  bleSignalLevel,
   routeSignal,
   type MeshSignal,
   type SignalLevel,
@@ -13,6 +14,12 @@ import { radioCopy } from './copy';
 const copy = radioCopy.meshSignal;
 
 const levelWord = (level: SignalLevel) => copy.level[level];
+
+/** A signal level said in full: "Strong signal", "OK signal", "Weak signal". */
+export const signalLevelLabel = (level: SignalLevel) => copy.spoken.level(levelWord(level));
+
+/** How well the phone hears a radio in the pairing scan list, from its Bluetooth RSSI (dBm). */
+export const scanSignalLabel = (rssi: number) => signalLevelLabel(bleSignalLevel(rssi));
 
 /**
  * A person's signal in words, short for a row ("Strong, direct", "Via 2 relays, nearest OK",

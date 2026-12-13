@@ -13,7 +13,8 @@ import type { RouteReport } from './codec/traceroute';
 import { describeFreshness, SECOND_MS } from '@huntclub/shared';
 
 /**
- * The one set of thresholds for Strong / OK / Weak. A reading is Strong at or above `strong`,
+ * The one set of thresholds for Strong / OK / Weak (and `SignalLevel`, the one scale every signal
+ * reading uses: the mesh's and the Bluetooth scan's). A reading is Strong at or above `strong`,
  * OK at or above `ok`, Weak below. With both SNR and RSSI, the weaker of the two wins.
  *
  * SNR: LongFast (SF11) still decodes down to about −17.5 dB, so −7 dB leaves ~10 dB of margin
@@ -25,6 +26,11 @@ import { describeFreshness, SECOND_MS } from '@huntclub/shared';
 export const SIGNAL_THRESHOLDS = {
   snrDb: { strong: -7, ok: -15 },
   rssiDbm: { strong: -115, ok: -126 },
+  /**
+   * The phone hearing a radio over Bluetooth (its advertisement's RSSI in the pairing scan list):
+   * a different link from LoRa, a few metres not kilometres, so its own cut-offs.
+   */
+  bleRssiDbm: { strong: -70, ok: -85 },
 } as const;
 
 export type SignalLevel = 'strong' | 'ok' | 'weak';
@@ -39,6 +45,11 @@ export function signalLevel(snrDb: number, rssiDbm?: number): SignalLevel {
   const bySnr = rank(snrDb, SIGNAL_THRESHOLDS.snrDb);
   if (rssiDbm === undefined) return LEVELS[bySnr]!;
   return LEVELS[Math.min(bySnr, rank(rssiDbm, SIGNAL_THRESHOLDS.rssiDbm))]!;
+}
+
+/** Strong, OK or Weak from a Bluetooth scan's RSSI (dBm): how well the phone hears a radio. */
+export function bleSignalLevel(rssiDbm: number): SignalLevel {
+  return LEVELS[rank(rssiDbm, SIGNAL_THRESHOLDS.bleRssiDbm)]!;
 }
 
 /** How a packet reached us: straight from the person's radio, or through relays. */

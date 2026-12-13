@@ -6,7 +6,14 @@ import {
   encodeTracerouteRequest,
 } from '../codec/traceroute';
 import { Mesh } from '../protobufs';
-import { SIGNAL_THRESHOLDS, readSignal, routeSignal, signalLevel, signalRoute } from '../signal';
+import {
+  SIGNAL_THRESHOLDS,
+  bleSignalLevel,
+  readSignal,
+  routeSignal,
+  signalLevel,
+  signalRoute,
+} from '../signal';
 import { BROADCAST_ADDR } from '../codec/radio';
 import { FRESHNESS_THRESHOLDS_MS, MINUTE_MS, SECOND_MS } from '@huntclub/shared';
 
@@ -113,6 +120,17 @@ describe('signalLevel', () => {
     expect(signalLevel(8, rssiDbm.strong - 1)).toBe('ok');
     expect(signalLevel(8, rssiDbm.ok - 1)).toBe('weak');
     expect(signalLevel(snrDb.ok, -60)).toBe('ok');
+  });
+});
+
+describe('bleSignalLevel', () => {
+  it('is Strong, OK or Weak by a Bluetooth scan RSSI, on the same scale', () => {
+    const { bleRssiDbm } = SIGNAL_THRESHOLDS;
+    expect(bleSignalLevel(-55)).toBe('strong');
+    expect(bleSignalLevel(bleRssiDbm.strong)).toBe('strong');
+    expect(bleSignalLevel(bleRssiDbm.strong - 1)).toBe('ok');
+    expect(bleSignalLevel(bleRssiDbm.ok)).toBe('ok');
+    expect(bleSignalLevel(bleRssiDbm.ok - 1)).toBe('weak');
   });
 });
 
