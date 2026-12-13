@@ -66,6 +66,34 @@ export const STACK_LIST = 'm-0 list-none p-0';
 /** Props a page puts on one row: hover and pointer handlers, `data-*` states. */
 export type DataTableRowProps = HTMLAttributes<HTMLElement> & { [data: `data-${string}`]: unknown };
 
+/** A stacked row's second line: its muted parts, joined by `separator`, then its badges. */
+function StackRowLine(props: {
+  line: readonly ReactNode[];
+  badges: readonly ReactNode[];
+  separator?: ReactNode;
+}) {
+  const { line, badges, separator } = props;
+  return (
+    <div className="col-span-2 flex min-w-0 items-center gap-2">
+      {line.length ? (
+        <p className="m-0 min-w-0 truncate text-small text-muted-foreground">
+          {line.map((cell, i) => (
+            <Fragment key={i}>
+              {i ? separator : null}
+              {cell}
+            </Fragment>
+          ))}
+        </p>
+      ) : null}
+      {badges.map((cell, i) => (
+        <div key={i} className="flex shrink-0 items-center">
+          {cell}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * One row stacked on a phone (redesign spec 6.6): 48 or taller, its name (`top`) with `end` at
  * the right of that top row, under it a 13 muted `line` (its parts joined by `separator`) with
@@ -104,23 +132,7 @@ export function StackRow(
         ))}
       </div>
       {line.length || badges.length ? (
-        <div className="col-span-2 flex min-w-0 items-center gap-2">
-          {line.length ? (
-            <p className="m-0 min-w-0 truncate text-small text-muted-foreground">
-              {line.map((cell, i) => (
-                <Fragment key={i}>
-                  {i ? separator : null}
-                  {cell}
-                </Fragment>
-              ))}
-            </p>
-          ) : null}
-          {badges.map((cell, i) => (
-            <div key={i} className="flex shrink-0 items-center">
-              {cell}
-            </div>
-          ))}
-        </div>
+        <StackRowLine line={line} badges={badges} separator={separator} />
       ) : null}
     </li>
   );

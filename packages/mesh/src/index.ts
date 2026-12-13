@@ -4,6 +4,7 @@ export * from './codec/radio';
 export * from './codec/appPort';
 export * from './codec/ports';
 export * from './codec/channelUrl';
+export * from './codec/joinUrl';
 export { base64Encode, base64UrlDecode, base64UrlEncode } from '@huntclub/shared';
 export * from './provisioning';
 export * from './owner';

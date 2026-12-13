@@ -14,7 +14,8 @@ import {
 import { JOIN_BETA_LINK, JOIN_GENERIC_HEADING, JOIN_INVALID_NEXT_STEP } from '../pages/Join';
 import { shareRefOf, withShareRef } from '@huntclub/shared/shareLinks';
 import { CLUB_NAME_MAX } from '@huntclub/shared/limits';
-import { CTAS, JOIN_PAGE } from '../routes';
+import { JOIN_PAGE } from '../routes';
+import { CTAS } from '../links';
 
 const SCRIPT = '/assets/join-test.js';
 const html = renderJoin(assets, SCRIPT);

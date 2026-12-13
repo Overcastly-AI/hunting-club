@@ -6,12 +6,9 @@ import {
   FIX_THIS_ZONE,
   fixThisZoneNote,
   placeAt,
-  snapCorner,
-  snapDrawAction,
   standZoneId,
   suggestedZoneName,
   ZONE_PROBLEMS,
-  ZONE_SNAP_METRES,
   zoneFindings,
   zoneHome,
   zoneOnGround,
@@ -19,6 +16,7 @@ import {
   zoneProblemWords,
   zoneSnapTargets,
 } from '../zones';
+import { snapCorner, snapDrawAction, ZONE_SNAP_METRES } from '../zoneSnap';
 
 /** A box from (west, south), `w` by `h` degrees, as a closed polygon. */
 const box = (west: number, south: number, w: number, h = w) =>

@@ -1,6 +1,7 @@
 import { ContactForm } from '../forms/ContactForm';
 import { Band, PageHead, TextLink } from '../layout';
-import { PAGE_PATHS, SUPPORT_EMAIL_LINK } from '../routes';
+import { PAGE_PATHS } from '../routes';
+import { SUPPORT_EMAIL_LINK } from '../links';
 
 export function Contact() {
   return (

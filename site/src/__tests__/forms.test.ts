@@ -24,7 +24,8 @@ import {
 } from '../forms/forms';
 import { SIGN_UP_FORMS } from '../clubs';
 import { renderPage } from '../render';
-import { CTAS, PAGE_PATHS, SITE_ORIGIN, type SitePath } from '../routes';
+import { PAGE_PATHS, SITE_ORIGIN, type SitePath } from '../routes';
+import { CTAS } from '../links';
 
 const ENDPOINT = 'https://forms.example.test';
 

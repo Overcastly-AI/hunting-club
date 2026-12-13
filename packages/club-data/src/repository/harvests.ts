@@ -28,7 +28,7 @@ import {
 import { ClubDataError } from '../errors';
 import { ATTR, keys, notExpired } from '../items';
 import { accessTo, queryClubCollection, fromItem, getEntity, notFound, validate } from './common';
-import { createOnce } from './places';
+import { createOnce } from './newPlaces';
 
 /** ConditionCheck: this member item exists and its guest pass (if any) is unexpired. */
 function activeMemberCheck(ctx: Ctx, clubId: string, userId: string): TxItem {

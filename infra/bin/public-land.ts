@@ -51,6 +51,36 @@ const within = (a: Bounds, b: Bounds): Bounds => [
   Math.min(a[3], b[3]),
 ];
 
+/** build --work <dir> --out <file> [--regions a,b] [--within w,s,e,n]: the archive of the regions. */
+function build(args: string[]) {
+  const work = option(args, 'work');
+  const out = option(args, 'out');
+  // --within w,s,e,n keeps only that box of the regions.
+  const box = args.includes('--within')
+    ? (option(args, 'within').split(',').map(Number) as Bounds)
+    : null;
+  mkdirSync(work, { recursive: true });
+  const inputs: string[] = [];
+  const regions = args.includes('--regions')
+    ? option(args, 'regions').split(',')
+    : TILE_COVERAGE.regions;
+  for (const extract of stateExtracts(regions)) {
+    const started = Date.now();
+    const part = box ? { ...extract, bounds: within(extract.bounds, box) } : extract;
+    if (part.bounds[0] >= part.bounds[2] || part.bounds[1] >= part.bounds[3]) continue;
+    download(part.state, work);
+    const geojson = join(work, stateFiles(part.state).geojson);
+    rmSync(geojson, { force: true });
+    run('ogr2ogr', ogrArgs(part), work);
+    if (process.env.PUBLIC_LAND_CLEAN === '1') rmSync(join(work, stateFiles(part.state).zip));
+    inputs.push(geojson);
+    console.log(`${part.state}: ${Math.round((Date.now() - started) / 1000)} s`);
+  }
+  if (inputs.length === 0) throw new Error('no state within the regions');
+  run('tippecanoe', tippecanoeArgs(inputs, out));
+  console.log(`${out}: ${statSync(out).size} bytes`);
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   switch (command) {
@@ -60,32 +90,7 @@ async function main() {
       return;
     }
     case 'build': {
-      const work = option(args, 'work');
-      const out = option(args, 'out');
-      // --within w,s,e,n keeps only that box of the regions.
-      const box = args.includes('--within')
-        ? (option(args, 'within').split(',').map(Number) as Bounds)
-        : null;
-      mkdirSync(work, { recursive: true });
-      const inputs: string[] = [];
-      const regions = args.includes('--regions')
-        ? option(args, 'regions').split(',')
-        : TILE_COVERAGE.regions;
-      for (const extract of stateExtracts(regions)) {
-        const started = Date.now();
-        const part = box ? { ...extract, bounds: within(extract.bounds, box) } : extract;
-        if (part.bounds[0] >= part.bounds[2] || part.bounds[1] >= part.bounds[3]) continue;
-        download(part.state, work);
-        const geojson = join(work, stateFiles(part.state).geojson);
-        rmSync(geojson, { force: true });
-        run('ogr2ogr', ogrArgs(part), work);
-        if (process.env.PUBLIC_LAND_CLEAN === '1') rmSync(join(work, stateFiles(part.state).zip));
-        inputs.push(geojson);
-        console.log(`${part.state}: ${Math.round((Date.now() - started) / 1000)} s`);
-      }
-      if (inputs.length === 0) throw new Error('no state within the regions');
-      run('tippecanoe', tippecanoeArgs(inputs, out));
-      console.log(`${out}: ${statSync(out).size} bytes`);
+      build(args);
       return;
     }
     case 'verify': {

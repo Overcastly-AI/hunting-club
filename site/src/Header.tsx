@@ -6,7 +6,7 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { Menu as MenuIcon } from 'lucide-react';
 import { Cta, LinkButton, Wrap } from './layout';
 import { MENU_LABEL, MENU_SHEET_ID, MENU_TOGGLE_ATTR } from './menu/menu';
-import { NAV_LINKS, SIGN_IN } from './routes';
+import { NAV_LINKS, SIGN_IN } from './links';
 
 /** The bare mark (no plate), its lines in the theme's text color: it shows in both themes. */
 const MARK = { __html: logoMarkSvg({ variant: 'small', bare: true }) };

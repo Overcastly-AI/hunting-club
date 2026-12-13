@@ -651,6 +651,18 @@ export function placeSearchNear(
   return you ?? (mode === 'search' ? (mapCenter ?? null) : null);
 }
 
+/** A typed latitude and longitude as the one result. */
+function pointResult(point: { lat: number; lon: number }): PlaceResult {
+  return {
+    id: 'point',
+    kind: 'coordinates',
+    name: `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`,
+    detail: 'Latitude, longitude',
+    center: point,
+    bounds: null,
+  };
+}
+
 /**
  * Searches for `query`: a typed point at once (offline too), else the surface's sources at once,
  * merged and ranked (rankPlaces), at most PLACE_RESULT_LIMIT. Offline only when every source was
@@ -661,22 +673,7 @@ export async function searchPlace(
   options: PlaceSearchOptions,
 ): Promise<PlaceSearchOutcome> {
   const point = parseCoordinates(query);
-  if (point) {
-    const name = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
-    return {
-      status: 'results',
-      results: [
-        {
-          id: 'point',
-          kind: 'coordinates',
-          name,
-          detail: 'Latitude, longitude',
-          center: point,
-          bounds: null,
-        },
-      ],
-    };
-  }
+  if (point) return { status: 'results', results: [pointResult(point)] };
   if (query.trim().length < PLACE_QUERY_MIN) return { status: 'none' };
   if (options.online === false) return { status: 'offline' };
   const fetcher: Fetch = options.fetch ?? ((input, init) => fetch(input, init));

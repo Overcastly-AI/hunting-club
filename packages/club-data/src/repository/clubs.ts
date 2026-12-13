@@ -80,6 +80,33 @@ function firstSecretItem(ctx: Ctx, clubId: string, now: string) {
 /** Where createClub's transaction counts the club against its creator's limit. */
 const CLUB_LIMIT_INDEX = 3;
 
+/** A new club's item: the club, its seats counting its first admin. */
+function newClubItem(club: Club) {
+  const seats = initialSeats('admin');
+  return {
+    ...keys.club(club.id),
+    ...club,
+    [SEAT_ATTRS.seats]: seats.seats,
+    [SEAT_ATTRS.admins]: seats.admins,
+  };
+}
+
+/** The club's creator as its first admin, made with the club. */
+function firstAdmin(
+  club: Club,
+  admin: Pick<Member, 'userId' | 'displayName' | 'initials'>,
+): Member {
+  return {
+    clubId: club.id,
+    userId: admin.userId,
+    displayName: admin.displayName,
+    initials: admin.initials,
+    role: 'admin',
+    createdAt: club.createdAt,
+    updatedAt: club.createdAt,
+  };
+}
+
 /**
  * Service only: creates the club item, its first admin and its radio key together, and counts the
  * club against its creator (CLUBS_PER_USER_MAX: more is club_limit).
@@ -99,28 +126,10 @@ export async function createClub(ctx: Ctx, actor: Actor, input: ClubProvision): 
     createdAt: now,
     updatedAt: now,
   };
-  const member: Member = {
-    clubId: club.id,
-    userId: admin.userId,
-    displayName: admin.displayName,
-    initials: admin.initials,
-    role: 'admin',
-    createdAt: now,
-    updatedAt: now,
-  };
-  const seats = initialSeats('admin');
   try {
     await transact(ctx, [
-      {
-        put: {
-          ...keys.club(club.id),
-          ...club,
-          [SEAT_ATTRS.seats]: seats.seats,
-          [SEAT_ATTRS.admins]: seats.admins,
-        },
-        condition: NOT_EXISTS,
-      },
-      { put: memberItem(member), condition: NOT_EXISTS },
+      { put: newClubItem(club), condition: NOT_EXISTS },
+      { put: memberItem(firstAdmin(club, admin)), condition: NOT_EXISTS },
       { put: firstSecretItem(ctx, club.id, now), condition: NOT_EXISTS },
       // Last: its index is the one the club limit fails on.
       countClubCreated(admin.userId),

@@ -1,5 +1,6 @@
 import { ADMIN_PATH } from '@huntclub/shared';
-import { NAV_LINKS, NOT_FOUND_PAGE } from '@huntclub/site/routes';
+import { NOT_FOUND_PAGE } from '@huntclub/site/routes';
+import { NAV_LINKS } from '@huntclub/site/links';
 import { expect, type SmokeContext } from '../context';
 
 /** A path no page uses: CloudFront must answer with the 404 page and a 404 status. */

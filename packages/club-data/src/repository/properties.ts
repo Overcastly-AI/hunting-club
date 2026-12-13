@@ -59,7 +59,7 @@ import { removePackFiles } from '../packFiles';
 import { emitFirstInClub } from '../productEvents';
 import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
 import { authorizeOpenClub } from './openPlan';
-import { createOnce, writeNewPlace } from './places';
+import { createOnce, writeNewPlace } from './newPlaces';
 
 /** The club item's count of property writes: what a property write is conditioned on. */
 const VERSION = 'propertyVersion';
@@ -79,15 +79,10 @@ async function readProperties(ctx: Ctx, clubId: string): Promise<Property[]> {
 /** A club item still holding its line from before properties. */
 const hasOldLine = (item: Item | undefined) => item !== undefined && item.boundary !== undefined;
 
-/**
- * Moves a club's line from before properties into its first property (see the file comment).
- * Does nothing for a club already moved. A concurrent first read that loses reads the result.
- */
-async function migrateClubLine(ctx: Ctx, clubId: string, item: Item): Promise<void> {
-  const club = fromItem(ClubSchema, item);
-  if (!club.boundary) return;
+/** The first property a club's line from before properties moves into, named after the club. */
+function firstProperty(ctx: Ctx, clubId: string, club: Club, boundary: Polygon): Property {
   const now = ctx.nowIso();
-  const property: Property = {
+  return {
     id: ctx.newId(),
     clubId,
     // The club's first counted property id, its counter started in the same transaction (a
@@ -95,11 +90,21 @@ async function migrateClubLine(ctx: Ctx, clubId: string, item: Item): Promise<vo
     meshId: COUNTED_MESH_IDS.min,
     name: club.name,
     active: true,
-    boundary: club.boundary,
+    boundary,
     ...(club.acreage === undefined ? {} : { acreage: club.acreage }),
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Moves a club's line from before properties into its first property (see the file comment).
+ * Does nothing for a club already moved. A concurrent first read that loses reads the result.
+ */
+async function migrateClubLine(ctx: Ctx, clubId: string, item: Item): Promise<void> {
+  const club = fromItem(ClubSchema, item);
+  if (!club.boundary) return;
+  const property = firstProperty(ctx, clubId, club, club.boundary);
   const packs = (await queryClubCollection(ctx, clubId, 'mapPack')).filter((p) => !p.propertyId);
   const packUpdate = (pack: Item): TxItem => ({
     update: { [ATTR.PK]: String(pack[ATTR.PK]), [ATTR.SK]: String(pack[ATTR.SK]) },

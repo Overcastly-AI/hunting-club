@@ -32,21 +32,23 @@ import {
   blockCells,
   blockOwns,
   blocksOf,
+  coverageCells,
+  parseBlock,
+  regionCells,
+  type Cell,
+} from '../src/contours/grid';
+import {
   CELL_FILES,
   CONTOUR_ARCHIVE_NAME,
   CONTOUR_BANDS,
   cellCommands,
   cellTiles,
   contourFeature,
-  coverageCells,
   demTileFile,
   feetVrt,
   mosaicVrt,
-  parseBlock,
-  regionCells,
   tileJoinArgs,
   tippecanoeArgs,
-  type Cell,
 } from '../src/contours/plan';
 import {
   archiveReader,

@@ -1,7 +1,14 @@
-// The contour build's plan (src/contours/plan.ts): the grid, the GDAL inputs and the lines
+// The contour build's plan (src/contours/plan.ts, grid.ts): the grid, the GDAL inputs and the lines
 // tippecanoe reads. The commands themselves run in the Contours workflow (one cell on every
 // change to the build, the coverage's archive when it is not up yet).
-import { CHEAHA, CONTOURS, TILE_COVERAGES, tileBounds, tileXY } from '@huntclub/shared';
+import {
+  CHEAHA,
+  CONTOURS,
+  TILE_COVERAGE,
+  TILE_COVERAGES,
+  tileBounds,
+  tileXY,
+} from '@huntclub/shared';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import {
   BLOCK_ZOOM,
@@ -9,17 +16,22 @@ import {
   blockOwns,
   blocksOf,
   CELL_DEGREES,
+  cellsOf,
+  coverageCells,
+  parseBlock,
+  regionCells,
+} from '../src/contours/grid';
+import {
+  CONTOUR_ARCHIVE_NAME,
   CONTOUR_BANDS,
   cellCommands,
   cellMercator,
-  cellsOf,
   cellTiles,
   contourFeature,
   feetVrt,
   mosaicVrt,
-  parseBlock,
-  regionCells,
   TERRARIUM_FEET,
+  tileJoinArgs,
   tippecanoeArgs,
 } from '../src/contours/plan';
 
@@ -51,6 +63,10 @@ describe('the grid', () => {
     const ids = new Set(regionCells(['alabama', 'dev-clubs']).map((c) => c.id));
     for (const c of sample) expect(ids.has(c.id)).toBe(true);
     expect(() => regionCells(['atlantis'])).toThrow('unknown region atlantis');
+  });
+
+  it("builds the coverage's regions when none are named", () => {
+    expect(coverageCells()).toEqual(regionCells(TILE_COVERAGE.regions));
   });
 
   it('builds in blocks, Alabama first, each block owning the tiles under it', () => {
@@ -175,5 +191,24 @@ describe('the lines tippecanoe reads', () => {
       expect.arrayContaining(['-o', 'out.pmtiles', '-l', CONTOURS.sourceLayer, '-Z12', '-z13']),
     );
     expect(args).toContain('--no-feature-limit');
+  });
+});
+
+describe('lines the build cannot use, and the join', () => {
+  it('drops a line with no elevation or no geometry', () => {
+    const properties = { [CONTOURS.field]: 400 };
+    expect(contourFeature(JSON.stringify({ type: 'Feature', properties }))).toBeNull();
+    expect(
+      contourFeature(JSON.stringify({ type: 'Feature', geometry: {}, properties: {} })),
+    ).toBeNull();
+  });
+
+  it('joins archives under the contours name and credit', () => {
+    expect(tileJoinArgs(['a.pmtiles', 'b.pmtiles'], 'out.pmtiles')).toEqual([
+      ...['-o', 'out.pmtiles', '--force', '--quiet', '--no-tile-size-limit'],
+      ...['-n', CONTOUR_ARCHIVE_NAME.name, '-A', CONTOUR_ARCHIVE_NAME.attribution],
+      'a.pmtiles',
+      'b.pmtiles',
+    ]);
   });
 });

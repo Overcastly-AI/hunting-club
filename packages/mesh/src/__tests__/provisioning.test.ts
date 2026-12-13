@@ -14,10 +14,9 @@ import {
   HUNT_POSITION_PRECISION,
   MAX_CHANNELS,
   clubChannelSet,
-  decodeJoinUrl,
-  encodeJoinUrl,
   generatePartyChannelSet,
 } from '../codec/channelUrl';
+import { decodeJoinUrl, encodeJoinUrl } from '../codec/joinUrl';
 import { base64UrlEncode } from '@huntclub/shared';
 import { FakeRadio, STOCK_POSITION_CONFIG } from '../transports/FakeTransport';
 import { connectedClient, createClient, failNextWrites, tick } from '../testing/fixtures';
