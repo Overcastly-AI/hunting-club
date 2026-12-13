@@ -98,10 +98,11 @@ import { ADMIN_PATH } from '@huntclub/shared/app';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { DEMO_SMALL_ZONE, type DemoScenario } from '../src/demo/demoServices';
+import type { DemoScenario } from '../src/demo/demoScenarios';
+import { DEMO_SMALL_ZONE } from '../src/demo/demoServices';
 import { VIEW_ZOOM } from '../src/map/plan';
 import { slot } from '../src/map/slots';
-import { SHOW_FULL_SCREEN } from '../src/components/ClubInvite';
+import { SHOW_FULL_SCREEN } from '../src/components/inviteCopy';
 import {
   APP_STYLE_ATTRIBUTE,
   FIRST_PAINT_ATTRIBUTE,

@@ -16,6 +16,7 @@ import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
+import { useBusyAction } from '../components/useBusyAction';
 import { formatLocalDay } from '../format';
 import { LOG_ENTRY } from '../shell/layout';
 import { NotFound } from './NotFound';
@@ -59,30 +60,33 @@ export function Operator(props: { api: ClubApi }) {
   );
 }
 
-type More = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; message: string };
+/**
+ * The messages loaded so far from `first`, and the next page's place while there are more:
+ * `loadOlder` adds it (busy while it loads, its failure until the next try). A reload (Try
+ * again) starts the list over.
+ */
+function useOlderMessages(api: ClubApi, first: ContactMessagePage) {
+  const [pages, setPages] = useState<readonly ContactMessagePage[]>([first]);
+  const { busy, failed, run } = useBusyAction();
+  useEffect(() => setPages([first]), [first]);
+  const next = pages.at(-1)?.next;
+  const loadOlder = async () => {
+    if (!next) return;
+    await run(
+      async () => {
+        const page = await api.listContactMessages(next);
+        setPages((loaded) => [...loaded, page]);
+      },
+      (error) => loadFailedMessage('older messages', error),
+    );
+  };
+  return { messages: pages.flatMap((page) => page.messages), next, busy, failed, loadOlder };
+}
 
 /** The messages loaded so far, and Show older messages while there are more. */
 function ContactMessages(props: { api: ClubApi; first: ContactMessagePage }) {
   const headingId = useId();
-  const [pages, setPages] = useState<readonly ContactMessagePage[]>([props.first]);
-  const [more, setMore] = useState<More>({ kind: 'idle' });
-  // A reload (Try again) starts the list over.
-  useEffect(() => setPages([props.first]), [props.first]);
-  const messages = pages.flatMap((page) => page.messages);
-  const next = pages.at(-1)?.next;
-
-  const loadOlder = async () => {
-    if (!next) return;
-    setMore({ kind: 'busy' });
-    try {
-      const page = await props.api.listContactMessages(next);
-      setPages((loaded) => [...loaded, page]);
-      setMore({ kind: 'idle' });
-    } catch (error) {
-      setMore({ kind: 'error', message: loadFailedMessage('older messages', error) });
-    }
-  };
-
+  const { messages, next, busy, failed, loadOlder } = useOlderMessages(props.api, props.first);
   return (
     <section aria-labelledby={headingId} className="mt-6 grid gap-1">
       <h2 id={headingId} className="m-0 text-title">
@@ -106,10 +110,10 @@ function ContactMessages(props: { api: ClubApi; first: ContactMessagePage }) {
           ))}
         </ol>
       )}
-      {more.kind === 'error' ? (
+      {failed ? (
         <Alert variant="destructive" role="alert" className="mt-4">
           <CircleAlert aria-hidden />
-          <AlertDescription>{more.message}</AlertDescription>
+          <AlertDescription>{failed}</AlertDescription>
         </Alert>
       ) : null}
       {next ? (
@@ -117,7 +121,7 @@ function ContactMessages(props: { api: ClubApi; first: ContactMessagePage }) {
           <BusyButton
             variant="outline"
             size="lg"
-            busy={more.kind === 'busy'}
+            busy={busy}
             busyLabel={OPERATOR_COPY.loadingOlder}
             icon={<History aria-hidden />}
             onClick={() => void loadOlder()}

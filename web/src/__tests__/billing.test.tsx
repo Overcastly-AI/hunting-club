@@ -26,7 +26,7 @@ import {
 } from '../pages/Billing';
 import { STEADY_ATTRIBUTE } from '../components/shapes';
 import { CLUB_SHAPE_CLUB, clubShapeKey } from '../clubShape';
-import { EASE_IN } from '../pages/billingCards';
+import { EASE_IN } from '../pages/billingNotices';
 import { BILLING_GRID } from '../shell/layout';
 import { steadyFrames } from '../testing/steady';
 import { renderSignedIn } from '../testing/app';

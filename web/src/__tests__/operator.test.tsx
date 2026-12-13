@@ -1,6 +1,6 @@
 // The Operator area (operators only, GET /operator/me): where it shows in the shell, and its
 // contact messages, read-only, newest first, a page at a time; and the site's visit counts.
-import { formatClockTime, OPERATOR_PAGING } from '@huntclub/shared';
+import { formatClockTime, loadFailedMessage, OPERATOR_PAGING } from '@huntclub/shared';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { NOT_FOUND_TITLE } from '../pages/NotFound';
@@ -83,7 +83,9 @@ describe('Contact messages', () => {
     expect(within(messageList()).queryByRole('button')).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
   });
+});
 
+describe('Contact messages, a page at a time', () => {
   it('shows older messages a page at a time until there are none', async () => {
     const total = OPERATOR_PAGING.pageSize + 2;
     await renderSignedIn(asOperator(total), '#/operator');
@@ -91,6 +93,21 @@ describe('Contact messages', () => {
     fireEvent.click(screen.getByRole('button', { name: OPERATOR_COPY.older }));
     await waitFor(() => expect(within(messageList()).getAllByRole('listitem')).toHaveLength(total));
     expect(screen.queryByRole('button', { name: OPERATOR_COPY.older })).toBeNull();
+  });
+
+  it('says why older messages did not load, and loads them on the next try', async () => {
+    const total = OPERATOR_PAGING.pageSize + 2;
+    const { client } = await renderSignedIn(asOperator(total), '#/operator');
+    const offline = new TypeError('Failed to fetch');
+    vi.spyOn(client, 'listContactMessages').mockRejectedValueOnce(offline);
+    const older = () => screen.getByRole('button', { name: OPERATOR_COPY.older });
+    fireEvent.click(older());
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(loadFailedMessage('older messages', offline));
+    expect(within(messageList()).getAllByRole('listitem')).toHaveLength(OPERATOR_PAGING.pageSize);
+    fireEvent.click(older());
+    await waitFor(() => expect(within(messageList()).getAllByRole('listitem')).toHaveLength(total));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says what will show there when there are none yet', async () => {

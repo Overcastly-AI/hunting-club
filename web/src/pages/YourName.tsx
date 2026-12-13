@@ -87,14 +87,7 @@ export interface NameFormWords {
   failed: string;
 }
 
-/**
- * The name and initials form (the one form for a name in the web admin): first-run Your name,
- * the account menu's Your name and an admin's Edit name. Held to the shared name rules
- * (@huntclub/shared names.ts), the same ones the app's name prompt uses. Starts empty, or from
- * `initial` (its initials then stay as typed); `onSave` gets the cleaned name and initials and
- * a failure says no connection or `words.failed`.
- */
-export function NameForm(props: {
+interface NameFormProps {
   initial?: MemberJoin;
   words?: NameFormWords;
   /** Help above the fields. */
@@ -102,19 +95,80 @@ export function NameForm(props: {
   onSave: (profile: MemberJoin) => Promise<void>;
   /** A second button beside Save (Keep, Cancel). */
   secondary?: ReactNode;
-}) {
-  const words = props.words ?? YOUR_NAME;
-  const [displayName, setDisplayName] = useState(props.initial?.displayName ?? '');
-  const [initials, setInitials] = useState(props.initial?.initials ?? '');
-  const [initialsEdited, setInitialsEdited] = useState(props.initial !== undefined);
-  const [checked, setChecked] = useState(false);
-  const { busy, failed, run } = useBusyAction();
+}
 
+/**
+ * The name and initials as typed: the initials follow the name (suggestInitials) until they are
+ * typed themselves, or from the start when the form opens on a name (`initial`).
+ */
+function useNameFields(initial: MemberJoin | undefined) {
+  const [displayName, setDisplayName] = useState(initial?.displayName ?? '');
+  const [initials, setInitials] = useState(initial?.initials ?? '');
+  const [initialsEdited, setInitialsEdited] = useState(initial !== undefined);
+  const onName = (name: string) => {
+    setDisplayName(name);
+    if (!initialsEdited) setInitials(suggestInitials(name));
+  };
+  const onInitials = (typed: string) => {
+    setInitialsEdited(true);
+    setInitials(typed);
+  };
+  return { displayName, initials, onName, onInitials };
+}
+
+/**
+ * What the typed name and initials make: the profile to save (null while either breaks the name
+ * rules), and what each field says is wrong. A field says so once the form has been sent
+ * (`checked`), or as soon as what is typed can't be right (a name too long, initials that are
+ * not).
+ */
+function nameChecks(displayName: string, initials: string, checked: boolean) {
   const problem = displayNameProblem(displayName);
   const profile = parseMemberProfile({ displayName, initials });
   const nameError = checked || (problem && problem !== 'empty') ? problem : null;
   const initialsError = (checked || initials.trim() !== '') && !profile && !problem;
+  return { profile, nameError, initialsError };
+}
 
+/** The initials field, with its hint and, when they can't be used, why. */
+function InitialsField(props: {
+  label: string;
+  value: string;
+  onChange: (typed: string) => void;
+  hasError: boolean;
+}) {
+  return (
+    <LabelledField
+      label={props.label}
+      hint={INITIALS_HINT}
+      error={props.hasError ? INITIALS_PROBLEM : undefined}
+    >
+      {(a11y) => (
+        <Input
+          {...a11y}
+          required
+          maxLength={INITIALS_MAX}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+      )}
+    </LabelledField>
+  );
+}
+
+/**
+ * The name and initials form (the one form for a name in the web admin): first-run Your name,
+ * the account menu's Your name and an admin's Edit name. Held to the shared name rules
+ * (@huntclub/shared names.ts), the same ones the app's name prompt uses. Starts empty, or from
+ * `initial` (its initials then stay as typed); `onSave` gets the cleaned name and initials and
+ * a failure says no connection or `words.failed`.
+ */
+export function NameForm(props: NameFormProps) {
+  const words = props.words ?? YOUR_NAME;
+  const { displayName, initials, onName, onInitials } = useNameFields(props.initial);
+  const [checked, setChecked] = useState(false);
+  const { busy, failed, run } = useBusyAction();
+  const { profile, nameError, initialsError } = nameChecks(displayName, initials, checked);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setChecked(true);
@@ -139,31 +193,16 @@ export function NameForm(props: {
             autoComplete="name"
             maxLength={DISPLAY_NAME_MAX}
             value={displayName}
-            onChange={(e) => {
-              setDisplayName(e.target.value);
-              if (!initialsEdited) setInitials(suggestInitials(e.target.value));
-            }}
+            onChange={(e) => onName(e.target.value)}
           />
         )}
       </LabelledField>
-      <LabelledField
+      <InitialsField
         label={words.initialsLabel}
-        hint={INITIALS_HINT}
-        error={initialsError ? INITIALS_PROBLEM : undefined}
-      >
-        {(a11y) => (
-          <Input
-            {...a11y}
-            required
-            maxLength={INITIALS_MAX}
-            value={initials}
-            onChange={(e) => {
-              setInitialsEdited(true);
-              setInitials(e.target.value);
-            }}
-          />
-        )}
-      </LabelledField>
+        value={initials}
+        onChange={onInitials}
+        hasError={initialsError}
+      />
       <div className={formActions}>
         <BusyButton type="submit" busy={busy} busyLabel={words.saving}>
           {words.save}

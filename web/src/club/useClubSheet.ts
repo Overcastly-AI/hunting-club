@@ -2,7 +2,7 @@ import { DESKTOP_MEDIA, SHORT_MEDIA, type SheetDetent } from '@huntclub/design';
 import { useMediaQuery } from '@huntclub/ui/hooks/use-media-query';
 import { useRef, useState } from 'react';
 import { useElementSize } from '../components/useElementSize';
-import { type SheetReveal } from '../map/MapSheet';
+import { type SheetReveal } from '../map/useSheetDrag';
 
 /**
  * Where My club's panel sits: beside the map on a desktop (`wide`), else a bottom sheet at its

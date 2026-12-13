@@ -12,7 +12,7 @@ import {
   setWorkerUrl,
   type StyleSpecification,
 } from 'maplibre-gl';
-import { isClubPackSource, MAP_MAX_ZOOM, TILT } from '@huntclub/shared';
+import { isClubPackSource, MAP_MAX_ZOOM, TILT, type MapStyle } from '@huntclub/shared';
 import type { GroundCamera, MountGround } from './engine';
 import { PACK_PROTOCOL, packProtocol } from './packProtocol';
 
@@ -22,10 +22,12 @@ addProtocol(PACK_PROTOCOL, packProtocol());
 /** The shared style as MapLibre's own type (it is plain style-spec JSON). */
 const spec = (style: unknown) => style as StyleSpecification;
 
-export const mountGround: MountGround = (container, style, camera) => {
-  // MapLibre's own element, filling the ground's box: its stylesheet makes the map's container
-  // `position: relative` (over the box's own `absolute`, collapsing it to no height), and it adds
-  // classes React would wipe when the box's own change.
+/**
+ * MapLibre's own element, filling the ground's box: its stylesheet makes the map's container
+ * `position: relative` (over the box's own `absolute`, collapsing it to no height), and it adds
+ * classes React would wipe when the box's own change.
+ */
+function createMap(container: HTMLElement, style: MapStyle, camera: GroundCamera) {
   const element = document.createElement('div');
   element.className = 'size-full';
   container.append(element);
@@ -52,7 +54,11 @@ export const mountGround: MountGround = (container, style, camera) => {
   map.on('idle', () => {
     container.dataset.idle = '';
   });
-  // The gestures a tilted map takes itself (the flat map's are ClubMap's, on the ground).
+  return { element, map };
+}
+
+/** Turns on or off the gestures a tilted map takes itself (the flat map's are ClubMap's). */
+function gestureSwitch(map: MapLibreMap) {
   const handlers = [
     map.dragPan,
     map.scrollZoom,
@@ -62,7 +68,7 @@ export const mountGround: MountGround = (container, style, camera) => {
     map.touchZoomRotate,
     map.touchPitch,
   ];
-  const takeGestures = (on: boolean) => {
+  return (on: boolean) => {
     for (const handler of handlers) {
       if (on) handler.enable();
       else handler.disable();
@@ -75,15 +81,21 @@ export const mountGround: MountGround = (container, style, camera) => {
     else canvas.setAttribute('aria-hidden', 'true');
     map.getCanvasContainer().classList.toggle('maplibregl-interactive', on);
   };
-  /** Whether the map already looks at `camera` (easing there again would only jiggle it). */
-  const at = (camera: GroundCamera) => {
-    const c = map.getCenter();
-    return (
-      Math.abs(c.lng - camera.center[0]) < 1e-7 &&
-      Math.abs(c.lat - camera.center[1]) < 1e-7 &&
-      Math.abs(map.getZoom() - camera.zoom) < 1e-4
-    );
-  };
+}
+
+/** Whether the map already looks at `camera` (easing there again would only jiggle it). */
+function looksAt(map: MapLibreMap, camera: GroundCamera) {
+  const c = map.getCenter();
+  return (
+    Math.abs(c.lng - camera.center[0]) < 1e-7 &&
+    Math.abs(c.lat - camera.center[1]) < 1e-7 &&
+    Math.abs(map.getZoom() - camera.zoom) < 1e-4
+  );
+}
+
+export const mountGround: MountGround = (container, style, camera) => {
+  const { element, map } = createMap(container, style, camera);
+  const takeGestures = gestureSwitch(map);
   takeGestures(false);
   return {
     setStyle: (next) => {
@@ -92,7 +104,7 @@ export const mountGround: MountGround = (container, style, camera) => {
     },
     jumpTo: (next) => map.jumpTo(next),
     easeTo: (next, durationMs) => {
-      if (!at(next)) map.easeTo({ ...next, duration: durationMs });
+      if (!looksAt(map, next)) map.easeTo({ ...next, duration: durationMs });
     },
     tilt: (pitch, durationMs) =>
       new Promise((done) => {

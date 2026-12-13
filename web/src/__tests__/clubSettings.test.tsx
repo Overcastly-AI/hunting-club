@@ -19,7 +19,7 @@ import { CLUB_ROW_LABEL } from '../shell/ClubRows';
 import { CLUB_LABEL, SWITCHER_MENU } from '../shell/ClubSwitcher';
 import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
-import { CREATE_INVITE, INVITE_TITLE } from '../components/ClubInvite';
+import { CREATE_INVITE, INVITE_TITLE } from '../components/inviteCopy';
 import { go, renderSignedIn } from '../testing/app';
 import { asMember, fakeClubClient, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { pressMenuTrigger } from '../testing/shell';

@@ -54,7 +54,9 @@ describe('Your name', () => {
     fireEvent.click(section.getByRole('button', { name: YOUR_NAME.save }));
     expect(data.members[0]!.displayName).toBe('dale');
   });
+});
 
+describe('Your name, once asked', () => {
   it('can keep the stand-in, and stays out of the way on this browser after', async () => {
     const data = standInData();
     const view = await renderSignedIn(data);

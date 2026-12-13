@@ -23,7 +23,9 @@ describe('the club plan', () => {
       lon: (west + east) / 2,
     });
   });
+});
 
+describe('fitting the club plan', () => {
   it('fits the property in the room the plates leave, north up, at one scale both ways', () => {
     const bounds = planBounds(SAMPLE_GEOMETRY)!;
     const room = { top: 200, right: 40, bottom: 40, left: 40 };

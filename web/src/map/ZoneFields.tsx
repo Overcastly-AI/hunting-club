@@ -8,7 +8,7 @@ import { DeleteConfirm } from './DeleteConfirm';
 import { FormError } from '../components/FormError';
 import { LabelledField } from '../components/LabelledField';
 
-export function ZoneFields(props: {
+interface ZoneFieldsProps {
   name: string;
   onName: (name: string) => void;
   /** What is drawn (default: a zone) and its name field's label. */
@@ -21,7 +21,9 @@ export function ZoneFields(props: {
   onDeleteError: (error: unknown) => void;
   /** Why the delete failed (saveError). */
   error?: string | null;
-}) {
+}
+
+export function ZoneFields(props: ZoneFieldsProps) {
   const { acres } = props;
   return (
     <>

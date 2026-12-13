@@ -7,7 +7,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Server } from 'node:http';
-import { DEMO_SCENARIOS, demoServices } from '../demo/demoServices';
+import { DEMO_SCENARIOS } from '../demo/demoScenarios';
+import { demoServices } from '../demo/demoServices';
 import { KIT_DIST, serveKit } from '../../scripts/kitServer';
 import { samplePackFile } from '../../scripts/samplePackFile';
 

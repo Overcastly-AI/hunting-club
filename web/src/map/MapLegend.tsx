@@ -42,13 +42,14 @@ export const legendHead = cn(legendLine, hudSurface);
  */
 export const legendCard = cn('rounded-lg p-1 pb-2 text-foreground [text-shadow:none]', hudSurface);
 
-export function MapLegend(props: {
-  legends: readonly LegendChip[];
+interface LegendActions {
   /** The map style's picture: the swatches show each class as the map draws it (`imageryColor`). */
   picture: MapPicture;
   onToggle: (id: OverlayId) => void;
   onHide: (id: OverlayId) => void;
-}) {
+}
+
+export function MapLegend(props: LegendActions & { legends: readonly LegendChip[] }) {
   const id = useId();
   return (
     <div
@@ -59,90 +60,112 @@ export function MapLegend(props: {
       )}
     >
       {props.legends.map((layer) => (
-        <section
+        <LegendEntry
           key={layer.id}
-          data-legend={layer.id}
-          data-open={layer.open || undefined}
-          aria-labelledby={`${id}-${layer.id}`}
-          className={cn(
-            'grid max-w-full gap-1 text-small',
-            layer.open ? cn('w-(--map-chrome-legend-width)', legendCard) : haloHtmlText,
-          )}
-        >
-          <span id={`${id}-${layer.id}-hint`} hidden>
-            {legendToggleHint(layer)}
-          </span>
-          {layer.open ? (
-            <>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-expanded
-                  aria-describedby={`${id}-${layer.id}-hint`}
-                  onClick={() => props.onToggle(layer.id)}
-                  className={cn(legendLine, 'min-w-0 flex-1')}
-                >
-                  <span className="grid min-w-0 flex-1">
-                    <span id={`${id}-${layer.id}`} className="font-semibold">
-                      {layer.label}
-                    </span>
-                    {layer.legend.note ? (
-                      <span className="font-medium">{layer.legend.note}</span>
-                    ) : null}
-                  </span>
-                  <ChevronDown aria-hidden className="size-4 shrink-0" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={LEGEND_WORDS.hide(layer.label)}
-                  onClick={() => props.onHide(layer.id)}
-                  className="group/x grid size-12 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 outline-none"
-                >
-                  <span className="grid size-(--map-chrome-legend-dismiss) place-items-center rounded-full text-foreground group-hover/x:bg-accent group-focus-visible/x:outline-2 group-focus-visible/x:outline-ring">
-                    <X aria-hidden className="size-4" />
-                  </span>
-                </button>
-              </div>
-              <ul className="m-0 grid max-h-(--map-chrome-legend-list-height) list-none gap-1 overflow-y-auto overscroll-contain px-(--map-chrome-legend-head-pad) py-0 touch-pan-y!">
-                {layer.legend.stops.map((stop) => (
-                  <li key={stop.label} className="flex items-center gap-2 font-medium">
-                    <Swatches
-                      stops={[stop]}
-                      picture={props.picture}
-                      size={SWATCH}
-                      className="size-(--map-chrome-legend-swatch)"
-                    />
-                    {stop.label}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <button
-              type="button"
-              aria-expanded={false}
-              aria-describedby={`${id}-${layer.id}-hint`}
-              onClick={() => props.onToggle(layer.id)}
-              className={cn(legendHead, 'max-w-full')}
-            >
-              <Swatches
-                stops={layer.legend.stops}
-                picture={props.picture}
-                size={STRIP}
-                className="h-(--map-chrome-legend-strip)"
-              />
-              <span id={`${id}-${layer.id}`} className="shrink-0 font-semibold">
-                {layer.label}
-              </span>
-              {layer.legend.note ? (
-                <span className="min-w-0 font-medium">{layer.legend.note}</span>
-              ) : null}
-              <ChevronUp aria-hidden className="size-4 shrink-0" />
-            </button>
-          )}
-        </section>
+          layer={layer}
+          idBase={`${id}-${layer.id}`}
+          picture={props.picture}
+          onToggle={props.onToggle}
+          onHide={props.onHide}
+        />
       ))}
     </div>
+  );
+}
+
+/** One layer's legend: folded to its line, or open as a card (`layer.open`). */
+function LegendEntry(props: LegendActions & { layer: LegendChip; idBase: string }) {
+  const { layer, idBase } = props;
+  return (
+    <section
+      data-legend={layer.id}
+      data-open={layer.open || undefined}
+      aria-labelledby={idBase}
+      className={cn(
+        'grid max-w-full gap-1 text-small',
+        layer.open ? cn('w-(--map-chrome-legend-width)', legendCard) : haloHtmlText,
+      )}
+    >
+      <span id={`${idBase}-hint`} hidden>
+        {legendToggleHint(layer)}
+      </span>
+      {layer.open ? <OpenLegend {...props} /> : <FoldedLegend {...props} />}
+    </section>
+  );
+}
+
+/** The opened legend's head (a tap folds it) beside its X, then its stops. */
+function OpenLegend(props: LegendActions & { layer: LegendChip; idBase: string }) {
+  const { layer, idBase } = props;
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-expanded
+          aria-describedby={`${idBase}-hint`}
+          onClick={() => props.onToggle(layer.id)}
+          className={cn(legendLine, 'min-w-0 flex-1')}
+        >
+          <span className="grid min-w-0 flex-1">
+            <span id={idBase} className="font-semibold">
+              {layer.label}
+            </span>
+            {layer.legend.note ? <span className="font-medium">{layer.legend.note}</span> : null}
+          </span>
+          <ChevronDown aria-hidden className="size-4 shrink-0" />
+        </button>
+        <button
+          type="button"
+          aria-label={LEGEND_WORDS.hide(layer.label)}
+          onClick={() => props.onHide(layer.id)}
+          className="group/x grid size-12 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 outline-none"
+        >
+          <span className="grid size-(--map-chrome-legend-dismiss) place-items-center rounded-full text-foreground group-hover/x:bg-accent group-focus-visible/x:outline-2 group-focus-visible/x:outline-ring">
+            <X aria-hidden className="size-4" />
+          </span>
+        </button>
+      </div>
+      <ul className="m-0 grid max-h-(--map-chrome-legend-list-height) list-none gap-1 overflow-y-auto overscroll-contain px-(--map-chrome-legend-head-pad) py-0 touch-pan-y!">
+        {layer.legend.stops.map((stop) => (
+          <li key={stop.label} className="flex items-center gap-2 font-medium">
+            <Swatches
+              stops={[stop]}
+              picture={props.picture}
+              size={SWATCH}
+              className="size-(--map-chrome-legend-swatch)"
+            />
+            {stop.label}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The folded line: the colours as a strip, the layer's name and its note (a tap opens it). */
+function FoldedLegend(props: LegendActions & { layer: LegendChip; idBase: string }) {
+  const { layer, idBase } = props;
+  return (
+    <button
+      type="button"
+      aria-expanded={false}
+      aria-describedby={`${idBase}-hint`}
+      onClick={() => props.onToggle(layer.id)}
+      className={cn(legendHead, 'max-w-full')}
+    >
+      <Swatches
+        stops={layer.legend.stops}
+        picture={props.picture}
+        size={STRIP}
+        className="h-(--map-chrome-legend-strip)"
+      />
+      <span id={idBase} className="shrink-0 font-semibold">
+        {layer.label}
+      </span>
+      {layer.legend.note ? <span className="min-w-0 font-medium">{layer.legend.note}</span> : null}
+      <ChevronUp aria-hidden className="size-4 shrink-0" />
+    </button>
   );
 }
 
