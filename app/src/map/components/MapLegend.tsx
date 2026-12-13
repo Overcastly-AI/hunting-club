@@ -38,96 +38,112 @@ const HEAD_INK = uiColorName(LEGEND.head.ink);
  * map text's colour, and the words, so colour is never the only cue. Past `legend.listHeight` the
  * stops scroll. The web's chip is the same.
  */
-export function MapLegend({
-  legends,
-  onToggle,
-  onHide,
-}: {
-  legends: readonly LegendChip[];
-  onToggle: (id: OverlayId) => void;
-  onHide: (id: OverlayId) => void;
-}) {
+export function MapLegend({ legends, ...handlers }: { legends: readonly LegendChip[] } & Handlers) {
   const styles = useStyles();
-  const ui = useUiTheme();
-  const { maxMultiplier } = useTextScale();
   return (
     <View testID="map-legend" style={styles.legends}>
-      {legends.map((layer) => {
-        const Chevron = layer.open ? ChevronDown : ChevronUp;
-        const line = (
-          <Pressable
-            testID="legend-toggle"
-            accessibilityRole="button"
-            accessibilityLabel={[layer.label, layer.legend.note].filter(Boolean).join(', ')}
-            accessibilityState={{ expanded: layer.open }}
-            accessibilityHint={legendToggleHint(layer)}
-            onPress={() => onToggle(layer.id)}
-            hitSlop={hitSlop(LEGEND.line)}
-            style={[styles.toggle, layer.open && styles.toggleOpen]}
-          >
-            {layer.open ? null : <Swatches stops={layer.legend.stops} size={LEGEND.strip} onHead />}
-            <View style={layer.open ? styles.title : styles.line}>
-              <Text
-                accessibilityRole="header"
-                maxFontSizeMultiplier={maxMultiplier}
-                style={[styles.headName, styles.name]}
-              >
-                {layer.label}
-              </Text>
-              {layer.legend.note ? (
-                <Text maxFontSizeMultiplier={maxMultiplier} style={styles.headNote}>
-                  {layer.legend.note}
-                </Text>
-              ) : null}
-            </View>
-            <ControlIcon icon={Chevron} size={ui.control.badgeIcon} color={ui.colors[HEAD_INK]} />
-          </Pressable>
-        );
-        return (
-          <View
-            key={layer.id}
-            testID={`map-legend-${layer.id}`}
-            accessibilityRole="summary"
-            accessibilityLabel={`${layer.label} legend`}
-            style={layer.open ? styles.open : styles.folded}
-          >
-            {layer.open ? (
-              <>
-                <View style={styles.head}>
-                  {line}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={LEGEND_WORDS.hide(layer.label)}
-                    onPress={() => onHide(layer.id)}
-                    style={styles.dismiss}
-                  >
-                    {({ pressed }) => (
-                      <View style={[styles.dismissFace, pressed && styles.pressed]}>
-                        <ControlIcon
-                          icon={X}
-                          size={ui.control.badgeIcon}
-                          color={ui.colors.foreground}
-                        />
-                      </View>
-                    )}
-                  </Pressable>
-                </View>
-                <ScrollView style={styles.list} contentContainerStyle={styles.stops}>
-                  {layer.legend.stops.map((stop) => (
-                    <View key={stop.label} testID="legend-stop" style={styles.row}>
-                      <Swatches stops={[stop]} size={LEGEND.swatch} />
-                      <HaloText style={styles.stop}>{stop.label}</HaloText>
-                    </View>
-                  ))}
-                </ScrollView>
-              </>
-            ) : (
-              line
-            )}
-          </View>
-        );
-      })}
+      {legends.map((layer) => (
+        <Legend key={layer.id} layer={layer} {...handlers} />
+      ))}
     </View>
+  );
+}
+
+/** What a legend chip's taps do: fold or open it, or hide its layer's legend. */
+interface Handlers {
+  onToggle: (id: OverlayId) => void;
+  onHide: (id: OverlayId) => void;
+}
+
+/** One layer's chip: folded, its line; open, its line beside its X, then its stops. */
+function Legend({ layer, onToggle, onHide }: { layer: LegendChip } & Handlers) {
+  const styles = useStyles();
+  const open = useOpenStyles();
+  const line = <ChipLine layer={layer} onToggle={onToggle} />;
+  return (
+    <View
+      testID={`map-legend-${layer.id}`}
+      accessibilityRole="summary"
+      accessibilityLabel={`${layer.label} legend`}
+      style={layer.open ? styles.open : styles.folded}
+    >
+      {layer.open ? (
+        <>
+          <View style={open.head}>
+            {line}
+            <HideButton layer={layer} onHide={onHide} />
+          </View>
+          <ScrollView style={open.list} contentContainerStyle={open.stops}>
+            {layer.legend.stops.map((stop) => (
+              <View key={stop.label} testID="legend-stop" style={open.row}>
+                <Swatches stops={[stop]} size={LEGEND.swatch} />
+                <HaloText style={open.stop}>{stop.label}</HaloText>
+              </View>
+            ))}
+          </ScrollView>
+        </>
+      ) : (
+        line
+      )}
+    </View>
+  );
+}
+
+/** The chip's line on the HUD: its strip (folded), its name and note, and a tap folds or opens it. */
+function ChipLine({ layer, onToggle }: { layer: LegendChip; onToggle: Handlers['onToggle'] }) {
+  const styles = useStyles();
+  const open = useOpenStyles();
+  const ui = useUiTheme();
+  const { maxMultiplier } = useTextScale();
+  const Chevron = layer.open ? ChevronDown : ChevronUp;
+  return (
+    <Pressable
+      testID="legend-toggle"
+      accessibilityRole="button"
+      accessibilityLabel={[layer.label, layer.legend.note].filter(Boolean).join(', ')}
+      accessibilityState={{ expanded: layer.open }}
+      accessibilityHint={legendToggleHint(layer)}
+      onPress={() => onToggle(layer.id)}
+      hitSlop={hitSlop(LEGEND.line)}
+      style={[styles.toggle, layer.open && styles.toggleOpen]}
+    >
+      {layer.open ? null : <Swatches stops={layer.legend.stops} size={LEGEND.strip} onHead />}
+      <View style={layer.open ? open.title : styles.line}>
+        <Text
+          accessibilityRole="header"
+          maxFontSizeMultiplier={maxMultiplier}
+          style={[styles.headName, styles.name]}
+        >
+          {layer.label}
+        </Text>
+        {layer.legend.note ? (
+          <Text maxFontSizeMultiplier={maxMultiplier} style={styles.headNote}>
+            {layer.legend.note}
+          </Text>
+        ) : null}
+      </View>
+      <ControlIcon icon={Chevron} size={ui.control.badgeIcon} color={ui.colors[HEAD_INK]} />
+    </Pressable>
+  );
+}
+
+/** The open chip's X: a HUD circle in a 48 px target that hides the layer's legend. */
+function HideButton({ layer, onHide }: { layer: LegendChip; onHide: Handlers['onHide'] }) {
+  const open = useOpenStyles();
+  const ui = useUiTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={LEGEND_WORDS.hide(layer.label)}
+      onPress={() => onHide(layer.id)}
+      style={open.dismiss}
+    >
+      {({ pressed }) => (
+        <View style={[open.dismissFace, pressed && open.pressed]}>
+          <ControlIcon icon={X} size={ui.control.badgeIcon} color={ui.colors.foreground} />
+        </View>
+      )}
+    </Pressable>
   );
 }
 
@@ -197,6 +213,12 @@ const useStyles = makeUiStyles((ui) => ({
     flexShrink: 1,
     flexWrap: 'wrap',
   },
+  swatches: { flexDirection: 'row', borderWidth: sizes.hairline },
+  name: { flexShrink: 1 },
+}));
+
+/** An open chip's head row, its X and its stops. */
+const useOpenStyles = makeUiStyles((ui) => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { flex: 1 },
   dismiss: {
@@ -219,7 +241,5 @@ const useStyles = makeUiStyles((ui) => ({
   list: { maxHeight: LEGEND.listHeight, flexGrow: 0 },
   stops: { gap: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  swatches: { flexDirection: 'row', borderWidth: sizes.hairline },
-  name: { flexShrink: 1 },
   stop: { ...uiText('mapDetail'), flexShrink: 1 },
 }));

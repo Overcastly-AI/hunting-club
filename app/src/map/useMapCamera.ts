@@ -26,12 +26,8 @@ const SHOW_STAND_ZOOM = 16;
 
 type MoveEvent = NativeSyntheticEvent<ViewStateChangeEvent>;
 
-/**
- * The Map tab's camera: where the map is (`view`, and the bearing while it still turns for the
- * compass's dial), where it opens, Find me (the reset), Fit property, the compass's north up and
- * showing a stand, a hunter or someone asking for a hand.
- */
-export function useMapCamera(props: {
+/** What the Map tab's camera works from (useMapCamera). */
+interface MapCameraInput {
   cameraRef: RefObject<CameraRef | null>;
   initialView: { center: [number, number]; zoom: number } | undefined;
   /** The dev-only screenshot mode's frame: fitted when it changes; null goes back to the opening. */
@@ -47,43 +43,17 @@ export function useMapCamera(props: {
   shapes: ReturnType<typeof useOverlayShapes>;
   chrome: { onMoveStart: (event: MoveEvent) => void; onMoveEnd: () => void };
   setDetent: (detent: SheetDetent) => void;
-}) {
-  const { cameraRef, layout, ground, you, locate, setDetent } = props;
-  const { onMoveStart, onMoveEnd } = props.chrome;
-  const start = props.initialView ?? REGION_START;
-  const [view, setView] = useState<CameraView>({
-    center: { lon: start.center[0], lat: start.center[1] },
-    zoom: start.zoom,
-    bearing: 0,
-  });
-  // The bearing while the map is still turning, for the compass's dial only (no re-render).
-  const [liveBearing] = useState(() => new Animated.Value(0));
-  const onRegionIsChanging = useCallback(
-    (event: MoveEvent) => liveBearing.setValue(event.nativeEvent.bearing ?? 0),
-    [liveBearing],
-  );
-  const onRegionDidChange = useCallback(
-    (event: MoveEvent) => {
-      const next = cameraViewOf(event.nativeEvent);
-      liveBearing.setValue(next.bearing);
-      setView(next);
-      onMoveEnd();
-    },
-    [onMoveEnd, liveBearing],
-  );
-  // Fit property frames it in the open map, as the web does (openMapInsets): under the pill,
-  // above a bottom sheet and its footer line, or beside a side sheet; inside the safe area.
-  const { sheet, mapTop, insets } = layout;
-  const fitPadding = useCallback(() => {
-    const pill = mapChrome.inset + mapChrome.pill.height;
-    const room = openMapInsets(sheet, { top: pill, pad: PROPERTY_FIT_PAD });
-    return {
-      top: mapTop + room.top,
-      right: insets.right + room.right,
-      bottom: room.bottom,
-      left: insets.left + room.left,
-    };
-  }, [sheet, mapTop, insets.left, insets.right]);
+}
+
+/**
+ * The Map tab's camera: where the map is (`view`, and the bearing while it still turns for the
+ * compass's dial), where it opens, Find me (the reset), Fit property, the compass's north up and
+ * showing a stand, a hunter or someone asking for a hand.
+ */
+export function useMapCamera(props: MapCameraInput) {
+  const { cameraRef, ground, you, locate } = props;
+  const { view, ...moves } = useCameraView(props.initialView, props.chrome.onMoveEnd);
+  const fitPadding = useFitPadding(props.layout);
   // The compass: north up and flat where the map is.
   const northUp = useCallback(
     () =>
@@ -109,18 +79,87 @@ export function useMapCamera(props: {
     const position = await locate();
     if (position) flyToPosition(cameraRef.current, position);
   }, [resetTarget, moveTo, locate, cameraRef]);
-  const { fitTarget } = props;
+  const fitCamera = useFitCamera(props, fitPadding);
+  const onMoveStart = props.chrome.onMoveStart;
+  const { opensOn, onRegionWillChange } = useOpening({ ...props, moveTo, onMoveStart });
+  useFitFocus(props, fitPadding);
+  const shows = useShowPosition(cameraRef, props.setDetent);
+  return {
+    view,
+    ...moves,
+    opensOn,
+    fitPadding,
+    northUp,
+    resetMap,
+    fitCamera,
+    ...shows,
+    onRegionWillChange,
+  };
+}
+
+/** Where the map is, set when it stops; the bearing while it still turns, for the compass's dial. */
+function useCameraView(initialView: MapCameraInput['initialView'], onMoveEnd: () => void) {
+  const start = initialView ?? REGION_START;
+  const [view, setView] = useState<CameraView>({
+    center: { lon: start.center[0], lat: start.center[1] },
+    zoom: start.zoom,
+    bearing: 0,
+  });
+  // The bearing while the map is still turning, for the compass's dial only (no re-render).
+  const [liveBearing] = useState(() => new Animated.Value(0));
+  const onRegionIsChanging = useCallback(
+    (event: MoveEvent) => liveBearing.setValue(event.nativeEvent.bearing ?? 0),
+    [liveBearing],
+  );
+  const onRegionDidChange = useCallback(
+    (event: MoveEvent) => {
+      const next = cameraViewOf(event.nativeEvent);
+      liveBearing.setValue(next.bearing);
+      setView(next);
+      onMoveEnd();
+    },
+    [onMoveEnd, liveBearing],
+  );
+  return { view, liveBearing, onRegionIsChanging, onRegionDidChange };
+}
+
+/**
+ * Fit property frames it in the open map, as the web does (openMapInsets): under the pill,
+ * above a bottom sheet and its footer line, or beside a side sheet; inside the safe area.
+ */
+function useFitPadding({ sheet, mapTop, insets }: MapScreenLayout) {
+  return useCallback(() => {
+    const pill = mapChrome.inset + mapChrome.pill.height;
+    const room = openMapInsets(sheet, { top: pill, pad: PROPERTY_FIT_PAD });
+    return {
+      top: mapTop + room.top,
+      right: insets.right + room.right,
+      bottom: room.bottom,
+      left: insets.left + room.left,
+    };
+  }, [sheet, mapTop, insets.left, insets.right]);
+}
+
+type FitPadding = ReturnType<typeof useFitPadding>;
+
+/** Fit property; a property picked (here or on the Club tab) is fitted at once. */
+function useFitCamera(
+  { fitTarget, cameraRef, selectedProperty }: MapCameraInput,
+  fitPadding: FitPadding,
+) {
   const fitCamera = useCallback(() => {
     if (fitTarget) cameraRef.current?.fitBounds(fitTarget, { padding: fitPadding() });
   }, [fitTarget, fitPadding, cameraRef]);
-  // A property picked (here or on the Club tab): the map fits it at once.
   const fitPicked = useEffectEvent(fitCamera);
   useEffect(() => {
-    if (props.selectedProperty) fitPicked();
-  }, [props.selectedProperty]);
-  const { opensOn, onRegionWillChange } = useOpening({ ...props, moveTo, onMoveStart });
-  // Once per "Show on map" (a new overlay), not each time the chat or the sheet changes.
-  const { overlay, focus } = props.shapes;
+    if (selectedProperty) fitPicked();
+  }, [selectedProperty]);
+  return fitCamera;
+}
+
+/** Once per "Show on map" (a new overlay), not each time the chat or the sheet changes. */
+function useFitFocus({ shapes, cameraRef }: MapCameraInput, fitPadding: FitPadding) {
+  const { overlay, focus } = shapes;
   const fitFocus = useEffectEvent(() => {
     const bounds = focus && boundsAround(focus.shape.points);
     if (bounds) cameraRef.current?.fitBounds(bounds, { padding: fitPadding() });
@@ -128,8 +167,16 @@ export function useMapCamera(props: {
   useEffect(() => {
     if (overlay) fitFocus();
   }, [overlay]);
-  // A stand, an Out now row or someone asking for a hand: the map on them, at the zoom a stand
-  // is shown at, the sheet down to its peek.
+}
+
+/**
+ * A stand, an Out now row or someone asking for a hand: the map on them, at the zoom a stand
+ * is shown at, the sheet down to its peek.
+ */
+function useShowPosition(
+  cameraRef: MapCameraInput['cameraRef'],
+  setDetent: MapCameraInput['setDetent'],
+) {
   const showPosition = useCallback(
     (position: { lat: number; lon: number }) => {
       cameraRef.current?.flyTo({ center: [position.lon, position.lat], zoom: SHOW_STAND_ZOOM });
@@ -138,19 +185,9 @@ export function useMapCamera(props: {
     [cameraRef, setDetent],
   );
   return {
-    view,
-    liveBearing,
-    opensOn,
-    fitPadding,
-    northUp,
-    resetMap,
-    fitCamera,
     showPosition,
     showStand: useCallback((stand: ClubStand) => showPosition(stand.position), [showPosition]),
     showHunter: useCallback((hunter: HunterOnMap) => showPosition(hunter.position), [showPosition]),
-    onRegionWillChange,
-    onRegionIsChanging,
-    onRegionDidChange,
   };
 }
 

@@ -1,13 +1,11 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
-import { useLatest } from '@huntclub/shared/useLatest';
-import { useRef, useState } from 'react';
-import { Animated, PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, Text, View, type GestureResponderHandlers } from 'react-native';
 
 import { ChevronRight } from 'lucide-react-native';
 
 import { ICON_SIZE, makeUiStyles, sizes, spacing, uiText, useUiTheme } from '../theme';
 import { confirmA11yProps } from './confirm';
-import { clampSlide, slideConfirms } from './slide';
+import { useSlideGesture } from './useSlideGesture';
 
 type Props = {
   /** For example "Slide to check in". */
@@ -33,44 +31,11 @@ export function SlideToConfirm({
   tone = 'primary',
 }: Props) {
   const styles = useStyles();
-  const ui = useUiTheme();
-  const [travel, setTravel] = useState(0);
-  const [x] = useState(() => new Animated.Value(0));
-  // The pan responder is created once; it reads the latest props and track size from these refs.
-  const disabledRef = useLatest(disabled);
-  const confirmRef = useLatest(onConfirm);
-  const travelRef = useRef(0);
-
-  // eslint-disable-next-line react-hooks/refs -- the handlers read refs during gestures, never during render
-  const [pan] = useState(() => {
-    const springBack = () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
-    const claim = () => !disabledRef.current;
-    // A touch that starts on the thumb is the slider's from the first contact: it claims the
-    // responder in both phases, keeps a parent ScrollView or sheet from taking it over (on
-    // Android that also blocks native parents from intercepting), and refuses to hand it on.
-    // The stack's own swipe-back is a native iOS gesture no responder can refuse: the screen
-    // that hosts the slider turns it off (app/src/app/_layout.tsx).
-    return PanResponder.create({
-      onStartShouldSetPanResponder: claim,
-      onStartShouldSetPanResponderCapture: claim,
-      onMoveShouldSetPanResponder: claim,
-      onMoveShouldSetPanResponderCapture: claim,
-      onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => true,
-      onPanResponderMove: (_e, g) => x.setValue(clampSlide(g.dx, travelRef.current)),
-      onPanResponderRelease: (_e, g) => {
-        springBack();
-        if (slideConfirms(g.dx, travelRef.current)) confirmRef.current();
-      },
-      onPanResponderTerminate: springBack,
-    });
+  const { x, travel, pan, onLayout } = useSlideGesture({
+    onConfirm,
+    disabled,
+    reserved: TRACK_INSETS,
   });
-
-  const onLayout = (e: LayoutChangeEvent) => {
-    const t = e.nativeEvent.layout.width - THUMB - 2 * INSET;
-    travelRef.current = t;
-    setTravel(t);
-  };
 
   return (
     <View style={styles.wrap}>
@@ -85,33 +50,58 @@ export function SlideToConfirm({
       >
         {/* Wraps instead of cutting off at large text sizes; the track grows with it. */}
         <Text style={[styles.label, disabled && styles.disabledText]}>{label}</Text>
-        <Animated.View
-          {...pan.panHandlers}
-          testID="slide-thumb"
-          style={[
-            styles.thumb,
-            tone === 'help' && styles.helpThumb,
-            disabled && styles.disabledThumb,
-            { transform: [{ translateX: travel > 0 ? x : 0 }] },
-          ]}
-        >
-          <ChevronRight
-            size={ICON_SIZE.lg}
-            color={
-              ui.colors[disabled ? 'placeholder' : tone === 'help' ? 'card' : 'primary-foreground']
-            }
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        </Animated.View>
+        <Thumb
+          panHandlers={pan.panHandlers}
+          offset={travel > 0 ? x : 0}
+          tone={tone}
+          disabled={disabled}
+        />
       </View>
       {disabled && disabledReason ? <Text style={styles.reason}>{disabledReason}</Text> : null}
     </View>
   );
 }
 
+/** The thumb you drag: orange, gold for Ask for a Hand, grey while disabled. */
+function Thumb({
+  panHandlers,
+  offset,
+  tone,
+  disabled,
+}: {
+  panHandlers: GestureResponderHandlers;
+  offset: Animated.Value | 0;
+  tone: NonNullable<Props['tone']>;
+  disabled: boolean | undefined;
+}) {
+  const styles = useStyles();
+  const ui = useUiTheme();
+  const chevron = disabled ? 'placeholder' : tone === 'help' ? 'card' : 'primary-foreground';
+  return (
+    <Animated.View
+      {...panHandlers}
+      testID="slide-thumb"
+      style={[
+        styles.thumb,
+        tone === 'help' && styles.helpThumb,
+        disabled && styles.disabledThumb,
+        { transform: [{ translateX: offset }] },
+      ]}
+    >
+      <ChevronRight
+        size={ICON_SIZE.lg}
+        color={ui.colors[chevron]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+    </Animated.View>
+  );
+}
+
 const INSET = spacing.xs;
 const THUMB = sizes.slideTrack - 2 * INSET;
+/** The track width the thumb and its insets take up: what is left is the drag's travel. */
+const TRACK_INSETS = THUMB + 2 * INSET;
 
 const useStyles = makeUiStyles((ui) => ({
   wrap: { gap: spacing.sm },

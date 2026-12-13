@@ -46,21 +46,8 @@ type Props = {
  */
 export function PlaceSearchPlate(props: Props) {
   const styles = useStyles();
-  const ui = useUiTheme();
-  const [query, setQuery] = useState('');
-  const [searched, setSearched] = useState<PlaceSearched | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Only the newest search's answer shows.
-  const [search] = useState(() => newestPlaceSearch({ surface: 'app' }));
-  const run = async () => {
-    if (!query.trim()) return;
-    setBusy(true);
-    const answer = await search(query, props.near);
-    if (!answer) return;
-    setBusy(false);
-    setSearched(answer);
-  };
-  const { results, message } = placeSearchShown(searched);
+  const search = usePlaceSearch(props.near);
+  const { results, message } = placeSearchShown(search.searched);
   const findLand = props.mode === 'findLand';
   return (
     <View testID="place-search" style={[styles.plate, props.style]}>
@@ -77,30 +64,8 @@ export function PlaceSearchPlate(props: Props) {
         />
       </View>
       {findLand ? <Text style={styles.line}>{FIND_YOUR_LAND.line}</Text> : null}
-      <View style={styles.searchRow}>
-        <View style={styles.field}>
-          <TextField
-            label={PLACE_SEARCH_WORDS.field}
-            hideLabel
-            placeholder={PLACE_SEARCH_WORDS.placeholder}
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            autoCorrect={false}
-            onSubmitEditing={() => void run()}
-          />
-        </View>
-        <Button
-          variant="default"
-          size="icon"
-          icon={Search}
-          label={PLACE_SEARCH_WORDS.submit}
-          loading={busy}
-          disabled={!query.trim()}
-          onPress={() => void run()}
-        />
-      </View>
-      {busy ? (
+      <SearchRow search={search} />
+      {search.busy ? (
         <Text accessibilityLiveRegion="polite" style={styles.status}>
           {PLACE_SEARCH_WORDS.searching}
         </Text>
@@ -109,45 +74,110 @@ export function PlaceSearchPlate(props: Props) {
           {message}
         </Text>
       ) : null}
-      {results.length ? (
-        <View
-          accessibilityLabel={PLACE_SEARCH_WORDS.results(results.length)}
-          style={styles.results}
-        >
-          {results.map((result) => (
-            <ListRow
-              key={result.id}
-              title={result.name}
-              detail={result.detail}
-              accessibilityHint={PLACE_SEARCH_WORDS.goTo}
-              leading={
-                <ControlIcon
-                  icon={MapPin}
-                  size={ui.control.icon}
-                  color={ui.colors['muted-foreground']}
-                />
-              }
-              onPress={() => props.onPick(result)}
+      {results.length ? <PlaceResults results={results} onPick={props.onPick} /> : null}
+      {findLand ? <UseMyLocation {...props} /> : null}
+    </View>
+  );
+}
+
+/** The search: what is typed, the newest answer, and whether one is on its way. */
+function usePlaceSearch(near: PlaceSearchNear | null) {
+  const [query, setQuery] = useState('');
+  const [searched, setSearched] = useState<PlaceSearched | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Only the newest search's answer shows.
+  const [search] = useState(() => newestPlaceSearch({ surface: 'app' }));
+  const run = async () => {
+    if (!query.trim()) return;
+    setBusy(true);
+    const answer = await search(query, near);
+    if (!answer) return;
+    setBusy(false);
+    setSearched(answer);
+  };
+  return { query, setQuery, searched, busy, run };
+}
+
+/** The search field and its button. */
+function SearchRow({ search }: { search: ReturnType<typeof usePlaceSearch> }) {
+  const styles = useStyles();
+  const { query, busy, run } = search;
+  return (
+    <View style={styles.searchRow}>
+      <View style={styles.field}>
+        <TextField
+          label={PLACE_SEARCH_WORDS.field}
+          hideLabel
+          placeholder={PLACE_SEARCH_WORDS.placeholder}
+          value={query}
+          onChangeText={search.setQuery}
+          returnKeyType="search"
+          autoCorrect={false}
+          onSubmitEditing={() => void run()}
+        />
+      </View>
+      <Button
+        variant="default"
+        size="icon"
+        icon={Search}
+        label={PLACE_SEARCH_WORDS.submit}
+        loading={busy}
+        disabled={!query.trim()}
+        onPress={() => void run()}
+      />
+    </View>
+  );
+}
+
+/** The places found, each a 48 px row that moves the map there, and whose data it is. */
+function PlaceResults({
+  results,
+  onPick,
+}: {
+  results: readonly PlaceResult[];
+  onPick: Props['onPick'];
+}) {
+  const styles = useStyles();
+  const ui = useUiTheme();
+  return (
+    <View accessibilityLabel={PLACE_SEARCH_WORDS.results(results.length)} style={styles.results}>
+      {results.map((result) => (
+        <ListRow
+          key={result.id}
+          title={result.name}
+          detail={result.detail}
+          accessibilityHint={PLACE_SEARCH_WORDS.goTo}
+          leading={
+            <ControlIcon
+              icon={MapPin}
+              size={ui.control.icon}
+              color={ui.colors['muted-foreground']}
             />
-          ))}
-          <Text style={styles.credit}>{PLACE_SEARCH_WORDS.credit}</Text>
-        </View>
-      ) : null}
-      {findLand ? (
-        <View style={styles.locate}>
-          <Button
-            variant="outline"
-            icon={LocateFixed}
-            label={props.locating ? FIND_YOUR_LAND.locating : FIND_YOUR_LAND.useLocation}
-            loading={props.locating}
-            onPress={props.onUseLocation}
-          />
-          {props.locationNote ? (
-            <Text accessibilityRole="alert" style={styles.status}>
-              {props.locationNote}
-            </Text>
-          ) : null}
-        </View>
+          }
+          onPress={() => onPick(result)}
+        />
+      ))}
+      <Text style={styles.credit}>{PLACE_SEARCH_WORDS.credit}</Text>
+    </View>
+  );
+}
+
+/** Use my location, and why it could not be found. */
+function UseMyLocation({ locating, locationNote, onUseLocation }: Props) {
+  const styles = useStyles();
+  return (
+    <View style={styles.locate}>
+      <Button
+        variant="outline"
+        icon={LocateFixed}
+        label={locating ? FIND_YOUR_LAND.locating : FIND_YOUR_LAND.useLocation}
+        loading={locating}
+        onPress={onUseLocation}
+      />
+      {locationNote ? (
+        <Text accessibilityRole="alert" style={styles.status}>
+          {locationNote}
+        </Text>
       ) : null}
     </View>
   );
