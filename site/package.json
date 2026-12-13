@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build --configLoader runner --mode client && vite build --configLoader runner && node dist/.server/prerender.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 19",
     "test": "vitest run --configLoader runner"
   },
   "dependencies": {
@@ -31,6 +31,7 @@
   },
   "exports": {
     "./routes": "./src/routes.ts",
+    "./links": "./src/links.ts",
     "./csp": "./src/csp.ts"
   }
 }

@@ -58,12 +58,9 @@ import {
 import {
   canonicalUrl,
   CLUB_PRICE_LINE,
-  CTAS,
-  FOOTER_LINKS,
   HASH_FORWARD_SCRIPT,
   HOME_SECTIONS,
   JOIN_PAGE,
-  NAV_LINKS,
   NOINDEX_PATHS,
   NOT_FOUND_PAGE,
   ogImagePath,
@@ -71,12 +68,11 @@ import {
   PAGE_PATHS,
   REDIRECTS,
   ROUTES,
-  SIGN_IN,
   SITE_ORIGIN,
   sitemapXml,
-  SUPPORT_EMAIL_LINK,
   THEME_COLOR,
 } from '../routes';
+import { CTAS, FOOTER_LINKS, NAV_LINKS, SIGN_IN, SUPPORT_EMAIL_LINK } from '../links';
 import { MESHTASTIC_ATTRIBUTION } from '../Footer';
 import { MENU_MEDIA } from '../Header';
 import { MENU_SHEET_ID, MENU_TOGGLE_ATTR } from '../menu/menu';

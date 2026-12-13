@@ -69,6 +69,24 @@ export async function getPropertyForMapPack(
 }
 
 /**
+ * Why the start of a build was refused, from its transaction's failed item: the club's lock
+ * (1), the global lock (2), else the property is gone. Anything else is passed on.
+ */
+function buildRefused(e: unknown): unknown {
+  if (!(e instanceof TransactionFailed)) return e;
+  if (e.failed.has(1)) {
+    return new ClubDataError('conflict', 'a map pack is already being built for this club');
+  }
+  if (e.failed.has(2)) {
+    return new ClubDataError(
+      'conflict',
+      'another map pack is being built; try again in a few minutes',
+    );
+  }
+  return notFound();
+}
+
+/**
  * Admin: records a pack as `building` and takes the club's build lock. Both expire
  * after MAP_PACK_BUILD.lockSeconds, so a builder that dies never blocks the club.
  * `conflict` while another build is pending.
@@ -116,17 +134,7 @@ export async function startMapPackBuild(
       },
     ]);
   } catch (e) {
-    if (e instanceof TransactionFailed && e.failed.has(1)) {
-      throw new ClubDataError('conflict', 'a map pack is already being built for this club');
-    }
-    if (e instanceof TransactionFailed && e.failed.has(2)) {
-      throw new ClubDataError(
-        'conflict',
-        'another map pack is being built; try again in a few minutes',
-      );
-    }
-    if (e instanceof TransactionFailed) throw notFound();
-    throw e;
+    throw buildRefused(e);
   }
   return pack;
 }

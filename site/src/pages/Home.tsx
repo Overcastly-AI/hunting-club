@@ -105,6 +105,52 @@ function Aerial() {
   );
 }
 
+/** The hero's pitch: the headline, the lede, the two actions and the proof points. */
+function HeroPitch() {
+  return (
+    <div className="grid max-w-section gap-5 lg:gap-6">
+      <h1 className="text-display text-balance">
+        See where everyone is hunting, with no cell service
+      </h1>
+      <p className="max-w-dialog text-lede text-muted-foreground">
+        Your phone pairs with a small radio. The radios carry your party’s positions, texts and
+        check-ins across the property, so the map stays live where your phone has no bars.
+      </p>
+      <Actions>
+        <Cta to="beta" className="h-11 px-5" />
+        <LinkButton
+          link={{ label: 'Set up your club', href: PAGE_PATHS.clubs }}
+          variant="outline"
+          className="h-11 px-5"
+        />
+      </Actions>
+      <ul className="flex flex-wrap gap-x-4 gap-y-2 text-label text-muted-foreground">
+        {HERO_PROOF.map(({ icon: Icon, text }) => (
+          <li key={text} className="flex items-center gap-1.5">
+            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            {text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The app's real map at peek, in a phone frame. */
+function HeroPhone() {
+  return (
+    <div className="relative mt-10 h-[25rem] lg:absolute lg:top-16 lg:right-6 lg:mt-0 lg:h-auto min-[75rem]:right-24">
+      <figure className="mx-auto h-[37.875rem] w-70 rounded-t-device border border-hud-border bg-card p-2 shadow-lg lg:h-[43.25rem] lg:w-80 lg:rounded-device">
+        <Picture
+          shot={SHOTS.heroApp}
+          priority
+          className="size-full rounded-[calc(var(--radius-device)-var(--spacing)*2)] object-cover object-top"
+        />
+      </figure>
+    </div>
+  );
+}
+
 /**
  * The hero: the pitch on the left of the aerial, a scrim fading it in from the page, and the
  * app's real map at peek in a phone frame on the right. On a phone the pitch comes first and
@@ -123,42 +169,42 @@ function Hero() {
         className="absolute inset-0 hidden bg-linear-to-r from-background from-38% via-background/70 via-55% to-background/10 lg:block"
       />
       <Wrap className="relative pt-8 lg:flex lg:h-full lg:items-center lg:pt-0">
-        <div className="grid max-w-section gap-5 lg:gap-6">
-          <h1 className="text-display text-balance">
-            See where everyone is hunting, with no cell service
-          </h1>
-          <p className="max-w-dialog text-lede text-muted-foreground">
-            Your phone pairs with a small radio. The radios carry your party’s positions, texts and
-            check-ins across the property, so the map stays live where your phone has no bars.
-          </p>
-          <Actions>
-            <Cta to="beta" className="h-11 px-5" />
-            <LinkButton
-              link={{ label: 'Set up your club', href: PAGE_PATHS.clubs }}
-              variant="outline"
-              className="h-11 px-5"
-            />
-          </Actions>
-          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-label text-muted-foreground">
-            {HERO_PROOF.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-1.5">
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                {text}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="relative mt-10 h-[25rem] lg:absolute lg:top-16 lg:right-6 lg:mt-0 lg:h-auto min-[75rem]:right-24">
-          <figure className="mx-auto h-[37.875rem] w-70 rounded-t-device border border-hud-border bg-card p-2 shadow-lg lg:h-[43.25rem] lg:w-80 lg:rounded-device">
-            <Picture
-              shot={SHOTS.heroApp}
-              priority
-              className="size-full rounded-[calc(var(--radius-device)-var(--spacing)*2)] object-cover object-top"
-            />
-          </figure>
-        </div>
+        <HeroPitch />
+        <HeroPhone />
       </Wrap>
     </section>
+  );
+}
+
+/** "One map for all the club's ground": a tile per thing the map shows. */
+function MapTiles() {
+  return (
+    <Band>
+      <SectionHead
+        title="One map for all the club’s ground"
+        lede="Every property, zone and stand on every member’s phone, and who is out right now."
+      />
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        {TILES.map((tile) => (
+          <Card
+            key={tile.title}
+            className={cn(
+              'gap-0 overflow-hidden py-0',
+              tile.wide ? 'lg:col-span-4' : 'lg:col-span-2',
+            )}
+          >
+            <Picture
+              shot={tile.shot}
+              className={cn('h-[13.75rem] w-full border-b border-border object-cover', tile.focus)}
+            />
+            <div className="grid gap-1 p-4">
+              <h3 className="text-title">{tile.title}</h3>
+              <p className="text-muted-foreground">{tile.text}</p>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </Band>
   );
 }
 
@@ -167,35 +213,7 @@ export function Home() {
     <>
       <Hero />
 
-      <Band>
-        <SectionHead
-          title="One map for all the club’s ground"
-          lede="Every property, zone and stand on every member’s phone, and who is out right now."
-        />
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-          {TILES.map((tile) => (
-            <Card
-              key={tile.title}
-              className={cn(
-                'gap-0 overflow-hidden py-0',
-                tile.wide ? 'lg:col-span-4' : 'lg:col-span-2',
-              )}
-            >
-              <Picture
-                shot={tile.shot}
-                className={cn(
-                  'h-[13.75rem] w-full border-b border-border object-cover',
-                  tile.focus,
-                )}
-              />
-              <div className="grid gap-1 p-4">
-                <h3 className="text-title">{tile.title}</h3>
-                <p className="text-muted-foreground">{tile.text}</p>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </Band>
+      <MapTiles />
 
       <Band>
         <SectionHead title="Set up in a few minutes" />

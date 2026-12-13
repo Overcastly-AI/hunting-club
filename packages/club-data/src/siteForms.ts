@@ -16,6 +16,7 @@ import {
   type ClubDataOptions,
   ConditionFailed,
   createCtx,
+  type Ctx,
   DOCUMENT_CLIENT_OPTIONS,
   NOT_EXISTS,
   put,
@@ -44,47 +45,52 @@ export interface SiteFormStore {
   recordSend(caller: string, expiresAt: Date): Promise<void>;
 }
 
+/** The beta list sign-up, keyed by its address's hash: `exists` when it is already there. */
+async function addWaitlistSignup(ctx: Ctx, entry: WaitlistEntry): Promise<'added' | 'exists'> {
+  const createdAt = ctx.nowIso();
+  const emailHash = keyHash(entry.email);
+  try {
+    await put(
+      ctx,
+      {
+        ...keys.waitlistSignup(emailHash),
+        ...gsi1Keys.siteFormEntry('waitlist', createdAt, emailHash),
+        ...entry,
+        createdAt,
+      },
+      { condition: NOT_EXISTS },
+    );
+    return 'added';
+  } catch (error) {
+    if (error instanceof ConditionFailed) return 'exists';
+    throw error;
+  }
+}
+
+/** A contact message, under a new id. */
+async function addContactMessage(ctx: Ctx, entry: ContactEntry): Promise<void> {
+  const createdAt = ctx.nowIso();
+  const id = ctx.newId();
+  await put(
+    ctx,
+    {
+      ...keys.contactMessage(id),
+      ...gsi1Keys.siteFormEntry('contact', createdAt, id),
+      ...entry,
+      createdAt,
+    },
+    { condition: NOT_EXISTS },
+  );
+}
+
 export function createSiteFormStore(
   options: Pick<ClubDataOptions, 'client' | 'tableName' | 'now' | 'newId' | 'newRateSalt'>,
 ): SiteFormStore {
   const ctx = createCtx(options);
   const rateKey = createRateKeyer(ctx, options.newRateSalt);
   return {
-    async addWaitlistSignup(entry) {
-      const createdAt = ctx.nowIso();
-      const emailHash = keyHash(entry.email);
-      try {
-        await put(
-          ctx,
-          {
-            ...keys.waitlistSignup(emailHash),
-            ...gsi1Keys.siteFormEntry('waitlist', createdAt, emailHash),
-            ...entry,
-            createdAt,
-          },
-          { condition: NOT_EXISTS },
-        );
-        return 'added';
-      } catch (error) {
-        if (error instanceof ConditionFailed) return 'exists';
-        throw error;
-      }
-    },
-
-    async addContactMessage(entry) {
-      const createdAt = ctx.nowIso();
-      const id = ctx.newId();
-      await put(
-        ctx,
-        {
-          ...keys.contactMessage(id),
-          ...gsi1Keys.siteFormEntry('contact', createdAt, id),
-          ...entry,
-          createdAt,
-        },
-        { condition: NOT_EXISTS },
-      );
-    },
+    addWaitlistSignup: (entry) => addWaitlistSignup(ctx, entry),
+    addContactMessage: (entry) => addContactMessage(ctx, entry),
 
     async countSends(caller, since, max) {
       const out = await ctx.doc.send(

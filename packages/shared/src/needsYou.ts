@@ -60,20 +60,42 @@ export function inDays(at: number, now: number): string {
 
 const time = (iso: string | undefined) => (iso === undefined ? NaN : Date.parse(iso));
 
+/** The one billing to-do (its id is its kind), as a list. */
+const billingItem = (kind: NeedsYouKind, title: string, detail?: string | null): NeedsYouItem[] => [
+  { id: kind, kind, title, ...(detail ? { detail } : {}), action: 'billing' },
+];
+
+/** A trial or paid subscription's to-do: it is set to end, or the trial ends soon. */
+function currentItems(subscription: Subscription, now: number): NeedsYouItem[] {
+  const paidThrough = time(subscription.paidThrough);
+  if (!(paidThrough > now)) return [];
+  if (subscription.cancelAtPeriodEnd) {
+    return billingItem(
+      'subscriptionEnding',
+      `The subscription ends ${inDays(paidThrough, now)}`,
+      'It was set not to renew.',
+    );
+  }
+  const window = NEEDS_YOU_WINDOW_DAYS.trialEnding * DAY_MS;
+  if (subscription.status === 'trialing' && paidThrough - now <= window) {
+    return billingItem(
+      'trialEnding',
+      `The free trial ends ${inDays(paidThrough, now)}`,
+      'Billing starts then.',
+    );
+  }
+  return [];
+}
+
 function billingItems(subscription: Subscription | null | undefined, now: number): NeedsYouItem[] {
   if (subscription === undefined) return [];
   if (subscription === null) {
-    return [
-      {
-        id: 'noSubscription',
-        kind: 'noSubscription',
-        title: 'Start the free trial',
-        detail: 'Club stands, zones and the property line reach members once the club is paid for.',
-        action: 'billing',
-      },
-    ];
+    return billingItem(
+      'noSubscription',
+      'Start the free trial',
+      'Club stands, zones and the property line reach members once the club is paid for.',
+    );
   }
-  const paidThrough = time(subscription.paidThrough);
   switch (subscription.status) {
     case 'past_due':
     case 'unpaid':
@@ -81,64 +103,20 @@ function billingItems(subscription: Subscription | null | undefined, now: number
       const until = time(entitlementFor(subscription.clubId, subscription).featuresUntil);
       const closes =
         until > now ? `Club features close ${inDays(until, now)} unless it goes through.` : null;
-      return [
-        {
-          id: 'paymentProblem',
-          kind: 'paymentProblem',
-          title: SUBSCRIPTION_STATUS_LABELS[subscription.status],
-          ...(closes ? { detail: closes } : {}),
-          action: 'billing',
-        },
-      ];
+      return billingItem('paymentProblem', SUBSCRIPTION_STATUS_LABELS[subscription.status], closes);
     }
     case 'canceled':
     case 'incomplete_expired':
-      return [
-        {
-          id: 'subscriptionEnded',
-          kind: 'subscriptionEnded',
-          title: 'The club subscription has ended',
-          detail: 'Mesh and safety features keep working. Club features need a subscription.',
-          action: 'billing',
-        },
-      ];
+      return billingItem(
+        'subscriptionEnded',
+        'The club subscription has ended',
+        'Mesh and safety features keep working. Club features need a subscription.',
+      );
     case 'paused':
-      return [
-        {
-          id: 'subscriptionPaused',
-          kind: 'subscriptionPaused',
-          title: 'The club subscription is paused',
-          action: 'billing',
-        },
-      ];
+      return billingItem('subscriptionPaused', 'The club subscription is paused');
     case 'trialing':
-    case 'active': {
-      if (!(paidThrough > now)) return [];
-      if (subscription.cancelAtPeriodEnd) {
-        return [
-          {
-            id: 'subscriptionEnding',
-            kind: 'subscriptionEnding',
-            title: `The subscription ends ${inDays(paidThrough, now)}`,
-            detail: 'It was set not to renew.',
-            action: 'billing',
-          },
-        ];
-      }
-      const window = NEEDS_YOU_WINDOW_DAYS.trialEnding * DAY_MS;
-      if (subscription.status === 'trialing' && paidThrough - now <= window) {
-        return [
-          {
-            id: 'trialEnding',
-            kind: 'trialEnding',
-            title: `The free trial ends ${inDays(paidThrough, now)}`,
-            detail: 'Billing starts then.',
-            action: 'billing',
-          },
-        ];
-      }
-      return [];
-    }
+    case 'active':
+      return currentItems(subscription, now);
   }
 }
 

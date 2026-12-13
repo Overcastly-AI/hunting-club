@@ -1,11 +1,7 @@
 import { join } from 'node:path';
 import { buildSync } from 'esbuild';
-import {
-  channelSetWithKey,
-  decodeJoinUrl,
-  encodeJoinUrl,
-  type JoinTarget,
-} from '../codec/channelUrl';
+import { channelSetWithKey } from '../codec/channelUrl';
+import { decodeJoinUrl, encodeJoinUrl, type JoinTarget } from '../codec/joinUrl';
 import { CLUB_NAME_MAX } from '@huntclub/shared/limits';
 import { ChannelUrlError } from '../codec/channelUrlError';
 import { appJoinUrl, classifyJoinFragment, cleanClubName, joinClubName } from '../codec/joinKind';

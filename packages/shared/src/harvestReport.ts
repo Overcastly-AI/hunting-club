@@ -130,6 +130,21 @@ function countBy(
   return [...rows.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
+/** Harvests per week of the season, every week listed (weeks with none count 0). */
+function countByWeek(harvests: readonly Harvest[], season: Season, timeZone: string): CountRow[] {
+  const weekCounts = new Map<string, number>();
+  for (const h of harvests) {
+    const week = weekStart(localDay(h.harvestedAt, timeZone));
+    weekCounts.set(week, (weekCounts.get(week) ?? 0) + 1);
+  }
+  const byWeek: CountRow[] = [];
+  for (let n = dayNumber(weekStart(season.from)); n <= dayNumber(season.to); n += 7) {
+    const week = dayString(n);
+    byWeek.push({ key: week, label: week, count: weekCounts.get(week) ?? 0 });
+  }
+  return byWeek;
+}
+
 /**
  * The season summary. Only harvests shared with the club count (an admin's own
  * private ones are left out), and only those taken on a day within the season.
@@ -152,17 +167,6 @@ export function harvestReport(
   const bySex = Object.fromEntries(HARVEST_SEXES.map((s) => [s, 0])) as Record<HarvestSex, number>;
   for (const h of harvests) bySex[h.sex]++;
 
-  const weekCounts = new Map<string, number>();
-  for (const h of harvests) {
-    const week = weekStart(localDay(h.harvestedAt, timeZone));
-    weekCounts.set(week, (weekCounts.get(week) ?? 0) + 1);
-  }
-  const byWeek: CountRow[] = [];
-  for (let n = dayNumber(weekStart(season.from)); n <= to; n += 7) {
-    const week = dayString(n);
-    byWeek.push({ key: week, label: week, count: weekCounts.get(week) ?? 0 });
-  }
-
   return {
     season,
     harvests,
@@ -183,7 +187,7 @@ export function harvestReport(
       (h) => h.standId!,
       (h) => h.standId!,
     ),
-    byWeek,
+    byWeek: countByWeek(harvests, season, timeZone),
   };
 }
 

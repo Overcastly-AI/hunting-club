@@ -54,18 +54,15 @@ function initialOpen(defaultOpen: boolean | undefined): boolean {
   return typeof matchMedia === 'function' ? matchMedia(DESKTOP_MEDIA).matches : true;
 }
 
-export function SidebarProvider({
-  defaultOpen,
-  open: openProp,
-  onOpenChange,
-  className,
-  children,
-  ...props
-}: ComponentProps<'div'> & {
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
+/**
+ * The sidebar's open state: controlled by `open` when given, else its own (remembered), with the
+ * keyboard shortcut toggling it.
+ */
+function useSidebarState(
+  defaultOpen: boolean | undefined,
+  openProp: boolean | undefined,
+  onOpenChange: ((open: boolean) => void) | undefined,
+): SidebarContextValue {
   const [own, setOwn] = useState(() => initialOpen(defaultOpen));
   const open = openProp ?? own;
   const setOpen = useCallback(
@@ -93,10 +90,25 @@ export function SidebarProvider({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [toggleSidebar]);
 
-  const value = useMemo<SidebarContextValue>(
+  return useMemo<SidebarContextValue>(
     () => ({ state: open ? 'expanded' : 'collapsed', open, setOpen, toggleSidebar }),
     [open, setOpen, toggleSidebar],
   );
+}
+
+export function SidebarProvider({
+  defaultOpen,
+  open: openProp,
+  onOpenChange,
+  className,
+  children,
+  ...props
+}: ComponentProps<'div'> & {
+  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const value = useSidebarState(defaultOpen, openProp, onOpenChange);
 
   return (
     <SidebarContext.Provider value={value}>

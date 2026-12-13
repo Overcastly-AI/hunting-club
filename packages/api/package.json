@@ -11,7 +11,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 21",
     "test": "jest",
     "test:db": "jest -c jest.db.config.cjs"
   },

@@ -83,6 +83,28 @@ export const SAMPLE_PROPERTY_ID = '3b8e0f4c-6d7a-4b2c-8e9f-1a2b3c4d5e04';
 export const SAMPLE_RECORD_TIME = '2026-11-01T12:00:00.000Z';
 const sampleTimestamps = { createdAt: SAMPLE_RECORD_TIME, updatedAt: SAMPLE_RECORD_TIME };
 
+/** The sample property's two zones, as the club service stores them. */
+const sampleZones = () =>
+  (['north', 'creek'] as const).map((key, i): Zone => ({
+    id: SAMPLE_ZONE_IDS[key],
+    clubId: SAMPLE_CLUB_ID,
+    meshId: i + 1,
+    propertyId: SAMPLE_PROPERTY_ID,
+    ...SAMPLE_PROPERTY.zones[key],
+    active: true,
+    ...sampleTimestamps,
+  }));
+
+/** The sample property's three stands, as the club service stores them. */
+const sampleStands = () =>
+  SAMPLE_PROPERTY.stands.map((stand, i): Stand => ({
+    id: `4d9f2a3b-5c6e-4f7a-9b0c-1d2e3f4a5b${String(i + 1).padStart(2, '0')}`,
+    clubId: SAMPLE_CLUB_ID,
+    meshId: i + 1,
+    ...stand,
+    ...sampleTimestamps,
+  }));
+
 /**
  * The sample property as the club service stores it (the shared wire types): the club, its one
  * property, its two zones and three stands, each with its id and radio (mesh) id. Fresh objects on each call, so a
@@ -95,22 +117,6 @@ export function sampleClubRecords(): {
   zones: Zone[];
   stands: Stand[];
 } {
-  const zones = (['north', 'creek'] as const).map((key, i): Zone => ({
-    id: SAMPLE_ZONE_IDS[key],
-    clubId: SAMPLE_CLUB_ID,
-    meshId: i + 1,
-    propertyId: SAMPLE_PROPERTY_ID,
-    ...SAMPLE_PROPERTY.zones[key],
-    active: true,
-    ...sampleTimestamps,
-  }));
-  const stands = SAMPLE_PROPERTY.stands.map((stand, i): Stand => ({
-    id: `4d9f2a3b-5c6e-4f7a-9b0c-1d2e3f4a5b${String(i + 1).padStart(2, '0')}`,
-    clubId: SAMPLE_CLUB_ID,
-    meshId: i + 1,
-    ...stand,
-    ...sampleTimestamps,
-  }));
   // No typed (deeded) acreage: the property's acres are its drawn line's (propertyAcres), and
   // the club's their sum, worked out as the club API works them out (clubWithProperties). One
   // source, the shape: a hard-coded 640 once disagreed with the 558 its line encloses (UAT
@@ -138,8 +144,8 @@ export function sampleClubRecords(): {
       properties,
     ),
     properties,
-    zones,
-    stands,
+    zones: sampleZones(),
+    stands: sampleStands(),
   };
 }
 

@@ -34,7 +34,8 @@ import { ClubDataError } from '../errors';
 import { keys } from '../items';
 import { authorizeClub, fromItem, notFound, validate } from './common';
 import { authorizeOpenClub } from './openPlan';
-import { clearReferences, createOnce, type PlaceReferences, writeNewPlace } from './places';
+import { createOnce, writeNewPlace } from './newPlaces';
+import { clearReferences, type PlaceReferences } from './places';
 import { type Ground, GroundChanged, onGround, readGround, sameGround } from './properties';
 
 /** Harvests name the zone they were taken in (`areaId`, their stored name from before zones). */

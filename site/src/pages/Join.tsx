@@ -11,7 +11,8 @@ import {
   type JoinState,
 } from '../join/states';
 import { Actions, Band, LinkButton, TextLink } from '../layout';
-import { CTAS, PAGE_PATHS } from '../routes';
+import { PAGE_PATHS } from '../routes';
+import { CTAS } from '../links';
 
 /**
  * Content shown only in the given states (the page script picks one; see join/states.ts). `hold`:
@@ -84,6 +85,81 @@ const JOIN_STEPS = [
 ];
 
 /**
+ * The heading. Its place is the tallest of its states' words (unseen copies beside it), so it
+ * never grows when the script sets the state's words.
+ */
+function JoinHeading() {
+  return (
+    <div className={cn(STACK, HEADING)}>
+      <h1 {...{ [JOIN_HOOKS.heading]: '' }}>{JOIN_GENERIC_HEADING}</h1>
+      {Object.values(JOIN_HEADINGS).map((words) => (
+        <span key={words} aria-hidden="true" className="invisible">
+          {words}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The steps to join, numbered. */
+function JoinSteps() {
+  return (
+    <ol className="grid border-t border-border">
+      {JOIN_STEPS.map((step, i) => (
+        <li
+          key={step.title}
+          className="grid grid-cols-[2rem_1fr] gap-x-3 border-b border-border py-4"
+        >
+          <span
+            aria-hidden="true"
+            className="row-span-2 text-title text-muted-foreground tabular-nums"
+          >
+            {i + 1}
+          </span>
+          <h2 className="text-title">{step.title}</h2>
+          <p className="text-muted-foreground">{step.text}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** An invite's actions: open it in the app, or join the beta. */
+function JoinActions() {
+  return (
+    <In states={INVITES} hold>
+      <Actions>
+        <LinkButton
+          link={{ label: `Open in ${APP_NAME}`, href: PAGE_PATHS.download }}
+          className="h-11 px-5"
+          {...{ [JOIN_HOOKS.open]: '' }}
+        />
+        <LinkButton link={JOIN_BETA_LINK} variant="outline" className="h-11 px-5" {...SITE_LINK} />
+      </Actions>
+    </In>
+  );
+}
+
+/**
+ * A computer: the invite as a QR code for the phone's camera (wide screens, a mouse). Its QR
+ * code's place is held (the script draws it), so the card never grows.
+ */
+function ComputerQr() {
+  return (
+    <In states={INVITES} className="hidden lg:pointer-fine:block">
+      <Card className="w-fit gap-3 p-6">
+        <h2 className="text-title">On a computer?</h2>
+        <p className="max-w-tag text-muted-foreground">Scan this with your phone camera.</p>
+        <div
+          className="size-60 rounded-md bg-card [&_svg]:block [&_svg]:size-full"
+          {...{ [JOIN_HOOKS.qr]: '' }}
+        />
+      </Card>
+    </In>
+  );
+}
+
+/**
  * The invite landing page. Every state is in the HTML; the script shows the one the
  * invite link's fragment calls for. With no script it reads as a general invite.
  */
@@ -91,16 +167,7 @@ export function Join() {
   return (
     <Band wrapClassName="grid items-start gap-10 lg:grid-cols-[1fr_auto] lg:gap-16">
       <div className="grid max-w-section gap-5">
-        {/* The heading's place is the tallest of its states' words (unseen copies beside it), so
-            it never grows when the script sets the state's words. */}
-        <div className={cn(STACK, HEADING)}>
-          <h1 {...{ [JOIN_HOOKS.heading]: '' }}>{JOIN_GENERIC_HEADING}</h1>
-          {Object.values(JOIN_HEADINGS).map((words) => (
-            <span key={words} aria-hidden="true" className="invisible">
-              {words}
-            </span>
-          ))}
-        </div>
+        <JoinHeading />
 
         <div className={STACK}>
           <In states={['invalid']} hold>
@@ -114,55 +181,14 @@ export function Join() {
               You&apos;re invited. {APP_NAME} shares a live map, chat and check-ins over small
               radios, so everyone can see each other with no cell service.
             </p>
-            <ol className="grid border-t border-border">
-              {JOIN_STEPS.map((step, i) => (
-                <li
-                  key={step.title}
-                  className="grid grid-cols-[2rem_1fr] gap-x-3 border-b border-border py-4"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="row-span-2 text-title text-muted-foreground tabular-nums"
-                  >
-                    {i + 1}
-                  </span>
-                  <h2 className="text-title">{step.title}</h2>
-                  <p className="text-muted-foreground">{step.text}</p>
-                </li>
-              ))}
-            </ol>
+            <JoinSteps />
 
-            <In states={INVITES} hold>
-              <Actions>
-                <LinkButton
-                  link={{ label: `Open in ${APP_NAME}`, href: PAGE_PATHS.download }}
-                  className="h-11 px-5"
-                  {...{ [JOIN_HOOKS.open]: '' }}
-                />
-                <LinkButton
-                  link={JOIN_BETA_LINK}
-                  variant="outline"
-                  className="h-11 px-5"
-                  {...SITE_LINK}
-                />
-              </Actions>
-            </In>
+            <JoinActions />
           </In>
         </div>
       </div>
 
-      {/* A computer: the invite as a QR code for the phone's camera (wide screens, a mouse). */}
-      {/* Its QR code's place is held (the script draws it), so the card never grows. */}
-      <In states={INVITES} className="hidden lg:pointer-fine:block">
-        <Card className="w-fit gap-3 p-6">
-          <h2 className="text-title">On a computer?</h2>
-          <p className="max-w-tag text-muted-foreground">Scan this with your phone camera.</p>
-          <div
-            className="size-60 rounded-md bg-card [&_svg]:block [&_svg]:size-full"
-            {...{ [JOIN_HOOKS.qr]: '' }}
-          />
-        </Card>
-      </In>
+      <ComputerQr />
     </Band>
   );
 }

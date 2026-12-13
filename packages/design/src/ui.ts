@@ -548,6 +548,29 @@ export const UI_THEME_CSS_HEADER =
   '/* Generated from @huntclub/design (theme.ts, ui.ts) by `npm run theme -w @huntclub/ui`. Do not edit. */';
 
 /**
+ * The 48 px touch hit area, centred, invisible, never inflating the box, wherever the kit
+ * draws its touch sizes (TOUCH_MEDIA: a phone or tablet, or any coarse pointer), so a field,
+ * a chip, a row's link or a small button drawn under 48 still takes a 48 x 48 tap (UI
+ * review 2026-12-09, second pass: on a coarse pointer only, a phone-width window had none).
+ * The control needs `relative` (in its own classes, so tailwind-merge can resolve it).
+ */
+function hitUtility(): string {
+  return `@utility hit {\n  @media ${TOUCH_MEDIA} {\n${block(
+    '&::after',
+    {
+      content: '""',
+      position: 'absolute',
+      left: '50%',
+      top: '50%',
+      width: `max(100%, var(${uiControlVariable('hit').raw}))`,
+      height: `max(100%, var(${uiControlVariable('hit').raw}))`,
+      transform: 'translate(-50%, -50%)',
+    },
+    '    ',
+  )}\n  }\n}`;
+}
+
+/**
  * packages/ui/src/theme.css: the themes as shadcn variables (dark on :root, daylight where
  * data-theme="light" is set or the device prefers light with no choice made, the same
  * mechanism as the old stylesheet's themeCss()), the type and control sizes (desktop, then
@@ -585,24 +608,7 @@ export function uiThemeCss(): string {
     customVariant('docked', SIDEBAR_MEDIA),
     // A phone on its side: the map's sheet is the side sheet with its short peek.
     customVariant('short', SHORT_MEDIA),
-    // The 48 px touch hit area, centred, invisible, never inflating the box, wherever the kit
-    // draws its touch sizes (TOUCH_MEDIA: a phone or tablet, or any coarse pointer), so a field,
-    // a chip, a row's link or a small button drawn under 48 still takes a 48 x 48 tap (UI
-    // review 2026-12-09, second pass: on a coarse pointer only, a phone-width window had none).
-    // The control needs `relative` (in its own classes, so tailwind-merge can resolve it).
-    `@utility hit {\n  @media ${TOUCH_MEDIA} {\n${block(
-      '&::after',
-      {
-        content: '""',
-        position: 'absolute',
-        left: '50%',
-        top: '50%',
-        width: `max(100%, var(${uiControlVariable('hit').raw}))`,
-        height: `max(100%, var(${uiControlVariable('hit').raw}))`,
-        transform: 'translate(-50%, -50%)',
-      },
-      '    ',
-    )}\n  }\n}`,
+    hitUtility(),
     '',
   ].join('\n');
 }
@@ -616,6 +622,26 @@ const SEARCH_CLEAR_ICON = 16;
 const SEARCH_CLEAR_MASK = `url("data:image/svg+xml,${encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><path d='M18 6 6 18M6 6l12 12'/></svg>",
 )}") center / contain no-repeat`;
+
+/**
+ * A search field's clear (x), once there is text: the theme's second-line ink, drawn through
+ * the X icon's shape, never the browser's own (white in a dark scheme: Red light's Search
+ * for a place drew #FFFFFF, UI Director's review of PR 370, 2026-12-11).
+ */
+function searchClearCss(): string[] {
+  return [
+    "  input[type='search']::-webkit-search-cancel-button {",
+    '    -webkit-appearance: none;',
+    '    appearance: none;',
+    `    width: ${rem(SEARCH_CLEAR_ICON)};`,
+    `    height: ${rem(SEARCH_CLEAR_ICON)};`,
+    '    cursor: pointer;',
+    '    background-color: var(--muted-foreground);',
+    `    -webkit-mask: ${SEARCH_CLEAR_MASK};`,
+    `    mask: ${SEARCH_CLEAR_MASK};`,
+    '  }',
+  ];
+}
 
 /**
  * packages/ui/src/styles.css, the entry a web surface imports: the layer order first (so the
@@ -651,19 +677,7 @@ export function uiStylesCss(): string {
     '  ::placeholder {',
     '    color: var(--placeholder);',
     '  }',
-    // A search field's clear (x), once there is text: the theme's second-line ink, drawn through
-    // the X icon's shape, never the browser's own (white in a dark scheme: Red light's Search
-    // for a place drew #FFFFFF, UI Director's review of PR 370, 2026-12-11).
-    "  input[type='search']::-webkit-search-cancel-button {",
-    '    -webkit-appearance: none;',
-    '    appearance: none;',
-    `    width: ${rem(SEARCH_CLEAR_ICON)};`,
-    `    height: ${rem(SEARCH_CLEAR_ICON)};`,
-    '    cursor: pointer;',
-    '    background-color: var(--muted-foreground);',
-    `    -webkit-mask: ${SEARCH_CLEAR_MASK};`,
-    `    mask: ${SEARCH_CLEAR_MASK};`,
-    '  }',
+    ...searchClearCss(),
     '  @media (prefers-reduced-motion: reduce) {',
     '    [data-slot],',
     '    [data-slot]::before,',

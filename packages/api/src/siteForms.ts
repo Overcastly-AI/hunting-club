@@ -119,44 +119,55 @@ function validated(
   return { save: () => store.addContactMessage(entry) };
 }
 
+/** One form's send: checked, rate limited per caller, then stored. */
+async function handle(
+  deps: SiteFormsDeps,
+  now: () => Date,
+  kind: SiteFormKind,
+  bytes: Buffer,
+  caller: string,
+) {
+  const read = readBody(bytes);
+  if ('refused' in read) return read.refused;
+  const { body } = read;
+  if (isBot(body)) return jsonResponse(200, OK);
+
+  const checked = validated(deps.store, kind, body);
+  if ('problems' in checked) {
+    return siteFormFailure('invalid', 'some fields need changing', checked.problems);
+  }
+
+  const { max, windowMs } = SITE_FORM_RATE_LIMIT;
+  const at = now().getTime();
+  if ((await deps.store.countSends(caller, new Date(at - windowMs), max)) >= max) {
+    return siteFormFailure('rate_limited', 'too many sends; try again later');
+  }
+  await deps.store.recordSend(caller, new Date(at + windowMs));
+  await checked.save();
+  return jsonResponse(200, OK);
+}
+
+/** One page view, counted unless the browser refuses tracking or the caller is over its limit. */
+async function pageView(
+  deps: SiteFormsDeps,
+  now: () => Date,
+  event: FunctionUrlEvent,
+  caller: string,
+): Promise<FunctionUrlResult> {
+  if (headersRefuseTracking(event.headers ?? {})) return NOTHING_KEPT;
+  const read = readBody(rawBody(event), PAGE_VIEW_LIMITS.bodyMaxBytes);
+  if ('refused' in read) return read.refused;
+  const parsed = PageViewSchema.safeParse(read.body);
+  if (!parsed.success) return siteFormFailure('invalid', 'not a page the site counts');
+  if ((await deps.pageViews.takeRateSlot(caller)) === 'limited') {
+    return siteFormFailure('rate_limited', 'too many page views; try again later');
+  }
+  await deps.pageViews.countPageView(pageViewRecord(parsed.data, now()));
+  return NOTHING_KEPT;
+}
+
 export function createSiteForms(deps: SiteFormsDeps): Handler {
   const now = deps.now ?? (() => new Date());
-
-  async function handle(kind: SiteFormKind, bytes: Buffer, caller: string) {
-    const read = readBody(bytes);
-    if ('refused' in read) return read.refused;
-    const { body } = read;
-    if (isBot(body)) return jsonResponse(200, OK);
-
-    const checked = validated(deps.store, kind, body);
-    if ('problems' in checked) {
-      return siteFormFailure('invalid', 'some fields need changing', checked.problems);
-    }
-
-    const { max, windowMs } = SITE_FORM_RATE_LIMIT;
-    const at = now().getTime();
-    if ((await deps.store.countSends(caller, new Date(at - windowMs), max)) >= max) {
-      return siteFormFailure('rate_limited', 'too many sends; try again later');
-    }
-    await deps.store.recordSend(caller, new Date(at + windowMs));
-    await checked.save();
-    return jsonResponse(200, OK);
-  }
-
-  /** One page view, counted unless the browser refuses tracking or the caller is over its limit. */
-  async function pageView(event: FunctionUrlEvent, caller: string): Promise<FunctionUrlResult> {
-    if (headersRefuseTracking(event.headers ?? {})) return NOTHING_KEPT;
-    const read = readBody(rawBody(event), PAGE_VIEW_LIMITS.bodyMaxBytes);
-    if ('refused' in read) return read.refused;
-    const parsed = PageViewSchema.safeParse(read.body);
-    if (!parsed.success) return siteFormFailure('invalid', 'not a page the site counts');
-    if ((await deps.pageViews.takeRateSlot(caller)) === 'limited') {
-      return siteFormFailure('rate_limited', 'too many page views; try again later');
-    }
-    await deps.pageViews.countPageView(pageViewRecord(parsed.data, now()));
-    return NOTHING_KEPT;
-  }
-
   return async (event) => {
     const path = event.rawPath ?? '/';
     const isPageView = path.replace(/\/+$/, '') === PAGE_VIEW_PATH;
@@ -169,12 +180,12 @@ export function createSiteForms(deps: SiteFormsDeps): Handler {
       if (isPageView) {
         result =
           methodOf(event) === 'POST'
-            ? await pageView(event, caller)
+            ? await pageView(deps, now, event, caller)
             : siteFormFailure('method_not_allowed', 'use POST');
       } else if (!kind) result = siteFormFailure('not_found', 'no such form');
       else if (methodOf(event) !== 'POST')
         result = siteFormFailure('method_not_allowed', 'use POST');
-      else result = await handle(kind, rawBody(event), caller);
+      else result = await handle(deps, now, kind, rawBody(event), caller);
       status = result.statusCode;
       return result;
     } catch (error) {
