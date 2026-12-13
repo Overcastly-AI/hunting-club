@@ -1,4 +1,4 @@
-import { mapChrome, openMapInsets, type SheetDetent } from '@huntclub/design';
+import { openMapInsets, type SheetDetent, PILL_BOTTOM } from '@huntclub/design';
 import {
   MAP_RESET_CAMERA,
   mapOpeningKey,
@@ -129,7 +129,7 @@ function useCameraView(initialView: MapCameraInput['initialView'], onMoveEnd: ()
  */
 function useFitPadding({ sheet, mapTop, insets }: MapScreenLayout) {
   return useCallback(() => {
-    const pill = mapChrome.inset + mapChrome.pill.height;
+    const pill = PILL_BOTTOM;
     const room = openMapInsets(sheet, { top: pill, pad: PROPERTY_FIT_PAD });
     return {
       top: mapTop + room.top,

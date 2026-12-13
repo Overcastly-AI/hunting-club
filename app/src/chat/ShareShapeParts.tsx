@@ -1,5 +1,5 @@
 /** The Share on map screen's parts: its sheet panel, its map, and the chrome over the map. */
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, PILL_BOTTOM } from '@huntclub/design';
 import { SharedShapeKind, SHARED_SHAPE_LIMITS, type LatLon } from '@huntclub/mesh';
 import { DRAW_SUBJECTS, PUT_AT_CROSS, DEFAULT_LAYER_CHOICES } from '@huntclub/shared';
 import { Camera, Map, type CameraRef } from '@maplibre/maplibre-react-native';
@@ -10,14 +10,7 @@ import { Text } from 'react-native';
 import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
 import { Cross } from '../club/edit/Cross';
 import { CornerHandles } from '../club/edit/EditLayers';
-import {
-  EditPill,
-  ErrorText,
-  HowText,
-  PILL_BOTTOM,
-  Tool,
-  type Panel,
-} from '../club/edit/ShapeTools';
+import { EditPill, ErrorText, HowText, Tool, type Panel } from '../club/edit/ShapeTools';
 import { shapePanel } from '../club/edit/shapePanel';
 import { DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
 import { clubPacksFor, propertyBounds } from '../map/clubGround';

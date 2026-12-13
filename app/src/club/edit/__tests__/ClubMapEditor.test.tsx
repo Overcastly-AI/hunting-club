@@ -46,7 +46,7 @@ import {
   zoneProblemWords,
   RESET_LAYERS,
 } from '@huntclub/shared';
-import { mapChrome, sheetLayout, uiThemes, type SheetDetent } from '@huntclub/design';
+import { mapChrome, sheetLayout, uiThemes, type SheetDetent, PILL_BOTTOM } from '@huntclub/design';
 import {
   BIBB_COUNTY,
   MACON_GA,
@@ -1131,7 +1131,7 @@ describe('the open map (openMapInsets, as on the web)', () => {
     const side = sheetLayout(map, 'peek', 'editor', true);
     const { x, y } = openMapCross(map, side, { top: 0, left: 0 });
     expect(x).toBeGreaterThan(side.rect.width);
-    expect(y).toBeGreaterThan(mapChrome.inset + mapChrome.pill.height);
+    expect(y).toBeGreaterThan(PILL_BOTTOM);
     // Upright, above the sheet at its peek and its footer row.
     const upright = sheetLayout(SIZE, 'peek', 'editor', false);
     expect(openMapCross(SIZE, upright, { top: 0, left: 0 }).y).toBeLessThan(upright.rect.y);

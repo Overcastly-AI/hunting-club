@@ -27,6 +27,7 @@ import {
   FOOTER_ROW,
   PHONE_VIEWPORTS,
   sheetLayout,
+  PILL_BOTTOM,
 } from '@huntclub/design';
 import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
@@ -1170,7 +1171,7 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       // The cross: the middle of the open map, clear of the pill and the sheet's peek.
       const d = plan().querySelector(slot('drawCross'))!.getAttribute('d')!;
       const [, y] = /M[\d.-]+ ([\d.-]+) H/.exec(d)!.map(Number);
-      const pillBottom = mapChrome.inset + mapChrome.pill.height;
+      const pillBottom = PILL_BOTTOM;
       expect(y).toBeGreaterThan(pillBottom);
       expect(y).toBeLessThan(239 - sheetPeek('web', true));
     } finally {

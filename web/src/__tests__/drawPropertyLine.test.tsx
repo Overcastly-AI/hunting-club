@@ -25,6 +25,7 @@ import {
   sheetPeek,
   sizes,
   THEME_ATTRIBUTE,
+  PILL_BOTTOM,
 } from '@huntclub/design';
 import { propertyLineLayers } from '@huntclub/shared/clubLayers';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -437,7 +438,7 @@ describe('drawing the property line on My club', () => {
     expect(points).toHaveLength(SAMPLE_PROPERTY.boundary.coordinates[0]!.length - 1);
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
-    const top = mapChrome.inset + mapChrome.pill.height + DRAW_PADDING;
+    const top = PILL_BOTTOM + DRAW_PADDING;
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(DRAW_PADDING - 0.5);
     expect(Math.max(...xs)).toBeLessThanOrEqual(W - DRAW_PADDING + 0.5);
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(top - 0.5);

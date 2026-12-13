@@ -73,6 +73,7 @@ import {
   type ThemeName,
   type SheetDetent,
   FOOTER_ROW,
+  PILL_BOTTOM,
 } from '@huntclub/design';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
@@ -1539,7 +1540,7 @@ describe('Fit property', () => {
     await fireEvent.press(await screen.findByRole('button', { name: CONTROL_LABELS.fitProperty }));
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     const [, options] = fakeCamera.fitBounds.mock.calls.at(-1);
-    const pillBottom = mapChrome.inset + mapChrome.pill.height;
+    const pillBottom = PILL_BOTTOM;
     expect(options.padding.top).toBeGreaterThan(pillBottom);
     // The sheet at its peek, and the footer line's row above it.
     expect(options.padding.bottom).toBe(sheetPeek('app') + FOOTER_ROW);
