@@ -251,7 +251,11 @@ describe('sign in', () => {
     vi.useRealTimers();
     fireEvent.click(screen.getByRole('button', { name: signInCopy.resend }));
     expect((await screen.findByRole('status')).textContent).toBe(signInCopy.resent);
-    expect(screen.getByLabelText(signInCopy.code('signIn'))).toBeTruthy();
+    // A resend submits nothing: the empty code field is not checked.
+    expect(
+      screen.getByLabelText(signInCopy.code('signIn')).getAttribute('aria-invalid'),
+    ).toBeNull();
+    expect(screen.queryByText(signInCopy.codeIncomplete('signIn'))).toBeNull();
   });
 
   it('shows the app name, logo, who it is for, the free app and Privacy and Terms links', async () => {

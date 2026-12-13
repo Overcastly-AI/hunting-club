@@ -47,15 +47,20 @@ describe('sign in, step by step', () => {
   });
 
   it('goes back to the email step for another email, keeping the one typed', async () => {
-    renderSignedOut();
+    const auth = renderSignedOut();
+    const asked = vi.spyOn(auth, 'requestCode');
     await requestCode();
     await heading(signInCopy.checkEmail);
     fireEvent.click(screen.getByRole('button', { name: signInCopy.useOtherEmail }));
     await heading(signInCopy.title);
-    expect(screen.getByLabelText<HTMLInputElement>(signInCopy.email).value).toBe(
-      'dale@example.com',
-    );
+    const email = screen.getByLabelText<HTMLInputElement>(signInCopy.email);
+    expect(email.value).toBe('dale@example.com');
     expect(screen.getByRole('button', { name: signInCopy.sendCode })).toBeTruthy();
+    // Going back only goes back: it submits nothing, so no code check and no new code.
+    expect(email.getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByText(signInCopy.codeIncomplete('signIn'))).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the one field from the email step to the code step, so it keeps focus', async () => {
