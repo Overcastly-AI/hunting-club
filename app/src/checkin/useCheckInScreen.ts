@@ -75,10 +75,16 @@ function useDraft({ current, club, occupied }: RadioState, choices: readonly Che
     let here = pin;
     if (LOCATES.includes(mode) && !pin) {
       setLocating(true);
-      // A pin: precise location, and only a fresh, close fix (never an old cached one).
-      here = (await ensureLocationPermission({ forPin: true })) ?? undefined;
+      try {
+        // A pin: precise location, and only a fresh, close fix (never an old cached one).
+        here = (await ensureLocationPermission({ forPin: true })) ?? undefined;
+      } catch {
+        // The phone's permission or accuracy call failed: no fix, so the slide waits for one.
+        here = undefined;
+      } finally {
+        setLocating(false);
+      }
       setPin(here);
-      setLocating(false);
     }
     suggestZone(here);
   };
