@@ -7,7 +7,12 @@
  */
 import { ringCrossesItself } from '@huntclub/shared';
 
-import { SHARED_SHAPE_LIMITS, SHARED_SHAPE_PRECISION_DEG, type LatLon } from './codec/appPort';
+import {
+  SHARED_SHAPE_LIMITS,
+  SHARED_SHAPE_PRECISION_DEG,
+  isLatLon,
+  type LatLon,
+} from './codec/appPort';
 import { SharedShapeKind } from './domain';
 import { encodeUtf8 } from './runtime';
 
@@ -32,12 +37,6 @@ export interface SharedShapeData {
   points: readonly LatLon[];
 }
 
-const inRange = (p: LatLon) =>
-  Number.isFinite(p.lat) &&
-  Number.isFinite(p.lon) &&
-  Math.abs(p.lat) <= 90 &&
-  Math.abs(p.lon) <= 180;
-
 /** How far apart the values are, in whole wire units (so a span is judged as it is sent). */
 const span = (values: number[]) =>
   Math.round((Math.max(...values) - Math.min(...values)) / SHARED_SHAPE_PRECISION_DEG);
@@ -47,7 +46,7 @@ export function sharedShapeProblem(shape: SharedShapeData): SharedShapeProblem |
   const { points } = shape;
   if (points.length < SHARED_SHAPE_MIN_POINTS[shape.shape]) return 'tooFewPoints';
   if (points.length > sharedShapeMaxPoints(shape.shape)) return 'tooManyPoints';
-  if (!points.every(inRange)) return 'outOfRange';
+  if (!points.every(isLatLon)) return 'outOfRange';
   const { maxSpanDeg, labelMaxBytes } = SHARED_SHAPE_LIMITS;
   const maxSpan = Math.round(maxSpanDeg / SHARED_SHAPE_PRECISION_DEG);
   if (span(points.map((p) => p.lat)) > maxSpan || span(points.map((p) => p.lon)) > maxSpan)

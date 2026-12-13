@@ -291,6 +291,9 @@ export const FIELDS: Readonly<Record<FieldName, FieldSpec>> = {
 
 // ---- Shared shapes (pins, lines and areas in a direct message) ----
 
+/** How far from 0 each axis of a point may go, in degrees: the one range for every LatLon. */
+const DEGREE_LIMITS: Readonly<Record<keyof LatLon, number>> = { lat: 90, lon: 180 };
+
 /** Resolution of a shared shape's points: 1e-5 degree, about 1.1 m north-south. */
 export const SHARED_SHAPE_PRECISION_DEG = 1e-5;
 const POINT_UNITS_PER_DEG = Math.round(1 / SHARED_SHAPE_PRECISION_DEG);
@@ -344,7 +347,8 @@ export const SHARED_SHAPE_LIMITS = (() => {
   // Rounding to whole units can add one unit to a span.
   const step = varintSize(zigzag(Math.round(maxSpanDeg * POINT_UNITS_PER_DEG) + 1));
   const first =
-    varintSize(zigzag(-90 * POINT_UNITS_PER_DEG)) + varintSize(zigzag(-180 * POINT_UNITS_PER_DEG));
+    varintSize(zigzag(-DEGREE_LIMITS.lat * POINT_UNITS_PER_DEG)) +
+    varintSize(zigzag(-DEGREE_LIMITS.lon * POINT_UNITS_PER_DEG));
   const size = (points: number) => {
     const packed = first + (points - 1) * 2 * step;
     return header + varintSize(packed) + packed;
@@ -354,13 +358,24 @@ export const SHARED_SHAPE_LIMITS = (() => {
   return { labelMaxBytes, maxSpanDeg, maxPoints, worstCaseBytes: size(maxPoints) } as const;
 })();
 
+/** True when `deg` is a real `axis` value: finite and within its range. */
+const isDegrees = (deg: unknown, axis: keyof LatLon): deg is number =>
+  typeof deg === 'number' && Number.isFinite(deg) && Math.abs(deg) <= DEGREE_LIMITS[axis];
+
+/** True when `p` is a point on the globe (both axes in range), sent or heard. */
+export const isLatLon = (p: Partial<LatLon> | undefined): p is LatLon =>
+  isDegrees(p?.lat, 'lat') && isDegrees(p?.lon, 'lon');
+
+/** `p`'s `axis` in degrees, refused (AppCodecError) when not a real value in range. */
+function degrees(name: string, p: LatLon | undefined, axis: keyof LatLon): number {
+  const deg = p?.[axis];
+  if (!isDegrees(deg, axis)) invalid(`${name}.${axis}`, 'is out of range');
+  return deg;
+}
+
 function toUnits(name: string, p: LatLon | undefined): [number, number] {
-  const unit = (deg: unknown, limit: number, axis: string) => {
-    if (typeof deg !== 'number' || !Number.isFinite(deg) || Math.abs(deg) > limit)
-      invalid(`${name}.${axis}`, 'is out of range');
-    return Math.round(deg * POINT_UNITS_PER_DEG);
-  };
-  return [unit(p?.lat, 90, 'lat'), unit(p?.lon, 180, 'lon')];
+  const unit = (axis: keyof LatLon) => Math.round(degrees(name, p, axis) * POINT_UNITS_PER_DEG);
+  return [unit('lat'), unit('lon')];
 }
 
 function packPoints(name: string, value: unknown): Uint8Array {
@@ -384,9 +399,9 @@ function unpackPoints(name: string, bytes: Uint8Array): LatLon[] {
     lat += r.sint32();
     if (r.pos >= r.len) invalid(name, 'has a point with no longitude');
     lon += r.sint32();
-    if (Math.abs(lat) > 90 * POINT_UNITS_PER_DEG || Math.abs(lon) > 180 * POINT_UNITS_PER_DEG)
-      invalid(name, 'is out of range');
-    points.push({ lat: lat / POINT_UNITS_PER_DEG, lon: lon / POINT_UNITS_PER_DEG });
+    const point = { lat: lat / POINT_UNITS_PER_DEG, lon: lon / POINT_UNITS_PER_DEG };
+    if (!isLatLon(point)) invalid(name, 'is out of range');
+    points.push(point);
   }
   return points;
 }
@@ -496,12 +511,8 @@ function invalid(name: string, why: string): never {
   throw new AppCodecError('invalid-field', `${name} ${why}`);
 }
 
-function toE7(name: string, deg: unknown, limit: number): number {
-  if (typeof deg !== 'number' || !Number.isFinite(deg) || Math.abs(deg) > limit) {
-    invalid(name, 'is out of range');
-  }
-  return Math.round(deg * 1e7);
-}
+const toE7 = (name: string, p: LatLon | undefined, axis: keyof LatLon): number =>
+  Math.round(degrees(name, p, axis) * 1e7);
 
 // ---- Generic encoder ----
 
@@ -532,8 +543,8 @@ function writeField(w: BinaryWriter, name: FieldName, spec: FieldSpec, value: un
       return true;
     case 'latlon': {
       const p = value as LatLon;
-      w.tag(spec.latNo, WireType.Bit32).sfixed32(toE7(`${name}.lat`, p?.lat, 90));
-      w.tag(spec.lonNo, WireType.Bit32).sfixed32(toE7(`${name}.lon`, p?.lon, 180));
+      w.tag(spec.latNo, WireType.Bit32).sfixed32(toE7(name, p, 'lat'));
+      w.tag(spec.lonNo, WireType.Bit32).sfixed32(toE7(name, p, 'lon'));
       return true;
     }
     case 'points': {
@@ -705,8 +716,9 @@ export function decodeAppMessage(bytes: Uint8Array): AppMessage {
     throw new AppCodecError('malformed', 'Malformed app message body');
   }
 
-  const pin = out.pin as Partial<LatLon> | undefined;
-  if (pin && (pin.lat === undefined || pin.lon === undefined)) delete out.pin;
+  // A pin with a part missing or off the globe is dropped (the encoder never writes one), and the
+  // message kept: an Ask for a Hand is never lost over its pin.
+  if (out.pin && !isLatLon(out.pin as Partial<LatLon>)) delete out.pin;
   // Zone only (said, or a share value this build doesn't know): never a pin or a stand.
   if (out.share === LOCATION_SHARE_CODES.zone) {
     delete out.pin;

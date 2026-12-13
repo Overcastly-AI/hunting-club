@@ -14,7 +14,12 @@ import {
   type LocationPolicy,
   base64UrlEncode,
 } from '@huntclub/shared';
-import { type ChannelSet, decodeChannelSetParam, encodeChannelSet } from './channelUrl';
+import {
+  assertHuntChannel,
+  type ChannelSet,
+  decodeChannelSetParam,
+  encodeChannelSet,
+} from './channelUrl';
 import { ChannelUrlError } from './channelUrlError';
 import {
   cleanClubName,
@@ -23,8 +28,8 @@ import {
   joinChannelData,
   type JoinKind,
   joinKindOf,
+  parseJoinParams,
 } from './joinKind';
-import { parseQuery } from './query';
 
 /** What a Hunt Club join QR code carries besides the channels. */
 export type JoinTarget =
@@ -124,11 +129,12 @@ export function decodeJoinUrl(url: string): JoinLink {
   const query = q < 0 ? '' : beforeHash.slice(q + 1);
   if (!isJoinBase(base)) throw new ChannelUrlError('Not a Hunt Club join link');
 
-  const params = parseQuery(query);
-  for (const [k, v] of parseQuery(fragment)) params.set(k, v);
+  const params = parseJoinParams(query);
+  for (const [k, v] of parseJoinParams(fragment)) params.set(k, v);
   const data = joinChannelData(params);
   if (!data) throw new ChannelUrlError('Join link has no channel data');
   const channelSet = decodeChannelSetParam(data.channelSet);
+  channelSet.settings.forEach(assertHuntChannel);
   const kind = joinKindOf(params);
   if (kind === 'party')
     return { channelSet, target: { kind, partyId: params.get(JOIN_PARAMS.party)! } };
