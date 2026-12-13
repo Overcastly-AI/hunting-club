@@ -23,6 +23,7 @@ A PR that breaks a MUST rule is not done. SHOULD rules need a one-line reason in
 - Functions/components: <= 50 lines. A React component that needs > ~5 useState or > ~3 useEffect gets a custom hook or reducer.
 - Exceptions need a reason: declarative tables (route maps, style specs), generated files, CDK stack constructors may reach ~120 lines.
 - Enforced with ESLint max-lines / max-lines-per-function as warnings, with a ratchet: the count may only go down. web's and app's `npm run lint` fail past their budgets (`--max-warnings` in web/package.json and app/package.json); lower each whenever its count drops.
+- The root `scripts/` folder (outside every workspace) has a budget too: `npm run lint:scripts` in the root package.json, run by the root `npm run lint`.
 
 ## 4. Structure and module boundaries (MUST)
 - Feature folders (app/src/<feature>/, web/src/<feature>/) holding screen, components/, hooks, pure logic and __tests__.
