@@ -120,8 +120,8 @@ async function iosGranted(): Promise<boolean> {
 
 /**
  * Starting Bluetooth shows the iOS prompt the first time. While it is up iOS has not decided
- * (CBManager.authorization notDetermined; Bluetooth's state Unknown without the module), which is
- * no answer: the answer is read as iosGranted reads it, once iOS has one.
+ * (CBManager.authorization notDetermined, Bluetooth's state Unknown), which is no answer: the
+ * answer is read as iosGranted reads it, once iOS has one.
  */
 async function iosRequest(): Promise<boolean> {
   await ensureBleStarted();
@@ -129,10 +129,13 @@ async function iosRequest(): Promise<boolean> {
   return iosGranted();
 }
 
-/** Whether iOS has yet to decide about Bluetooth for the app (its prompt is up). */
+/**
+ * Whether iOS has yet to decide about Bluetooth for the app (its prompt is up): the authorization
+ * says not determined, or cannot be read, and Bluetooth's state is still Unknown.
+ */
 async function iosUndecided(): Promise<boolean> {
   const authorization = bluetoothAuthorization();
-  if (authorization) return authorization === 'notDetermined';
+  if (authorization && authorization !== 'notDetermined') return false;
   return (await BleManager.checkState()) === BleState.Unknown;
 }
 

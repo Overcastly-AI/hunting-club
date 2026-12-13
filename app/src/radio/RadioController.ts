@@ -92,11 +92,11 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
    * owner). Returns false when the radio isn't ready to take it.
    */
   setOwner = (owner: Owner): boolean => {
-    const client = this.session?.client;
-    if (!client || client.state !== 'ready' || !this.snapshot.radio) return false;
+    const session = this.session;
+    if (!session || session.client.state !== 'ready' || !this.snapshot.radio) return false;
     // Written in its own settings change (one reboot), after any other in flight; retried until
-    // the radio takes it, and only then shown as the radio's.
-    this.session!.owner.write(owner);
+    // the radio takes it.
+    session.owner.write(owner);
     return true;
   };
 
@@ -196,8 +196,9 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     // The app wants a link now, while it is on screen (launch, pairing, a reconnect): Android
     // refuses to start the background service once the app has left the screen.
     this.deps.background.start();
-    const session = newRadioSession(this.deps, target, opts.retryFirstConnect, (client, owner) =>
-      this.ownerWritten(client, owner),
+    // The radio took the hunter's name: shown from its own record, as the radio now has it.
+    const session = newRadioSession(this.deps, target, opts.retryFirstConnect, (written) =>
+      this.refreshRadio(written),
     );
     const { client } = session;
     this.session = session;
@@ -224,12 +225,6 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     const remembered = { ...target, pairedAt: this.now() };
     await this.deps.store.save(remembered);
     if (this.session === session) this.set({ pairedRadio: remembered });
-  }
-
-  /** The radio took the hunter's name (OwnerWriter): shown as its own, if still linked. */
-  private ownerWritten(client: MeshClient, owner: Owner): void {
-    const { radio } = this.snapshot;
-    if (this.client === client && radio) this.set({ radio: { ...radio, ...owner } });
   }
 
   /** The session's transport is retrying on its own (BleTransport's contract): "reconnecting". */

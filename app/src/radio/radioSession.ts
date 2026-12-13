@@ -2,7 +2,6 @@ import {
   MeshClient,
   defaultTimers,
   type LinkStatus,
-  type Owner,
   type Transport,
   type Unsubscribe,
 } from '@huntclub/mesh';
@@ -28,13 +27,13 @@ export type RadioSession = {
 
 /**
  * A transport and client for `target`; one that can't be made stops the background service.
- * `ownerWritten` hears when the link's radio took the hunter's name.
+ * `ownerWritten` hears when the link's radio took the hunter's name (OwnerWriter).
  */
 export function newRadioSession(
   deps: RadioControllerDeps,
   target: PairedRadio,
   retryFirstConnect: boolean,
-  ownerWritten: (client: MeshClient, owner: Owner) => void,
+  ownerWritten: (client: MeshClient) => void,
 ): RadioSession {
   let transport: RadioSession['transport'];
   try {
@@ -47,7 +46,7 @@ export function newRadioSession(
   const timers = deps.clientOptions?.timers ?? defaultTimers;
   return {
     client,
-    owner: new OwnerWriter(client, (owner) => ownerWritten(client, owner), timers),
+    owner: new OwnerWriter(client, () => ownerWritten(client), timers),
     transport,
     transportStatus: 'disconnected',
     retrying: false,

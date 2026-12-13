@@ -83,6 +83,22 @@ describe('RadioController remembering a radio it paired', () => {
     await controller.dispose();
   });
 
+  it('forgotten while the save is still going: never shown as remembered', async () => {
+    const store = memoryStore();
+    let finishSave = () => undefined as void;
+    jest
+      .spyOn(store, 'save')
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finishSave = resolve)));
+    const { controller } = controllerPhone(new FakeRadio(RADIO_A), store);
+    const pairing = controller.pair(FOUND_RADIO);
+    await untilSnapshot(controller, (s) => s.link !== 'connecting');
+    await controller.forget();
+    finishSave();
+    await pairing;
+    expect(controller.getSnapshot().pairedRadio).toBeNull();
+    await controller.dispose();
+  });
+
   it('a later reconnect whose save fails keeps the radio remembered as it was', async () => {
     const store = memoryStore();
     const { controller, radio } = await readyPhone(new FakeRadio(RADIO_A), store);

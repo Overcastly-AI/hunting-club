@@ -394,6 +394,14 @@ describe('BleTransport handshake failing after the connect', () => {
     expect(statuses).toEqual(['connecting', 'disconnected']);
   });
 
+  it('a radio that also refuses the disconnect: the handshake failure is what connect() says', async () => {
+    const { transport } = setup();
+    fakeBle.failNext.retrieveServices = 'retrieveServices failed';
+    fakeBle.failNext.disconnect = 'disconnect failed';
+    await expect(transport.connect()).rejects.toBe('retrieveServices failed');
+    expect(transport.linkStatus).toBe('disconnected');
+  });
+
   it('a remembered radio is disconnected, then retried, and links on the retry', async () => {
     const { transport, reconnects } = setup({ retryFirstConnect: true, initialBackoffMs: 1000 });
     fakeBle.failNext.startNotification = 'startNotification failed';

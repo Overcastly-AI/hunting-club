@@ -1,11 +1,5 @@
 import { CORE_CONFIG, helpRetryDelay } from '@huntclub/core';
-import {
-  defaultTimers,
-  type MeshClient,
-  type Owner,
-  type TimerHandle,
-  type Timers,
-} from '@huntclub/mesh';
+import type { MeshClient, Owner, TimerHandle, Timers } from '@huntclub/mesh';
 
 /**
  * Writes the hunter's name and initials to one link's radio (Meshtastic owner) until the radio
@@ -21,9 +15,9 @@ export class OwnerWriter {
 
   constructor(
     private readonly client: MeshClient,
-    /** The radio took it: shown as the radio's from here on. */
-    private readonly onApplied: (owner: Owner) => void,
-    private readonly timers: Timers = defaultTimers,
+    /** The radio took it. */
+    private readonly onApplied: () => void,
+    private readonly timers: Timers,
   ) {}
 
   write(owner: Owner): void {
@@ -49,14 +43,15 @@ export class OwnerWriter {
     if (applied) {
       this.wanted = null;
       this.failures = 0;
-      this.onApplied(owner);
+      this.onApplied();
       return;
     }
     this.failures += 1;
     this.timer = this.timers.setTimeout(
+      // Cleared by stop() and by a newer write(), so it only fires for the owner still wanted.
       () => {
         this.timer = undefined;
-        if (this.wanted === owner) void this.attempt(owner);
+        void this.attempt(owner);
       },
       helpRetryDelay(this.failures, CORE_CONFIG.sharingRetry),
     );
