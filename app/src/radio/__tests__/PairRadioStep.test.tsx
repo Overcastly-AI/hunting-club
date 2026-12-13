@@ -4,6 +4,7 @@ import { fakeBle } from '../../test-utils/fakeBleManager';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../../test-utils/resetBluetooth';
 import { radioCopy } from '../copy';
+import { signalLevelLabel } from '../meshSignal';
 import { PairRadioStep } from '../ui/PairRadioStep';
 
 jest.mock(
@@ -28,7 +29,7 @@ describe('PairRadioStep (onboarding step 1)', () => {
     await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.findRadios }));
     await fireEvent.press(
       await screen.findByRole('button', {
-        name: `${radioCopy.pair.connect} Near radio, ${radioCopy.signal.strong}`,
+        name: `${radioCopy.pair.connect} Near radio, ${signalLevelLabel('strong')}`,
       }),
     );
     await fireEvent.press(await screen.findByRole('button', { name: radioCopy.pair.done }));

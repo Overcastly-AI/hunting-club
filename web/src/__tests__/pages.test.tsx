@@ -19,6 +19,7 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
   TEXT_PROBLEMS,
   WEB_DOMAINS,
+  NO_RADIO_PAIRED,
 } from '@huntclub/shared';
 import { buildMapStyle } from '@huntclub/shared';
 import { groundLoaded, isClubLayer } from '../testing/fakeGround';
@@ -58,7 +59,7 @@ import { SEASON_AT_A_GLANCE } from '../pages/harvestsCopy';
 import { DRAW_LINE_FIRST, PLAN_NEEDED } from '../pages/MapPacks';
 import { START_BUILD } from '../pages/MapPackBuild';
 import { buildButton, openBuildDialog, packCards, packList, startBuild } from '../testing/mapPacks';
-import { NO_OTHER_MEMBERS, NO_RADIO } from '../pages/rosterCopy';
+import { NO_OTHER_MEMBERS } from '../pages/rosterCopy';
 import { COPY_INVITE, CREATE_INVITE, INVITE_TITLE } from '../components/inviteCopy';
 import { ADMIN_NAV_LABEL } from '../shell/shellNav';
 import { slot } from '../map/slots';
@@ -424,7 +425,7 @@ describe('club pages', () => {
     expect(await screen.findByText('Ruth Keller')).toBeTruthy();
     expect(screen.getByText('Guest until December 31, 2026')).toBeTruthy();
     expect(screen.getByText('!db01a2c4')).toBeTruthy();
-    expect(screen.getAllByText(NO_RADIO).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(NO_RADIO_PAIRED).length).toBeGreaterThan(0);
 
     const dialog = await createInviteLink();
     expect(await within(dialog).findByRole('img', { name: 'Club invite QR code' })).toBeTruthy();

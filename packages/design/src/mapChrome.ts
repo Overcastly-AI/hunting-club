@@ -973,6 +973,9 @@ export interface PlacedMapLabelsWithHunters extends PlacedMapLabels {
  */
 export const FOOTER_ROW = mapChrome.footer.height + mapChrome.inset;
 
+/** The top pill's bottom, px from the map's top edge: what the map's other top chrome sits under. */
+export const PILL_BOTTOM = mapChrome.inset + mapChrome.pill.height;
+
 /**
  * How wide the footer line may run on a map `mapWidth` px wide, px: inside the chrome's inset on
  * each side, less the side sheet it sits beside (`shift`, `sheetLayout`'s `footer.shift`; 0 over
@@ -1182,7 +1185,7 @@ export function sheetLayout(
       footer: { lift: height, shift: 0 },
       pillShift: 0,
     };
-  const reachesPill = rect.y < 2 * mapChrome.inset + mapChrome.pill.height;
+  const reachesPill = rect.y < PILL_BOTTOM + mapChrome.inset;
   return {
     rect,
     side: true,

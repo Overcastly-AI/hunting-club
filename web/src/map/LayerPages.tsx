@@ -1,4 +1,5 @@
 import {
+  BACK_TO_LAYERS,
   layerInfoLabel,
   layerInfoLines,
   OVERLAY_LAYERS,
@@ -11,9 +12,6 @@ import { Button } from '@huntclub/ui/components/button';
 import { ChevronLeft } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { LAYER_ICONS } from './LayerRow';
-
-/** The Back button's name on a layer's Info page. */
-export const BACK_TO_LAYERS = 'Back to map layers';
 
 /**
  * "Turn one off" (shared OVERLAY_LIMIT_PROMPT, as the app's sheet asks it): turning on one raster

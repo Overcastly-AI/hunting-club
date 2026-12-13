@@ -1,4 +1,4 @@
-import { mapChrome } from '@huntclub/design';
+import { mapChrome, PILL_BOTTOM } from '@huntclub/design';
 import { useState, type ComponentProps } from 'react';
 import { Animated, View, type LayoutChangeEvent } from 'react-native';
 
@@ -83,7 +83,7 @@ export function MapTopPlates({
         style={[
           styles.heardHelp,
           {
-            top: top + mapChrome.inset + mapChrome.pill.height + spacing.sm,
+            top: top + PILL_BOTTOM + spacing.sm,
             left,
             maxWidth: pillRoom,
           },

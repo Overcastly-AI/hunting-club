@@ -8,12 +8,12 @@ import {
   OVERLAY_LIMIT_PROMPT,
   switchOverlay,
   type LayerChoices,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 
 import { LayersSheet } from '../components/LayersSheet';
-import { RESET_LAYERS } from '../components/layers/layersWords';
 import { layersSheetChoices, layersSheetSaving } from '../../test-utils/mapFixtures';
 
 jest.mock('@huntclub/shared', () => ({

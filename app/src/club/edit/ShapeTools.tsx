@@ -1,4 +1,10 @@
-import { mapChrome, openMapInsets, UI_BORDER_WIDTH, type SheetLayout } from '@huntclub/design';
+import {
+  mapChrome,
+  openMapInsets,
+  PILL_BOTTOM,
+  UI_BORDER_WIDTH,
+  type SheetLayout,
+} from '@huntclub/design';
 import type { Plus } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -12,9 +18,6 @@ import { Button } from '../../ui';
  * the property line and zones with them, and a direct message's composer draws the pin, line or
  * zone it shares, so both draw the same way on iOS and Android.
  */
-
-/** The editor's pill's bottom, from the map's top. */
-export const PILL_BOTTOM = mapChrome.inset + mapChrome.pill.height;
 
 /**
  * The one top pill while drawing: what is being drawn, then its buttons (Cancel, and Done or

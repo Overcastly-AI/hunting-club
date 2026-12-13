@@ -4,6 +4,7 @@ import {
   LEGAL_DOCS,
   PROPERTIES_PER_CLUB_MAX,
   REFUND_POLICY,
+  ASK_FOR_A_HAND,
 } from '@huntclub/shared';
 import {
   Table,
@@ -55,7 +56,7 @@ export const COMPARISON: readonly { group: string; rows: readonly ComparisonRow[
       { feature: CONDITIONS, free: 'yes', club: 'yes' },
       { feature: 'Map, chat, quick replies and direct messages', free: party, club: wholeClub },
       { feature: 'Check in at a spot or on the move', free: 'yes', club: 'yes' },
-      { feature: 'Ask for a Hand', free: 'Your party', club: wholeClub },
+      { feature: ASK_FOR_A_HAND, free: 'Your party', club: wholeClub },
       { feature: 'Overdue alert after sunset', free: 'Your party', club: wholeClub },
       { feature: 'Log a harvest (private unless you share it)', free: 'yes', club: 'yes' },
     ],

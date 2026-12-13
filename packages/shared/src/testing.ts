@@ -236,3 +236,62 @@ export function fetchedUrl(input: string | URL | Request): string {
   if (typeof input === 'string') return input;
   return input instanceof URL ? input.href : input.url;
 }
+
+/**
+ * Field names the one deny-list (redaction.ts `isDeniedKey`) drops, in the spellings real code
+ * uses: channel keys and PSKs, tokens, secrets, passwords, cookies, signatures, message and body
+ * text, email and IP addresses. The server logger's tests and the app's crash scrubber's tests
+ * both prove every one is dropped.
+ */
+export const DENIED_KEYS = [
+  'psk',
+  'channelKey',
+  'channel_key',
+  'CHANNEL-KEY',
+  'key',
+  'apiKey',
+  'privateKey',
+  'secret',
+  'clientSecret',
+  'webhookSecret',
+  'token',
+  'accessToken',
+  'id_token',
+  'Authorization',
+  'password',
+  'newPassword',
+  'passphrase',
+  'credential',
+  'salt',
+  'cookie',
+  'Set-Cookie',
+  'signature',
+  'stripe-signature',
+  'message',
+  'Message',
+  'messages',
+  'body',
+  'rawBody',
+  'text',
+  'content',
+  'email',
+  'Email',
+  'userEmail',
+  'ip',
+  'sourceIp',
+  'IP_ADDRESS',
+  'x-forwarded-for',
+] as const;
+
+/** Field names the deny-list keeps (logs and crash reports need them to be read at all). */
+export const KEPT_KEYS = [
+  'msg',
+  'route',
+  'status',
+  'method',
+  'eventId',
+  'type',
+  'outcome',
+  'user',
+  'club',
+] as const;

@@ -10,7 +10,7 @@ import {
   fixThisZoneNote,
   zoneProblemWords,
 } from '@huntclub/shared';
-import { mapChrome } from '@huntclub/design';
+import { PILL_BOTTOM } from '@huntclub/design';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SAVING } from '../map/MapPill';
 import { renderSignedIn } from '../testing/app';
@@ -116,7 +116,7 @@ describe('stands on My club (admins)', () => {
     // The cross is in the middle of the open map: under the pill, above the sheet or footer.
     const cross = crossAt();
     expect(cross[0]).toBe(MAP_W / 2);
-    expect(cross[1]).toBeGreaterThan(mapChrome.inset + mapChrome.pill.height);
+    expect(cross[1]).toBeGreaterThan(PILL_BOTTOM);
     fireEvent.click(screen.getByRole('button', { name: 'Put at the cross' }));
     const marker = placing().getByRole('button', { name: /^New stand: drag it/ });
     expect(translateOf(marker)[0]).toBeCloseTo(cross[0], 6);

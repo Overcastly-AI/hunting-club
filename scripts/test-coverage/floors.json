@@ -196,8 +196,8 @@
   "packages/api": {
     "lines": 73,
     "branches": 72,
-    "functions": 55,
-    "statements": 71,
+    "functions": 56,
+    "statements": 72,
     "files": {
       "src/billing.ts": {
         "lines": 100,
@@ -248,7 +248,7 @@
   "packages/mesh": {
     "lines": 95,
     "branches": 83,
-    "functions": 92,
+    "functions": 93,
     "statements": 93
   },
   "packages/pmtiles": {

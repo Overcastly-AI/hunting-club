@@ -1,4 +1,4 @@
-import { sheetLayout, type SheetDetent } from '@huntclub/design';
+import { sheetLayout, type SheetDetent, PILL_BOTTOM } from '@huntclub/design';
 import { needsYou, type Club } from '@huntclub/shared';
 import { useRef, useState, type ReactNode } from 'react';
 import type { ClubApi } from '../api/types';
@@ -7,7 +7,6 @@ import { type EditSlots } from '../map/editSlots';
 import { type ClubDetails, useClubDetails } from './clubDetails';
 import { type Edit } from './clubEdit';
 import { clubPlaces } from './clubPlaces';
-import { PILL_BOTTOM } from './clubViewLayout';
 import { editFrame } from './editView';
 import { useClubEditor } from './useClubEditor';
 import { useClubMapLook } from './useClubMapLook';

@@ -1,5 +1,6 @@
 // The server logger: one JSON line per event, and the deny-list at every depth.
-import { errorFields, formatLogLine, isDeniedKey, log, REDACTED, redact } from '../log';
+import { DENIED_KEYS, KEPT_KEYS } from '@huntclub/shared/testing';
+import { errorFields, formatLogLine, log, REDACTED, redact } from '../log';
 import { loggedEvents, spiedLines } from '../testing/logs';
 
 const EMAIL = 'sam.hunter@example.com';
@@ -46,47 +47,13 @@ describe('log lines', () => {
 });
 
 describe('deny-list', () => {
-  it.each([
-    'psk',
-    'channelKey',
-    'channel_key',
-    'CHANNEL-KEY',
-    'key',
-    'apiKey',
-    'privateKey',
-    'secret',
-    'clientSecret',
-    'webhookSecret',
-    'token',
-    'accessToken',
-    'id_token',
-    'Authorization',
-    'password',
-    'newPassword',
-    'cookie',
-    'Set-Cookie',
-    'signature',
-    'stripe-signature',
-    'message',
-    'Message',
-    'body',
-    'text',
-    'email',
-    'Email',
-    'userEmail',
-    'ip',
-    'sourceIp',
-    'IP_ADDRESS',
-    'x-forwarded-for',
-  ])('denies the key %s', (key) => {
-    expect(isDeniedKey(key)).toBe(true);
+  it.each(DENIED_KEYS)('replaces the value of %s', (key) => {
     expect(redact({ [key]: 'value' })).toEqual({ [key]: REDACTED });
   });
 
-  it.each(['msg', 'route', 'status', 'method', 'eventId', 'type', 'outcome', 'user', 'club'])(
-    'keeps the key %s',
-    (key) => expect(isDeniedKey(key)).toBe(false),
-  );
+  it.each(KEPT_KEYS)('keeps the key %s', (key) => {
+    expect(redact({ [key]: 'value' })).toEqual({ [key]: 'value' });
+  });
 
   it('applies at every depth, in objects and arrays', () => {
     expect(

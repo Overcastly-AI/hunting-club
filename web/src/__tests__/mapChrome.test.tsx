@@ -27,6 +27,7 @@ import {
   FOOTER_ROW,
   PHONE_VIEWPORTS,
   sheetLayout,
+  PILL_BOTTOM,
 } from '@huntclub/design';
 import { QUIET_FOCUS, SHOWN_FOCUS } from '@huntclub/ui/lib/focus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
@@ -64,6 +65,8 @@ import {
   mapTheme,
   propertyLabel,
   switchOverlay,
+  BACK_TO_LAYERS,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import {
   colorsIn,
@@ -90,9 +93,7 @@ import {
   translateOf,
   stubPointerEvents,
 } from '../testing/mapPointer';
-import { BACK_TO_LAYERS } from '../map/LayerPages';
 import { BASEMAP_FOCUS } from '../map/BasemapPicker';
-import { RESET_LAYERS } from '../map/LayersPanel';
 import { DRAW_PADDING } from '../map/clubMapLayout';
 import { LAYERS_POPOVER, LAYERS_SHEET } from '../map/MapControls';
 import { PLACES_MENU_LABEL } from '../club/myClubCopy';
@@ -1170,7 +1171,7 @@ describe('on a phone on its side (SHORT_MEDIA)', () => {
       // The cross: the middle of the open map, clear of the pill and the sheet's peek.
       const d = plan().querySelector(slot('drawCross'))!.getAttribute('d')!;
       const [, y] = /M[\d.-]+ ([\d.-]+) H/.exec(d)!.map(Number);
-      const pillBottom = mapChrome.inset + mapChrome.pill.height;
+      const pillBottom = PILL_BOTTOM;
       expect(y).toBeGreaterThan(pillBottom);
       expect(y).toBeLessThan(239 - sheetPeek('web', true));
     } finally {

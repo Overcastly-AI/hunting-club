@@ -2,6 +2,7 @@
 // page's feature cards. Copy follows docs/SPEC.md ("Free vs Club", "Ways to hunt",
 // "Safety"): only what the app does today, nothing marked Later, no range numbers.
 import {
+  ASK_FOR_A_HAND,
   FREE_PARTY_MAX_MEMBERS,
   LOCATION_POLICY_LABELS,
   PROPERTIES_PER_CLUB_MAX,
@@ -51,11 +52,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   },
   {
     id: 'safety',
-    title: 'Ask for a Hand and overdue alerts',
-    summary:
-      'Ask for a Hand pings your party or club, and if you are not back after sunset, they are told.',
-    free: 'Ask for a Hand sends your current location to your party and keeps trying until someone answers. If you are still out at sunset plus your grace time, your party gets an overdue alert.',
-    club: `Both go to the whole club and the clubhouse board. Ask for a Hand shares your exact location while it is open, even under ${ZONE_ONLY}. They keep working whatever a club pays.`,
+    title: `${ASK_FOR_A_HAND} and overdue alerts`,
+    summary: `${ASK_FOR_A_HAND} pings your party or club, and if you are not back after sunset, they are told.`,
+    free: `${ASK_FOR_A_HAND} sends your current location to your party and keeps trying until someone answers. If you are still out at sunset plus your grace time, your party gets an overdue alert.`,
+    club: `Both go to the whole club and the clubhouse board. ${ASK_FOR_A_HAND} shares your exact location while it is open, even under ${ZONE_ONLY}. They keep working whatever a club pays.`,
     shot: SHOTS.featureSafety,
   },
   {

@@ -1,4 +1,4 @@
-import { ACCOUNT_DELETION, ADMIN_PATH, type SignedInUser } from '@huntclub/shared';
+import { ACCOUNT_DELETION, ADMIN_PATH, type SignedInUser, PAGE_NOT_FOUND } from '@huntclub/shared';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { bundleBuildId, newerBuildIsLive } from './buildVersion';
 import { invalidating } from './api/invalidating';
@@ -11,7 +11,7 @@ import { TriangleAlert } from 'lucide-react';
 import { ToastProvider } from './components/Toasts';
 import { PAGE_COLUMN } from './shell/layout';
 import { SignIn } from './pages/SignIn';
-import { NOT_FOUND_TITLE, NotFound } from './pages/NotFound';
+import { NotFound } from './pages/NotFound';
 import { Shell } from './shell/Shell';
 import { ShellSkeleton } from './shell/ShellSkeleton';
 import { hasKeptSession } from './tokenStore';
@@ -49,7 +49,7 @@ function signInNotice(auth: Auth): string | undefined {
 /** The tab's title: none until it is known (`null`: not ready), the page's, or Sign in. */
 function titleParts(auth: Auth | null, page: { label: string } | undefined): string[] {
   if (!auth || auth.kind === 'restoring') return [];
-  return auth.kind === 'signedIn' ? [page?.label ?? NOT_FOUND_TITLE, ADMIN_TITLE] : [SIGN_IN_TITLE];
+  return auth.kind === 'signedIn' ? [page?.label ?? PAGE_NOT_FOUND, ADMIN_TITLE] : [SIGN_IN_TITLE];
 }
 
 /**

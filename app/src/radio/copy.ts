@@ -1,3 +1,5 @@
+import { NO_RADIO_PAIRED } from '@huntclub/shared';
+
 import { PERMISSION_FIXES } from '../permissions/reasons';
 
 /**
@@ -45,11 +47,6 @@ export const radioCopy = {
     checkIn: 'Check-ins travel over your radio, so your party can see you with no cell service.',
     askForHand: 'Ask for a Hand pings your party over your radio, with no cell service.',
     chat: 'Messages travel over your radio, with no cell service.',
-  },
-  signal: {
-    strong: 'Strong signal',
-    good: 'Good signal',
-    weak: 'Weak signal',
   },
   /**
    * How well your radio hears another person's radio over the mesh (meshSignal.ts reads
@@ -100,7 +97,7 @@ export const radioCopy = {
     },
   },
   link: {
-    none: 'No radio paired',
+    none: NO_RADIO_PAIRED,
     connecting: 'Connecting to your radio…',
     loading: 'Reading your radio…',
     ready: 'Connected to your radio',

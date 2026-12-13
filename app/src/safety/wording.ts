@@ -2,7 +2,7 @@ import type { HelpResponse, HelpState, SelfPromptEvent } from '@huntclub/core';
 import { joinMeta } from '@huntclub/design';
 import { HelpAnswer, type LatLon } from '@huntclub/mesh';
 
-import { describeFreshness, formatClockTime, type Wording } from '@huntclub/shared';
+import { ASK_FOR_A_HAND, describeFreshness, formatClockTime, type Wording } from '@huntclub/shared';
 import { OVERDUE_ALERT_TEXT, type Audience } from '../domain/audience';
 import { distanceAndDirection } from '../map/geo';
 import { placeLabel } from '../map/labels';
@@ -12,8 +12,6 @@ import type { IncomingAlert } from './alerts';
  * Safety wording. Plain, calm, and never like an emergency call: no "SOS",
  * "emergency" or "911" except in the settings note that tells people to call 911 themselves.
  */
-
-export const ASK_FOR_A_HAND = 'Ask for a Hand';
 
 /**
  * Ask for a Hand's word under its hand on the map's sheet (every icon has a word label, docs/SPEC.md

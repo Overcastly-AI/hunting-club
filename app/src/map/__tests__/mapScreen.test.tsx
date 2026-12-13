@@ -36,6 +36,9 @@ import {
   switchOverlay,
   OPACITY_STEPS,
   OPACITY_STEP_LABELS,
+  ASK_FOR_A_HAND,
+  BACK_TO_LAYERS,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import { propertyLineLayers, ZONE_OCCUPIED_PROP } from '@huntclub/shared/clubLayers';
 import {
@@ -70,6 +73,7 @@ import {
   type ThemeName,
   type SheetDetent,
   FOOTER_ROW,
+  PILL_BOTTOM,
 } from '@huntclub/design';
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
@@ -119,7 +123,7 @@ import {
   groupSurface,
   RESET_HINT,
 } from '../components/MapControls';
-import { BACK_TO_LAYERS, RESET_LAYERS, recentLabel } from '../components/layers/layersWords';
+import { recentLabel } from '../components/layers/layersWords';
 import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
 import { NOT_SAVED } from '../components/NotSavedHint';
@@ -145,7 +149,7 @@ import { shapeOverlay } from '../../chat/shapeOverlay';
 import { shapeCopy } from '../../chat/shapes';
 import { CREEK_ROUTE, DALE_ROUTE_ITEM } from '../../test-utils/chatFixtures';
 import { fakeCamera } from '../../test-utils/fakeMapLibre';
-import { ASK_FOR_A_HAND, ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
+import { ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
 import { router } from 'expo-router';
 import { CHANGE_MODE } from '../../checkin/modes';
 import { CHECK_IN_ROUTE } from '../../checkin/routes';
@@ -1536,7 +1540,7 @@ describe('Fit property', () => {
     await fireEvent.press(await screen.findByRole('button', { name: CONTROL_LABELS.fitProperty }));
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     const [, options] = fakeCamera.fitBounds.mock.calls.at(-1);
-    const pillBottom = mapChrome.inset + mapChrome.pill.height;
+    const pillBottom = PILL_BOTTOM;
     expect(options.padding.top).toBeGreaterThan(pillBottom);
     // The sheet at its peek, and the footer line's row above it.
     expect(options.padding.bottom).toBe(sheetPeek('app') + FOOTER_ROW);

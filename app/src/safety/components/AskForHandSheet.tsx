@@ -1,4 +1,4 @@
-import { helpSharesExactNotice } from '@huntclub/shared';
+import { helpSharesExactNotice, ASK_FOR_A_HAND } from '@huntclub/shared';
 import { Hand } from 'lucide-react-native';
 import { useContext, useState } from 'react';
 import { Text } from 'react-native';
@@ -12,7 +12,7 @@ import { makeUiStyles, uiText } from '../../theme';
 import { Alert, Button, Sheet } from '../../ui';
 import { useHelpState, useSafetyRadio } from '../hooks';
 import { hunterName } from '../SafetyRadio';
-import { ASK_FOR_A_HAND, HELP_NOT_STARTED, helpProgress } from '../wording';
+import { HELP_NOT_STARTED, helpProgress } from '../wording';
 
 type Props = { visible: boolean; onClose: () => void };
 

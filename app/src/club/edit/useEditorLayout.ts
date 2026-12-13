@@ -1,11 +1,17 @@
-import { isShortWindow, sheetDetentHeights, sheetLayout, type SheetDetent } from '@huntclub/design';
+import {
+  isShortWindow,
+  sheetDetentHeights,
+  sheetLayout,
+  type SheetDetent,
+  PILL_BOTTOM,
+} from '@huntclub/design';
 import { useState } from 'react';
 import { useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMeasuredPeek } from '../../map/components/DetentSheet';
 import { spacing } from '../../theme';
-import { openMapCross, PILL_BOTTOM } from './ShapeTools';
+import { openMapCross } from './ShapeTools';
 
 /**
  * Where the club map editor's pieces sit: the map below the status bar, the sheet on it

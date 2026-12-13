@@ -1,9 +1,6 @@
 import { CLUB_QR_SCAN_PATH, errorText } from '@huntclub/shared';
 import { INVITE_TITLE, MEMBER_SIGNS_IN } from '../components/inviteCopy';
 
-/** The roster's word for a member with no radio paired yet. */
-export const NO_RADIO = 'No radio paired';
-
 /** Said instead of Invite members to anyone who is not a club admin (the club API refuses them). */
 export const ONLY_ADMINS_INVITE = 'Only club admins can invite members.';
 

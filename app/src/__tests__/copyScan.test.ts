@@ -42,6 +42,7 @@ const SHARED_ALLOWED: Readonly<Record<string, string>> = {
   'fields.ts: channelKeySchema': 'a validation message for bad stored data, never shown',
   'entitlementSigner.ts: signerFor': 'Node only (the club API), never in the app',
   'tileRegions.ts: regionsNamed': 'a build script error, never in the app',
+  'testing.ts: DENIED_KEYS': 'field names the deny-list tests redact, test-only, never shown',
 };
 
 /** A shown string and the top-level declaration it sits in (`?` when none). */

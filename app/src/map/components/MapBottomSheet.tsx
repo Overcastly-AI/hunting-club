@@ -5,13 +5,14 @@ import {
   describeAge,
   positionAge,
   yourClubSees,
+  ASK_FOR_A_HAND,
 } from '@huntclub/shared';
 import { Hand, LogOut, MapPin, MapPinned, Repeat2 } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
 import { StandSquare } from '../../components/StandSquare';
 import { HELP_AUDIENCE_TEXT, type Audience } from '../../domain/audience';
-import { ASK_FOR_A_HAND, ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
+import { ASK_FOR_A_HAND_SHORT } from '../../safety/wording';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { Alert, Button, ListRow, ListRowIcon, ListSection } from '../../ui';
 import { CHANGE_MODE } from '../../checkin/modes';

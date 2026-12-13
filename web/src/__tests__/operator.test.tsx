@@ -1,9 +1,13 @@
 // The Operator area (operators only, GET /operator/me): where it shows in the shell, and its
 // contact messages, read-only, newest first, a page at a time; and the site's visit counts.
-import { formatClockTime, loadFailedMessage, OPERATOR_PAGING } from '@huntclub/shared';
+import {
+  formatClockTime,
+  loadFailedMessage,
+  OPERATOR_PAGING,
+  PAGE_NOT_FOUND,
+} from '@huntclub/shared';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { NOT_FOUND_TITLE } from '../pages/NotFound';
 import { OPERATOR_COPY } from '../pages/operatorCopy';
 import { formatLocalDay } from '../format';
 import { ADMIN_NAV_LABEL, OPERATOR_GROUP, TAB_BAR_LABEL } from '../shell/shellNav';
@@ -57,7 +61,7 @@ describe('Operator area in the shell', () => {
 
   it('is Page not found for anyone else who types its address', async () => {
     await renderSignedIn(sampleData(), '#/operator');
-    expect(await screen.findByRole('heading', { level: 1, name: NOT_FOUND_TITLE })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: PAGE_NOT_FOUND })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: OPERATOR_COPY.messages })).toBeNull();
   });
 });
@@ -194,7 +198,7 @@ describe('Site visits', () => {
       { ...sampleData(), siteVisits: sampleSiteVisits(new Date(AT)) },
       '#/operator',
     );
-    await screen.findByRole('heading', { level: 1, name: NOT_FOUND_TITLE });
+    await screen.findByRole('heading', { level: 1, name: PAGE_NOT_FOUND });
     expect(screen.queryByRole('region', { name: OPERATOR_COPY.visits })).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { DENIED_KEYS, KEPT_KEYS } from '@huntclub/shared/testing';
 import type { ErrorEvent } from '@sentry/react-native';
 
 import {
@@ -11,6 +12,7 @@ import {
 
 const PSK = 'd4f1bb3a20290759f0bcffabcf4e6901';
 const PSK_BASE64 = '1PG7OiApB1nwvP+rz05pAQ==';
+const CHAT = 'Meet at the north stand';
 const JWT = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl';
 
 describe('scrubString', () => {
@@ -77,6 +79,43 @@ describe('scrubData', () => {
       attempts: 3,
       ratio: 0.5,
     });
+  });
+});
+
+describe('the shared deny-list in crash reports', () => {
+  it.each(DENIED_KEYS)('filters %s, as the server logs do (the one shared deny-list)', (key) => {
+    expect(scrubData({ [key]: 'value', nested: [{ [key]: 'value' }] })).toEqual({
+      [key]: FILTERED,
+      nested: [{ [key]: FILTERED }],
+    });
+  });
+
+  it.each(KEPT_KEYS)('keeps %s', (key) => {
+    expect(scrubData({ [key]: 'value' })).toEqual({ [key]: 'value' });
+  });
+
+  it('never lets a message body, channel key or PSK reach a crash report', () => {
+    const event = scrubEvent({
+      type: undefined,
+      extra: { message: CHAT, lastMessage: CHAT, channel: { name: 'Oak', psk: PSK_BASE64 } },
+      breadcrumbs: [{ category: 'chat', data: { message: CHAT, channelKey: PSK } }],
+      contexts: { send: { messages: [CHAT], body: CHAT } },
+    });
+    const sent = JSON.stringify(event);
+    expect(sent).not.toContain('north stand');
+    expect(sent).not.toContain(PSK);
+    expect(sent).not.toContain(PSK_BASE64);
+    expect(event.extra).toEqual({
+      message: FILTERED,
+      lastMessage: FILTERED,
+      channel: { name: 'Oak', psk: FILTERED },
+    });
+  });
+
+  it('cuts a cycle rather than walking it again', () => {
+    const loop: Record<string, unknown> = { status: 'ok' };
+    loop.self = loop;
+    expect(scrubData(loop)).toEqual({ status: 'ok', self: FILTERED });
   });
 });
 

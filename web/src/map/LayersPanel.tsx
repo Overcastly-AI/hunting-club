@@ -15,6 +15,7 @@ import {
   type DrawnOverlayId,
   type Basemap,
   type TileServiceId,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import { RotateCcw } from 'lucide-react';
@@ -24,9 +25,6 @@ import { LayerRow } from './LayerRow';
 import { LayerInfo, MakeRoom } from './LayerPages';
 import { MapData } from './MapData';
 import { BasemapPicker } from './BasemapPicker';
-
-/** The button that puts the catalog's defaults back. */
-export const RESET_LAYERS = 'Reset to default';
 
 /** What the Layers panel works with: the choices, where the map is, and what is saved. */
 export interface LayersProps {
