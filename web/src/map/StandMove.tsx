@@ -42,26 +42,17 @@ type LonLat = [number, number];
 const spot = ([lon, lat]: LonLat): StandSpot => ({ lat, lon });
 
 /**
- * A stand's place saved through the club API (`api.updateStand`), shown at once: put down
- * somewhere new ("Creek Stand moved", with Undo), or back by Undo. Returns the hold's handlers
- * and its menu for My club's map, and `putDown` for Move (StandMover).
+ * Saves a stand's new place, showing it there until the save answers: "Creek Stand moved" with
+ * Undo, or "moved back" after Undo; a refusal says why.
  */
-export function useStandMoves(props: {
-  api: ClubApi;
-  stands: readonly Stand[];
-  /** The club API saved the stand: the page shows it. */
-  onSaved: (stand: Stand) => void;
-}) {
+function useStandPlaceSave(api: ClubApi, onSaved: (stand: Stand) => void) {
   const toast = useToast();
-  // The stand in hand (held), one put down until its save shows, and the stand whose menu is open.
-  const [held, setHeld] = useState<StandLift | null>(null);
+  // A stand put down, until its save shows.
   const [placing, setPlacing] = useState<{ id: string; at: StandSpot } | null>(null);
-  const [menuId, setMenuId] = useState<string | null>(null);
-
   const save = async (move: StandMove, undoing: boolean) => {
     setPlacing({ id: move.id, at: move.to });
     try {
-      props.onSaved(await props.api.updateStand(move.id, move.to));
+      onSaved(await api.updateStand(move.id, move.to));
       toast(
         undoing
           ? { tone: 'success', title: STAND_MOVE.undone(move.name) }
@@ -77,6 +68,24 @@ export function useStandMoves(props: {
       setPlacing(null);
     }
   };
+  return { placing, save };
+}
+
+/**
+ * A stand's place saved through the club API (`api.updateStand`), shown at once: put down
+ * somewhere new ("Creek Stand moved", with Undo), or back by Undo. Returns the hold's handlers
+ * and its menu for My club's map, and `putDown` for Move (StandMover).
+ */
+export function useStandMoves(props: {
+  api: ClubApi;
+  stands: readonly Stand[];
+  /** The club API saved the stand: the page shows it. */
+  onSaved: (stand: Stand) => void;
+}) {
+  // The stand in hand (held), and the stand whose menu is open.
+  const [held, setHeld] = useState<StandLift | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const { placing, save } = useStandPlaceSave(props.api, props.onSaved);
   /** Puts a picked-up stand down (at `to`, else where it is): saved, its menu, or still in hand. */
   const putDown = (lift: StandLift, to: LonLat | null): StandDrop => {
     const drop = dropStand(to ? carryStand(lift, spot(to)) : lift);
@@ -170,25 +179,34 @@ function StandMenuItems(props: Parameters<typeof standMenu>[0]) {
         </div>
       ) : (
         <div role="menu" aria-label={STAND_MOVE.menu(props.stand.name)} onKeyDown={onKeyDown}>
-          {STAND_MENU_ACTIONS.map((action) => {
-            const Icon = MENU_ICONS[action];
-            return (
-              <Button
-                key={action}
-                role="menuitem"
-                variant="ghost"
-                className={floatRow}
-                onClick={() => (action === 'delete' ? setDeleting(true) : props.onAction(action))}
-              >
-                <Icon aria-hidden className="text-muted-foreground" />
-                {STAND_MOVE.actions[action]}
-              </Button>
-            );
-          })}
+          <MenuItems
+            onAction={(action) =>
+              action === 'delete' ? setDeleting(true) : props.onAction(action)
+            }
+          />
         </div>
       )}
     </div>
   );
+}
+
+/** The menu's items, Move, Edit and Delete: a 48 px row each. */
+function MenuItems(props: { onAction: (action: StandMenuAction) => void }) {
+  return STAND_MENU_ACTIONS.map((action) => {
+    const Icon = MENU_ICONS[action];
+    return (
+      <Button
+        key={action}
+        role="menuitem"
+        variant="ghost"
+        className={floatRow}
+        onClick={() => props.onAction(action)}
+      >
+        <Icon aria-hidden className="text-muted-foreground" />
+        {STAND_MOVE.actions[action]}
+      </Button>
+    );
+  });
 }
 
 /**
@@ -225,22 +243,10 @@ export function StandMover(props: {
         />
       </InSlot>
       <InSlot slot="bar">
-        <DrawBar
+        <PutAtCrossBar
           label={standEditTitle(draft)}
-          count={
-            <p data-slot={MAP_SLOTS.drawCount} className={drawCount}>
-              {STAND_MOVE.step}
-            </p>
-          }
-        >
-          <DrawTool
-            icon={Crosshair}
-            words
-            onClick={() => props.onPutDown(frame.projection.unproject(...frame.cross))}
-          >
-            {PUT_AT_CROSS}
-          </DrawTool>
-        </DrawBar>
+          onPut={() => props.onPutDown(frame.projection.unproject(...frame.cross))}
+        />
       </InSlot>
       <InSlot slot="body">
         <div data-slot={MAP_SLOTS.drawPanel} className={drawPanel}>
@@ -248,5 +254,23 @@ export function StandMover(props: {
         </div>
       </InSlot>
     </>
+  );
+}
+
+/** Move's draw bar: what to do, and Put at the cross. */
+function PutAtCrossBar(props: { label: string; onPut: () => void }) {
+  return (
+    <DrawBar
+      label={props.label}
+      count={
+        <p data-slot={MAP_SLOTS.drawCount} className={drawCount}>
+          {STAND_MOVE.step}
+        </p>
+      }
+    >
+      <DrawTool icon={Crosshair} words onClick={props.onPut}>
+        {PUT_AT_CROSS}
+      </DrawTool>
+    </DrawBar>
   );
 }

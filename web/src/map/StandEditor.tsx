@@ -46,6 +46,44 @@ import { DrawBar, drawCount, DrawTool, savedToast } from './drawTools';
 import { keyMove } from './useDrawDrag';
 import { MAP_SLOTS } from './slots';
 
+/** Dragging the stand's marker, and moving it with the arrow keys (Enter puts a lifted one down). */
+function useMarkerDrag(
+  frame: MapFrame,
+  [x, y]: [number, number],
+  onMove: (to: [number, number]) => void,
+  onDrop: ((to: [number, number] | null) => void) | undefined,
+) {
+  const { projection } = frame;
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const onPointerDown = (e: PointerEvent<SVGGElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: PointerEvent<SVGGElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < TAP_SLOP) return;
+    d.moved = true;
+    onMove(projection.unproject(...mapPoint(frame.box(), e)));
+  };
+  const onPointerUp = (e: PointerEvent<SVGGElement>) => {
+    const moved = drag.current?.moved;
+    drag.current = null;
+    if (moved) onDrop?.(projection.unproject(...mapPoint(frame.box(), e)));
+  };
+  const onPointerCancel = () => (drag.current = null);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && onDrop) return onDrop(null);
+    const by = keyMove(e);
+    if (!by) return;
+    e.preventDefault();
+    onMove(projection.unproject(x + by[0], y + by[1]));
+  };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown };
+}
+
 /**
  * The stand being placed, over the map: a 48 px button to drag or move with the arrow keys. With
  * `onDrop` (a stand picked up with its menu's Move: StandMover) it is drawn lifted, the cross
@@ -61,52 +99,23 @@ export function StandMarkerLayer(props: {
   label?: string;
 }) {
   const { frame, draft } = props;
-  const { projection, width, height } = frame;
   const placed = isPlaced(draft);
-  const [x, y] = placed ? projection.project(draft.lon, draft.lat) : frame.cross;
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const onPointerDown = (e: PointerEvent<SVGGElement>) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    drag.current = { x: e.clientX, y: e.clientY, moved: false };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e: PointerEvent<SVGGElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < TAP_SLOP) return;
-    d.moved = true;
-    props.onMove(projection.unproject(...mapPoint(frame.box(), e)));
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && props.onDrop) return props.onDrop(null);
-    const by = keyMove(e);
-    if (!by) return;
-    e.preventDefault();
-    props.onMove(projection.unproject(x + by[0], y + by[1]));
-  };
+  const at = placed ? frame.projection.project(draft.lon, draft.lat) : frame.cross;
+  const drag = useMarkerDrag(frame, at, props.onMove, props.onDrop);
   return (
-    <MapLayer width={width} height={height} label="Stand being placed">
+    <MapLayer width={frame.width} height={frame.height} label="Stand being placed">
       {placed && !props.onDrop ? null : <Cross at={frame.cross} />}
       {!placed ? null : (
         <g
           data-slot={MAP_SLOTS.standDraft}
-          transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
+          transform={`translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`}
           className={cn(mapTarget, 'cursor-move')}
           role="button"
           tabIndex={0}
           aria-label={
             props.label ?? `${standDraftName(draft)}: drag it, or use the arrow keys, to move it`
           }
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={(e) => {
-            const moved = drag.current?.moved;
-            drag.current = null;
-            if (moved) props.onDrop?.(projection.unproject(...mapPoint(frame.box(), e)));
-          }}
-          onPointerCancel={() => (drag.current = null)}
-          onKeyDown={onKeyDown}
+          {...drag}
         >
           <TargetHit slot={MAP_SLOTS.drawHit} />
           <g transform={props.onDrop ? LIFTED : undefined}>
@@ -116,6 +125,40 @@ export function StandMarkerLayer(props: {
       )}
     </MapLayer>
   );
+}
+
+/** Done's save: the shared schema first, so a stand it refuses is never sent. */
+function useStandSave(
+  draft: StandDraft,
+  onSave: (stand: StandCreate) => Promise<void>,
+  reveal: () => void,
+) {
+  const { busy, failed: error, setFailed: setError, run } = useBusyAction();
+  const toast = useToast();
+  const [nameError, setNameError] = useState<string | null>(null);
+  const problem = (e: unknown) => {
+    reveal();
+    return saveError(e, STAND_NOUN);
+  };
+  const save = async () => {
+    const checked = checkStand(draft);
+    const named = !isStandNameProblem(checked);
+    setNameError(named ? null : checked);
+    if (typeof checked === 'string') {
+      setError(named ? checked : null);
+      reveal();
+      return;
+    }
+    await run(
+      async () => {
+        await onSave(checked);
+        toast(savedToast('stand'));
+      },
+      problem,
+      { staysBusy: true },
+    );
+  };
+  return { busy, error, nameError, save, failed: (e: unknown) => setError(problem(e)) };
 }
 
 /**
@@ -134,32 +177,7 @@ export function StandFields(props: {
 }) {
   const { draft } = props;
   const slots = useEditSlots();
-  const { busy, failed: error, setFailed: setError, run } = useBusyAction();
-  const toast = useToast();
-  const [nameError, setNameError] = useState<string | null>(null);
-  const problem = (e: unknown) => {
-    slots.reveal();
-    return saveError(e, STAND_NOUN);
-  };
-  const save = async () => {
-    // The shared schema first: a stand it refuses is never sent.
-    const checked = checkStand(draft);
-    const named = !isStandNameProblem(checked);
-    setNameError(named ? null : checked);
-    if (typeof checked === 'string') {
-      setError(named ? checked : null);
-      slots.reveal();
-      return;
-    }
-    await run(
-      async () => {
-        await props.onSave(checked);
-        toast(savedToast('stand'));
-      },
-      problem,
-      { staysBusy: true },
-    );
-  };
+  const { busy, error, nameError, save, failed } = useStandSave(draft, props.onSave, slots.reveal);
   const placed = isPlaced(draft);
   return (
     <>
@@ -172,21 +190,7 @@ export function StandFields(props: {
         />
       </InSlot>
       <InSlot slot="bar">
-        <DrawBar
-          label="Placing the stand"
-          count={
-            <p data-slot={MAP_SLOTS.drawCount} className={drawCount}>
-              {placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced}
-            </p>
-          }
-        >
-          {/* Put at the cross is how a keyboard places a new stand; a placed one moves with the arrows. */}
-          {placed ? null : (
-            <DrawTool icon={Crosshair} words onClick={props.onPlaceAtCross}>
-              {PUT_AT_CROSS}
-            </DrawTool>
-          )}
-        </DrawBar>
+        <PlaceBar placed={placed} onPlaceAtCross={props.onPlaceAtCross} />
       </InSlot>
       <InSlot slot="body">
         <div data-slot={MAP_SLOTS.drawPanel} className={drawPanel}>
@@ -196,43 +200,13 @@ export function StandFields(props: {
               ? 'Click the map to move the stand there, or drag it. With the stand selected, the arrow keys move it.'
               : 'Click the map where the stand is, or move the map and use Put at the cross.'}
           </p>
-          {/* Name and type side by side down to a side sheet's width, so both labels show at half. */}
-          <div
-            data-slot={MAP_SLOTS.drawFields}
-            className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3"
-          >
-            <LabelledField label="Stand name" error={nameError}>
-              {(a11y) => (
-                <Input
-                  {...a11y}
-                  maxLength={PLACE_NAME_MAX}
-                  value={draft.name}
-                  onChange={(e) => props.onChange({ ...draft, name: e.target.value })}
-                />
-              )}
-            </LabelledField>
-            <LabelledField label="Type">
-              {(a11y) => (
-                <NativeSelect
-                  {...a11y}
-                  value={draft.type}
-                  onChange={(e) => props.onChange({ ...draft, type: e.target.value as StandType })}
-                >
-                  {STAND_TYPES.map((type) => (
-                    <NativeSelectOption key={type} value={type}>
-                      {STAND_TYPE_LABELS[type]}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              )}
-            </LabelledField>
-          </div>
+          <NameAndType draft={draft} nameError={nameError} onChange={props.onChange} />
           {props.onDelete ? (
             <DeleteConfirm
               noun="stand"
               name={draft.name}
               onDelete={props.onDelete}
-              onError={(e) => setError(problem(e))}
+              onError={failed}
               disabled={busy}
             />
           ) : null}
@@ -240,5 +214,67 @@ export function StandFields(props: {
         </div>
       </InSlot>
     </>
+  );
+}
+
+/** The draw bar: what to do next and, for a stand not yet placed, Put at the cross. */
+function PlaceBar(props: { placed: boolean; onPlaceAtCross: () => void }) {
+  return (
+    <DrawBar
+      label="Placing the stand"
+      count={
+        <p data-slot={MAP_SLOTS.drawCount} className={drawCount}>
+          {props.placed ? STAND_PLACE_STEP.placed : STAND_PLACE_STEP.unplaced}
+        </p>
+      }
+    >
+      {/* Put at the cross is how a keyboard places a new stand; a placed one moves with the arrows. */}
+      {props.placed ? null : (
+        <DrawTool icon={Crosshair} words onClick={props.onPlaceAtCross}>
+          {PUT_AT_CROSS}
+        </DrawTool>
+      )}
+    </DrawBar>
+  );
+}
+
+/** The stand's name and type, side by side down to a side sheet's width, so both labels show at half. */
+function NameAndType(props: {
+  draft: StandDraft;
+  nameError: string | null;
+  onChange: (draft: StandDraft) => void;
+}) {
+  const { draft } = props;
+  return (
+    <div
+      data-slot={MAP_SLOTS.drawFields}
+      className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3"
+    >
+      <LabelledField label="Stand name" error={props.nameError}>
+        {(a11y) => (
+          <Input
+            {...a11y}
+            maxLength={PLACE_NAME_MAX}
+            value={draft.name}
+            onChange={(e) => props.onChange({ ...draft, name: e.target.value })}
+          />
+        )}
+      </LabelledField>
+      <LabelledField label="Type">
+        {(a11y) => (
+          <NativeSelect
+            {...a11y}
+            value={draft.type}
+            onChange={(e) => props.onChange({ ...draft, type: e.target.value as StandType })}
+          >
+            {STAND_TYPES.map((type) => (
+              <NativeSelectOption key={type} value={type}>
+                {STAND_TYPE_LABELS[type]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </LabelledField>
+    </div>
   );
 }
