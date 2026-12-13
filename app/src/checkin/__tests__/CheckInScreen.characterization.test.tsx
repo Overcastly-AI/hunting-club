@@ -24,7 +24,7 @@ import { renderCheckIn } from '../../test-utils/checkInScreen';
 import { activateSlide, slideNames } from '../../test-utils/slideGesture';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
-import { asPhone } from '../../test-utils/platform';
+import { asPhone, asPhoneGranted } from '../../test-utils/platform';
 import { useCheckInActions, type CheckInRadio } from '../CheckInRadio';
 import { BACK_TO_MAP, WHERE_ARE_YOU_HUNTING } from '../CheckInHeader';
 
@@ -199,8 +199,7 @@ describe('Check In: Right here needs a precise fix', () => {
   });
 
   it('Android, precise location allowed: ready to slide', async () => {
-    asPhone('android');
-    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    asPhoneGranted('android');
     await show(checkInRadio('party'));
     await pick(/^Right here/);
     expect(screen.getByRole('button', { name: 'Slide to check in' })).toBeEnabled();

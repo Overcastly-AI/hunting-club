@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ensureBluetoothPermission, type BluetoothReadiness } from '../../permissions/bluetooth';
+import { RadioNotSavedError } from '../radioLink';
 import type { RadioContextValue } from '../RadioProvider';
 import { scanForRadios, type FoundRadio } from '../scan';
+
+/** Why the last connect failed: the link itself (PIN, range) or saving the radio on the phone. */
+type PairFailure = 'connect' | 'notSaved';
 
 /**
  * Pair a radio's state: Bluetooth asked for and ready (or why not), the radios found nearest first
@@ -12,14 +16,14 @@ export function usePairRadio(pair: RadioContextValue['pair']) {
   const [found, setFound] = useState<FoundRadio[]>([]);
   const [scanning, setScanning] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<PairFailure | null>(null);
   const [readiness, setReadiness] = useState<BluetoothReadiness | null>(null);
   const stopScan = useRef<(() => void) | null>(null);
 
   useEffect(() => () => stopScan.current?.(), []);
 
   const findRadios = useCallback(async () => {
-    setFailed(false);
+    setFailed(null);
     const state = await ensureBluetoothPermission();
     setReadiness(state);
     if (state !== 'granted') return;
@@ -42,13 +46,13 @@ export function usePairRadio(pair: RadioContextValue['pair']) {
   const connect = useCallback(
     async (radio: FoundRadio) => {
       stopScan.current?.();
-      setFailed(false);
+      setFailed(null);
       setConnectingId(radio.id);
       try {
         await pair(radio);
         setFound([]);
-      } catch {
-        setFailed(true);
+      } catch (error) {
+        setFailed(error instanceof RadioNotSavedError ? 'notSaved' : 'connect');
       } finally {
         setConnectingId(null);
       }

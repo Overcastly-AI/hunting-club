@@ -10,7 +10,7 @@ import { bluetoothAuthorization, isLocationEnabled } from '../../../modules/phon
 import { PERMISSION_FIXES } from '../../permissions/reasons';
 import { answerAlerts, answerPermissionAlerts } from '../../test-utils/alerts';
 import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
-import { asPhone } from '../../test-utils/platform';
+import { asPhone, asPhoneGranted } from '../../test-utils/platform';
 import { fakeBle } from '../../test-utils/fakeBleManager';
 import { RADIO_A } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
@@ -48,7 +48,8 @@ async function renderScreen({ radio = new FakeRadio(RADIO_A), skippable = false 
 }
 
 const NEAR_RADIO = { id: 'NEAR', rssi: -55, advertising: { localName: 'Near radio' } };
-const pressButton = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+const pressButton = (name: string | RegExp) =>
+  fireEvent.press(screen.getByRole('button', { name }));
 /** Finds radios and waits for Near radio's row. */
 async function findNear() {
   fakeBle.scanResults = [NEAR_RADIO];
@@ -115,8 +116,7 @@ describe('PairRadioScreen', () => {
   });
 
   it('Android 11 and older with the Location switch off: explains, and opens Location settings', async () => {
-    asPhone('android', 30);
-    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    asPhoneGranted('android', 30);
     jest.mocked(isLocationEnabled).mockReturnValue(false);
     const sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue();
     await renderScreen();
@@ -133,8 +133,7 @@ describe('PairRadioScreen', () => {
   });
 
   it('Android 12+ searches with the Location switch off (Nearby devices needs no location)', async () => {
-    asPhone('android', 31);
-    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    asPhoneGranted('android', 31);
     jest.mocked(isLocationEnabled).mockReturnValue(false);
     await renderScreen();
 
@@ -178,8 +177,7 @@ describe('PairRadioScreen: permission and Bluetooth before a search', () => {
   it.each(['ios', 'android'] as const)(
     '%s, Bluetooth switched off: says so and never scans',
     async (os) => {
-      asPhone(os);
-      jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+      asPhoneGranted(os);
       jest.mocked(bluetoothAuthorization).mockReturnValue('granted');
       fakeBle.state = BleState.Off;
       await renderScreen();
@@ -248,15 +246,22 @@ describe('PairRadioScreen: connecting', () => {
     expect(screen.getByRole('button', { name: radioCopy.pair.searchAgain })).toBeDisabled();
   });
 
-  it('a connect that fails says to check the PIN, and the radio stays listed to try again', async () => {
-    const radio = new FakeRadio(RADIO_A);
-    jest.spyOn(radio, 'connect').mockRejectedValueOnce(new Error('Wrong PIN'));
-    const { store } = await renderScreen({ radio });
-    await fireEvent.press(await findNear());
-    expect(await screen.findByText(radioCopy.pair.failed)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Connect Near radio/ })).toBeEnabled();
-    expect(store.value).toBeNull();
-  });
+  it.each(['ios', 'android'] as const)(
+    '%s: a failed connect says to check the PIN, a failed save says so instead',
+    async (os) => {
+      asPhoneGranted(os);
+      const radio = new FakeRadio(RADIO_A);
+      jest.spyOn(radio, 'connect').mockRejectedValueOnce(new Error('Wrong PIN'));
+      const { store } = await renderScreen({ radio });
+      await fireEvent.press(await findNear());
+      expect(await screen.findByText(radioCopy.pair.failed)).toBeTruthy();
+      jest.spyOn(store, 'save').mockRejectedValueOnce(new Error('SQLITE_FULL'));
+      await pressButton(/^Connect Near radio/);
+      expect(await screen.findByText(radioCopy.pair.notSaved)).toBeTruthy();
+      expect(screen.queryByText(radioCopy.pair.failed)).toBeNull();
+      expect(store.value).toBeNull();
+    },
+  );
 });
 
 describe('PairRadioScreen: a paired radio', () => {
