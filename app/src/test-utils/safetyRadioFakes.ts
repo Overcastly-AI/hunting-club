@@ -3,7 +3,7 @@
  * Hand and overdue alerts: the real HelpInbox (core's de-duplication) and the app's alert store,
  * with a client that hears messages on demand and an overdue monitor that fires on demand.
  */
-import type { MemberCheckIn, OverdueEvents, SelfPromptEvent } from '@huntclub/core';
+import type { HelpState, MemberCheckIn, OverdueEvents, SelfPromptEvent } from '@huntclub/core';
 import { HelpInbox } from '@huntclub/core';
 import {
   CheckInMode,
@@ -62,6 +62,19 @@ export class FakeOverdue extends Emitter<OverdueEvents> {
   upcomingSelfPrompt: SelfPromptEvent | null = null;
   fire<K extends keyof OverdueEvents>(event: K, payload: OverdueEvents[K]) {
     this.emit(event, payload);
+  }
+}
+
+/** Our own Ask for a Hand as the sheet reads it; tests move it on with `set` and script `ask`. */
+export class FakeHelp extends Emitter<{ change: HelpState | null }> {
+  current: HelpState | null = null;
+  /** The request is kept on the phone (it goes once the radio links). */
+  saved = false;
+  ask = jest.fn();
+  cancel = jest.fn();
+  set(state: HelpState | null) {
+    this.current = state;
+    this.emit('change', state);
   }
 }
 

@@ -10,37 +10,8 @@ import {
 } from '../../test-utils/radioFixtures';
 import type { BluetoothAccess } from '../../permissions/bluetooth';
 import { fakeAway } from '../../test-utils/fakeAway';
-import { RadioController, type RadioSnapshot } from '../RadioController';
-
-/** One phone: a controller whose transport is the given FakeRadio. */
-function phone(radio: FakeRadio, store = memoryStore(), seed = 1) {
-  const background = backgroundSpy();
-  const controller = new RadioController({
-    store,
-    background,
-    createTransport: () => radio,
-    clientOptions: { random: seededRandom(seed), pacingMs: 0 },
-    now: () => 1_000,
-  });
-  return { controller, store, background };
-}
-
-/** Waits until the snapshot matches (FakeRadio answers asynchronously). */
-function until(
-  controller: RadioController,
-  check: (s: RadioSnapshot) => boolean,
-): Promise<RadioSnapshot> {
-  return new Promise((resolve) => {
-    if (check(controller.getSnapshot())) return resolve(controller.getSnapshot());
-    const off = controller.subscribe(() => {
-      const s = controller.getSnapshot();
-      if (check(s)) {
-        off();
-        resolve(s);
-      }
-    });
-  });
-}
+import { controllerPhone as phone, untilSnapshot as until } from '../../test-utils/radioController';
+import { RadioController } from '../RadioController';
 
 describe('RadioController with the mesh FakeRadio', () => {
   it('pairs, reads radio info and channels, remembers the radio and starts the background link', async () => {

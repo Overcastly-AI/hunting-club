@@ -1,32 +1,20 @@
-import { MESHTASTIC_BLE, type LinkStatus } from '@huntclub/mesh';
+import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import { BleState } from 'react-native-ble-manager';
 
+import {
+  BLE_RADIO_ID as ID,
+  bleTransport as setup,
+  flushBle as flush,
+} from '../../test-utils/bleTransport';
 import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
+import { asPhone } from '../../test-utils/platform';
 import { resetBleStartedForTests } from '../bleManager';
-import { BleTransport, type BleTransportOptions } from '../BleTransport';
+import { BleTransport } from '../BleTransport';
 
 jest.mock(
   'react-native-ble-manager',
   () => jest.requireActual('../../test-utils/fakeBleManager').fakeBleManagerModule,
 );
-
-const ID = 'AA:BB:CC:DD:EE:FF';
-
-function setup(opts: Partial<BleTransportOptions> = {}) {
-  const transport = new BleTransport({ peripheralId: ID, platform: 'android', ...opts });
-  const received: number[][] = [];
-  const statuses: LinkStatus[] = [];
-  const reconnects: number[] = [];
-  const repairs: string[] = [];
-  transport.onFromRadio((b) => received.push(Array.from(b)));
-  transport.onStatus((s) => statuses.push(s));
-  transport.onReconnecting((e) => reconnects.push(e.delayMs));
-  transport.onRepairNeeded((e) => repairs.push(e.reason));
-  return { transport, received, statuses, reconnects, repairs };
-}
-
-/** Let pending promise chains (the drain loop) run. */
-const flush = () => jest.advanceTimersByTimeAsync(0);
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -36,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
 });
 
 describe('BleTransport link setup', () => {
@@ -63,6 +52,20 @@ describe('BleTransport link setup', () => {
     await transport.connect();
     expect(fakeBle.calls.some((c) => c.startsWith('requestMTU'))).toBe(false);
   });
+
+  it.each([
+    ['android', true],
+    ['ios', false],
+  ] as const)(
+    '%s, platform not given: takes the phone’s, MTU 512 only on Android',
+    async (os, mtu) => {
+      asPhone(os);
+      const transport = new BleTransport({ peripheralId: ID });
+      await transport.connect();
+      expect(fakeBle.calls.includes(`requestMTU ${MESHTASTIC_BLE.preferredMtu}`)).toBe(mtu);
+      expect(transport.negotiatedMtu).toBe(mtu ? 512 : undefined);
+    },
+  );
 
   it('starts react-native-ble-manager only once', async () => {
     const { transport } = setup();

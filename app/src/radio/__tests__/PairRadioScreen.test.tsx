@@ -1,15 +1,18 @@
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { FakeRadio } from '@huntclub/mesh/testing';
+import { BleState } from 'react-native-ble-manager';
 import { Linking, PermissionsAndroid } from 'react-native';
 
 import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
 import { BLUETOOTH_PERMISSION_COPY } from '../../permissions/bluetooth';
-import { isLocationEnabled } from '../../../modules/phone-settings';
+import { bluetoothAuthorization, isLocationEnabled } from '../../../modules/phone-settings';
 import { PERMISSION_FIXES } from '../../permissions/reasons';
-import { answerAlerts } from '../../test-utils/alerts';
+import { answerAlerts, answerPermissionAlerts } from '../../test-utils/alerts';
 import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
 import { asPhone } from '../../test-utils/platform';
 import { fakeBle } from '../../test-utils/fakeBleManager';
+import { RADIO_A } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../../test-utils/resetBluetooth';
 import { radioCopy } from '../copy';
@@ -27,14 +30,29 @@ jest.mock(
 
 beforeEach(() => {
   jest.restoreAllMocks();
+  // React Native's Linking methods are jest.fn()s already: a spy on one keeps earlier tests' calls.
+  jest.clearAllMocks();
   resetBluetoothForTests();
   resetPhoneSettings();
 });
 
-async function renderScreen() {
+async function renderScreen({ radio = new FakeRadio(RADIO_A), skippable = false } = {}) {
   const onDone = jest.fn();
-  const { store } = await renderWithRadio(<PairRadioScreen onDone={onDone} />);
-  return { store, onDone };
+  const onSkip = jest.fn();
+  const { store } = await renderWithRadio(
+    <PairRadioScreen onDone={onDone} {...(skippable ? { onSkip } : {})} />,
+    { radio },
+  );
+  return { store, onDone, onSkip };
+}
+
+const NEAR_RADIO = { id: 'NEAR', rssi: -55, advertising: { localName: 'Near radio' } };
+const pressButton = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+/** Finds radios and waits for Near radio's row. */
+async function findNear() {
+  fakeBle.scanResults = [NEAR_RADIO];
+  await pressButton(radioCopy.pair.findRadios);
+  return screen.findByRole('button', { name: /^Connect Near radio/ });
 }
 
 describe('PairRadioScreen', () => {
@@ -123,5 +141,154 @@ describe('PairRadioScreen', () => {
 
     expect(await screen.findByText(radioCopy.pair.searching)).toBeTruthy();
     expect(screen.queryByText(PERMISSION_FIXES.locationSwitch.title)).toBeNull();
+  });
+});
+
+describe('PairRadioScreen: Open Bluetooth settings', () => {
+  it('Android opens the Bluetooth page, and the app page if that will not open', async () => {
+    asPhone('android');
+    const sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue();
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    await renderScreen();
+    await pressButton(radioCopy.repair.openSettings);
+    expect(sendIntent).toHaveBeenCalledWith('android.settings.BLUETOOTH_SETTINGS');
+    expect(openSettings).not.toHaveBeenCalled();
+
+    sendIntent.mockRejectedValue(new Error('no activity'));
+    await pressButton(radioCopy.repair.openSettings);
+    expect(openSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("iOS opens the app's own Settings page (iOS has no link to Bluetooth)", async () => {
+    asPhone('ios');
+    const sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue();
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    await renderScreen();
+    await pressButton(radioCopy.repair.openSettings);
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(sendIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe('PairRadioScreen: permission and Bluetooth before a search', () => {
+  // Continue to the explanation, Not now to the offer of Settings after a refusal.
+  beforeEach(() => answerPermissionAlerts());
+
+  it.each(['ios', 'android'] as const)(
+    '%s, Bluetooth switched off: says so and never scans',
+    async (os) => {
+      asPhone(os);
+      jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+      jest.mocked(bluetoothAuthorization).mockReturnValue('granted');
+      fakeBle.state = BleState.Off;
+      await renderScreen();
+      await pressButton(radioCopy.pair.findRadios);
+      expect(await screen.findByText(radioCopy.permissions.bluetoothOff)).toBeTruthy();
+      expect(fakeBle.calls.some((c) => c.startsWith('scan'))).toBe(false);
+    },
+  );
+
+  it('Android 14 refusing Nearby devices: shows how to allow it, never scans', async () => {
+    asPhone('android', 34);
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
+    const request = jest
+      .spyOn(PermissionsAndroid, 'requestMultiple')
+      .mockResolvedValue({} as Awaited<ReturnType<typeof PermissionsAndroid.requestMultiple>>);
+    await renderScreen();
+    await pressButton(radioCopy.pair.findRadios);
+    expect(await screen.findByText(BLUETOOTH_PERMISSION_COPY.deniedBody)).toBeTruthy();
+    expect(request).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
+        PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
+      ]),
+    );
+    expect(fakeBle.calls.some((c) => c.startsWith('scan'))).toBe(false);
+  });
+
+  it('iOS asked for the first time and refusing: shows how to allow it', async () => {
+    asPhone('ios');
+    jest.mocked(bluetoothAuthorization).mockReturnValue('notDetermined');
+    fakeBle.state = BleState.Unauthorized;
+    await renderScreen();
+    await pressButton(radioCopy.pair.findRadios);
+    expect(await screen.findByText(BLUETOOTH_PERMISSION_COPY.deniedBody)).toBeTruthy();
+    // Starting Bluetooth is what showed the iOS prompt.
+    expect(fakeBle.calls).toContain('start');
+  });
+});
+
+describe('PairRadioScreen: searching', () => {
+  it('a search that fails to start ends quietly: Find radios again, none found', async () => {
+    fakeBle.failNext.scan = 'Scan failed';
+    await renderScreen();
+    await pressButton(radioCopy.pair.findRadios);
+    expect(await screen.findByText(radioCopy.pair.noneFound)).toBeTruthy();
+    expect(screen.getByRole('button', { name: radioCopy.pair.findRadios })).toBeEnabled();
+  });
+
+  it('offers Search again once the search ends with radios listed', async () => {
+    await renderScreen();
+    await findNear();
+    await act(() => fakeBle.stopScanEvent.emit({}));
+    expect(screen.getByRole('button', { name: radioCopy.pair.searchAgain })).toBeTruthy();
+  });
+});
+
+describe('PairRadioScreen: connecting', () => {
+  it('says Connecting on the radio tapped and holds the other buttons until it answers', async () => {
+    const radio = new FakeRadio(RADIO_A);
+    jest.spyOn(radio, 'connect').mockReturnValue(new Promise(() => undefined));
+    await renderScreen({ radio });
+    await fireEvent.press(await findNear());
+    expect(screen.getByText(radioCopy.pair.connecting)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Connect Near radio/ })).toBeDisabled();
+    // The search stopped as the connect began.
+    expect(screen.getByRole('button', { name: radioCopy.pair.searchAgain })).toBeDisabled();
+  });
+
+  it('a connect that fails says to check the PIN, and the radio stays listed to try again', async () => {
+    const radio = new FakeRadio(RADIO_A);
+    jest.spyOn(radio, 'connect').mockRejectedValueOnce(new Error('Wrong PIN'));
+    const { store } = await renderScreen({ radio });
+    await fireEvent.press(await findNear());
+    expect(await screen.findByText(radioCopy.pair.failed)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Connect Near radio/ })).toBeEnabled();
+    expect(store.value).toBeNull();
+  });
+});
+
+describe('PairRadioScreen: a paired radio', () => {
+  it('Set up later skips pairing in onboarding, and goes once a radio is linked', async () => {
+    const { onSkip } = await renderScreen({ skippable: true });
+    await pressButton(radioCopy.pair.setUpLater);
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    await fireEvent.press(await findNear());
+    await screen.findByText(radioCopy.link.ready);
+    expect(screen.queryByRole('button', { name: radioCopy.pair.setUpLater })).toBeNull();
+  });
+
+  it('Forget this radio clears it, and the search comes back', async () => {
+    const { store } = await renderScreen();
+    await fireEvent.press(await findNear());
+    await screen.findByText(radioCopy.link.ready);
+    await pressButton(radioCopy.repair.forgetHere);
+    expect(await screen.findByRole('button', { name: radioCopy.pair.findRadios })).toBeTruthy();
+    expect(store.value).toBeNull();
+  });
+
+  it('says the phone and radio need to pair again when the link says so', async () => {
+    const radio = new FakeRadio(RADIO_A);
+    let repairNeeded = () => undefined as void;
+    Object.assign(radio, {
+      onRepairNeeded: (cb: () => void) => ((repairNeeded = cb), () => undefined),
+    });
+    await renderScreen({ radio });
+    await fireEvent.press(await findNear());
+    await screen.findByText(radioCopy.link.ready);
+    await act(async () => repairNeeded());
+    expect(screen.getByText(radioCopy.repair.needed)).toBeTruthy();
+    // Its own Open Bluetooth settings, beside the one in the help card.
+    expect(screen.getAllByRole('button', { name: radioCopy.repair.openSettings })).toHaveLength(2);
   });
 });

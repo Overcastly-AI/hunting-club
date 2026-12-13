@@ -109,3 +109,15 @@ export async function releaseSlide(thumb: Thumb) {
     finger.direct,
   );
 }
+
+/** Every slide control on the screen, by its spoken name. */
+export const slideNames = () =>
+  screen
+    .queryAllByRole('button', { name: /^Slide to / })
+    .map((node) => node.props.accessibilityLabel as string);
+
+/** Completes the slide named `name` (the screen reader's activate action). */
+export const activateSlide = (name: string) =>
+  fireEvent(screen.getByRole('button', { name }), 'accessibilityAction', {
+    nativeEvent: { actionName: 'activate' },
+  });

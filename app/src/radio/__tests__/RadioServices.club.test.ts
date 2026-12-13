@@ -34,6 +34,13 @@ import { placeLabel } from '../../map/labels';
 import { connectMapData, nodeDisplayName } from '../../map/meshMapData';
 import { whoIs } from '../../safety/SafetyRadio';
 import {
+  clubChannelOf,
+  disposeServices,
+  testClub,
+  testServices,
+  trackServices,
+} from '../../test-utils/radioServices';
+import {
   DEFAULT_SERVICES_OPTIONS,
   clubLinkKey,
   type RadioClub,
@@ -43,50 +50,20 @@ import {
 
 // Simulated time: the radio writes' pacing (200 ms each) passes instantly.
 beforeEach(() => jest.useFakeTimers());
-const created: RadioServices[] = [];
 afterEach(() => {
-  for (const s of created.splice(0)) s.dispose();
+  disposeServices();
   jest.useRealTimers();
 });
 
-/** How putting the club channels on the radio ended, once its writes have had time. */
-async function clubChannelOf(s: RadioServices) {
-  const outcome = s.clubChannel;
-  await tick(10_000);
-  return outcome;
-}
-
-const club = (overrides: Partial<RadioClub> = {}): RadioClub => ({
-  clubId: '00000000-0000-4000-8000-00000000c1ab',
-  graceMinutes: 45,
-  stands: [{ meshId: 1, name: 'Creek Stand', position: { lat: 40, lon: -90 } }],
-  zones: [{ meshId: 1, name: 'North 40' }],
-  channelSet: generatePartyChannelSet({ random: seededRandom(42), name: 'Club' }),
-  ...overrides,
-});
-
-async function services(clubInfo?: RadioClub, extra: Partial<RadioServicesOptions> = {}) {
-  const { phones, air } = await party({ size: 2, radio: { gpsPresent: false } });
-  const phone = phones[0]!;
-  const s = new RadioServices(phone.client, {
-    ...DEFAULT_SERVICES_OPTIONS,
-    ...extra,
-    ...(clubInfo ? { club: clubInfo } : {}),
-  });
-  created.push(s);
-  for (const p of phones) p.receipts.stop();
-  return { s, client: phone.client, radio: phone.radio, air };
-}
-
 it('switches every screen to the club: audience, grace time, places, board, chat', async () => {
-  const { s } = await services(club());
+  const { s } = await testServices(testClub());
   expect(s.checkInRadio).toMatchObject({
     audience: 'club',
     graceMinutes: 45,
-    club: { stands: club().stands, zones: club().zones },
+    club: { stands: testClub().stands, zones: testClub().zones },
   });
   expect(s.safetyRadio.audience).toBe('club');
-  expect(s.boardRadio.stands).toEqual(club().stands);
+  expect(s.boardRadio.stands).toEqual(testClub().stands);
   expect(s.chatRadio.segmentOfChannel(0)).toBe('club');
   // A party inside the club is the secondary channel, for chat and harvest shares.
   expect(s.chatRadio.channelOf('club')).toBe(0);
@@ -97,35 +74,35 @@ it('switches every screen to the club: audience, grace time, places, board, chat
 });
 
 it('watches the club stand list version on the club channel; a free party has none', async () => {
-  const { s, air } = await services(club());
+  const { s, air } = await testServices(testClub());
   s.standList!.announce(T0);
   await tick(1000);
   expect(onAir(air, AppMessageType.StandListVersion)).toEqual([
     expect.objectContaining({ sender: s.client.myNodeNum, version: unixSeconds(T0) }),
   ]);
-  const free = await services();
+  const free = await testServices();
   expect(free.s.standList).toBeNull();
 });
 
 it('puts the club channels on the radio when it has others', async () => {
-  const info = club();
-  const { s, radio } = await services(info);
+  const info = testClub();
+  const { s, radio } = await testServices(info);
   expect(await clubChannelOf(s)).toBe('applied');
   expect(radio.channels[0]!.settings!.psk).toEqual(info.channelSet!.settings[0]!.psk);
 });
 
 it('leaves a radio alone that already has the club channels', async () => {
-  const info = club();
+  const info = testClub();
   const { clients } = await connectedMesh([
     { nodeNum: 0x1234, channels: info.channelSet!.settings },
   ]);
   const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, club: info });
-  created.push(s);
+  trackServices(s);
   expect(await clubChannelOf(s)).toBe('already');
 });
 
 it("leaving a party inside the club forgets only what its guests said; the club's board, Ask for a Hand and our check-in stay", async () => {
-  const { s } = await services(club());
+  const { s } = await testServices(testClub());
   await clubChannelOf(s);
   s.checkIns.checkIn({ mode: CheckInMode.Moving });
   const open = s.checkIns.current;
@@ -155,7 +132,7 @@ it("leaving a party inside the club forgets only what its guests said; the club'
 });
 
 it('stays a free party without a club', async () => {
-  const { s } = await services();
+  const { s } = await testServices();
   expect(s.checkInRadio.audience).toBe('party');
   expect(s.checkInRadio.club).toBeUndefined();
   expect(s.chatRadio.segmentOfChannel(0)).toBe('party');
@@ -164,8 +141,8 @@ it('stays a free party without a club', async () => {
 });
 
 describe('after a user switch (the club channel follows the signed-in account)', () => {
-  const clubA = club({ clubId: '00000000-0000-4000-8000-0000000000a1' });
-  const clubB = club({
+  const clubA = testClub({ clubId: '00000000-0000-4000-8000-0000000000a1' });
+  const clubB = testClub({
     clubId: '00000000-0000-4000-8000-0000000000b1',
     channelSet: generatePartyChannelSet({ random: seededRandom(7), name: 'Club' }),
   });
@@ -178,7 +155,7 @@ describe('after a user switch (the club channel follows the signed-in account)',
     const { clients, radios } = await connectedMesh([{ nodeNum: 0x1234, channels }]);
     const provision = jest.spyOn(clients[0], 'provision');
     const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, ...options });
-    created.push(s);
+    trackServices(s);
     /** Every primary key the services wrote to the radio (a plan built at its turn: as built). */
     const written = () =>
       provision.mock.calls.map(
@@ -277,7 +254,7 @@ describe('after a user switch (the club channel follows the signed-in account)',
       ...DEFAULT_SERVICES_OPTIONS,
       hiddenClubChannels: [clubA.channelSet!],
     });
-    created.push(s);
+    trackServices(s);
     for (const p of phones) p.receipts.stop();
     expect(await clubChannelOf(s)).toBe('already');
     expect(provision).not.toHaveBeenCalled();
@@ -287,16 +264,16 @@ describe('after a user switch (the club channel follows the signed-in account)',
 
 describe('the club reloads on the same radio link (setClub: the services live on)', () => {
   const DERIVED = 0x8000_0abc;
-  const offline = club({
+  const offline = testClub({
     stands: [{ meshId: DERIVED, name: 'Field Blind', position: { lat: 40, lon: -90 } }],
   });
   /** A sync that changed nothing: the same club, read again into new objects. */
   const reread = (info: RadioClub): RadioClub => ({ ...info, stands: [...info.stands] });
 
   async function reloaded(checkIn: Placement, renumbered: RadioClub['renumbered']) {
-    const { s, air } = await services(offline);
+    const { s, air } = await testServices(offline);
     s.checkIns.checkIn(checkIn);
-    const changed = s.setClub({ club: club({ ...(renumbered ? { renumbered } : {}) }) });
+    const changed = s.setClub({ club: testClub({ ...(renumbered ? { renumbered } : {}) }) });
     await tick(1000);
     return { s, changed, sent: onAir(air, AppMessageType.CheckIn) };
   }
@@ -326,7 +303,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
     const { phones } = await party({ size: 2, clubModes: true });
     const [me, other] = phones;
     const s = new RadioServices(me!.client, { ...DEFAULT_SERVICES_OPTIONS, club: offline });
-    created.push(s);
+    trackServices(s);
     for (const p of phones) p.receipts.stop();
     other!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 1 });
     const asked = s.help.ask();
@@ -336,7 +313,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
     const changes: unknown[] = [];
     s.on('change', () => changes.push(true));
 
-    const moved = club({
+    const moved = testClub({
       graceMinutes: 90,
       stands: [{ meshId: 2, name: 'Ridge Ladder', position: { lat: 41, lon: -91 } }],
     });
@@ -380,7 +357,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
       club: offline,
       sun: fixedSun(),
     });
-    created.push(s);
+    trackServices(s);
     for (const p of phones) p.receipts.stop();
     const prompts = collect(s.overdue, 'selfPrompt');
     const cleared = collect(s.overdue, 'selfPromptCleared');
@@ -404,7 +381,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
     ]);
     const provision = jest.spyOn(clients[0], 'provision');
     const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, club: offline });
-    created.push(s);
+    trackServices(s);
     expect(await clubChannelOf(s)).toBe('already');
     const reset = generatePartyChannelSet({ random: seededRandom(0x5e7), name: 'Club' });
     s.setClub({ club: { ...offline, channelSet: reset } });
@@ -417,11 +394,11 @@ describe('the club reloads on the same radio link (setClub: the services live on
   });
 
   it.each([
-    ['another club', club({ clubId: '00000000-0000-4000-8000-0000000000b1' })],
+    ['another club', testClub({ clubId: '00000000-0000-4000-8000-0000000000b1' })],
     ['no club', undefined],
-    ["the club's channels gone from this phone", club({ channelSet: undefined })],
+    ["the club's channels gone from this phone", testClub({ channelSet: undefined })],
   ])('leaves %s to new services (changes nothing)', async (_, next) => {
-    const { s } = await services(offline);
+    const { s } = await testServices(offline);
     const view = s.checkInRadio;
     expect(s.setClub(next ? { club: next } : {})).toBe(false);
     expect(s.checkInRadio).toBe(view);
@@ -429,7 +406,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
   });
 
   it('changes nothing once disposed', async () => {
-    const { s } = await services(offline);
+    const { s } = await testServices(offline);
     s.dispose();
     expect(s.setClub({ club: reread(offline) })).toBe(false);
   });
@@ -438,7 +415,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
 describe("club names and who is in which stand, on every mesh view (another member's check-in)", () => {
   const RIDGE = { lat: 40.01, lon: -90 };
   // The club's channels are already on both radios (none to put on): the two phones hear each other.
-  const ours = club({
+  const ours = testClub({
     channelSet: undefined,
     stands: [
       { meshId: 1, name: 'Creek Stand', position: { lat: 40, lon: -90 } },
@@ -450,7 +427,7 @@ describe("club names and who is in which stand, on every mesh view (another memb
     const { phones, air } = await party({ size: 2, clubModes: true });
     const [me, other] = phones;
     const s = new RadioServices(me!.client, { ...DEFAULT_SERVICES_OPTIONS, club: ours });
-    created.push(s);
+    trackServices(s);
     for (const p of phones) p.receipts.stop();
     const chat = createChatStore();
     const stopChat = connectChat(s.chatRadio, chat);
@@ -550,7 +527,7 @@ describe('Zone only (Location privacy)', () => {
   });
   const EAST = { lat: HOME.lat, lon: HOME.lon + 0.02 };
   const zoneClub = (over: Partial<RadioClub> = {}) =>
-    club({
+    testClub({
       locationPolicy: 'zone',
       properties: [{ meshId: 2, name: 'North Farm', boundary: square(HOME, 0.05) }],
       zones: [
@@ -572,7 +549,7 @@ describe('Zone only (Location privacy)', () => {
   }
 
   it('a check-in says the property and zone from where we are, never the point', async () => {
-    const { s, air } = await services(zoneClub(), { phoneFix });
+    const { s, air } = await testServices(zoneClub(), { phoneFix });
     await clubChannelOf(s);
     s.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME, name: 'Big oak' });
     await tick(5_000);
@@ -591,7 +568,7 @@ describe('Zone only (Location privacy)', () => {
   });
 
   it('on the move, the phone says a new zone once it has held for the dwell', async () => {
-    const { s, air } = await services(zoneClub(), { phoneFix });
+    const { s, air } = await testServices(zoneClub(), { phoneFix });
     await clubChannelOf(s);
     s.checkIns.checkIn({ mode: CheckInMode.Moving });
     await tick(5_000);
@@ -622,7 +599,7 @@ describe('Zone only (Location privacy)', () => {
     }
 
     it('logged on the move in Creek Bottom, shared from the Ridge: sends Creek Bottom', async () => {
-      const { s, air } = await services(zoneClub(), { phoneFix });
+      const { s, air } = await testServices(zoneClub(), { phoneFix });
       await clubChannelOf(s);
       s.checkIns.checkIn({ mode: CheckInMode.Moving });
       await tick(2 * CORE_CONFIG.zonePresence.fixEveryMs);
@@ -642,7 +619,7 @@ describe('Zone only (Location privacy)', () => {
     });
 
     it('logged on the move before the phone has a fix: nothing kept, never "off every property"', async () => {
-      const { s } = await services(zoneClub());
+      const { s } = await testServices(zoneClub());
       await clubChannelOf(s);
       s.checkIns.checkIn({ mode: CheckInMode.Moving });
       const db = await logHarvest(s);
@@ -651,7 +628,7 @@ describe('Zone only (Location privacy)', () => {
 
     it('logged at a stand: the stand’s zone, not where the phone is', async () => {
       const ridgeStand = { meshId: 5, name: 'Ridge Stand', position: EAST };
-      const { s } = await services(zoneClub({ stands: [ridgeStand] }), { phoneFix });
+      const { s } = await testServices(zoneClub({ stands: [ridgeStand] }), { phoneFix });
       await clubChannelOf(s);
       s.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 5 });
       await tick(5_000);
@@ -660,7 +637,7 @@ describe('Zone only (Location privacy)', () => {
     });
 
     it('a harvest logged before its zone was kept (migration 28) falls back to the zone now', async () => {
-      const { s, air } = await services(zoneClub(), { phoneFix });
+      const { s, air } = await testServices(zoneClub(), { phoneFix });
       await clubChannelOf(s);
       s.checkIns.checkIn({ mode: CheckInMode.Moving });
       await tick(2 * CORE_CONFIG.zonePresence.fixEveryMs);
@@ -676,7 +653,7 @@ describe('Zone only (Location privacy)', () => {
     });
 
     it('under Exact nothing changes: the pin, no zone and no share field', async () => {
-      const { s, air } = await services(zoneClub({ locationPolicy: 'exact' }), { phoneFix });
+      const { s, air } = await testServices(zoneClub({ locationPolicy: 'exact' }), { phoneFix });
       await clubChannelOf(s);
       s.checkIns.checkIn({ mode: CheckInMode.Spot, pin: HOME, name: 'Big oak' });
       await tick(5_000);
@@ -690,7 +667,7 @@ describe('Zone only (Location privacy)', () => {
   });
 
   it('Ask for a Hand goes at once with the freshest pin we have and its age; later copies carry a fresh fix', async () => {
-    const { s, radio, client, air } = await services(zoneClub(), { phoneFix });
+    const { s, radio, client, air } = await testServices(zoneClub(), { phoneFix });
     await clubChannelOf(s);
     // The radio's own record says HOME (an earlier outing that shared exact)...
     radio.gps = { ...HOME };
@@ -722,7 +699,7 @@ describe('Zone only (Location privacy)', () => {
   it('Ask for a Hand from a radio with no fix: seen at once, then one more copy with the phone’s fix', async () => {
     const { phones, air } = await party({ size: 2, radio: { gpsPresent: false } });
     const s = new RadioServices(phones[0]!.client, { ...DEFAULT_SERVICES_OPTIONS, phoneFix });
-    created.push(s);
+    trackServices(s);
     here = { ...EAST };
     const { id } = s.help.ask();
     await tick(5_000);
@@ -741,7 +718,7 @@ describe('Zone only (Location privacy)', () => {
 
   it('the club changing its policy reaches the check-in in place (setClub)', async () => {
     const exact = zoneClub({ locationPolicy: 'exact' });
-    const { s } = await services(exact, { phoneFix });
+    const { s } = await testServices(exact, { phoneFix });
     s.checkIns.checkIn({ mode: CheckInMode.Moving, pin: HOME });
     expect(s.checkIns.share).toBe('exact');
     s.setClub({ club: { ...exact, locationPolicy: 'zone' } });

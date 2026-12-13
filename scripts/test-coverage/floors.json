@@ -1,9 +1,9 @@
 {
   "app": {
     "lines": 93,
-    "branches": 87,
-    "functions": 89,
-    "statements": 91
+    "branches": 88,
+    "functions": 90,
+    "statements": 92
   },
   "infra": {
     "lines": 79,

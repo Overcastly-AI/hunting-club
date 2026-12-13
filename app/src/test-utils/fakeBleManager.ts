@@ -26,6 +26,12 @@ const types = jest.requireActual<typeof import('react-native-ble-manager')>(
 
 type Listener<T> = (event: T) => void;
 
+/** Calls a test can fail once (failNext) beyond connect, read and write, which have their own. */
+export type FailableCall =
+  'checkState' | 'disconnect' | 'stopNotification' | 'refreshCache' | 'requestMTU' | 'scan';
+/** Calls a test can hold pending until it releases them (hold). */
+export type HoldableCall = 'checkState' | 'connect' | 'startNotification';
+
 class ListenerSet<T> {
   private readonly listeners = new Set<Listener<T>>();
   add(cb: Listener<T>) {
@@ -59,6 +65,10 @@ export class FakeBleManager {
   writeErrors: string[] = [];
   /** Leave connect() pending (radio out of range on iOS). */
   holdConnect = false;
+  /** Errors to throw from the next call of each of these, once. */
+  failNext: Partial<Record<FailableCall, string>> = {};
+  /** Calls held pending until the test releases them (hold). */
+  private held = new Map<HoldableCall, Promise<void>>();
   mtuGranted = 512;
   state: string = types.BleState.On;
   scanResults: Peripheral[] = [];
@@ -99,17 +109,52 @@ export class FakeBleManager {
     this.stateUpdate.emit({ state } as BleManagerDidUpdateStateEvent);
   }
 
+  /**
+   * Holds the next calls of `call` pending (a slow radio, iOS waiting on it) until the returned
+   * release runs; they then answer as usual.
+   */
+  hold(call: HoldableCall): () => void {
+    let release: () => void = () => undefined;
+    this.held.set(
+      call,
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    return () => {
+      this.held.delete(call);
+      release();
+    };
+  }
+
+  /** Throws the error set for `call` in failNext, once. */
+  private failIfAsked(call: FailableCall) {
+    const error = this.failNext[call];
+    if (error === undefined) return;
+    delete this.failNext[call];
+    throw error;
+  }
+
   // ---- react-native-ble-manager API ----
 
   async start(_options?: object) {
     this.log('start');
   }
   async checkState() {
+    // Only a held call waits: an unheld one answers in the same turn as before.
+    const held = this.held.get('checkState');
+    if (held) await held;
+    this.failIfAsked('checkState');
     return this.state;
   }
   connect(peripheralId: string) {
     this.log(`connect ${peripheralId}`);
     const error = this.connectErrors.shift();
+    const held = this.held.get('connect');
+    if (held) return held.then(() => this.answerConnect(peripheralId, error));
+    return this.answerConnect(peripheralId, error);
+  }
+  private answerConnect(peripheralId: string, error: string | undefined) {
     if (error) return Promise.reject(error);
     if (this.holdConnect) return new Promise<void>(() => undefined);
     this.connected.add(peripheralId);
@@ -118,13 +163,16 @@ export class FakeBleManager {
   async disconnect(peripheralId: string) {
     this.log(`disconnect ${peripheralId}`);
     this.connected.delete(peripheralId);
+    this.failIfAsked('disconnect');
   }
   async refreshCache(peripheralId: string) {
     this.log(`refreshCache ${peripheralId}`);
+    this.failIfAsked('refreshCache');
     return true;
   }
   async requestMTU(_peripheralId: string, mtu: number) {
     this.log(`requestMTU ${mtu}`);
+    this.failIfAsked('requestMTU');
     return Math.min(mtu, this.mtuGranted);
   }
   async retrieveServices(peripheralId: string, services: string[] = []) {
@@ -133,9 +181,12 @@ export class FakeBleManager {
   }
   async startNotification(_p: string, _s: string, characteristic: string) {
     this.log(`startNotification ${characteristic}`);
+    const held = this.held.get('startNotification');
+    if (held) await held;
   }
   async stopNotification(_p: string, _s: string, characteristic: string) {
     this.log(`stopNotification ${characteristic}`);
+    this.failIfAsked('stopNotification');
   }
   async read(peripheralId: string, _s: string, _c: string) {
     this.readCount += 1;
@@ -161,6 +212,7 @@ export class FakeBleManager {
   }
   async scan(options: ScanOptions = {}) {
     this.log(`scan ${(options.serviceUUIDs ?? []).join(',')}`);
+    this.failIfAsked('scan');
     for (const p of this.scanResults) this.discover.emit(p);
   }
   async stopScan() {
