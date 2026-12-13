@@ -24,7 +24,7 @@ import { keptBackgroundLink } from './backgroundLink';
 import { BleTransport } from './BleTransport';
 import { radioCopy } from './copy';
 import { randomBytes } from './random';
-import type { BackgroundLink, CreateTransport, PairedRadioStore } from './RadioController';
+import type { BackgroundLink, CreateTransport, PairedRadioStore } from './radioLink';
 import { OwnerSync } from './OwnerSync';
 import { RadioProvider } from './RadioProvider';
 import { useAppDatabase } from '../db/useAppDatabase';

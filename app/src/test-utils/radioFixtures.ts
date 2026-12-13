@@ -1,6 +1,6 @@
 /** Shared fixtures for radio tests (RadioController and RadioProvider). */
 import type { PairedRadio } from '../db/pairedRadio';
-import type { BackgroundLink, PairedRadioStore } from '../radio/RadioController';
+import type { BackgroundLink, PairedRadioStore } from '../radio/radioLink';
 import type { FoundRadio } from '../radio/scan';
 
 export const RADIO_A = { nodeNum: 0x1a2b3c4d, longName: 'Jake radio', shortName: 'JK' };

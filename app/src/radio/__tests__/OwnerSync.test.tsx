@@ -6,7 +6,7 @@ import { RADIO_A, REMEMBERED_RADIO } from '../../test-utils/radioFixtures';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { radioCopy } from '../copy';
 import { OwnerSync, ownerToWrite } from '../OwnerSync';
-import type { RadioInfo } from '../RadioController';
+import type { RadioInfo } from '../radioLink';
 import { RadioStatus } from '../ui/RadioStatus';
 
 const JAKE: MyProfile = { displayName: 'Jake Smith', initials: 'JS' };

@@ -13,7 +13,7 @@ import { useContext, type ReactElement } from 'react';
 import { Text } from 'react-native';
 
 import { PartyRadioContext } from '../party/PartyRadio';
-import type { RadioServicesOptions } from '../radio/RadioServices';
+import type { RadioServicesOptions } from '../radio/radioServicesOptions';
 import { REMEMBERED_RADIO } from './radioFixtures';
 import { renderWithRadio } from './renderWithRadio';
 

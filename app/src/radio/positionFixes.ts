@@ -1,0 +1,82 @@
+import type { LatLon, MeshClient, PhonePosition } from '@huntclub/mesh';
+import { classifyFreshness, positionAge } from '@huntclub/shared';
+
+import { nodePosition } from '../map/meshMapData';
+import type { RadioServicesOptions } from './radioServicesOptions';
+
+/** A position and when it was taken (phone clock, ms). */
+export type Fix = LatLon & { at: number };
+
+/** The fresher of two fixes (either may be missing). */
+const freshest = <F extends { at: number }>(a: F | undefined, b: F | undefined): F | undefined =>
+  a && b ? (b.at > a.at ? b : a) : (a ?? b);
+
+/**
+ * Where we are, for RadioServices: our radio's own position record and the phone's GPS fix
+ * (never asking for permission), with the freshest fix found kept as the last one.
+ */
+export class PositionFixes {
+  /** The freshest fix the phone found (ours or the phone's), for where a check-in is. */
+  last: Fix | undefined;
+
+  constructor(
+    private readonly client: MeshClient,
+    private readonly options: Pick<RadioServicesOptions, 'now' | 'phoneFix'>,
+    /** The services were disposed: nothing found after that is kept. */
+    private readonly isDisposed: () => boolean,
+  ) {}
+
+  /**
+   * A fix taken at `at` still says where we are: the one freshness rule for positions
+   * (@huntclub/shared freshness.ts, a fresh ring on the map).
+   */
+  private isFresh(at: number): boolean {
+    const now = this.options.now?.() ?? Date.now();
+    return classifyFreshness(positionAge(at, now)) === 'fresh';
+  }
+
+  /** Our radio's own position record, however old (under Zone only nothing refreshes it). */
+  private radioFix(): Fix | undefined {
+    const mine = this.client.nodes.get(this.client.myNodeNum);
+    const at = mine ? nodePosition(mine) : undefined;
+    return at && { lat: at.lat, lon: at.lon, at: at.heardAt };
+  }
+
+  /** Our radio's own fresh GPS fix, if it has one. */
+  ownFix(): Fix | undefined {
+    const fix = this.radioFix();
+    return fix && this.isFresh(fix.at) ? fix : undefined;
+  }
+
+  /** The freshest position we have, however old: the radio's record or the phone's last fix. */
+  latestFix(): Fix | undefined {
+    return freshest(this.radioFix(), this.last);
+  }
+
+  /**
+   * The phone's current fix, without ever asking for permission (null: not allowed or none). A
+   * fresh one is kept as the last fix, newer than any kept before.
+   */
+  async phoneFix(): Promise<PhonePosition | null> {
+    const phone = (await this.options.phoneFix?.().catch(() => null)) ?? null;
+    if (phone && this.isFresh(phone.time) && !this.isDisposed()) {
+      this.last = freshest(this.last, { lat: phone.lat, lon: phone.lon, at: phone.time });
+    }
+    return phone;
+  }
+
+  /**
+   * Looks for a fresh fix: the radio's own, else the phone's GPS (with `askPhone`, the phone's too,
+   * the fresher of the two). Kept as the last fix.
+   */
+  async findFix({ askPhone = false } = {}): Promise<Fix | undefined> {
+    let fix = this.ownFix();
+    if (!fix || askPhone) {
+      const phone = await this.phoneFix();
+      if (phone && this.isFresh(phone.time))
+        fix = freshest(fix, { lat: phone.lat, lon: phone.lon, at: phone.time });
+    }
+    if (fix && !this.isDisposed()) this.last = freshest(this.last, fix);
+    return fix;
+  }
+}

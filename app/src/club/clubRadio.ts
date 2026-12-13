@@ -6,7 +6,7 @@ import type { ChannelSet } from '@huntclub/mesh';
 import { pickCurrent } from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
-import type { RadioClub } from '../radio/RadioServices';
+import type { RadioClub } from '../radio/radioServicesOptions';
 import type { SecureStorage } from '../storage/secure';
 import { loadClubProperties, loadClubStands, loadClubZones } from './clubPlaces';
 import { savedClubChannels } from './clubSecrets';

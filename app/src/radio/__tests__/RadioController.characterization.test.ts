@@ -13,7 +13,7 @@ import {
   REMEMBERED_RADIO,
   memoryStore,
 } from '../../test-utils/radioFixtures';
-import { linkStateFor, waitsOnBluetoothPermission, type RadioLinkState } from '../RadioController';
+import { linkStateFor, waitsOnBluetoothPermission, type RadioLinkState } from '../radioLink';
 
 afterEach(() => jest.restoreAllMocks());
 

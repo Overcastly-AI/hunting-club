@@ -40,13 +40,13 @@ import {
   testServices,
   trackServices,
 } from '../../test-utils/radioServices';
+import { RadioServices } from '../RadioServices';
 import {
   DEFAULT_SERVICES_OPTIONS,
   clubLinkKey,
   type RadioClub,
-  RadioServices,
   type RadioServicesOptions,
-} from '../RadioServices';
+} from '../radioServicesOptions';
 
 // Simulated time: the radio writes' pacing (200 ms each) passes instantly.
 beforeEach(() => jest.useFakeTimers());

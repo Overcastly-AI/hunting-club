@@ -1,11 +1,8 @@
 /** A RadioController over the mesh FakeRadio, for the controller's tests. */
 import { seededRandom, type FakeRadio } from '@huntclub/mesh/testing';
 
-import {
-  RadioController,
-  type RadioControllerDeps,
-  type RadioSnapshot,
-} from '../radio/RadioController';
+import { RadioController } from '../radio/RadioController';
+import type { RadioControllerDeps, RadioSnapshot } from '../radio/radioLink';
 import { backgroundSpy, memoryStore } from './radioFixtures';
 
 /** One phone: a controller whose transport is the given FakeRadio (`deps` adds or replaces). */

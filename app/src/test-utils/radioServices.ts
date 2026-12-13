@@ -6,12 +6,12 @@ import { party } from '@huntclub/core/testing';
 import { generatePartyChannelSet } from '@huntclub/mesh';
 import { seededRandom, tick } from '@huntclub/mesh/testing';
 
+import { RadioServices } from '../radio/RadioServices';
 import {
   DEFAULT_SERVICES_OPTIONS,
-  RadioServices,
   type RadioClub,
   type RadioServicesOptions,
-} from '../radio/RadioServices';
+} from '../radio/radioServicesOptions';
 
 const created: RadioServices[] = [];
 
