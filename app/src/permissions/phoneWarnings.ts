@@ -1,6 +1,6 @@
 import { Linking, Platform } from 'react-native';
 
-import type { RadioLinkState } from '../radio/RadioController';
+import type { RadioLinkState } from '../radio/radioLink';
 import { PERMISSION_BUTTONS } from './askPermission';
 import type { NotificationAccess } from './notifications';
 import { PERMISSION_FIXES } from './reasons';

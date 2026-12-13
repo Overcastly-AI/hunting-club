@@ -28,7 +28,7 @@ import { insertHarvest, listHarvests } from '../../harvest/harvests';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { connectChat } from '../../chat/ChatRadio';
 import { createChatStore, groupConversation } from '../../chat/model';
-import { openClubStands, withOccupancy } from '../../checkin/placement';
+import { openClubStands, withOccupancy } from '../../checkin/occupancy';
 import { createMapDataStore } from '../../map/dataSource';
 import { placeLabel } from '../../map/labels';
 import { connectMapData, nodeDisplayName } from '../../map/meshMapData';
@@ -40,13 +40,13 @@ import {
   testServices,
   trackServices,
 } from '../../test-utils/radioServices';
+import { RadioServices } from '../RadioServices';
 import {
   DEFAULT_SERVICES_OPTIONS,
   clubLinkKey,
   type RadioClub,
-  RadioServices,
   type RadioServicesOptions,
-} from '../RadioServices';
+} from '../radioServicesOptions';
 
 // Simulated time: the radio writes' pacing (200 ms each) passes instantly.
 beforeEach(() => jest.useFakeTimers());

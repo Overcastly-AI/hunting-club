@@ -1,5 +1,5 @@
 import type { AwayState } from '../notifications/away';
-import type { BackgroundLink } from './RadioController';
+import type { BackgroundLink } from './radioLink';
 
 /**
  * The Android foreground service (modules/radio-service): start returns false when refused at

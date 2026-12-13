@@ -26,7 +26,7 @@ import { placePhone } from '../../test-utils/fakeMapLibre';
 import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
 import { asPhone } from '../../test-utils/platform';
 import { useCheckInActions, type CheckInRadio } from '../CheckInRadio';
-import { BACK_TO_MAP, WHERE_ARE_YOU_HUNTING } from '../CheckInScreen';
+import { BACK_TO_MAP, WHERE_ARE_YOU_HUNTING } from '../CheckInHeader';
 
 jest.mock(
   '@maplibre/maplibre-react-native',

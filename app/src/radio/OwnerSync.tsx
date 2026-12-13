@@ -2,7 +2,7 @@ import { ownerFromProfile, type Owner } from '@huntclub/mesh';
 import { useEffect } from 'react';
 
 import type { MyProfile } from '../db/appState';
-import type { RadioInfo } from './RadioController';
+import type { RadioInfo } from './radioLink';
 import { useRadio } from './RadioProvider';
 
 /** The owner to write to the radio, or null when it already carries the hunter's name. */

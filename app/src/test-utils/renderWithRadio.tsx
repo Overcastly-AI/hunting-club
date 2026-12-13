@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 import type { PairedRadio } from '../db/pairedRadio';
 import type { MapDataStore } from '../map/dataSource';
 import { RadioProvider } from '../radio/RadioProvider';
-import type { RadioClub, RadioServicesOptions } from '../radio/RadioServices';
+import type { RadioClub, RadioServicesOptions } from '../radio/radioServicesOptions';
 import { backgroundSpy, memoryStore, RADIO_A } from './radioFixtures';
 
 type Options = {

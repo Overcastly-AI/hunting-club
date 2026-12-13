@@ -15,7 +15,9 @@ import {
   testServices,
   trackServices,
 } from '../../test-utils/radioServices';
-import { RadioServices, clubLinkKey, type RadioSetupStatus } from '../RadioServices';
+import { RadioServices } from '../RadioServices';
+import { clubLinkKey } from '../radioServicesOptions';
+import type { RadioSetupStatus } from '../radioSetup';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => {

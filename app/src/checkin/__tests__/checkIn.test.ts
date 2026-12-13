@@ -5,17 +5,14 @@ import { CheckInMode } from '@huntclub/mesh';
 import { describeDelivery, type CheckInRadio } from '../CheckInRadio';
 import { checkInChoices } from '../modes';
 import { overdueNote } from '../overdueNote';
+import { openClubStands, occupiedZones, takenZone, withOccupancy } from '../occupancy';
 import {
   clubPlaceNames,
   draftOf,
   isNewPlacement,
-  openClubStands,
   placementFrom,
-  occupiedZones,
   sortStands,
   standTaken,
-  takenZone,
-  withOccupancy,
   zoneHere,
   type ClubStand,
 } from '../placement';

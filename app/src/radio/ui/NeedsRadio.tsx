@@ -4,7 +4,7 @@ import { Bluetooth, RadioOff } from 'lucide-react-native';
 import { bluetoothWarning } from '../../permissions/phoneWarnings';
 import { Alert, Button, type ButtonSize } from '../../ui';
 import { radioCopy } from '../copy';
-import type { RadioLinkState } from '../RadioController';
+import type { RadioLinkState } from '../radioLink';
 import { useOptionalRadio } from '../RadioProvider';
 import { PAIR_RADIO_ROUTE } from '../routes';
 

@@ -5,7 +5,8 @@
  */
 import type { LinkStatus } from '@huntclub/mesh';
 
-import { BleTransport, type BleTransportOptions } from '../radio/BleTransport';
+import { BleTransport } from '../radio/BleTransport';
+import type { BleTransportOptions } from '../radio/bleTransportOptions';
 
 /** The radio's Bluetooth id in the transport tests. */
 export const BLE_RADIO_ID = 'AA:BB:CC:DD:EE:FF';

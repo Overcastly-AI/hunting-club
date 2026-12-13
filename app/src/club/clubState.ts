@@ -21,7 +21,7 @@ import type { MyProfile } from '../db/appState';
 import type { SharedPlace } from '../harvest/clubUpload';
 import type { LocalHarvest } from '../harvest/harvests';
 import type { AwayState } from '../notifications/away';
-import type { RadioClub } from '../radio/RadioServices';
+import type { RadioClub } from '../radio/radioServicesOptions';
 import type { SecureStorage } from '../storage/secure';
 import type { StandFields, ZoneFields } from './edits';
 import type { MapPackSync } from './mapPacks';

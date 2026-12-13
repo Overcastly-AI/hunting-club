@@ -18,7 +18,8 @@ import {
 } from 'react';
 
 import type { Audience } from '../domain/audience';
-import { withOccupancy, type ClubZone, type ClubStand, type HeardCheckIn } from './placement';
+import { withOccupancy, type HeardCheckIn } from './occupancy';
+import type { ClubZone, ClubStand } from './placement';
 
 /** Who is in the club's stands: everyone else's open check-ins as heard, and their names. */
 export type StandOccupancy = {

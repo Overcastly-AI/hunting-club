@@ -25,9 +25,9 @@ import {
   type ChatItem,
   type ShapeItem,
 } from '../chat/model';
+import { openClubStands } from '../checkin/occupancy';
 import {
   clubPlaceNames,
-  openClubStands,
   openStandOnMap,
   placementWhere,
   zoneWhereAt,

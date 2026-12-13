@@ -16,7 +16,7 @@ import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio'
 import { createMapDataStore } from '../map/dataSource';
 import { PartyRadioContext } from '../party/PartyRadio';
 import { useRadio, type RadioContextValue } from '../radio/RadioProvider';
-import type { RadioClub } from '../radio/RadioServices';
+import type { RadioClub } from '../radio/radioServicesOptions';
 import { createAlertStore, type AlertStore } from '../safety/alerts';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { StillOutPrompt } from '../safety/components/StillOutPrompt';

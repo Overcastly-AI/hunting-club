@@ -1,7 +1,8 @@
 import { SUN, overdueAt, type MemberCheckIn, type SunApi } from '@huntclub/core';
 import type { ClientState, LatLon } from '@huntclub/mesh';
 
-import { openClubStands, type ClubStand, type ClubZone } from '../checkin/placement';
+import { openClubStands } from '../checkin/occupancy';
+import type { ClubStand, ClubZone } from '../checkin/placement';
 import { formatClockTime } from '@huntclub/shared';
 import { placeLabel } from '../map/labels';
 import {
