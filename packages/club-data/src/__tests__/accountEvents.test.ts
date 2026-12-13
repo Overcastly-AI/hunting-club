@@ -15,9 +15,11 @@ import {
   hashOf,
   invite,
   OTHER,
+  OTHER_CLUB,
   rows,
   setup,
   storeClub,
+  storeMember,
   USER,
 } from './productEventsSetup';
 
@@ -39,7 +41,7 @@ describe('recordActivity', () => {
   });
 
   it('records club_active_day once in 20 requests a day, and again the next UTC day', async () => {
-    const { ctx, table, clock } = setup();
+    const { ctx, table, clock } = setup({ members: [USER] });
     for (let i = 0; i < 20; i++) {
       await recordActivity(ctx, user, CLUB);
       clock.at += 60_000;
@@ -80,6 +82,16 @@ describe('recordActivity records nothing', () => {
     expect(plain.items.size + table.items.size).toBe(0);
   });
 
+  // Security audit 2026-12-13: a request about a club the account is not in counts no day there.
+  it('records no club_active_day for a club the account is not an active member of', async () => {
+    const { ctx, table } = setup();
+    await recordActivity(ctx, user, OTHER_CLUB);
+    storeMember(table, USER, { clubId: OTHER_CLUB, expiresAt: '2026-12-12T09:00:00.000Z' });
+    await recordActivity(ctx, user, OTHER_CLUB);
+    expect(rows(table, 'club_active_day')).toEqual([]);
+    expect(rows(table, 'account_created')).toHaveLength(1);
+  });
+
   it('records nothing for an account the user pool no longer has', async () => {
     const { ctx, table } = setup({ profiles: new Map([[USER, null]]) });
     await recordActivity(ctx, user);
@@ -93,7 +105,7 @@ describe('recordActivity: internal accounts', () => {
       [USER, { email: 'hunter+uitest@gmail.com', createdAt: CREATED }],
       [OTHER, { email: 'hunter@gmail.com', createdAt: CREATED }],
     ]);
-    const { ctx, table } = setup({ profiles });
+    const { ctx, table } = setup({ profiles, members: [USER, OTHER] });
     for (const id of [USER, OTHER]) {
       await recordActivity(ctx, userActor(id), CLUB);
       await invite(ctx, { userId: id, scope: id });
@@ -113,7 +125,7 @@ describe('recordActivity: internal accounts', () => {
   });
 
   it('never fails the request, and tries the account again after a failed write', async () => {
-    const { ctx, table, onError } = setup();
+    const { ctx, table, onError } = setup({ members: [USER] });
     table.failNext(new Error('InternalServerError'));
     await expect(recordActivity(ctx, user, CLUB)).resolves.toBeUndefined();
     expect(onError).toHaveBeenCalled();
@@ -123,7 +135,7 @@ describe('recordActivity: internal accounts', () => {
 });
 
 async function busyAccount() {
-  const s = setup();
+  const s = setup({ members: [USER, OTHER] });
   storeClub(s.table, USER, false);
   await recordActivity(s.ctx, userActor(USER), CLUB);
   await recordActivity(s.ctx, userActor(OTHER), CLUB);

@@ -79,11 +79,7 @@ describe('an admin with another admin beside them', () => {
     });
     // Taken off once before and added back: the old removal record is still kept.
     await w.data.removeMember(w.as('ada'), oak(), w.user('cora'));
-    await w.data.addMember(w.as('ada'), oak(), {
-      userId: w.user('cora'),
-      ...profile('cora'),
-      role: 'admin',
-    });
+    await w.addMember('Oak Ridge', 'cora', 'admin');
     await w.data.createClub(SERVICE, {
       club: { name: 'Cora Camp' },
       admin: { userId: w.user('cora'), ...profile('cora') },

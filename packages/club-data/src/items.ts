@@ -6,6 +6,7 @@ import type { MetricsPeriod } from '@huntclub/shared';
 import type { SiteFormKind } from '@huntclub/shared/siteForms';
 import type { ShareRef } from '@huntclub/shared/shareLinks';
 import {
+  CLUB_API_RATE_PREFIXES,
   CLUB_PARTITION_PREFIX,
   GSIS,
   METRICS_PREFIX,
@@ -134,6 +135,9 @@ export const keys = {
   /** A caller's page views in one rate window (its IP keyed by rateKey.ts); expires (TTL). */
   pageViewRate: (addressHash: string, windowStartIso: string) =>
     key(`${SITE_ANALYTICS_PREFIXES.rate}${addressHash}`, `WINDOW#${windowStartIso}`),
+  /** An account's address searches in one rate window (its user id's keyHash); expires (TTL). */
+  addressSearchRate: (userKey: string, windowStartIso: string) =>
+    key(`${CLUB_API_RATE_PREFIXES.addressSearch}${userKey}`, `WINDOW#${windowStartIso}`),
   // The product events (PRODUCT_EVENT_PREFIXES): outside every club, in partitions of their own.
   /** One event: its day's partition, its name, what makes it one action, and whose it is. */
   productEvent: (day: string, event: string, scope: string, userHash: string) =>

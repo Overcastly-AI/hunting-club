@@ -6,10 +6,11 @@
 import { isInternalEmail } from '@huntclub/shared/productEvents';
 import { utcDay } from '@huntclub/shared/siteAnalytics';
 import type { Actor } from './actor';
-import { authorize, requireUser } from './authz';
+import { authorize, can, requireUser } from './authz';
 import { type Ctx, get, queryAll, removeIfExists } from './db';
 import { ATTR, GSI1, gsi1Keys, keys } from './items';
 import { accountInternal, hashOf, type ProductEventsRuntime, write } from './productEvents';
+import { accessTo } from './repository/common';
 
 /**
  * account_created, once per account: on its first authenticated request, dated when the user pool
@@ -50,18 +51,23 @@ async function recordAccount(
   }
 }
 
-/** club_active_day, at most once per account, club and UTC day (a conditional write). */
+/**
+ * club_active_day, at most once per account, club and UTC day (a conditional write), and only in a
+ * club the account is an active member of: whatever route the request came by, one about another
+ * club never counts there (security audit 2026-12-13: no club's activity is forged from outside).
+ */
 async function recordActiveDay(
   ctx: Ctx,
   events: ProductEventsRuntime,
-  input: { userId: string; userHash: string; clubId: string },
+  input: { actor: Actor; userId: string; userHash: string; clubId: string },
 ) {
   const at = ctx.nowIso();
   const day = utcDay(new Date(at));
   if (events.activeDays.day !== day) Object.assign(events.activeDays, { day, seen: new Set() });
   const seen = `${input.clubId}#${input.userHash}`;
   if (events.activeDays.seen.has(seen)) return;
-  const { userId, clubId } = input;
+  const { actor, userId, clubId } = input;
+  if (!can(await accessTo(ctx, actor, clubId), 'readClub')) return;
   await write(ctx, events, {
     event: 'club_active_day',
     userId,
@@ -87,7 +93,9 @@ export async function recordActivity(ctx: Ctx, actor: Actor, clubId?: string): P
     if (!key) return;
     const userHash = hashOf(key, userId);
     await recordAccount(ctx, events, userId, userHash);
-    if (clubId !== undefined) await recordActiveDay(ctx, events, { userId, userHash, clubId });
+    if (clubId !== undefined) {
+      await recordActiveDay(ctx, events, { actor, userId, userHash, clubId });
+    }
   } catch (error) {
     events.onError(error);
   }

@@ -8,7 +8,6 @@ import {
   GUEST_PASS_DAYS_MAX,
   isFinalClubApiError,
   memberAccessUpdateSchemaAt,
-  memberAddSchemaAt,
   ONE_OUTLINE,
   PropertyUpdateSchema,
   TEXT_PROBLEMS,
@@ -88,17 +87,16 @@ describe('router', () => {
     const now = new Date('2026-12-11T12:00:00.000Z');
     const handle = jest.fn(async (_c: { now: Date }, _p: unknown, body: unknown) => body);
     const route = routesFor<{ now: Date }>()({
-      method: 'POST',
-      path: API_PATHS.members,
-      body: (c) => memberAddSchemaAt(c.now),
+      method: 'PUT',
+      path: API_PATHS.memberAccess,
+      body: (c) => memberAccessUpdateSchemaAt(c.now),
       handle,
     });
-    const add = { userId: member.userId, displayName: 'Ada', initials: 'AD', role: 'member' };
-    await runRoute(route, { now }, member, add);
-    expect(handle.mock.calls[0]?.[2]).toMatchObject(add);
+    const access = { role: 'member' };
+    await runRoute(route, { now }, member, access);
+    expect(handle.mock.calls[0]?.[2]).toMatchObject(access);
     // A guest pass too long by the context's clock: refused, handle never runs.
     const over = {
-      ...add,
       role: 'guest',
       expiresAt: new Date(now.getTime() + (GUEST_PASS_DAYS_MAX + 1) * DAY_MS).toISOString(),
     };
@@ -113,10 +111,10 @@ describe('errors', () => {
   });
 
   it("is final for the client exactly when it is the caller's 4xx, but a sign-in or a re-read", () => {
-    // Sent again later these can pass: a refreshed sign-in, or the club map, roster or harvest as
-    // it is now. Every other 409 (a seat limit, Zone only waiting for apps, mesh ids used up, a
+    // Sent again later these can pass: a refreshed sign-in, the club map, roster or harvest as it
+    // is now, or the next rate window. Every other 409 (a seat limit, Zone only waiting for apps, mesh ids used up, a
     // duplicate) is the same answer however often it is sent.
-    const retryable = new Set(['not_authenticated', 'map_changed', 'changed']);
+    const retryable = new Set(['not_authenticated', 'map_changed', 'changed', 'rate_limited']);
     for (const code of CLUB_API_ERRORS) {
       const status = ERROR_STATUS[code];
       expect([code, isFinalClubApiError(code)]).toEqual([
@@ -267,7 +265,6 @@ describe('club API bodies are parsed at the boundary (never reaching club data)'
   const routes: [method: string, path: string][] = [
     ['POST', apiPath(API_PATHS.clubs)],
     ['PATCH', apiPath(API_PATHS.club, club)],
-    ['POST', apiPath(API_PATHS.members, club)],
     ['PATCH', apiPath(API_PATHS.member, member)],
     ['PUT', apiPath(API_PATHS.memberAccess, member)],
     ['POST', apiPath(API_PATHS.invites, club)],

@@ -220,9 +220,9 @@
     }
   },
   "packages/club-data": {
-    "lines": 48,
+    "lines": 49,
     "branches": 30,
-    "functions": 34,
+    "functions": 35,
     "statements": 47,
     "files": {
       "src/authz.ts": {
