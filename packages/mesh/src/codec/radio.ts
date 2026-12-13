@@ -1,4 +1,5 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
+import { FIRMWARE_MAX_HOP_LIMIT } from '../firmware';
 import { Admin, Mesh, Portnums } from '../protobufs';
 
 export const BROADCAST_ADDR = 0xffffffff;
@@ -6,8 +7,18 @@ export const BROADCAST_ADDR = 0xffffffff;
 export const PUBLIC_KEY_BYTES = 32;
 /** Meshtastic default; spec says keep it. */
 export const DEFAULT_HOP_LIMIT = 3;
+/** `hop` when firmware takes it (1 to FIRMWARE_MAX_HOP_LIMIT), else DEFAULT_HOP_LIMIT. */
+export const usableHopLimit = (hop: number | undefined): number =>
+  hop !== undefined && hop >= 1 && hop <= FIRMWARE_MAX_HOP_LIMIT ? hop : DEFAULT_HOP_LIMIT;
 /** Firmware DATA_PAYLOAD_LEN is 233; leave room for request_id/reply_id. */
 export const MAX_DATA_PAYLOAD_BYTES = 228;
+/**
+ * What firmware 2.5+ adds to a direct message it encrypts to the other radio's public key (its
+ * MESHTASTIC_PKC_OVERHEAD: an 8-byte auth tag and a 4-byte nonce), out of the same packet.
+ */
+export const PKI_OVERHEAD_BYTES = 12;
+/** The most a direct message to another node may carry, after its encryption overhead. */
+export const MAX_DIRECT_PAYLOAD_BYTES = MAX_DATA_PAYLOAD_BYTES - PKI_OVERHEAD_BYTES;
 /** want_config_id nonces with special meaning in firmware; never use them for a full dump. */
 /** Firmware TX queue length (QueueStatus.maxlen on current radios). */
 export const RADIO_TX_QUEUE_SIZE = 16;
@@ -66,16 +77,30 @@ export interface DataPacketInit {
   replyId?: number;
 }
 
-/** A phone-originated MeshPacket. `from` is left 0; the radio fills in its own node number. */
+/**
+ * True when a packet to `to` goes to another node, one to one: firmware may encrypt it to that
+ * node's public key. Not a broadcast, and not our own radio (`ownNode`; 0 is the local radio too).
+ */
+export const isRemoteDirect = (to: number, ownNode: number): boolean =>
+  to !== BROADCAST_ADDR && to !== 0 && to !== ownNode;
+
+/**
+ * A phone-originated MeshPacket. `from` is left 0; the radio fills in its own node number.
+ * `ownNode` (our radio's node number) tells a direct message to another node, which must leave
+ * room for its encryption.
+ */
 export function buildDataPacket(
   init: DataPacketInit,
+  ownNode = 0,
 ): MessageInitShape<typeof Mesh.MeshPacketSchema> {
-  if (init.payload.length > MAX_DATA_PAYLOAD_BYTES) {
-    throw new RangeError(`Payload is ${init.payload.length} bytes; max ${MAX_DATA_PAYLOAD_BYTES}`);
+  const to = (init.to ?? BROADCAST_ADDR) >>> 0;
+  const max = isRemoteDirect(to, ownNode) ? MAX_DIRECT_PAYLOAD_BYTES : MAX_DATA_PAYLOAD_BYTES;
+  if (init.payload.length > max) {
+    throw new RangeError(`Payload is ${init.payload.length} bytes; max ${max}`);
   }
   return {
     id: init.id >>> 0,
-    to: (init.to ?? BROADCAST_ADDR) >>> 0,
+    to,
     channel: init.channel ?? 0,
     wantAck: init.wantAck ?? false,
     hopLimit: init.hopLimit ?? DEFAULT_HOP_LIMIT,

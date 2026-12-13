@@ -236,7 +236,7 @@
   "packages/core": {
     "lines": 94,
     "branches": 87,
-    "functions": 93,
+    "functions": 94,
     "statements": 92
   },
   "packages/design": {
@@ -259,7 +259,7 @@
   },
   "packages/shared": {
     "lines": 95,
-    "branches": 88,
+    "branches": 89,
     "functions": 89,
     "statements": 95
   },

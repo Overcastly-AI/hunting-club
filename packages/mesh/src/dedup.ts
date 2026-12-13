@@ -9,15 +9,25 @@
  *   retries).
  *
  * Entries expire after `ttlMs`; at most `maxEntries` are kept (oldest
- * evicted first).
+ * evicted first). When the clock steps back (a phone's time corrected), every
+ * entry moves back with it, so each keeps its age: none looks newer than now
+ * and stays a "repeat" until the clock catches up.
  */
 export class DedupCache {
   private readonly seen = new Map<string, number>();
+  private lastNow = -Infinity;
 
   constructor(private readonly opts: { ttlMs: number; maxEntries: number; now?: () => number }) {}
 
   private now(): number {
-    return this.opts.now ? this.opts.now() : Date.now();
+    const now = this.opts.now ? this.opts.now() : Date.now();
+    if (now < this.lastNow) {
+      const back = this.lastNow - now;
+      // Setting an existing key keeps the Map's oldest-first order.
+      for (const [key, at] of this.seen) this.seen.set(key, at - back);
+    }
+    this.lastNow = now;
+    return now;
   }
 
   /** Returns true the first time a key is seen (within the TTL), false for repeats. */

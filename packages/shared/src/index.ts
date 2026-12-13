@@ -6,6 +6,7 @@ export * from './enumSchemas';
 export * from './limits';
 export * from './dateBounds';
 export * from './fields';
+export * from './graphemes';
 export * from './hash';
 export * from './base64url';
 export * from './entitlementToken';

@@ -718,7 +718,7 @@ export function decodeAppMessage(bytes: Uint8Array): AppMessage {
 
   // A pin with a part missing or off the globe is dropped (the encoder never writes one), and the
   // message kept: an Ask for a Hand is never lost over its pin.
-  if (out.pin && !isLatLon(out.pin as Partial<LatLon>)) delete out.pin;
+  if (out.pin && !isLatLon(out.pin)) delete out.pin;
   // Zone only (said, or a share value this build doesn't know): never a pin or a stand.
   if (out.share === LOCATION_SHARE_CODES.zone) {
     delete out.pin;

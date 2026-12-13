@@ -30,6 +30,8 @@ import {
   heartbeat,
   wantConfig,
   buildDataPacket,
+  isRemoteDirect,
+  usableHopLimit,
   type DataPacketInit,
 } from './codec/radio';
 import {
@@ -748,7 +750,9 @@ export class MeshClient extends Emitter<MeshClientEvents> {
     const { awaitRouting, edit, ...packetInit } = init;
     const id = init.id ?? randomUint32(this.random);
     const to = (init.to ?? BROADCAST_ADDR) >>> 0;
-    const packet = buildDataPacket({ ...packetInit, id, to });
+    // As the stock apps do: the hop limit set on our radio (the group's, from the hunt radio profile).
+    const hopLimit = init.hopLimit ?? usableHopLimit(this.config.lora?.hopLimit);
+    const packet = buildDataPacket({ ...packetInit, id, to, hopLimit }, this._myNodeNum);
     const bytes = encodeToRadio({ payloadVariant: { case: 'packet', value: packet } });
     let resolve!: (r: DeliveryResult) => void;
     const result = new Promise<DeliveryResult>((r) => (resolve = r));
@@ -1187,8 +1191,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       case PORT.telemetry: {
         const metrics = decodeDeviceMetrics(data.payload);
         if (!metrics) return;
-        // Our radio's own telemetry for the phone may come with from = 0.
-        const num = p.from === 0 ? this._myNodeNum : p.from;
+        const num = this.originOf(p);
         if (!num) return;
         this.updateNode(num, (n) => {
           n.deviceMetrics = metrics;
@@ -1217,6 +1220,13 @@ export class MeshClient extends Emitter<MeshClientEvents> {
           this.log('rx.appMessageInvalid', { from: p.from, id: p.id, size: data.payload.length });
           return;
         }
+        // A message speaks only for the node that sent it (firmware sets `from` on what a phone
+        // sends): never a CheckOut or HelpEnded for someone else. No message type is sent for
+        // another node; one about another hunter names them in `subject`.
+        if (message.sender !== this.originOf(p)) {
+          this.log('rx.appMessageSenderMismatch', { from: p.from, id: p.id });
+          return;
+        }
         const first = this.appDedup.checkAndAdd(appMessageKey(message));
         this.emit(first ? 'appMessage' : 'appMessageRepeat', { ...meta, message });
         break;
@@ -1224,6 +1234,11 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       default:
         break;
     }
+  }
+
+  /** The node a packet came from: our own radio's packets for the phone may say from = 0. */
+  private originOf(p: Mesh.MeshPacket): number {
+    return p.from === 0 ? this._myNodeNum : p.from;
   }
 
   private handleRouting(p: Mesh.MeshPacket, data: Mesh.Data): void {
@@ -1241,9 +1256,11 @@ export class MeshClient extends Emitter<MeshClientEvents> {
       };
       this.log('rx.ack', { id: data.requestId, implicit: ack.implicit });
       // A direct message to another node is delivered only when that node acks it. Our radio
-      // also reports an implicit ack when it hears a relay pass the message on: keep waiting.
-      const relayedOnly = item !== undefined && ack.implicit && this.isRemoteDirect(item);
-      if (item && !relayedOnly) {
+      // also reports an implicit ack when it hears a relay pass the message on, and an ack from
+      // any other node is not the destination's: keep waiting.
+      const notByDestination =
+        item !== undefined && this.isRemoteDirect(item) && p.from !== item.to;
+      if (item && !notByDestination) {
         this.finish(item, { status: 'acked', by: ack.by, implicit: ack.implicit });
       }
       this.emit('ack', ack);
@@ -1349,7 +1366,7 @@ export class MeshClient extends Emitter<MeshClientEvents> {
 
   /** A packet for one other node (not a broadcast, not our own radio). */
   private isRemoteDirect(item: Outgoing): boolean {
-    return item.to !== BROADCAST_ADDR && item.to !== 0 && item.to !== this._myNodeNum;
+    return isRemoteDirect(item.to, this._myNodeNum);
   }
 
   private finish(item: Outgoing, result: DeliveryResult): void {
