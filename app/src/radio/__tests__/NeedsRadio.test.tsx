@@ -8,7 +8,8 @@ import type { ReactElement } from 'react';
 import { Linking } from 'react-native';
 
 import { ChatScreen } from '../../chat/ChatScreen';
-import { CheckInScreen, WHERE_ARE_YOU_HUNTING } from '../../checkin/CheckInScreen';
+import { WHERE_ARE_YOU_HUNTING } from '../../checkin/CheckInHeader';
+import { CheckInScreen } from '../../checkin/CheckInScreen';
 import { AskForHandSheet } from '../../safety/components/AskForHandSheet';
 import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
 import { PERMISSION_FIXES } from '../../permissions/reasons';

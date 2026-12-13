@@ -19,12 +19,8 @@ import {
 } from '@huntclub/mesh';
 import { INITIALS_MAX } from '@huntclub/shared';
 
-import {
-  openClubStands,
-  openStandOnMap,
-  type ClubStand,
-  type ClubZone,
-} from '../checkin/placement';
+import { openClubStands } from '../checkin/occupancy';
+import { openStandOnMap, type ClubStand, type ClubZone } from '../checkin/placement';
 import type { MapDataStore } from './dataSource';
 import { pace, type PaceOptions } from './pace';
 import { placeOf, zoneOnlyWords, type PlaceNames } from './place';

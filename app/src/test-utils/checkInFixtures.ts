@@ -3,7 +3,8 @@ import { Emitter } from '@huntclub/mesh';
 import { propertyLinePolygon } from '@huntclub/shared';
 
 import type { CheckInRadio, StandOccupancy } from '../checkin/CheckInRadio';
-import type { ClubStand, ClubZone, HeardCheckIn } from '../checkin/placement';
+import type { HeardCheckIn } from '../checkin/occupancy';
+import type { ClubStand, ClubZone } from '../checkin/placement';
 import { nodeDisplayName } from '../map/meshMapData';
 
 /** Where the phone is in the Check In tests. */

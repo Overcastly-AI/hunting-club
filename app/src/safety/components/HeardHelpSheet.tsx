@@ -1,17 +1,22 @@
 import { answerOf, type HeardHelp } from '@huntclub/core';
 import { joinMeta } from '@huntclub/design';
-import type { LatLon } from '@huntclub/mesh';
+import type { HelpAnswer, LatLon } from '@huntclub/mesh';
 import { describeAge } from '@huntclub/shared';
 import { useLatest } from '@huntclub/shared/useLatest';
-import { Fragment, useEffect } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import { useNow } from '../../hooks/useNow';
-import { memberIdentity } from '../../map/meshMapData';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 import { Button, Separator, Sheet } from '../../ui';
 import { useHeardHelp, useSafetyRadio } from '../hooks';
-import { heardHelpAlert, onStoppedAsking, stillAsking, type SafetyRadio } from '../SafetyRadio';
+import {
+  heardHelpAlert,
+  hunterName,
+  onStoppedAsking,
+  stillAsking,
+  type SafetyRadio,
+} from '../SafetyRadio';
 import {
   HELP_ANSWER_WORDS,
   answersText,
@@ -91,53 +96,27 @@ function HeardHelpEntry({
   const styles = useStyles();
   const now = useNow();
   const alert = heardHelpAlert(radio, help);
-  const nameOf = (node: number) =>
-    memberIdentity(radio.client.nodes.get(node), node, radio.names ?? {}).displayName;
   const myNode = radio.client.myNodeNum;
   const mine = answerOf(help.responses, myNode);
-  const others = answersText(help.responses, nameOf, myNode);
+  const others = answersText(help.responses, (node: number) => hunterName(radio, node), myNode);
   const remove = (
-    <Button
-      variant="ghost"
-      label={REMOVE_REQUEST}
-      spoken={`${REMOVE_REQUEST} ${alert.name}’s request`}
+    <RemoveRequest
+      name={alert.name}
       onPress={() => radio.helpInbox.dismiss(help.sender, help.id)}
     />
   );
 
   if (help.endedAt !== undefined) {
-    return (
-      <View style={styles.entry}>
-        <Text accessibilityRole="header" style={styles.ended}>
-          {stoppedAskingText(alert.name)}
-        </Text>
-        {others ? <Text style={styles.body}>{others}</Text> : null}
-        <View style={styles.actions}>{remove}</View>
-      </View>
-    );
+    return <StoppedAsking name={alert.name} others={others} remove={remove} />;
   }
 
-  const { title, detail } = incomingAlertText({ ...alert, seen: true }, me);
-  const asked = describeAge(now - help.heardAt);
   const pin = alert.pin;
-  const pinAge = pin && help.pinAt !== undefined ? helpPinAgeText(help.pinAt, now) : undefined;
   return (
     <View style={styles.entry}>
-      <Text accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
-      <Text style={styles.body}>{withNote(joinMeta([detail, asked.short]), alert.note)}</Text>
-      {pinAge ? (
-        <Text style={styles.label} accessibilityLabel={pinAge.spoken}>
-          {pinAge.short}
-        </Text>
-      ) : null}
+      <AskingSummary alert={alert} help={help} me={me} now={now} />
       {others ? <Text style={styles.body}>{others}</Text> : null}
-      <Text style={styles.label}>
-        {mine === undefined ? YOUR_ANSWER : `${YOUR_ANSWER}: ${HELP_ANSWER_WORDS[mine].mine}`}
-      </Text>
-      <HelpAnswerButtons
-        answer={mine}
+      <YourAnswer
+        mine={mine}
         name={alert.name}
         onAnswer={(answer) => radio.helpInbox.answer(help.sender, help.id, answer)}
       />
@@ -147,6 +126,93 @@ function HeardHelpEntry({
         ) : null}
         {remove}
       </View>
+    </View>
+  );
+}
+
+/** Who is asking, where and since when, with their note, and how old their pin is. */
+function AskingSummary({
+  alert,
+  help,
+  me,
+  now,
+}: {
+  alert: ReturnType<typeof heardHelpAlert>;
+  help: HeardHelp;
+  me: LatLon | undefined;
+  now: number;
+}) {
+  const styles = useStyles();
+  const { title, detail } = incomingAlertText({ ...alert, seen: true }, me);
+  const asked = describeAge(now - help.heardAt);
+  const pinAge =
+    alert.pin && help.pinAt !== undefined ? helpPinAgeText(help.pinAt, now) : undefined;
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
+      <Text style={styles.body}>{withNote(joinMeta([detail, asked.short]), alert.note)}</Text>
+      {pinAge ? (
+        <Text style={styles.label} accessibilityLabel={pinAge.spoken}>
+          {pinAge.short}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/** Remove: takes the request off this phone's list. */
+function RemoveRequest({ name, onPress }: { name: string; onPress: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      label={REMOVE_REQUEST}
+      spoken={`${REMOVE_REQUEST} ${name}’s request`}
+      onPress={onPress}
+    />
+  );
+}
+
+/** Our own answer to the request, which can be changed while they are asking. */
+function YourAnswer({
+  mine,
+  name,
+  onAnswer,
+}: {
+  mine: HelpAnswer | undefined;
+  name: string;
+  onAnswer: (answer: HelpAnswer) => void;
+}) {
+  const styles = useStyles();
+  return (
+    <>
+      <Text style={styles.label}>
+        {mine === undefined ? YOUR_ANSWER : `${YOUR_ANSWER}: ${HELP_ANSWER_WORDS[mine].mine}`}
+      </Text>
+      <HelpAnswerButtons answer={mine} name={name} onAnswer={onAnswer} />
+    </>
+  );
+}
+
+/** A request the asker ended: said so, with everyone's answers, until the hunter removes it. */
+function StoppedAsking({
+  name,
+  others,
+  remove,
+}: {
+  name: string;
+  others: string | null;
+  remove: ReactNode;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.entry}>
+      <Text accessibilityRole="header" style={styles.ended}>
+        {stoppedAskingText(name)}
+      </Text>
+      {others ? <Text style={styles.body}>{others}</Text> : null}
+      <View style={styles.actions}>{remove}</View>
     </View>
   );
 }

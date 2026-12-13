@@ -130,20 +130,15 @@ export function onStoppedAsking(
   });
 }
 
+/** Another hunter's name as our radio knows them (their radio's name, else their node id). */
+export const hunterName = (radio: SafetyRadio | null, node: number): string =>
+  memberIdentity(radio?.client.nodes.get(node), node, radio?.names ?? {}).displayName;
+
 /**
- * Puts other hunters' help requests and overdue alerts into the alert store. Help requests come
- * from the radio's HelpInbox: each once (retries and requests heard again after a relaunch are
- * de-duplicated there), and those kept from before a relaunch with the place and time they first
- * had. Answering or putting away the full-screen alert marks it seen in the inbox (it is not
- * alerted again after a relaunch), but the request stays open there, with its pin here, so the
- * hunter can open it again and change their answer. It leaves the store when the asker ends it or
- * the hunter closes it. Our own messages never alert us.
+ * Others' Ask for a Hand into the alert store: `sync` puts in those still asking and takes out the
+ * rest; `markSeen` marks what was seen on screen as seen in the inbox.
  */
-export function connectSafetyAlerts(
-  radio: SafetyRadio,
-  store: AlertStore,
-  now: () => number = Date.now,
-): Unsubscribe {
+function helpAlerts(radio: SafetyRadio, store: AlertStore) {
   const { helpInbox } = radio;
   // Adding one already in the store keeps it as it is (seen or not), with the same details.
   const show = (help: HeardHelp) =>
@@ -167,10 +162,12 @@ export function connectSafetyAlerts(
     store.retain((a) => a.kind !== 'help' || open.has(a.key));
     asking.forEach(show);
   };
-  sync();
-  const offs = [
-    helpInbox.on('change', sync),
-    store.subscribe(markSeen),
+  return { sync, markSeen };
+}
+
+/** Another hunter overdue as an alert, until they check out. */
+function overdueAlerts(radio: SafetyRadio, store: AlertStore, now: () => number): Unsubscribe[] {
+  return [
     radio.overdue.on('overdue', (event) => {
       if (event.self) return;
       store.add({
@@ -193,6 +190,29 @@ export function connectSafetyAlerts(
           (m.checkInId !== undefined && !ended.has(a.key)),
       );
     }),
+  ];
+}
+
+/**
+ * Puts other hunters' help requests and overdue alerts into the alert store. Help requests come
+ * from the radio's HelpInbox: each once (retries and requests heard again after a relaunch are
+ * de-duplicated there), and those kept from before a relaunch with the place and time they first
+ * had. Answering or putting away the full-screen alert marks it seen in the inbox (it is not
+ * alerted again after a relaunch), but the request stays open there, with its pin here, so the
+ * hunter can open it again and change their answer. It leaves the store when the asker ends it or
+ * the hunter closes it. Our own messages never alert us.
+ */
+export function connectSafetyAlerts(
+  radio: SafetyRadio,
+  store: AlertStore,
+  now: () => number = Date.now,
+): Unsubscribe {
+  const { sync, markSeen } = helpAlerts(radio, store);
+  sync();
+  const offs = [
+    radio.helpInbox.on('change', sync),
+    store.subscribe(markSeen),
+    ...overdueAlerts(radio, store, now),
   ];
   return () => offs.forEach((off) => off());
 }

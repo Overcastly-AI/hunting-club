@@ -31,15 +31,11 @@ import { placePhone } from '../../test-utils/fakeMapLibre';
 import { sizes } from '../../theme';
 import { KEYBOARD_SCROLL_PROPS } from '../../ui';
 import type { CheckInRadio } from '../CheckInRadio';
-import type { HeardCheckIn } from '../placement';
+import type { HeardCheckIn } from '../occupancy';
 import { CHANGE_MODE } from '../modes';
-import {
-  CHECKED_IN,
-  NOT_AT_A_STAND,
-  PANEL_BOTTOM,
-  WHERE_ARE_YOU_HUNTING,
-  slideLabel,
-} from '../CheckInScreen';
+import { CHECKED_IN, NOT_AT_A_STAND, WHERE_ARE_YOU_HUNTING } from '../CheckInHeader';
+import { PANEL_BOTTOM } from '../CheckInScreen';
+import { slideLabel } from '../CheckInSlide';
 import { SLIDE_TO_CHECK_OUT } from '../CheckOutSheet';
 import { STANDS_NEAREST_FIRST } from '../StandList';
 

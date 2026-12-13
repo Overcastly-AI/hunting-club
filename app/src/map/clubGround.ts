@@ -5,7 +5,7 @@
 import type { LatLon } from '@huntclub/mesh';
 import { BASEMAPS, clubGroundBounds, pointsBounds, zoneOccupiedLabel } from '@huntclub/shared';
 
-import { byZone } from '../checkin/placement';
+import { byZone } from '../checkin/occupancy';
 import type { LocalClubMapPack } from '../club/mapPacks';
 import { spacing } from '../theme';
 import { baseOf, type BasemapLayerId } from './basemaps';

@@ -16,7 +16,8 @@ import { NOW, nodeDb } from '../../test-utils/mapFixtures';
 import { NEAR, connectedSafetyRadio } from '../../test-utils/safetyRadioFakes';
 import { createMapDataStore, type MapDataStore } from '../dataSource';
 import { MAP_UPDATE_INTERVAL_MS } from '../pace';
-import { openClubStands, openStandOnMap, type ClubStand } from '../../checkin/placement';
+import { openClubStands } from '../../checkin/occupancy';
+import { openStandOnMap, type ClubStand } from '../../checkin/placement';
 import { UNNAMED_STAND } from '../labels';
 import {
   buildMapData,
