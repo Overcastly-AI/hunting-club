@@ -2,7 +2,7 @@
 import { signInCopy, type CodeChallenge } from '@huntclub/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { ACCOUNT_LABEL } from '../shell/Account';
-import { ADMIN_NAV_LABEL } from '../shell/Shell';
+import { ADMIN_NAV_LABEL } from '../shell/shellNav';
 import { testCode } from './fakeClubApi';
 
 /** Asks for a sign-in code on the sign-in screen; resolves to the code field. */

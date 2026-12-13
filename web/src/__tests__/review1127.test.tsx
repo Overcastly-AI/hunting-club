@@ -19,7 +19,7 @@ import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { Loading, type LoadingLayout } from '../components/Loading';
 import { SKELETON_DELAY_MS } from '../components/Loading';
-import { CUSTOM_RANGE } from '../pages/Harvests';
+import { CUSTOM_RANGE } from '../pages/harvestsCopy';
 import { SAMPLE_PACK } from '@huntclub/shared/sample';
 import { openAt, renderSignedIn } from '../testing/app';
 import { rememberBillingShape } from '../billingShape';
@@ -40,7 +40,7 @@ import { packArchive, packFetch } from '../testing/packArchive';
 import { groundLoaded, isClubSource } from '../testing/fakeGround';
 import { packSource } from '../map/packProtocol';
 import { requestCode } from '../testing/shell';
-import { ADMIN_NAV_LABEL } from '../shell/Shell';
+import { ADMIN_NAV_LABEL } from '../shell/shellNav';
 import { slot } from '../map/slots';
 
 function renderSignInPage() {

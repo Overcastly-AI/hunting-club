@@ -38,7 +38,7 @@ import {
   rangeLabel,
   REFRESH,
   SEASON_DATES,
-} from '../pages/Harvests';
+} from '../pages/harvestsCopy';
 import { renderSignedIn } from '../testing/app';
 import { steadyFrames } from '../testing/steady';
 import { STEADY_ATTRIBUTE } from '../components/shapes';

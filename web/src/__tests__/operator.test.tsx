@@ -6,7 +6,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { NOT_FOUND_TITLE } from '../pages/NotFound';
 import { OPERATOR_COPY } from '../pages/operatorCopy';
 import { formatLocalDay } from '../format';
-import { ADMIN_NAV_LABEL, OPERATOR_GROUP, TAB_BAR_LABEL } from '../shell/Shell';
+import { ADMIN_NAV_LABEL, OPERATOR_GROUP, TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
 import { renderSignedIn } from '../testing/app';
 import {
