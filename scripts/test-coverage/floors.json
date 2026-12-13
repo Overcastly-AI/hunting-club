@@ -3,7 +3,189 @@
     "lines": 93,
     "branches": 88,
     "functions": 90,
-    "statements": 92
+    "statements": 92,
+    "files": {
+      "src/checkin/CheckInHeader.tsx": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/checkin/CheckInNotes.tsx": {
+        "lines": 100,
+        "branches": 91,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/checkin/CheckInPickers.tsx": {
+        "lines": 100,
+        "branches": 92,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/checkin/CheckInScreen.tsx": {
+        "lines": 100,
+        "branches": 84,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/checkin/CheckInSlide.tsx": {
+        "lines": 100,
+        "branches": 93,
+        "functions": 100,
+        "statements": 92
+      },
+      "src/checkin/occupancy.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/checkin/placement.ts": {
+        "lines": 92,
+        "branches": 86,
+        "functions": 92,
+        "statements": 91
+      },
+      "src/checkin/useCheckInScreen.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/BleTransport.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/RadioController.ts": {
+        "lines": 100,
+        "branches": 97,
+        "functions": 100,
+        "statements": 99
+      },
+      "src/radio/RadioProvider.tsx": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/RadioServices.ts": {
+        "lines": 100,
+        "branches": 96,
+        "functions": 100,
+        "statements": 98
+      },
+      "src/radio/bleLinkEvents.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/bleTransportOptions.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/coreServices.ts": {
+        "lines": 100,
+        "branches": 96,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/fromRadioReader.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/positionFixes.ts": {
+        "lines": 100,
+        "branches": 92,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/radioLink.ts": {
+        "lines": 100,
+        "branches": 92,
+        "functions": 100,
+        "statements": 95
+      },
+      "src/radio/radioServicesOptions.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/radioSetup.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/radioViews.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/reconnectSchedule.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/ui/PairRadioParts.tsx": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/ui/PairRadioScreen.tsx": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/ui/PersonSignal.tsx": {
+        "lines": 100,
+        "branches": 71,
+        "functions": 100,
+        "statements": 94
+      },
+      "src/radio/ui/usePairRadio.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/useRadioServices.ts": {
+        "lines": 100,
+        "branches": 92,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/safety/SafetyRadio.ts": {
+        "lines": 100,
+        "branches": 97,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/safety/components/AskForHandSheet.tsx": {
+        "lines": 100,
+        "branches": 94,
+        "functions": 100,
+        "statements": 95
+      },
+      "src/safety/components/HeardHelpSheet.tsx": {
+        "lines": 100,
+        "branches": 82,
+        "functions": 93,
+        "statements": 97
+      }
+    }
   },
   "infra": {
     "lines": 79,
