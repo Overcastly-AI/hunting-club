@@ -2,7 +2,7 @@
   "app": {
     "lines": 93,
     "branches": 88,
-    "functions": 90,
+    "functions": 91,
     "statements": 92,
     "files": {
       "src/checkin/CheckInHeader.tsx": {
@@ -188,20 +188,20 @@
     }
   },
   "infra": {
-    "lines": 79,
-    "branches": 48,
+    "lines": 80,
+    "branches": 52,
     "functions": 77,
-    "statements": 78
+    "statements": 79
   },
   "packages/api": {
-    "lines": 69,
-    "branches": 65,
-    "functions": 50,
-    "statements": 67,
+    "lines": 73,
+    "branches": 72,
+    "functions": 55,
+    "statements": 71,
     "files": {
       "src/billing.ts": {
         "lines": 100,
-        "branches": 96,
+        "branches": 98,
         "functions": 100,
         "statements": 100
       },
@@ -220,10 +220,10 @@
     }
   },
   "packages/club-data": {
-    "lines": 36,
-    "branches": 12,
-    "functions": 18,
-    "statements": 34,
+    "lines": 48,
+    "branches": 30,
+    "functions": 34,
+    "statements": 47,
     "files": {
       "src/authz.ts": {
         "lines": 100,
@@ -264,21 +264,21 @@
     "statements": 95
   },
   "packages/ui": {
-    "lines": 88,
+    "lines": 89,
     "branches": 79,
-    "functions": 83,
-    "statements": 86
+    "functions": 85,
+    "statements": 88
   },
   "site": {
-    "lines": 64,
-    "branches": 64,
-    "functions": 81,
-    "statements": 63
+    "lines": 65,
+    "branches": 65,
+    "functions": 82,
+    "statements": 64
   },
   "web": {
-    "lines": 75,
+    "lines": 76,
     "branches": 76,
-    "functions": 82,
-    "statements": 74
+    "functions": 84,
+    "statements": 76
   }
 }
