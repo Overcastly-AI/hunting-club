@@ -6,6 +6,7 @@ import { ensureBleStarted, sameUuid } from './bleManager';
 import {
   BLUETOOTH_DOWN,
   BLUETOOTH_OFF,
+  CONNECT_CANCELLED,
   bleSettings,
   type BleSettings,
   type BleTransportOptions,
@@ -68,6 +69,8 @@ export class BleTransport extends BleLinkEvents implements Transport {
   /**
    * Resolves once the link is up. Rejects if the first attempt fails; with
    * `retryFirstConnect` the transport keeps retrying in the background anyway.
+   * Rejects with CONNECT_CANCELLED when `disconnect()` comes before the link is up, so a caller
+   * never takes a cancelled connect for a link (the same on iOS and Android).
    * Once connected, drops are always retried until `disconnect()`.
    */
   async connect(): Promise<void> {
@@ -138,9 +141,13 @@ export class BleTransport extends BleLinkEvents implements Transport {
     const generation = ++this.attemptGeneration;
     /** Bluetooth went off during this attempt: the one made when it is back on takes over. */
     const abandoned = () => generation !== this.attemptGeneration;
-    /** Stops an attempt Bluetooth went off under (its catch leaves the link to the next one). */
+    /**
+     * Stops an attempt Bluetooth went off under (its catch leaves the link to the next one), or
+     * one disconnect() came during (disconnect() has already taken the link down).
+     */
     const stillCurrent = () => {
       if (abandoned()) throw new Error(BLUETOOTH_OFF);
+      if (!this.wanted) throw new Error(CONNECT_CANCELLED);
     };
     this.attempting = true;
     this.setStatus('connecting');
@@ -158,7 +165,6 @@ export class BleTransport extends BleLinkEvents implements Transport {
       // iOS: no timeout, so iOS completes it when the radio comes back in range.
       await BleManager.connect(this.peripheralId);
       stillCurrent();
-      if (!this.wanted) return;
       if (this.settings.platform === 'android') {
         this.negotiatedMtu = await BleManager.requestMTU(
           this.peripheralId,
@@ -172,10 +178,10 @@ export class BleTransport extends BleLinkEvents implements Transport {
         MESHTASTIC_BLE.fromNumUuid,
       );
       stillCurrent();
-      if (this.wanted) this.linkReady();
+      this.linkReady();
     } catch (error) {
-      if (abandoned()) throw error;
-      this.attemptFailed(error);
+      // Abandoned (Bluetooth off) or cancelled (disconnect()): the failure is not this attempt's.
+      if (!abandoned() && this.wanted) this.attemptFailed(error);
       throw error;
     } finally {
       if (!abandoned()) this.attempting = false;

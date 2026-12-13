@@ -38,6 +38,8 @@ const DEFAULT_WRITE_FAILURE_THRESHOLD = 3;
  * it, and ignores one asked for then, so a link attempt waits for Bluetooth to come back on.
  */
 export const BLUETOOTH_OFF = 'Bluetooth is off';
+/** disconnect() came while connect() was still setting up the link: connect() rejects with this. */
+export const CONNECT_CANCELLED = 'Radio connect cancelled';
 export const BLUETOOTH_DOWN: ReadonlySet<string> = new Set([
   BleState.Off,
   BleState.TurningOff,

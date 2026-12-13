@@ -28,6 +28,8 @@ type Session = {
   transport: Transport & LinkEvents;
   transportStatus: LinkStatus;
   retrying: boolean;
+  /** The transport retries a lost link by itself: once it was up, or with retryFirstConnect. */
+  autoReconnect: boolean;
   subscriptions: Unsubscribe[];
 };
 
@@ -205,17 +207,8 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     // The app wants a link now, while it is on screen (launch, pairing, a reconnect): Android
     // refuses to start the background service once the app has left the screen.
     this.deps.background.start();
-    const transport = this.deps.createTransport(target, {
-      retryFirstConnect: opts.retryFirstConnect,
-    });
-    const client = new MeshClient({ ...this.deps.clientOptions, transport });
-    const session: Session = {
-      client,
-      transport,
-      transportStatus: 'disconnected',
-      retrying: false,
-      subscriptions: [],
-    };
+    const session = this.newSession(target, opts.retryFirstConnect);
+    const { client } = session;
     this.session = session;
     this.emit('client', client);
     this.set({ repairNeeded: false, radio: null, channels: [] });
@@ -226,9 +219,36 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     try {
       await client.connect();
     } catch (error) {
-      if (!opts.retryFirstConnect && this.session === session) await this.stop();
+      // The transport keeps retrying a remembered radio (retryFirstConnect), event or not.
+      if (opts.retryFirstConnect) this.retrying(session);
+      else if (this.session === session) await this.stop();
       throw error;
     }
+  }
+
+  /** A transport and client for `target`; one that can't be made stops the background service. */
+  private newSession(target: PairedRadio, retryFirstConnect: boolean): Session {
+    let transport: Session['transport'];
+    try {
+      transport = this.deps.createTransport(target, { retryFirstConnect });
+    } catch (error) {
+      this.deps.background.stop();
+      throw error;
+    }
+    return {
+      client: new MeshClient({ ...this.deps.clientOptions, transport }),
+      transport,
+      transportStatus: 'disconnected',
+      retrying: false,
+      autoReconnect: retryFirstConnect,
+      subscriptions: [],
+    };
+  }
+
+  /** The session's transport is retrying on its own (BleTransport's contract): "reconnecting". */
+  private retrying(session: Session): void {
+    session.retrying = true;
+    this.refreshLink(session);
   }
 
   /** Follows one session's link: its status, the radio's state and who it is, retries, re-pairing. */
@@ -237,8 +257,10 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     session.subscriptions.push(
       transport.onStatus((status) => {
         session.transportStatus = status;
+        if (status === 'disconnected' && session.autoReconnect) session.retrying = true;
         if (status === 'connected') {
           session.retrying = false;
+          session.autoReconnect = true;
           // Already running from start(); tries again if that start was refused.
           this.deps.background.start();
           if (remember) {
@@ -261,8 +283,7 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     if (transport.onReconnecting) {
       session.subscriptions.push(
         transport.onReconnecting(() => {
-          session.retrying = true;
-          this.refreshLink(session);
+          this.retrying(session);
           // A link that keeps failing may have lost its permission (taken back in Settings).
           void this.bluetoothAllowed(session);
         }),

@@ -136,6 +136,36 @@ describe('zone-only CheckIn', () => {
   });
 });
 
+describe('zone-only CheckIn on the move with no fix (the phone cannot tell where it is)', () => {
+  const noFixOnTheMove = (p: Placement) => (p.mode === CheckInMode.Moving ? undefined : zoneOf(p));
+
+  it('keeps the zone the last check-in said: a stand to On the move, the party still sees it', async () => {
+    const { alice, air } = await club({ checkIn: { zoneOf: noFixOnTheMove } });
+    alice.checkIns.checkIn({ mode: CheckInMode.Stand, standId: CREEK_STAND });
+    await tick(1_000);
+    alice.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await tick(1_000);
+    const [, moved] = onAir(air, AppMessageType.CheckIn);
+    expect(moved).toMatchObject({
+      mode: CheckInMode.Moving,
+      propertyId: NORTH_FARM,
+      zoneId: CREEK_BOTTOM,
+    });
+    expect(alice.checkIns.current?.where).toEqual({
+      propertyId: NORTH_FARM,
+      zoneId: CREEK_BOTTOM,
+    });
+  });
+
+  it('first check-in: where is unknown, not off every property', async () => {
+    const { alice } = await club({ checkIn: { zoneOf: noFixOnTheMove } });
+    alice.checkIns.checkIn({ mode: CheckInMode.Moving });
+    await tick(1_000);
+    expect(alice.checkIns.share).toBe('zone');
+    expect(alice.checkIns.current?.where).toBeUndefined();
+  });
+});
+
 describe('positions under Zone only', () => {
   it('the radio has precision 0 on every channel and the phone never sends POSITION_APP', async () => {
     const { alice, bob, air } = await club();
