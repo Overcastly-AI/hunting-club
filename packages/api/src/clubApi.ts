@@ -68,7 +68,9 @@ export interface ClubApiDeps {
   fetch?: GeocodeFetch;
   /**
    * Product events of a signed-in account's request that succeeded (club-data recordActivity:
-   * account_created, club_active_day for a request about a club). Absent: none recorded.
+   * account_created, club_active_day for a request about a club the account is an active member
+   * of, which it checks itself, so no route can count a day in someone else's club). Absent: none
+   * recorded.
    */
   recordActivity?: ClubData['recordActivity'];
 }

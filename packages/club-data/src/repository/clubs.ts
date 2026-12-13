@@ -1,6 +1,7 @@
 import {
   CLUBS_PER_USER_MAX,
   type Club,
+  GEOCODE,
   ClubCreateRequestSchema,
   ClubSchema,
   type ClubSecret,
@@ -37,6 +38,8 @@ import {
 } from '../db';
 import { ATTR, GSI1, gsi1Keys, keys, type Key } from '../items';
 import { removeClubPackFiles } from '../packFiles';
+import { takeWindowSlot } from '../rateWindow';
+import { keyHash } from '../siteForms';
 import { emitEvent } from '../productEvents';
 import {
   authorizeClub,
@@ -161,9 +164,25 @@ export async function getClub(ctx: Ctx, actor: Actor, clubId: string): Promise<C
   return clubView(ctx, clubId, item);
 }
 
-/** Any active member may search a street address for this club's map (the geocode route). */
+/** The attribute holding an account's address searches in a window. */
+const ADDRESS_SEARCH_COUNT = 'searches';
+
+/**
+ * Any active member may search a street address for this club's map (the geocode route), up to
+ * GEOCODE.rateLimit searches per account a window across its clubs (else `rate_limited`), so a
+ * member's token is no open proxy to the Census. Refused callers take no slot.
+ */
 export async function authorizeAddressSearch(ctx: Ctx, actor: Actor, clubId: string) {
   await authorizeClub(ctx, actor, clubId, 'searchAddress');
+  if (actor.kind !== 'user') return;
+  const userKey = keyHash(actor.userId);
+  const slot = await takeWindowSlot(ctx, GEOCODE.rateLimit, {
+    keyFor: (start) => keys.addressSearchRate(userKey, start),
+    attribute: ADDRESS_SEARCH_COUNT,
+  });
+  if (slot === 'limited') {
+    throw new ClubDataError('rate_limited', 'too many address searches: try again later');
+  }
 }
 
 /** The caller's active memberships with their clubs. */

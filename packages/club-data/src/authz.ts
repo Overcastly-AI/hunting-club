@@ -4,7 +4,8 @@
  *
  * - Members, including guests whose pass hasn't expired, read their own club.
  * - Admins update the club, manage properties, stands, zones, invites and the roster, and read
- *   and write the club secret (radio key).
+ *   and write the club secret (radio key). Nobody adds someone else to a roster: people join by
+ *   redeeming an invite (an admin changes only the role and guest pass of those already on it).
  * - Members edit only their own profile fields and may leave (the club's only admin can't while
  *   anyone else is on it: a data rule, members.ts); only a member's own app reports its app level.
  * - Subscriptions: admins read; only the service writes. Stripe events, plans,
@@ -71,7 +72,12 @@ export const POLICIES = {
   writeClubSecret: activeAdmin,
 
   readRoster: activeMember,
-  addMember: activeAdmin,
+  /**
+   * Put someone on the roster directly: the service only (test and operator seeding). People join
+   * by redeeming an invite themselves; an admin could otherwise make anyone an admin of a club
+   * they never chose (security audit 2026-12-13).
+   */
+  addMember: never,
   /** Role and guest-pass expiry. */
   setMemberAccess: activeAdmin,
   editMemberProfile: ((a, target: Owned) =>

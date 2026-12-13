@@ -3,27 +3,22 @@ import {
   API_PATHS,
   inviteCreateSchemaAt,
   memberAccessUpdateSchemaAt,
-  memberAddSchemaAt,
   MemberProfileUpdateSchema,
   RedeemInviteRequestSchema,
 } from '@huntclub/shared';
 import type { Route } from '../router';
 import { type Ctx, nowOf, route } from './context';
 
-/** The roster. */
+/**
+ * The roster. Nobody is put on it by someone else: people join by redeeming an invite
+ * (inviteRoutes); admins change the role and guest pass of those already on it.
+ */
 export function memberRoutes(data: ClubData): Route<Ctx>[] {
   return [
     route({
       method: 'GET',
       path: API_PATHS.members,
       handle: (c, p) => data.listMembers(c.actor, p.clubId),
-    }),
-    route({
-      method: 'POST',
-      path: API_PATHS.members,
-      status: 201,
-      body: (c) => memberAddSchemaAt(nowOf(c)),
-      handle: (c, p, member) => data.addMember(c.actor, p.clubId, member),
     }),
     route({
       method: 'PATCH',

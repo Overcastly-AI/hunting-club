@@ -20,8 +20,18 @@ it("a member reads their club's roster only", async () => {
   await expectCode(w.data.listMembers(w.as('max'), w.club('Pine Hollow')), 'forbidden');
 });
 
-it('a member cannot add members', async () => {
-  await expectCode(w.data.addMember(w.as('max'), oak(), newbie()), 'forbidden');
+// Security audit 2026-12-13: nobody is put on a roster without redeeming an invite themselves.
+it('no member or admin adds anyone directly, of any role', async () => {
+  for (const who of ['max', 'ada', 'pat']) {
+    for (const role of ['admin', 'member', 'guest'] as const) {
+      const expiresAt = role === 'guest' ? { expiresAt: w.clock.inDays(1) } : {};
+      await expectCode(
+        w.data.addMember(w.as(who), oak(), { ...newbie(), role, ...expiresAt }),
+        'forbidden',
+      );
+    }
+  }
+  expect(await names()).not.toContain('newbie');
 });
 
 it('a member edits their own name and radio', async () => {
@@ -50,17 +60,12 @@ describe("a member's app level (what their app can do)", () => {
     await w.data.updateMemberProfile(w.as('gus'), oak(), w.user('gus'), { displayName: 'gus' });
   });
 
-  it('an admin cannot set it, through the profile or when adding someone', async () => {
+  it('an admin cannot set it', async () => {
     await expectCode(
       w.data.updateMemberProfile(w.as('ada'), oak(), w.user('max'), { appLevel: 5 }),
       'forbidden',
     );
     expect(await level('max')).toBeUndefined();
-    await expectCode(
-      w.data.addMember(w.as('ada'), oak(), { ...newbie(), appLevel: 5 } as never),
-      'invalid',
-    );
-    expect(await names()).not.toContain('newbie');
   });
 });
 
@@ -101,13 +106,10 @@ it("another club's admin cannot read this roster", async () => {
   await expectCode(w.data.listMembers(w.as('pat'), oak()), 'forbidden');
 });
 
-it("another club's admin cannot add members here", async () => {
-  await expectCode(w.data.addMember(w.as('pat'), oak(), newbie()), 'forbidden');
-});
-
-it('an admin adds a member', async () => {
-  const added = await w.data.addMember(w.as('ada'), oak(), newbie());
-  expect(added.role).toBe('member');
+it('a new member joins by redeeming an invite', async () => {
+  const token = await w.createInvite('Oak Ridge');
+  const joined = await w.data.redeemInvite(w.as('newbie'), token, profile('newbie'));
+  expect(joined.role).toBe('member');
 });
 
 it('an admin promotes a member', async () => {
@@ -155,22 +157,12 @@ describe('a guest pass ends at most a year ahead (stored ones read as they are)'
   const gus = async () =>
     (await g.data.listMembers(SERVICE, club())).find((m) => m.userId === g.user('gus'))!;
 
-  it('an admin may set or add one up to a year ahead, and no later', async () => {
+  it('an admin may set one up to a year ahead, and no later', async () => {
     const before = (await gus()).expiresAt;
     const late = g.clock.inDays(GUEST_PASS_DAYS_MAX + 1);
     expect(
       await refusal(
         g.data.setMemberAccess(g.as('ada'), club(), g.user('gus'), {
-          role: 'guest',
-          expiresAt: late,
-        }),
-      ),
-    ).toEqual(tooLong);
-    expect(
-      await refusal(
-        g.data.addMember(g.as('ada'), club(), {
-          userId: g.user('cal'),
-          ...profile('cal'),
           role: 'guest',
           expiresAt: late,
         }),

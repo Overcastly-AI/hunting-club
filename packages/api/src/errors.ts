@@ -25,6 +25,7 @@ export const ERROR_STATUS: Record<ClubApiError, number> = {
   club_limit: 409,
   not_configured: 503,
   upstream: 502,
+  rate_limited: 429,
   internal: 500,
 };
 

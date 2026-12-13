@@ -4,6 +4,7 @@
 // asks the Census for it, because the Census sends no CORS headers and a browser cannot read it.
 // A typed address is personal data: neither way logs it.
 import { z } from 'zod';
+import { HOUR_MS } from './time';
 
 /** The U.S. Census Bureau's one-line address geocoder. */
 export const CENSUS_GEOCODER = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress';
@@ -21,6 +22,11 @@ export const GEOCODE = {
   upstreamTimeoutMs: 6_000,
   /** How long the browser keeps an answer (private: this account's browser only). */
   cacheSeconds: 86_400,
+  /**
+   * Searches per account (across its clubs) in a fixed window; more are answered 429
+   * `rate_limited` and the Census is not asked. Far more than a person types, a wall for a script.
+   */
+  rateLimit: { max: 60, windowMs: HOUR_MS },
 } as const;
 
 /**

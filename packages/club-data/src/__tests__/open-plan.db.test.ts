@@ -27,18 +27,18 @@ afterAll(() => w.destroy());
 
 const small = () => w.club('Small Camp');
 const lapsed = () => w.club('Lapsed Lodge');
-const person = (name: string) => ({ userId: w.user(name), ...profile(name) });
+const join = (name: string, token: string) => w.data.redeemInvite(w.as(name), token, profile(name));
 
 describe('seat limit: an admin cannot take the roster past the plan', () => {
-  it('adds a member into the last seat, then refuses the next with club_full', async () => {
-    await w.data.addMember(w.as('sid'), small(), person('sam'));
-    await expectCode(w.data.addMember(w.as('sid'), small(), person('sue')), 'club_full');
+  it('admits a member into the last seat, then refuses the next with club_full', async () => {
+    const token = await w.createInvite('Small Camp');
+    await join('sam', token);
+    await expectCode(join('sue', token), 'club_full');
     // Guests never take a seat.
-    await w.data.addMember(w.as('sid'), small(), {
-      ...person('gia'),
-      role: 'guest',
-      expiresAt: w.clock.inDays(1),
-    });
+    await join(
+      'gia',
+      await w.createInvite('Small Camp', { role: 'guest', memberExpiresAt: w.clock.inDays(1) }),
+    );
   });
 
   it('refuses to make a guest a member of a full club, and changes nothing', async () => {
@@ -96,8 +96,11 @@ describe('a club whose features are frozen (subscription canceled)', () => {
     );
   });
 
-  it('refuses roster additions and access changes with club_inactive', async () => {
-    await expectCode(w.data.addMember(w.as('lou'), lapsed(), person('lex')), 'club_inactive');
+  it('refuses new invites and access changes with club_inactive', async () => {
+    await expectCode(
+      w.data.createInvite(w.as('lou'), lapsed(), { expiresAt: w.clock.inDays(7) }),
+      'club_inactive',
+    );
     await expectCode(
       w.data.setMemberAccess(w.as('lou'), lapsed(), w.user('gwen'), { role: 'member' }),
       'club_inactive',

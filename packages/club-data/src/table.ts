@@ -67,6 +67,15 @@ export const RATE_SALT_PREFIXES = {
 } as const;
 
 /**
+ * Partition-key prefixes of the club API's own rate limits (rateWindow.ts): a signed-in account's
+ * address searches per window, keyed by a hash of its user id (keyHash), expiring with the window.
+ * Only the club API writes them (UpdateItem, inside its table grant).
+ */
+export const CLUB_API_RATE_PREFIXES = {
+  addressSearch: 'ADDRESS_SEARCH_RATE#',
+} as const;
+
+/**
  * Partition-key prefixes of the product events (product order items 1, 2 and 5; productEvents.ts):
  * one partition per UTC day holding the events of that day; each account's marker (its first
  * request was counted, and whether it is internal), keyed by its userHash; and the "first per club"
