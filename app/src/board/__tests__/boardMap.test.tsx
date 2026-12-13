@@ -7,14 +7,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 
 import { ClubGroundContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';
-import { fixClock, standInBoard } from '../../screenshot/mode';
+import { fixClock } from '../../screenshot/mode';
+import { standInBoard } from '../../screenshot/standIns';
 import {
   SCREENSHOT_CHECK_IN_STAND,
   SCREENSHOT_ENTITLEMENT,
   SCREENSHOT_GROUND,
   SCREENSHOT_NOW,
-  screenshotMapData,
 } from '../../screenshot/sample';
+import { screenshotMapData } from '../../screenshot/sampleRadio';
 import { fakeCamera } from '../../test-utils/fakeMapLibre';
 import { BoardRadioContext } from '../BoardRadio';
 import { BoardScreen } from '../BoardScreen';

@@ -1,4 +1,4 @@
-import { DEVICE_FRAMES, SCREENSHOT_LANDSCAPE_FRAME } from '../../src/screenshot/shots';
+import { DEVICE_FRAMES, SCREENSHOT_LANDSCAPE_FRAME } from '../../src/screenshot/passes';
 import {
   FALLBACK_HOME_PACKAGE,
   GESTURE_NAV_OVERLAY,

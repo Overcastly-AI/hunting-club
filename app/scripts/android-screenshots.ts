@@ -44,7 +44,7 @@ import {
   shotFile,
   type ScreenshotDevice,
   type ScreenshotFrame,
-} from '../src/screenshot/shots';
+} from '../src/screenshot/passes';
 import { adb, screencap } from './adb';
 import { devClientLaunchUrl } from './devClient';
 import { HOME_APPS_QUERY, systemBarCommands, taskbarOnScreen } from './systemBars';

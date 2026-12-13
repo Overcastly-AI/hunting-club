@@ -3,14 +3,10 @@
 // onboarding, and puts a stand-in radio under the screens: the sample club's stands and chat
 // and three other hunters' radios (sample.ts), and this hunter signed in to the club account
 // as its admin. No Bluetooth, no sign-in service, no club service.
-import { LocationPrivacy, type MemberCheckIn, type OpenCheckIn } from '@huntclub/core';
 import {
-  checkInShare,
   type ClubApiClient,
   DEFAULT_LAYER_CHOICES,
-  DEFAULT_LOCATION_POLICY,
   type LocationPolicy,
-  MINUTE_MS,
   promised,
 } from '@huntclub/shared';
 import { SAMPLE_CLUB_ID, SAMPLE_PACK_ID, samplePack } from '@huntclub/shared/sample';
@@ -19,17 +15,13 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, LogBox } from 'react-native';
 
-import { BoardRadioContext, type BoardRadio } from '../board/BoardRadio';
-import { ChatRadioContext, type ChatRadio } from '../chat/ChatRadio';
+import { BoardRadioContext } from '../board/BoardRadio';
+import { ChatRadioContext } from '../chat/ChatRadio';
 import type { ChatOpening } from '../chat/ChatScreen';
 import { chatStore } from '../chat/chatStore';
 import { directConversation } from '../chat/model';
 import { shapeOverlay } from '../chat/shapeOverlay';
-import {
-  CheckInRadioContext,
-  type CheckInRadio,
-  type StandOccupancy,
-} from '../checkin/CheckInRadio';
+import { CheckInRadioContext } from '../checkin/CheckInRadio';
 import { ClubGroundContext, type ClubServices } from '../club/ClubProvider';
 import { createAppClubServices } from '../club/cloud';
 import { ENVIRONMENT_NAME } from '../club/environment';
@@ -41,35 +33,34 @@ import { saveClubSnapshot } from '../club/clubSnapshot';
 import { loadOnboardedAt, markOnboarded, saveProfile } from '../db/appState';
 import { openAppDatabase } from '../db';
 import type { SqlDatabase } from '../db/types';
-import { HarvestRadioContext, type HarvestRadio } from '../harvest/HarvestRadio';
+import { HarvestRadioContext } from '../harvest/HarvestRadio';
 import { mapDataStore, type MapDataStore } from '../map/dataSource';
 import type { MapScreenProps } from '../map/MapScreen';
-import { memberIdentity } from '../map/meshMapData';
 import { RadioProvider } from '../radio/RadioProvider';
-import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
+import { SafetyRadioContext } from '../safety/SafetyRadio';
 import { useThemePreference } from '../theme';
-import { appThemeOfLink, chatShotOpening, editorShotOpening, mapShotState } from './shots';
+import { appThemeOfLink } from './passes';
 import {
-  SCREENSHOT_CHECK_IN_PLACEMENT,
-  SCREENSHOT_CLUB,
+  standInBoard,
+  standInChat,
+  standInCheckIn,
+  standInHarvest,
+  standInSafety,
+} from './standIns';
+import { chatShotOpening, editorShotOpening, mapShotState } from './shotStates';
+import {
   SCREENSHOT_DM,
   SCREENSHOT_ENTITLEMENT,
   SCREENSHOT_ENTITLEMENT_KEY,
-  SCREENSHOT_GRACE_MINUTES,
   SCREENSHOT_GROUND,
   SCREENSHOT_USER_ID,
   SCREENSHOT_ME,
-  SCREENSHOT_NODES,
   SCREENSHOT_NOW,
-  screenshotBoard,
-  screenshotBoardUnder,
   screenshotChat,
   screenshotClubSnapshot,
-  screenshotMapData,
   screenshotShapeId,
-  screenshotZoneOnlyMapData,
-  SCREENSHOT_ZONE_ONLY,
 } from './sample';
+import { screenshotMapData, screenshotZoneOnlyMapData } from './sampleRadio';
 
 /** Moves Date.now to the fixed day (it keeps ticking), so sun times read the same every run. */
 export function fixClock(at = SCREENSHOT_NOW): () => void {
@@ -78,168 +69,6 @@ export function fixClock(at = SCREENSHOT_NOW): () => void {
   Date.now = () => real() + offset;
   return () => {
     Date.now = real;
-  };
-}
-
-const sent = () => ({ id: 0, result: Promise.resolve({ status: 'sent' as const }) });
-const never = () => () => undefined;
-
-/**
- * Check In for the sample club: its open stands; nobody checked in until a shot says so. The
- * club's location policy is Exact unless a shot says Zone only (the zone-only shot), and what our
- * check-in shares follows it by the shared rule (checkInShare), as CheckInController's does.
- */
-export function standInCheckIn(): CheckInRadio & {
-  setCheckedIn: (on: boolean, policy?: LocationPolicy) => void;
-} {
-  const listeners = new Set<() => void>();
-  const on = (_event: 'change', listener: () => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
-  const checkIns = {
-    current: null as OpenCheckIn | null,
-    on,
-    checkIn: sent,
-    checkOut: sent,
-    extend: sent,
-  };
-  const privacy = new LocationPrivacy();
-  // Who is in which stand: the other hunters' check-ins as heard under the club's policy (Dale's
-  // names Creek Stand under Exact, no stand under Zone only), named as the app names them.
-  let heard = screenshotBoardUnder(Date.now(), DEFAULT_LOCATION_POLICY);
-  const heardListeners = new Set<(all: MemberCheckIn[]) => void>();
-  const board: StandOccupancy['board'] = {
-    get all() {
-      return heard.checkIns;
-    },
-    on: (_event, listener) => {
-      heardListeners.add(listener);
-      return () => heardListeners.delete(listener);
-    },
-  };
-  const nameOf = (node: number) =>
-    memberIdentity(heard.nodes.get(node), node, heard.names).displayName;
-  return {
-    audience: 'club',
-    graceMinutes: SCREENSHOT_GRACE_MINUTES,
-    club: { ...SCREENSHOT_CLUB, board, nameOf },
-    checkIns: checkIns as unknown as CheckInRadio['checkIns'],
-    sharing: {
-      privacy,
-      get share() {
-        return checkIns.current ? (checkIns.current.share ?? DEFAULT_LOCATION_POLICY) : null;
-      },
-      policyWaiting: false,
-      get current() {
-        return checkIns.current;
-      },
-      on,
-    } as unknown as CheckInRadio['sharing'],
-    /**
-     * Checked in at the open stand since 40 minutes ago, or not checked in, under the club's
-     * `policy` (Exact unless given): under Zone only it shares the stand's zone (its `where`).
-     */
-    setCheckedIn(checkedIn, policy = DEFAULT_LOCATION_POLICY) {
-      const now = Date.now();
-      privacy.setPolicy(policy);
-      heard = screenshotBoardUnder(now, policy);
-      for (const listener of heardListeners) listener(heard.checkIns);
-      const share = checkInShare(policy, privacy.showExact);
-      checkIns.current = checkedIn
-        ? {
-            placement: SCREENSHOT_CHECK_IN_PLACEMENT,
-            messageId: 0x7000,
-            checkedInAt: now - 40 * MINUTE_MS,
-            modeSince: now - 40 * MINUTE_MS,
-            policy,
-            share,
-            ...(share === 'zone' ? { where: SCREENSHOT_ZONE_ONLY.where } : {}),
-          }
-        : null;
-      for (const listener of listeners) listener();
-    },
-  };
-}
-
-/** Whole-club chat with the three other hunters' radios as the people to message. */
-export function standInChat(now: number): ChatRadio {
-  const lastHeard = Math.floor(now / 1000);
-  const nodes = new Map(SCREENSHOT_NODES.others.map((n) => [n.num, { ...n, lastHeard }]));
-  let packetId = 0x6000;
-  return {
-    client: {
-      on: never,
-      sendText: () => ({ ...sent(), id: packetId++ }),
-      sendAppMessage: () => ({ ...sent(), id: packetId++ }),
-      // Every radio in the shot has swapped node info with ours: nothing to ask for.
-      hasPublicKey: () => true,
-      requestNodeInfo: () => undefined,
-      myNodeNum: SCREENSHOT_NODES.me,
-      nodes,
-    },
-    delivery: { track: () => undefined, on: never },
-    board: { get: () => undefined },
-    audience: 'club',
-    groupSize: () => SCREENSHOT_NODES.others.length,
-    channelOf: (segment) => (segment === 'club' ? 0 : 1),
-    segmentOfChannel: (channel) => (channel === 0 ? 'club' : 'party'),
-  };
-}
-
-/**
- * Ask for a Hand over the stand-in chat radio: the slide is live (nothing is sent on a shot), so
- * the sheet shows what a hunter with a radio sees, not "connect your radio".
- */
-export function standInSafety(chat: ChatRadio): SafetyRadio {
-  return {
-    client: chat.client,
-    help: {
-      current: null,
-      on: never,
-      ask: () => undefined,
-      cancel: () => undefined,
-    } as unknown as SafetyRadio['help'],
-    helpInbox: {
-      all: [],
-      on: never,
-      dismiss: () => undefined,
-      markSeen: () => undefined,
-      answer: () => null,
-    },
-    overdue: { on: never, selfPrompt: null } as unknown as SafetyRadio['overdue'],
-    // A shot's board: nobody has checked out.
-    board: { get: (n) => chat.board.get(n), checkedOutAt: () => undefined },
-    audience: chat.audience,
-  };
-}
-
-/** Sharing a harvest with the sample club (the Log a harvest shot): nothing is sent. */
-export function standInHarvest(chat: ChatRadio): HarvestRadio {
-  return {
-    sharer: {
-      share: sent,
-      sharing: () => 'exact',
-      whereOf: () => undefined,
-      whereToKeep: () => undefined,
-    } as unknown as HarvestRadio['sharer'],
-    audience: chat.audience,
-    channelOf: chat.channelOf,
-  };
-}
-
-/**
- * The clubhouse board's own radio (the board shot): the three other hunters heard and checked in
- * where the map puts them, the club's stands and their names. Nothing changes while it is shown.
- */
-export function standInBoard(now: number): BoardRadio {
-  const { myNodeNum, nodes, checkIns, stands, names } = screenshotBoard(now);
-  return {
-    client: { on: never, myNodeNum, nodes, state: 'ready' },
-    board: { on: never, all: checkIns, checkedOutAt: () => undefined },
-    graceMinutes: SCREENSHOT_GRACE_MINUTES,
-    stands,
-    names,
   };
 }
 
