@@ -24,6 +24,17 @@ export type PairedRadioStore = {
   clear(): Promise<void>;
 };
 
+/**
+ * Pairing connected, but the phone could not save the radio (PairedRadioStore.save failed): the
+ * pairing failed for a reason the PIN has nothing to do with.
+ */
+export class RadioNotSavedError extends Error {
+  constructor(cause: unknown) {
+    super('The paired radio could not be saved', { cause });
+    this.name = 'RadioNotSavedError';
+  }
+}
+
 /** Link events the BLE transport adds beyond the mesh Transport interface. */
 export type LinkEvents = {
   onReconnecting?(cb: () => void): Unsubscribe;

@@ -14,6 +14,7 @@ import {
   channelsOf,
   linkStateFor,
   radioInfoOf,
+  RadioNotSavedError,
   waitsOnBluetoothPermission,
   type RadioControllerDeps,
   type RadioSnapshot,
@@ -211,7 +212,11 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
     try {
       await client.connect();
       // Paired only once remembered: a radio that could not be saved is a failed pairing.
-      if (opts.remember) await session.remembering;
+      if (opts.remember) {
+        await session.remembering?.catch((cause: unknown) => {
+          throw new RadioNotSavedError(cause);
+        });
+      }
     } catch (error) {
       // The transport keeps retrying a remembered radio (retryFirstConnect), event or not.
       if (opts.retryFirstConnect) this.retrying(session);

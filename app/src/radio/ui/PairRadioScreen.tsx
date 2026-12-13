@@ -47,7 +47,7 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
 
       {failed ? (
         <Alert variant="warning" live>
-          {radioCopy.pair.failed}
+          {failed === 'notSaved' ? radioCopy.pair.notSaved : radioCopy.pair.failed}
         </Alert>
       ) : null}
 

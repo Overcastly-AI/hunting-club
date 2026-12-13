@@ -22,6 +22,8 @@ export const radioCopy = {
     setUpLater: 'Set up later',
     disconnect: 'Disconnect',
     failed: 'Could not connect. Check the PIN and try again.',
+    /** Connected, but the phone could not save the radio (RadioNotSavedError): not the PIN. */
+    notSaved: 'Your phone couldn’t save this radio. Try pairing again.',
     tryAgain: 'Try again',
   },
   pin: {

@@ -6,6 +6,7 @@ import { FakeRadio } from '@huntclub/mesh/testing';
 
 import { controllerPhone, readyPhone, untilSnapshot } from '../../test-utils/radioController';
 import { FOUND_RADIO, RADIO_A, memoryStore } from '../../test-utils/radioFixtures';
+import { RadioNotSavedError } from '../radioLink';
 
 afterEach(() => {
   jest.useRealTimers();
@@ -71,7 +72,10 @@ describe('RadioController remembering a radio it paired', () => {
     jest.spyOn(store, 'save').mockRejectedValueOnce(new Error('SQLITE_FULL'));
     const { controller } = controllerPhone(new FakeRadio(RADIO_A), store);
 
-    await expect(controller.pair(FOUND_RADIO)).rejects.toThrow('SQLITE_FULL');
+    const saveFailure = controller.pair(FOUND_RADIO);
+    // Its own reason, so Pair your radio does not say to check the PIN.
+    await expect(saveFailure).rejects.toBeInstanceOf(RadioNotSavedError);
+    await expect(saveFailure).rejects.toMatchObject({ cause: new Error('SQLITE_FULL') });
     expect(store.value).toBeNull();
     expect(controller.getSnapshot()).toMatchObject({ pairedRadio: null, link: 'disconnected' });
     expect(controller.client).toBeNull();
