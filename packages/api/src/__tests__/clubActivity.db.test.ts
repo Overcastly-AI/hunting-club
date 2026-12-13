@@ -55,6 +55,16 @@ it('records nothing for public, unauthenticated or refused requests', async () =
   expect(today.filter((e) => e.event === 'club_active_day')).toEqual([]);
 });
 
+// Security audit 2026-12-13: a request about a club the caller is not in never counts as a day
+// there, so no club's metrics can be padded from outside it.
+it('records no club_active_day for a club the caller is not an active member of', async () => {
+  const harvests = apiPath(API_PATHS.harvests, { clubId: w.club('Oak Ridge') });
+  for (const outsider of ['pat', 'nora', 'eve']) {
+    expect((await callApi(api(), 'GET', harvests, as(outsider))).status).toBe(403);
+    expect(await activeDays(outsider)).toEqual([]);
+  }
+});
+
 it('DELETE /me leaves no event row linkable to the account', async () => {
   const oak = w.club('Oak Ridge');
   await callApi(api(), 'GET', apiPath(API_PATHS.entitlement, { clubId: oak }), as('max'));

@@ -75,7 +75,7 @@ const EXPECTED: Record<
   readClubSecret: ADMINS,
   writeClubSecret: ADMINS,
   readRoster: MEMBERS,
-  addMember: ADMINS,
+  addMember: SERVICE_ONLY,
   setMemberAccess: ADMINS,
   manageInvites: ADMINS,
   readPlaces: MEMBERS,

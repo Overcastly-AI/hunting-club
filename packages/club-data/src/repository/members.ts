@@ -64,7 +64,8 @@ export function memberSlotFree(now: Date) {
 
 /**
  * How each way in is refused under Zone only to someone whose app has not said it knows the
- * policy: a joining app is told to update; an admin adding or restoring someone, to invite them.
+ * policy: a joining app is told to update; an admin restoring someone (or the service adding
+ * them), to invite them.
  */
 const ZONE_ONLY_REFUSAL = {
   join: () => new ClubDataError('app_update_required', ZONE_ONLY_UPDATE_TO_JOIN),
@@ -135,8 +136,9 @@ export async function listMembers(ctx: Ctx, actor: Actor, clubId: string): Promi
 }
 
 /**
- * Admin adds a user directly (not through an invite): like an invite, only while the club's
- * features are open, and within its plan's seats.
+ * The service puts a user on the roster directly (seeding: no route and no user may, authz
+ * `addMember`; people join by redeeming an invite): like an invite, only while the club's features
+ * are open, and within its plan's seats.
  */
 export async function addMember(
   ctx: Ctx,
@@ -284,7 +286,7 @@ export function removalItem(clubId: string, userId: string, removedAt: string): 
 
 /**
  * redeemInvite's guard: this user was not removed by an admin after the invite was made. A newer
- * invite passes, and so does an admin adding them back (addMember does not ask).
+ * invite passes.
  */
 export function notRemovedSince(clubId: string, userId: string, inviteCreatedAt: string): TxItem {
   return {

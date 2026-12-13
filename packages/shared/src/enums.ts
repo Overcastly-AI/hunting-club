@@ -146,8 +146,8 @@ export const REDEEM_INVITE_ERRORS = [
   /** The club needs a newer app than the joining one (Zone only: ZONE_ONLY_UPDATE_TO_JOIN). */
   'app_update_required',
   /**
-   * An admin took this user off the club's roster after the invite was made: only a newer invite,
-   * or an admin adding them back, lets them in again.
+   * An admin took this user off the club's roster after the invite was made: only a newer invite
+   * lets them in again.
    */
   'member_removed',
 ] as const;
@@ -192,6 +192,8 @@ export const CLUB_API_ERRORS = [
   'not_configured',
   /** A service the API asks for the caller (the Census geocoder) did not answer in time or well. */
   'upstream',
+  /** The caller asked too often (the address search's per-account limit): later, it can pass. */
+  'rate_limited',
   /** Unexpected server failure; details are only in the server log. */
   'internal',
 ] as const;
@@ -225,6 +227,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   club_limit: true,
   not_configured: false,
   upstream: false,
+  rate_limited: false,
   internal: false,
 };
 

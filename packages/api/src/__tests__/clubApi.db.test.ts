@@ -287,6 +287,14 @@ describe('clubs and roster', () => {
     });
     expect((await call('GET', `/clubs/${oak()}/members`, { as: 'gus' })).body).toHaveLength(4);
   });
+
+  it('puts nobody on the roster but by their own invite: no roster POST (security audit)', async () => {
+    const roster = `/clubs/${oak()}/members`;
+    const nora = { userId: w.user('nora'), displayName: 'nora', initials: 'NO', role: 'admin' };
+    expect((await call('POST', roster, { as: 'ada', body: nora })).status).toBe(405);
+    const members = (await call('GET', roster, { as: 'ada' })).body as { userId: string }[];
+    expect(members.map((m) => m.userId)).not.toContain(w.user('nora'));
+  });
 });
 
 describe('input rules on names and dates (refused on the way in, stored data still read)', () => {
@@ -1111,6 +1119,27 @@ describe('street address search (geocode)', () => {
       expect(res.body.error.code).toBe('invalid');
     }
     expect(census).not.toHaveBeenCalled();
+  });
+
+  // Security audit 2026-12-13: each account's searches are limited, so a member's token can't
+  // turn the route into an open proxy to the Census.
+  it(`limits an account to ${GEOCODE.rateLimit.max} searches a window (429), unasked past it`, async () => {
+    const { max, windowMs } = GEOCODE.rateLimit;
+    // Pat has not searched yet (the test clock stands still, so this is all one window).
+    for (let i = 0; i < max; i++) expect((await search('pat', pine(), ADDRESS)).status).toBe(200);
+    census.mockClear();
+    const over = await search('pat', pine(), ADDRESS);
+    expect(over).toMatchObject({ status: 429, body: { error: { code: 'rate_limited' } } });
+    expect(isFinalClubApiError(over.body.error.code)).toBe(false);
+    expect(census).not.toHaveBeenCalled();
+    // Each account its own: another member still searches; the next window lets pat again.
+    expect((await search('max', oak(), ADDRESS)).status).toBe(200);
+    w.clock.advance(windowMs);
+    try {
+      expect((await search('pat', pine(), ADDRESS)).status).toBe(200);
+    } finally {
+      w.clock.advance(-windowMs);
+    }
   });
 
   it('answers 502 upstream when the Census fails, and never logs the address', async () => {

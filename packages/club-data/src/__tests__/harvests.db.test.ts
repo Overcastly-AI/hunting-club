@@ -81,8 +81,9 @@ it('unshared harvests disappear for the rest of the club', async () => {
   expect(await visible('gus')).toEqual([gusPrivate.id]);
 });
 
-it('a user in no club sees no harvests', async () => {
-  expect(await visible('nora')).toEqual([]);
+// Security audit 2026-12-13: an outsider is refused, not answered with an empty list.
+it('a user in no club is refused the list', async () => {
+  await expectCode(w.data.listHarvests(w.as('nora'), oak()), 'forbidden');
 });
 
 it('a non-member cannot log harvests in a club', async () => {
@@ -92,12 +93,12 @@ it('a non-member cannot log harvests in a club', async () => {
   );
 });
 
-it('an expired guest sees no harvests', async () => {
-  expect(await visible('eve')).toEqual([]);
+it('an expired guest is refused the list', async () => {
+  await expectCode(w.data.listHarvests(w.as('eve'), oak()), 'forbidden');
 });
 
-it("another club's admin sees none of this club's harvests", async () => {
-  expect(await visible('pat')).toEqual([]);
+it("another club's admin is refused this club's list", async () => {
+  await expectCode(w.data.listHarvests(w.as('pat'), oak()), 'forbidden');
 });
 
 it("an admin can remove a member's shared harvest (moderation)", async () => {

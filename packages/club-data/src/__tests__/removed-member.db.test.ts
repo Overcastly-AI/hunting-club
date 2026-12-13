@@ -1,5 +1,5 @@
 // Security audit 2026-12-09: someone an admin removed can't rejoin with an invite made before
-// that; a newer invite, or an admin adding them back, still works.
+// that; a newer invite still works.
 import { SERVICE } from '../index';
 import { World, expectCode, profile } from '../testing/world';
 
@@ -33,8 +33,8 @@ it('an invite made after the removal works', async () => {
   expect(await redeem('rob', fresh)).toMatchObject({ userId: w.user('rob'), role: 'member' });
 });
 
-it('an admin adding them back works', async () => {
-  await w.data.addMember(w.as('ada'), oak(), { userId: w.user('ria'), ...profile('ria') });
+it("an admin's new invite brings them back", async () => {
+  await redeem('ria', await w.createInvite('Oak Ridge'));
   expect(await onRoster('ria')).toBe(true);
   // Back on the roster, the old invite only returns that membership.
   expect((await redeem('ria', oldInvite)).userId).toBe(w.user('ria'));

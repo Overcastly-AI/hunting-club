@@ -5,8 +5,8 @@
  * TTL SITE_ANALYTICS_RETENTION_DAYS after its day. A view is a number added to a counter, never
  * an item of its own: no IP, no user agent and no time of day is ever stored with it.
  *
- * The rate limit counts a caller's views per fixed hourly window on an item keyed by its IP's
- * rate-limit key (rateKey.ts, as the site forms do), which expires when the window ends.
+ * The rate limit counts a caller's views per fixed hourly window (rateWindow.ts) on an item keyed
+ * by its IP's rate-limit key (rateKey.ts, as the site forms do), which expires when the window ends.
  *
  * UpdateItem only (an ADD, conditional for the rate limit): the site-forms Lambda's IAM allows
  * nothing else on these partitions. The operator's report reads them in repository/operator.ts.
@@ -18,16 +18,10 @@ import {
   PAGE_VIEW_RATE_LIMIT,
   SITE_ANALYTICS_RETENTION_MS,
 } from '@huntclub/shared/siteAnalytics';
-import {
-  type ClubDataOptions,
-  ConditionFailed,
-  createCtx,
-  type Ctx,
-  DOCUMENT_CLIENT_OPTIONS,
-  update,
-} from './db';
+import { type ClubDataOptions, createCtx, type Ctx, DOCUMENT_CLIENT_OPTIONS } from './db';
 import { epochSeconds, type Key, keys } from './items';
 import { createRateKeyer } from './rateKey';
+import { takeWindowSlot } from './rateWindow';
 import { TTL_ATTRIBUTE } from './table';
 
 /** The attribute holding a counter's number. */
@@ -69,25 +63,11 @@ export function createPageViewStore(
   const rateKey = createRateKeyer(ctx, options.newRateSalt);
   return {
     async takeRateSlot(caller) {
-      const { max, windowMs } = PAGE_VIEW_RATE_LIMIT;
-      const at = ctx.now().getTime();
-      const start = at - (at % windowMs);
-      try {
-        await update(
-          ctx,
-          keys.pageViewRate(await rateKey(caller), new Date(start).toISOString()),
-          'ADD #n :one SET #exp = :exp',
-          {
-            condition: 'attribute_not_exists(#n) OR #n < :max',
-            names: { '#n': PAGE_VIEW_COUNT, '#exp': TTL_ATTRIBUTE },
-            values: { ':one': 1, ':max': max, ':exp': epochSeconds(new Date(start + windowMs)) },
-          },
-        );
-        return 'ok';
-      } catch (error) {
-        if (error instanceof ConditionFailed) return 'limited';
-        throw error;
-      }
+      const addressHash = await rateKey(caller);
+      return takeWindowSlot(ctx, PAGE_VIEW_RATE_LIMIT, {
+        keyFor: (start) => keys.pageViewRate(addressHash, start),
+        attribute: PAGE_VIEW_COUNT,
+      });
     },
 
     async countPageView(record) {
