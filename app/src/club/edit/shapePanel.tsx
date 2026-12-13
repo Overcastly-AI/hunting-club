@@ -68,6 +68,20 @@ function drawBar(
   dispatch: (action: DrawAction) => void,
   atCross: LatLon | null,
 ): ReactNode {
+  return (
+    <>
+      {cornerTools(state, dispatch, atCross)}
+      {shapeTools(state, dispatch, atCross)}
+    </>
+  );
+}
+
+/** The corner tools: Add corner (until the shape closes), Move corner to the cross, Undo, Remove. */
+function cornerTools(
+  state: DrawState,
+  dispatch: (action: DrawAction) => void,
+  atCross: LatLon | null,
+): ReactNode {
   const selected = state.selected;
   return (
     <>
@@ -105,6 +119,18 @@ function drawBar(
         disabled={selected === null}
         onPress={() => selected !== null && dispatch({ type: 'remove', index: selected })}
       />
+    </>
+  );
+}
+
+/** The whole shape's tools: Move shape, and Close shape (never for an open drawing). */
+function shapeTools(
+  state: DrawState,
+  dispatch: (action: DrawAction) => void,
+  atCross: LatLon | null,
+): ReactNode {
+  return (
+    <>
       <Tool
         icon={Move}
         label={DRAW_TOOLS.moveShape}

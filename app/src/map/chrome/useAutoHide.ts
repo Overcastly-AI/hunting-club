@@ -11,24 +11,12 @@ import { chromeFade } from './chromeFade';
 type MoveEvent = { nativeEvent: { userInteraction?: boolean } };
 
 /**
- * Auto-hide (docs/DESIGN.md "Map chrome" 5): a pan, zoom or rotate by the hunter fades the
- * pill, the icon stack and the footer over `fadeMs`; they come back once the map has been still
- * for `idleMs`, or at once on `show()` (a map tap). While `pinned` (an alert, a quiet mesh, near
- * an overdue time; `chromePinned`) nothing hides. Under reduced motion the fade is instant.
- * The sheet's peek is not part of this: it never hides.
+ * The chrome's opacity, faded out while `hidden` and back in after, over `fadeMs`; set at once
+ * under reduced motion (and on the first render).
  */
-export function useAutoHide(pinned: boolean) {
+function useFadeTo(hidden: boolean): Animated.Value {
   const reduceMotion = useReduceMotion();
-  const [moving, setMoving] = useState(false);
   const [opacity] = useState(() => new Animated.Value(1));
-  const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hidden = moving && !pinned;
-
-  const clearIdle = () => {
-    if (idle.current) clearTimeout(idle.current);
-    idle.current = null;
-  };
-
   const shown = useRef(!hidden);
   useEffect(() => {
     const toValue = hidden ? 0 : 1;
@@ -46,6 +34,26 @@ export function useAutoHide(pinned: boolean) {
     fade.start();
     return () => fade.stop();
   }, [hidden, reduceMotion, opacity]);
+  return opacity;
+}
+
+/**
+ * Auto-hide (docs/DESIGN.md "Map chrome" 5): a pan, zoom or rotate by the hunter fades the
+ * pill, the icon stack and the footer over `fadeMs`; they come back once the map has been still
+ * for `idleMs`, or at once on `show()` (a map tap). While `pinned` (an alert, a quiet mesh, near
+ * an overdue time; `chromePinned`) nothing hides. Under reduced motion the fade is instant.
+ * The sheet's peek is not part of this: it never hides.
+ */
+export function useAutoHide(pinned: boolean) {
+  const [moving, setMoving] = useState(false);
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hidden = moving && !pinned;
+  const opacity = useFadeTo(hidden);
+
+  const clearIdle = () => {
+    if (idle.current) clearTimeout(idle.current);
+    idle.current = null;
+  };
 
   useEffect(() => clearIdle, []);
 

@@ -9,6 +9,16 @@ import { useLabelNow } from './usePlacedLabels';
 import type { MapScreenLayout } from './useMapScreenLayout';
 import type { MapSelection } from './useMapSelection';
 
+type MapScreenLabelsProps = {
+  data: Pick<MapData, 'openStands' | 'hunters'>;
+  namedGround: readonly LabelledZone[];
+  layers: LayerChoices['on'];
+  view: CameraView;
+  layout: MapScreenLayout;
+  selection: MapSelection;
+  now: number;
+};
+
 /**
  * Names on the Map tab: stands beside their markers, zones clear of every stand, none under the
  * sheet, and none over a hunter or their name (shared rules); hunters' names only where their
@@ -23,15 +33,7 @@ export function useMapScreenLabels({
   layout: { size, covered },
   selection: { selectedStand, pressStand },
   now,
-}: {
-  data: Pick<MapData, 'openStands' | 'hunters'>;
-  namedGround: readonly LabelledZone[];
-  layers: LayerChoices['on'];
-  view: CameraView;
-  layout: MapScreenLayout;
-  selection: MapSelection;
-  now: number;
-}) {
+}: MapScreenLabelsProps) {
   const textScale = useTextScale().scale;
   // Placed again on a clock tick only when a hunter's "heard" words changed.
   const labelNow = useLabelNow(data.hunters, now);

@@ -48,14 +48,7 @@ export function ShareChoice({
   // Read again when the club's policy or Show my exact location changes (what a share sends).
   useLocationSharing(useCheckInState().radio);
   const sees = radio && value !== 'none' ? zoneOnlySees(radio, harvest, value, addExactSpot) : null;
-  const line =
-    value !== 'none'
-      ? SHARE_COPY.sends(value)
-      : choices.length > 1
-        ? SHARE_COPY.private
-        : radio
-          ? SHARE_COPY.noOne
-          : SHARE_COPY.noRadio;
+  const line = shareLine(value, choices, !!radio);
   return (
     <>
       {choices.length > 1 ? (
@@ -88,6 +81,17 @@ export function ShareChoice({
       ) : null}
     </>
   );
+}
+
+/** What a share sends, in words: to the party or club, or why to no one. */
+function shareLine(value: Props['value'], choices: Props['choices'], hasRadio: boolean): string {
+  return value !== 'none'
+    ? SHARE_COPY.sends(value)
+    : choices.length > 1
+      ? SHARE_COPY.private
+      : hasRadio
+        ? SHARE_COPY.noOne
+        : SHARE_COPY.noRadio;
 }
 
 /**
