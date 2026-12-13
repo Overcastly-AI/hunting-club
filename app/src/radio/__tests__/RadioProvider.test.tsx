@@ -3,13 +3,8 @@ import { FakeAir, FakeRadio } from '@huntclub/mesh/testing';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { useContext, useEffect } from 'react';
 
-import {
-  ChatRadioContext,
-  connectChat,
-  nameOf,
-  sendChat,
-  type ChatRadio,
-} from '../../chat/ChatRadio';
+import { ChatRadioContext, nameOf, sendChat, type ChatRadio } from '../../chat/ChatRadio';
+import { connectChat } from '../../chat/chatReceive';
 import { createChatStore, groupConversation } from '../../chat/model';
 import { deliveryText } from '../../chat/wording';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';

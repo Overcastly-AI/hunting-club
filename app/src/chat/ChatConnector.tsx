@@ -1,6 +1,7 @@
 import { useContext, useEffect } from 'react';
 
-import { ChatRadioContext, connectChat } from './ChatRadio';
+import { ChatRadioContext } from './ChatRadio';
+import { connectChat } from './chatReceive';
 import { chatStore } from './chatStore';
 
 /**
