@@ -80,7 +80,9 @@ describe('scrubData', () => {
       ratio: 0.5,
     });
   });
+});
 
+describe('the shared deny-list in crash reports', () => {
   it.each(DENIED_KEYS)('filters %s, as the server logs do (the one shared deny-list)', (key) => {
     expect(scrubData({ [key]: 'value', nested: [{ [key]: 'value' }] })).toEqual({
       [key]: FILTERED,
@@ -98,7 +100,7 @@ describe('scrubData', () => {
       extra: { message: CHAT, lastMessage: CHAT, channel: { name: 'Oak', psk: PSK_BASE64 } },
       breadcrumbs: [{ category: 'chat', data: { message: CHAT, channelKey: PSK } }],
       contexts: { send: { messages: [CHAT], body: CHAT } },
-    } as ErrorEvent);
+    });
     const sent = JSON.stringify(event);
     expect(sent).not.toContain('north stand');
     expect(sent).not.toContain(PSK);
