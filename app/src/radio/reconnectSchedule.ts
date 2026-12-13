@@ -14,13 +14,15 @@ export class ReconnectSchedule {
 
   constructor(
     private readonly settings: Pick<BleSettings, 'timers' | 'initialBackoffMs' | 'maxBackoffMs'>,
+    /** The app wants a link: reconnects are scheduled only then. */
+    private readonly isWanted: () => boolean,
     /** A reconnect was scheduled (BleTransport's 'reconnecting' event). */
     private readonly onScheduled: (e: { attempt: number; delayMs: number }) => void,
   ) {}
 
-  /** Runs `retry` after the next delay, unless a reconnect is already pending. */
+  /** Runs `retry` after the next delay, unless the link is not wanted or a reconnect is pending. */
   schedule(retry: () => void): void {
-    if (this.timer !== undefined) return;
+    if (!this.isWanted() || this.timer !== undefined) return;
     this.attempt += 1;
     const delayMs = helpRetryDelay(this.attempt, {
       initialMs: this.settings.initialBackoffMs,

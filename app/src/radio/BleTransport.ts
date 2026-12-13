@@ -49,7 +49,11 @@ export class BleTransport extends BleLinkEvents implements Transport {
     super();
     this.peripheralId = opts.peripheralId;
     this.settings = bleSettings(opts);
-    this.reconnect = new ReconnectSchedule(this.settings, (e) => this.emit('reconnecting', e));
+    this.reconnect = new ReconnectSchedule(
+      this.settings,
+      () => this.wanted,
+      (e) => this.emit('reconnecting', e),
+    );
     this.reader = new FromRadioReader({
       peripheralId: this.peripheralId,
       isLinkUp: () => this.linkUp,
@@ -228,7 +232,6 @@ export class BleTransport extends BleLinkEvents implements Transport {
   }
 
   private scheduleReconnect(): void {
-    if (!this.wanted) return;
     this.reconnect.schedule(() => {
       if (!this.wanted || this.linkUp || this.attempting || this.bluetoothDown) return;
       // Failures are already handled (and the next retry scheduled) inside attempt().
