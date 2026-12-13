@@ -17,6 +17,9 @@ import {
 
 import type { Bounds } from './tiles';
 
+/** A point as MapLibre takes it: [lon, lat]. */
+export const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
+
 /** The world's width in screen points at a MapLibre zoom (512 px based, shared `mapWorldSize`). */
 export const worldPoints = mapWorldSize;
 

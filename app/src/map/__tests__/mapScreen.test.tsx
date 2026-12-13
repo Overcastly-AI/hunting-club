@@ -77,14 +77,10 @@ import { AccessibilityInfo, Alert, StyleSheet, processColor } from 'react-native
 import type { TestInstance } from 'test-renderer';
 
 import { HUNTER_NAMES, heardOccupancy } from '../../test-utils/checkInFixtures';
-import { standInCheckIn } from '../../screenshot/mode';
-import {
-  SCREENSHOT_DM,
-  SCREENSHOT_GROUND,
-  SCREENSHOT_ZONE_ONLY,
-  screenshotZoneOnlyMapData,
-} from '../../screenshot/sample';
-import { MAP_SHOTS } from '../../screenshot/shots';
+import { standInCheckIn } from '../../screenshot/standIns';
+import { SCREENSHOT_DM, SCREENSHOT_GROUND } from '../../screenshot/sample';
+import { SCREENSHOT_ZONE_ONLY, screenshotZoneOnlyMapData } from '../../screenshot/sampleRadio';
+import { MAP_SHOTS } from '../../screenshot/shotStates';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
 import { ClubGroundContext, PropertySelectionContext } from '../../club/ClubProvider';
 import { ClubEntitlementContext } from '../../club/entitlement';

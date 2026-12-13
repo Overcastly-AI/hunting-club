@@ -111,14 +111,10 @@ function scaledUiTheme(name: ThemeName, factor: number): UiTheme {
 type Saved = { preference: AppThemePreference; textSize: TextSizePreference };
 
 /**
- * Loads the saved theme and text size choices from the phone's database, follows the phone's
- * appearance when the theme is "System" and the phone's text size when the text size is, and
- * gives every screen the resulting theme. Renders nothing until the choices are loaded, so the
- * app never flashes the wrong theme or size.
+ * The theme and text size choices saved on the phone, loaded once from `db` (`loaded`, even when
+ * loading failed: the defaults then), and the setters that save a new choice.
  */
-export function ThemeProvider({ db, children }: { db: SqlDatabase; children: ReactNode }) {
-  const systemScheme = useColorScheme();
-  const { fontScale } = useWindowDimensions();
+function useSavedChoices(db: SqlDatabase) {
   const [saved, setSaved] = useState<Partial<Saved>>({});
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -152,6 +148,19 @@ export function ThemeProvider({ db, children }: { db: SqlDatabase; children: Rea
     },
     [db],
   );
+  return { saved, loaded, setPreference, setTextSize };
+}
+
+/**
+ * Loads the saved theme and text size choices from the phone's database, follows the phone's
+ * appearance when the theme is "System" and the phone's text size when the text size is, and
+ * gives every screen the resulting theme. Renders nothing until the choices are loaded, so the
+ * app never flashes the wrong theme or size.
+ */
+export function ThemeProvider({ db, children }: { db: SqlDatabase; children: ReactNode }) {
+  const systemScheme = useColorScheme();
+  const { fontScale } = useWindowDimensions();
+  const { saved, loaded, setPreference, setTextSize } = useSavedChoices(db);
   const { preference = DEFAULT_THEME_PREFERENCE, textSize = DEFAULT_TEXT_SIZE_PREFERENCE } = saved;
   const ready = loaded || (saved.preference !== undefined && saved.textSize !== undefined);
   const value = useMemo<ThemeContextValue | null>(() => {

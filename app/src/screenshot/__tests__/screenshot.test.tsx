@@ -71,14 +71,16 @@ import {
   prepareMapShot,
   saveSamplePack,
   screenshotClubServices,
+  standInMapData,
+  useAppThemeFromLinks,
+} from '../mode';
+import {
   standInBoard,
   standInChat,
   standInCheckIn,
   standInHarvest,
-  standInMapData,
   standInSafety,
-  useAppThemeFromLinks,
-} from '../mode';
+} from '../standIns';
 import { shareTargets } from '../../harvest/form';
 import {
   SCREENSHOT_CHECK_IN_STAND,
@@ -88,34 +90,37 @@ import {
   SCREENSHOT_GROUND,
   SCREENSHOT_HERE,
   SCREENSHOT_NOW,
-  SCREENSHOT_ZONE_ONLY,
-  screenshotBoard,
   screenshotChat,
   screenshotClubSnapshot,
-  screenshotMapData,
-  screenshotZoneOnlyMapData,
 } from '../sample';
 import {
-  CHAT_SHOTS,
-  chatShotOpening,
+  SCREENSHOT_ZONE_ONLY,
+  screenshotBoard,
+  screenshotMapData,
+  screenshotZoneOnlyMapData,
+} from '../sampleRadio';
+import { RED_LIGHT_SHOTS, TABLET_SHOTS } from '../shots';
+import {
   densityFor,
   devicePasses,
   DEVICE_FRAMES,
-  EDITOR_SHOTS,
-  editorShotOpening,
-  MAP_SHOTS,
-  mapShotState,
   SCREENSHOT_FRAME,
   SCREENSHOT_LANDSCAPE_FRAME,
   SCREENSHOT_PASSES,
   SCREENSHOT_TABLET_FRAME,
   appThemeOfLink,
   passShotUrl,
-  RED_LIGHT_SHOTS,
   shotFile,
   shotUrl,
-  TABLET_SHOTS,
-} from '../shots';
+} from '../passes';
+import {
+  CHAT_SHOTS,
+  chatShotOpening,
+  EDITOR_SHOTS,
+  editorShotOpening,
+  MAP_SHOTS,
+  mapShotState,
+} from '../shotStates';
 
 jest.mock(
   '@maplibre/maplibre-react-native',

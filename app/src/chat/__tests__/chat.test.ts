@@ -17,14 +17,8 @@ import {
   fakeChatRadio,
 } from '../../test-utils/chatFixtures';
 import { NOW } from '../../test-utils/mapFixtures';
-import {
-  ChatSendError,
-  connectChat,
-  retryChat,
-  sendChat,
-  sendShape,
-  type ChatRadio,
-} from '../ChatRadio';
+import { ChatSendError, retryChat, sendChat, sendShape, type ChatRadio } from '../ChatRadio';
+import { connectChat } from '../chatReceive';
 import { createShapeOverlayStore } from '../shapeOverlay';
 import { previewPoints, SHAPE_PROBLEMS, shapeSummary } from '../shapes';
 import {

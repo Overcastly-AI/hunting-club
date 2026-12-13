@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 
 import { Screen } from '../components/Screen';
 import { radioCopy } from '../radio/copy';
+import type { ChannelInfo } from '../radio/radioLink';
 import { useRadio } from '../radio/RadioProvider';
 import { makeUiStyles, spacing, tabularNums, uiText } from '../theme';
 import { Button, ListGroup, ListGroupBody, ListRow, ListRowIcon } from '../ui';
@@ -46,19 +47,7 @@ export function AdvancedRadioScreen({ onForgotten, onDone }: Props) {
           </ListGroupBody>
         )}
       </ListGroup>
-      {read && channels.length > 0 ? (
-        <ListGroup title={copy.channels.title}>
-          {channels.map((channel) => (
-            <Readout
-              key={channel.index}
-              label={
-                channel.primary ? copy.channels.primary : copy.channels.secondary(channel.index)
-              }
-              value={channel.name}
-            />
-          ))}
-        </ListGroup>
-      ) : null}
+      {read && channels.length > 0 ? <ChannelNames channels={channels} /> : null}
       {pairedRadio ? (
         <ListGroup>
           <ListRow
@@ -71,6 +60,21 @@ export function AdvancedRadioScreen({ onForgotten, onDone }: Props) {
       ) : null}
       <Button variant="outline" icon={ArrowLeft} label={copy.back} onPress={onDone} />
     </Screen>
+  );
+}
+
+/** The radio's channels by name (never a key): the primary first, as the radio lists them. */
+function ChannelNames({ channels }: { channels: readonly ChannelInfo[] }) {
+  return (
+    <ListGroup title={copy.channels.title}>
+      {channels.map((channel) => (
+        <Readout
+          key={channel.index}
+          label={channel.primary ? copy.channels.primary : copy.channels.secondary(channel.index)}
+          value={channel.name}
+        />
+      ))}
+    </ListGroup>
   );
 }
 

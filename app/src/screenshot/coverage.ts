@@ -5,7 +5,7 @@
 // with the check that nothing of the Expo dev client is on screen.
 import { formatCoverage, measureCoverage, type CoverageReport, type Rect } from '@huntclub/design';
 
-import type { ShotCoverage } from './shots';
+import type { ShotCoverage } from './shotStates';
 
 /** The map's own view (the Map tab's and the club map editor's testID). */
 export const MAP_TEST_ID = 'map';

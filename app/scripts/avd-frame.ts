@@ -5,7 +5,7 @@
 //   cd app && node ../scripts/run-ts.mjs scripts/avd-frame.ts <avd>/config.ini [phone|tablet]
 import { readFileSync, writeFileSync } from 'node:fs';
 
-import { DEVICE_FRAMES, SCREENSHOT_DEVICES, type ScreenshotDevice } from '../src/screenshot/shots';
+import { DEVICE_FRAMES, SCREENSHOT_DEVICES, type ScreenshotDevice } from '../src/screenshot/passes';
 import { avdFrameKeys, setIniKeys } from './avdConfig';
 
 const [config, device = 'phone'] = process.argv.slice(2);

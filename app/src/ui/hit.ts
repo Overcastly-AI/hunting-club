@@ -1,6 +1,6 @@
-import type { Insets } from 'react-native';
+import type { Insets, ViewStyle } from 'react-native';
 
-import { uiThemes } from '../theme';
+import { sizes, uiThemes } from '../theme';
 
 /** The touch hit area (owner rule: 48 x 48), the same in both themes. */
 export const HIT = uiThemes.dark.control.hit;
@@ -14,3 +14,11 @@ export function hitSlop(height: number, width?: number): Insets {
   const horizontal = width === undefined ? 0 : Math.max(0, (HIT - width) / 2);
   return { top: vertical, bottom: vertical, left: horizontal, right: horizontal };
 }
+
+/** A 48 x 48 box with its content centred: a small mark's whole tap target on the map. */
+export const TAP_TARGET_BOX = {
+  width: sizes.minTapTarget,
+  height: sizes.minTapTarget,
+  alignItems: 'center',
+  justifyContent: 'center',
+} as const satisfies ViewStyle;

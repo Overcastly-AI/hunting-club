@@ -61,6 +61,20 @@ function deliver(el: Thumb, name: ResponderEvent, event: unknown, direct: boolea
   return act(() => (el.props[HANDLERS[name]] as (e: unknown) => void)(event));
 }
 
+let askedAt = 1;
+/**
+ * Whether a map handle (useMapDrag) takes a finger that pressed on it and moved (dx, dy): the
+ * questions the responder system asks it, on the press and then on the move, before a drag.
+ */
+export function claimsMove(el: Thumb, dx: number, dy = 0): boolean {
+  // A new time for each ask: PanResponder answers a move it has already seen with no.
+  const start: Point = { x: 40, y: 24, t: ++askedAt };
+  const moved = { x: start.x + dx, y: start.y + dy, t: ++askedAt };
+  const ask = (name: string, event: unknown) => (el.props[name] as (e: unknown) => boolean)(event);
+  ask('onStartShouldSetResponderCapture', touchEvent(start, start, start, true));
+  return ask('onMoveShouldSetResponderCapture', touchEvent(start, start, moved, true));
+}
+
 /** Where the finger is during a drag (so a test can lift it later). */
 const fingers = new WeakMap<Thumb, { start: Point; at: Point; direct: boolean }>();
 

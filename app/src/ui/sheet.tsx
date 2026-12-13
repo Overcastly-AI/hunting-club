@@ -72,23 +72,12 @@ export function Sheet({
           ]}
         >
           <SheetGrabber />
-          <SheetHeader
-            close={
-              <>
-                {headerAction}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  icon={X}
-                  label={SHEET_CLOSE}
-                  onPress={onClose}
-                />
-              </>
-            }
-          >
-            <SheetTitle>{title}</SheetTitle>
-            {description ? <SheetDescription>{description}</SheetDescription> : null}
-          </SheetHeader>
+          <SheetTop
+            title={title}
+            description={description}
+            headerAction={headerAction}
+            onClose={onClose}
+          />
           <ScrollView {...KEYBOARD_SCROLL_PROPS} contentContainerStyle={styles.content}>
             {children}
           </ScrollView>
@@ -96,6 +85,28 @@ export function Sheet({
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** A modal sheet's header: its title and description, then its own action and Close. */
+function SheetTop({
+  title,
+  description,
+  headerAction,
+  onClose,
+}: Pick<Props, 'title' | 'description' | 'headerAction' | 'onClose'>) {
+  return (
+    <SheetHeader
+      close={
+        <>
+          {headerAction}
+          <Button variant="ghost" size="icon-sm" icon={X} label={SHEET_CLOSE} onPress={onClose} />
+        </>
+      }
+    >
+      <SheetTitle>{title}</SheetTitle>
+      {description ? <SheetDescription>{description}</SheetDescription> : null}
+    </SheetHeader>
   );
 }
 

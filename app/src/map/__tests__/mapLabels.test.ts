@@ -5,7 +5,8 @@ import { LABEL_HEIGHT, mapChrome, rectsOverlap, standLabelCandidate } from '@hun
 import { polygonBounds } from '@huntclub/shared';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
-import { SCREENSHOT_GROUND, SCREENSHOT_NOW, screenshotMapData } from '../../screenshot/sample';
+import { SCREENSHOT_GROUND, SCREENSHOT_NOW } from '../../screenshot/sample';
+import { screenshotMapData } from '../../screenshot/sampleRadio';
 import { NOW, hunterFixture, openStandFixture } from '../../test-utils/mapFixtures';
 import { mapTextScale, maxFontScale } from '../../theme';
 import { screenPoint, type CameraView } from '../geo';

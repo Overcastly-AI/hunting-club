@@ -36,6 +36,21 @@ export type UnreadStore = {
 /** Oldest unread first; the same time keeps the order they arrived in. */
 const byFirstUnread = (a: UnreadConversation, b: UnreadConversation) => a.firstAt - b.firstAt;
 
+/** A conversation's unread (`was`, none yet) with one more message, `item`. */
+function withUnread(
+  was: UnreadConversation | undefined,
+  item: { id: string; at: number; conversation: ConversationKey },
+): UnreadConversation {
+  // A message heard late can be older than the first one counted: it is the first now.
+  const first = !was || item.at < was.firstAt ? { firstId: item.id, firstAt: item.at } : was;
+  return {
+    conversation: item.conversation,
+    count: (was?.count ?? 0) + 1,
+    firstId: first.firstId,
+    firstAt: first.firstAt,
+  };
+}
+
 export function createUnreadStore(
   chat: Pick<ChatStore, 'onChange'>,
   away: AwayState = appAway,
@@ -65,15 +80,7 @@ export function createUnreadStore(
       const { item } = change;
       if (item.kind === 'system' || item.mine) return;
       if (item.conversation === viewing && !away.isAway()) return;
-      const was = unread.get(item.conversation);
-      // A message heard late can be older than the first one counted: it is the first now.
-      const first = !was || item.at < was.firstAt ? { firstId: item.id, firstAt: item.at } : was;
-      unread.set(item.conversation, {
-        conversation: item.conversation,
-        count: (was?.count ?? 0) + 1,
-        firstId: first.firstId,
-        firstAt: first.firstAt,
-      });
+      unread.set(item.conversation, withUnread(unread.get(item.conversation), item));
       changed();
     }),
     // Back in the app on a conversation: it has been read now.

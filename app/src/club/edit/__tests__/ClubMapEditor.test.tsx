@@ -68,7 +68,7 @@ import { RESET_LAYERS } from '../../../map/components/layers/layersWords';
 import { iconsOf } from '../../../test-utils/icons';
 import { fakeCamera } from '../../../test-utils/fakeMapLibre';
 import { a11yProblems, setLargeText } from '../../../test-utils/a11yAudit';
-import { dragSlide } from '../../../test-utils/slideGesture';
+import { claimsMove, dragSlide } from '../../../test-utils/slideGesture';
 import { clubWrapper } from '../../../test-utils/clubFixture';
 import {
   zone,
@@ -821,6 +821,23 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     await fireEvent.press(screen.getByText(EDIT_PILL.cancel));
     expect(screen.queryByText(STAND_MOVE.title(CREEK.name))).toBeNull();
     expect(cloud.updateStand).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a drag to the map until the stand is picked up', async () => {
+    await openEditor('admin');
+    await mapReady();
+    expect(claimsMove(creekMarker().parent!, 40, -60)).toBe(false);
+    await hold();
+    expect(claimsMove(creekMarker().parent!, 40, -60)).toBe(true);
+  });
+
+  it("opens the stand from a screen reader's activate, as a tap does", async () => {
+    await openEditor('admin');
+    await mapReady();
+    await act(() =>
+      creekMarker().props.onAccessibilityAction({ nativeEvent: { actionName: 'activate' } }),
+    );
+    expect(screen.getByText(standEditTitle({ ...newStand(), id: CREEK.id }))).toBeTruthy();
   });
 
   it('keeps a quick tap opening the stand, and picks nothing up while another edit is open', async () => {

@@ -3,12 +3,10 @@ import type { LatLon } from '@huntclub/mesh';
 import {
   acresText,
   carryStand,
-  DRAW_SUBJECTS,
   drawReducer,
   dropStand,
   liftStand,
   standDraft,
-  STAND_NOUN,
   startDrawing,
   type DrawAction,
   type DrawState,
@@ -182,6 +180,26 @@ function draw(edit: Edit | null, step: DrawAction): Edit | null {
   return edit && edit.kind !== 'stand' ? { ...edit, draw: drawReducer(edit.draw, step) } : edit;
 }
 
+/** The actions of a stand's menu and of moving it (standMoveReducer). */
+type StandMoveAction = Extract<
+  EditorAction,
+  {
+    type:
+      | 'openMenu'
+      | 'closeMenu'
+      | 'menuAction'
+      | 'hold'
+      | 'carry'
+      | 'cancelLift'
+      | 'dropped'
+      | 'moveSaving'
+      | 'moveSaved'
+      | 'moveFailed'
+      | 'moveDone'
+      | 'undoExpired';
+  }
+>;
+
 /** The club map editor's reducer: pure, so every mode change is unit-tested. */
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
@@ -208,6 +226,22 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, nameError: action.nameError };
     case 'saved':
       return { ...begin(state, null), message: action.message };
+    case 'refused':
+      return { ...state, message: null, undo: null, detent: revealed(state.detent) };
+    case 'detent':
+      return { ...state, detent: action.detent };
+    case 'reveal':
+      return { ...state, detent: revealed(state.detent) };
+    case 'overMap':
+      return { ...state, overMap: action.overMap };
+    default:
+      return standMoveReducer(state, action);
+  }
+}
+
+/** A stand's menu and moving it (picked up, carried, let go, saved): editorReducer's other half. */
+function standMoveReducer(state: EditorState, action: StandMoveAction): EditorState {
+  switch (action.type) {
     case 'openMenu':
       return openMenu(state, action.id);
     case 'closeMenu':
@@ -233,14 +267,6 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, placing: null };
     case 'undoExpired':
       return { ...state, undo: null };
-    case 'refused':
-      return { ...state, message: null, undo: null, detent: revealed(state.detent) };
-    case 'detent':
-      return { ...state, detent: action.detent };
-    case 'reveal':
-      return { ...state, detent: revealed(state.detent) };
-    case 'overMap':
-      return { ...state, overMap: action.overMap };
   }
 }
 
@@ -260,30 +286,4 @@ export function editorMode(state: EditorState, stands: readonly { id: string }[]
   if (state.lift) return 'lifted';
   if (!state.edit) return 'rest';
   return state.edit.kind === 'stand' ? 'stand' : 'shape';
-}
-
-/** What each kind of edit is called in its Delete step and its save's words. */
-export const EDIT_NOUNS: Record<Edit['kind'], string> = {
-  stand: STAND_NOUN,
-  zone: DRAW_SUBJECTS.zone.noun,
-  property: DRAW_SUBJECTS.property.noun,
-};
-
-/** A saved stand, zone or property being edited: what its Delete step removes. */
-export type DeleteTarget = { kind: Edit['kind']; id: string; noun: string; name: string };
-
-const target = (kind: Edit['kind'], id: string, name: string): DeleteTarget => ({
-  kind,
-  id,
-  noun: EDIT_NOUNS[kind],
-  name,
-});
-
-export function deleteTarget(edit: Edit | null): DeleteTarget | null {
-  if (edit?.kind === 'stand' && edit.draft.id)
-    return target('stand', edit.draft.id, edit.draft.name);
-  if (edit?.kind === 'zone' && edit.zoneId) return target('zone', edit.zoneId, edit.name);
-  if (edit?.kind === 'property' && edit.propertyId)
-    return target('property', edit.propertyId, edit.name);
-  return null;
 }

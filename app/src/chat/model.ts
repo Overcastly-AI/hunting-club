@@ -168,6 +168,15 @@ export function trimHistory(items: readonly ChatItem[]): ChatItem[] {
   return items.filter((item) => kept.has(item));
 }
 
+/** Our message with `patch` applied: a key patched to undefined is dropped. */
+function patched(item: TrackedItem, patch: TrackedPatch): TrackedItem {
+  const next: TrackedItem = { ...item, ...patch };
+  for (const key of Object.keys(patch) as (keyof TrackedPatch)[]) {
+    if (patch[key] === undefined) delete next[key];
+  }
+  return next;
+}
+
 export function createChatStore(): ChatStore {
   let items: readonly ChatItem[] = [];
   const listeners = new Set<() => void>();
@@ -197,10 +206,7 @@ export function createChatStore(): ChatStore {
       set(
         items.map((i) => {
           if (!isTracked(i) || i[by] !== id) return i;
-          const next: TrackedItem = { ...i, ...patch };
-          for (const key of Object.keys(patch) as (keyof TrackedPatch)[]) {
-            if (patch[key] === undefined) delete next[key];
-          }
+          const next = patched(i, patch);
           updated.push(next);
           return next;
         }),

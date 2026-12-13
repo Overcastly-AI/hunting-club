@@ -93,12 +93,9 @@ type Props = {
  */
 export function MapCompass({ bearing, live, onPress }: Props) {
   const styles = useStyles();
-  const ui = useUiTheme();
   const turn = live
     ? live.interpolate({ inputRange: [0, 360], outputRange: [dialTurn(0), dialTurn(360)] })
     : dialTurn(bearing);
-  const [cx, cy] = [COMPASS_DIAL.width / 2, COMPASS_DIAL.height / 2];
-  const shape = compassNeedle(cx, cy);
   return (
     <Pressable
       testID="map-compass"
@@ -116,18 +113,7 @@ export function MapCompass({ bearing, live, onPress }: Props) {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <Svg width={COMPASS_DIAL.width} height={COMPASS_DIAL.height} style={styles.fill}>
-          <Path testID="map-compass-north" d={shape.north} fill={ui.colors.alert} />
-          <Path
-            testID="map-compass-south"
-            d={shape.south}
-            fill="none"
-            stroke={ui.colors['muted-foreground']}
-            strokeWidth={needle.outline}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        </Svg>
+        <CompassNeedle />
         {/*
           A mark on the dial, not words (the compass speaks which way the map faces): at the map's
           13 px, fixed so it stays on the dial at any text size.
@@ -143,6 +129,28 @@ export function MapCompass({ bearing, live, onPress }: Props) {
         </Text>
       </Animated.View>
     </Pressable>
+  );
+}
+
+/** The needle: its north half in the north arrow's red, its south half a muted outline. */
+function CompassNeedle() {
+  const styles = useStyles();
+  const ui = useUiTheme();
+  const [cx, cy] = [COMPASS_DIAL.width / 2, COMPASS_DIAL.height / 2];
+  const shape = compassNeedle(cx, cy);
+  return (
+    <Svg width={COMPASS_DIAL.width} height={COMPASS_DIAL.height} style={styles.fill}>
+      <Path testID="map-compass-north" d={shape.north} fill={ui.colors.alert} />
+      <Path
+        testID="map-compass-south"
+        d={shape.south}
+        fill="none"
+        stroke={ui.colors['muted-foreground']}
+        strokeWidth={needle.outline}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </Svg>
   );
 }
 

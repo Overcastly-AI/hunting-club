@@ -26,7 +26,7 @@ import { EMPTY_DRAFT, harvestFromDraft } from '../../harvest/form';
 import { shareHarvest } from '../../harvest/HarvestRadio';
 import { insertHarvest, listHarvests } from '../../harvest/harvests';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
-import { connectChat } from '../../chat/ChatRadio';
+import { connectChat } from '../../chat/chatReceive';
 import { createChatStore, groupConversation } from '../../chat/model';
 import { openClubStands, withOccupancy } from '../../checkin/occupancy';
 import { createMapDataStore } from '../../map/dataSource';

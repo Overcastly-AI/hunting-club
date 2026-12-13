@@ -14,7 +14,8 @@ import { useState } from 'react';
 import { useClub } from '../ClubProvider';
 import type { ClubPlan } from '../store';
 import { editCopy } from './copy';
-import { EDIT_NOUNS, type DeleteTarget, type Edit } from './editorState';
+import { type Edit } from './editorState';
+import { EDIT_NOUNS, type DeleteTarget } from './deleteTarget';
 import type { EditorDispatch } from './useEditorState';
 
 /** What the editor's saves need: the club, its plan, and the editor's state to report into. */

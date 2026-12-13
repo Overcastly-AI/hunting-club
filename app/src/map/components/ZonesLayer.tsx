@@ -33,6 +33,17 @@ export function StyleLayer({ layer }: { layer: MapStyleLayer }) {
   );
 }
 
+type ZonesLayerProps = {
+  zones: readonly LabelledZone[];
+  onLight: boolean;
+  /** The layer's id: one per map. */
+  id?: string;
+  /** The hunter's chosen opacity for club zones (shared `overlayOpacity`). */
+  opacity?: number;
+  /** Zones (by id) with a hunter sharing zone only in them. */
+  occupied?: ReadonlySet<string>;
+};
+
 /**
  * The club's zones (docs/DESIGN.md "Map chrome" 7): the shared `zoneLayers`, each outline one
  * 2 px dashed line in the zone colour over a wider light halo and a light wash of the colour,
@@ -48,16 +59,7 @@ export function ZonesLayer({
   id = 'club-zones',
   opacity = 1,
   occupied,
-}: {
-  zones: readonly LabelledZone[];
-  onLight: boolean;
-  /** The layer's id: one per map. */
-  id?: string;
-  /** The hunter's chosen opacity for club zones (shared `overlayOpacity`). */
-  opacity?: number;
-  /** Zones (by id) with a hunter sharing zone only in them. */
-  occupied?: ReadonlySet<string>;
-}) {
+}: ZonesLayerProps) {
   const shapes = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -97,21 +99,19 @@ export function ZonesLayer({
   );
 }
 
+type ZoneNamesProps = {
+  labels: readonly ZoneLabel[];
+  onPress?: (id: string) => void;
+  spoken?: (id: string) => string;
+};
+
 /**
  * The zones' names (`mapLabels`): each centred inside its zone's north edge, or moved off a stand
  * it would cover. On the Map tab names take no taps, so a tap there reaches the map or the stand
  * under it. In the club map editor (`onPress`, admins only) a name is a 48 px button that opens
  * its zone, spoken as `spoken(id)` (its full name, not the cut one).
  */
-export function ZoneNames({
-  labels,
-  onPress,
-  spoken,
-}: {
-  labels: readonly ZoneLabel[];
-  onPress?: (id: string) => void;
-  spoken?: (id: string) => string;
-}) {
+export function ZoneNames({ labels, onPress, spoken }: ZoneNamesProps) {
   return (
     <>
       {labels.map((label) => {

@@ -1,7 +1,6 @@
 import type { CheckInBoard, DeliveryTracker } from '@huntclub/core';
 import {
   AppMessageType,
-  LOCATION_SHARE_CODES,
   randomUint32,
   sharedShapeProblem,
   textRoom,
@@ -13,19 +12,15 @@ import {
   type SendOptions,
   type SendProblem,
   type SharedShapeData,
-  type Unsubscribe,
 } from '@huntclub/mesh';
 import { createContext } from 'react';
 
 import type { Audience } from '../domain/audience';
 import { memberIdentity, type MapNames, type MapNode } from '../map/meshMapData';
-import { placeOf, zoneOnlyWords } from '../map/place';
 import { randomBytes } from '../radio/random';
 import {
   chatItemId,
-  directConversation,
   directPeer,
-  groupConversation,
   type ChatItem,
   type ChatStore,
   type ConversationKey,
@@ -34,7 +29,7 @@ import {
   type TrackedPatch,
 } from './model';
 import { SHAPE_PROBLEMS } from './shapes';
-import { TOO_LONG_FOR_RADIO, deliveryFailed, systemCardText } from './wording';
+import { TOO_LONG_FOR_RADIO, deliveryFailed } from './wording';
 
 /**
  * What Chat needs from the radio. RadioProvider (Milestone 2) provides it with
@@ -64,145 +59,6 @@ export const ChatRadioContext = createContext<ChatRadio | null>(null);
 
 export const nameOf = (radio: ChatRadio, node: number) =>
   memberIdentity(radio.client.nodes.get(node), node, radio.names ?? {}).displayName;
-
-const placeNow = (radio: ChatRadio, node: number) => {
-  const checkIn = radio.board.get(node);
-  return checkIn ? placeOf(checkIn, radio.names ?? {}) : undefined;
-};
-
-/**
- * A check-in, check-out, Ask for a Hand or harvest card, in the thread of the channel it came on:
- * Whole club for the club's channel, Hunting Party for a party's.
- */
-function systemItem(
-  radio: ChatRadio,
-  message: AppMessage,
-  channel: number,
-  at: number,
-): ChatItem | undefined {
-  const event =
-    message.type === AppMessageType.CheckIn
-      ? 'checkIn'
-      : message.type === AppMessageType.CheckOut
-        ? 'checkOut'
-        : message.type === AppMessageType.HelpRequest
-          ? 'help'
-          : message.type === AppMessageType.HarvestShare
-            ? 'harvest'
-            : undefined;
-  if (!event) return undefined;
-  const name = nameOf(radio, message.sender);
-  const names = radio.names ?? {};
-  // A check-in or harvest from a hunter sharing zone only: their zone in words, never a spot.
-  const zoneOnly =
-    (message.type === AppMessageType.CheckIn || message.type === AppMessageType.HarvestShare) &&
-    message.share === LOCATION_SHARE_CODES.zone;
-  const zone = zoneOnly ? zoneOnlyWords(message, names) : undefined;
-  const place =
-    message.type === AppMessageType.CheckIn && !zoneOnly ? placeOf(message, names) : undefined;
-  const species = message.type === AppMessageType.HarvestShare ? message.species : undefined;
-  return {
-    kind: 'system',
-    id: chatItemId('system', message.sender, message.id),
-    messageId: message.id,
-    conversation: groupConversation(radio.segmentOfChannel(channel)),
-    event,
-    from: message.sender,
-    fromName: name,
-    at,
-    text: systemCardText(event, name, {
-      ...(place ? { place } : {}),
-      ...(zone ? { zone } : {}),
-      ...(species ? { species } : {}),
-    }),
-    ...(zoneOnly ? { zoneOnly } : {}),
-  };
-}
-
-/**
- * A direct message our radio would not send because it had not heard the other radio's node info
- * yet: sent again by itself once it has (connectChat).
- */
-const waitsForPeer = (item: ChatItem, node: number): item is TrackedItem =>
-  item.kind !== 'system' &&
-  item.mine &&
-  item.sendState === 'failed' &&
-  item.problem === 'peer-unknown' &&
-  directPeer(item.conversation) === node;
-
-/**
- * Feeds the chat store from the radio: texts, system cards and delivery receipts. A direct
- * message that failed because our radio did not know the other radio yet is sent again, once,
- * when its node info arrives.
- */
-export function connectChat(
-  radio: ChatRadio,
-  store: ChatStore,
-  now: () => number = Date.now,
-): Unsubscribe {
-  const resent = new Set<string>();
-  const offs = [
-    radio.client.on('text', (event) => {
-      if (event.from === radio.client.myNodeNum) return;
-      const conversation: ConversationKey = event.isDirect
-        ? directConversation(event.from)
-        : groupConversation(radio.segmentOfChannel(event.channel));
-      const place = placeNow(radio, event.from);
-      store.add({
-        kind: 'text',
-        id: chatItemId('text', event.from, event.packetId),
-        messageId: event.packetId,
-        conversation,
-        from: event.from,
-        fromName: nameOf(radio, event.from),
-        mine: false,
-        text: event.text,
-        at: event.rxTime ? event.rxTime * 1000 : now(),
-        ...(place ? { place } : {}),
-      });
-    }),
-    radio.client.on('appMessage', ({ message, to, channel }) => {
-      if (message.sender === radio.client.myNodeNum) return;
-      const at = message.time ? message.time * 1000 : now();
-      if (message.type === AppMessageType.SharedShape) {
-        // Only a shape sent to us, in its direct conversation, and only one the shared rule
-        // accepts. A shape never reaches a group conversation or the club's map.
-        if (to !== radio.client.myNodeNum) return;
-        const { shape, points, label } = message;
-        const data: SharedShapeData = { shape, points, ...(label ? { label } : {}) };
-        if (sharedShapeProblem(data)) return;
-        store.add({
-          kind: 'shape',
-          id: chatItemId('shape', message.sender, message.id),
-          messageId: message.id,
-          conversation: directConversation(message.sender),
-          from: message.sender,
-          fromName: nameOf(radio, message.sender),
-          mine: false,
-          at,
-          shape: data,
-        });
-        return;
-      }
-      const item = systemItem(radio, message, channel, at);
-      if (item) store.add(item);
-    }),
-    radio.delivery.on('delivery', (d) =>
-      store.updateMine('messageId', d.id, {
-        delivered: { to: d.deliveredTo.length, of: d.expected },
-      }),
-    ),
-    radio.client.on('nodeinfo', ({ node }) => {
-      if (!radio.client.hasPublicKey(node.num)) return;
-      for (const item of store.getSnapshot()) {
-        if (!waitsForPeer(item, node.num) || resent.has(item.id)) continue;
-        resent.add(item.id);
-        retryChat(radio, store, item);
-      }
-    }),
-  ];
-  return () => offs.forEach((off) => off());
-}
 
 export class ChatSendError extends Error {}
 

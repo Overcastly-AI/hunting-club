@@ -11,7 +11,6 @@ import { TEST_SQUARE } from '@huntclub/shared/testing';
 
 import type { PlanStand, PlanZone } from '../../store';
 import {
-  deleteTarget,
   dropOf,
   EDITOR_AT_REST,
   editorMode,
@@ -21,6 +20,7 @@ import {
   type EditorAction,
   type EditorState,
 } from '../editorState';
+import { deleteTarget } from '../deleteTarget';
 
 const STAND: PlanStand = {
   id: 'stand-1',
