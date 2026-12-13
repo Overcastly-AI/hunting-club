@@ -64,6 +64,8 @@ import {
   mapTheme,
   propertyLabel,
   switchOverlay,
+  BACK_TO_LAYERS,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import {
   colorsIn,
@@ -90,9 +92,7 @@ import {
   translateOf,
   stubPointerEvents,
 } from '../testing/mapPointer';
-import { BACK_TO_LAYERS } from '../map/LayerPages';
 import { BASEMAP_FOCUS } from '../map/BasemapPicker';
-import { RESET_LAYERS } from '../map/LayersPanel';
 import { DRAW_PADDING } from '../map/clubMapLayout';
 import { LAYERS_POPOVER, LAYERS_SHEET } from '../map/MapControls';
 import { PLACES_MENU_LABEL } from '../club/myClubCopy';

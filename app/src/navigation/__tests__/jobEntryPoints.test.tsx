@@ -12,6 +12,7 @@ import {
   CLUB_SWITCHER,
   CREATE_CLUB,
   RESET_CLUB_KEY,
+  ASK_FOR_A_HAND,
 } from '@huntclub/shared';
 import { jobById, readJobs } from '@huntclub/shared/jobs';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
@@ -36,7 +37,6 @@ import { nameCopy } from '../../profile/copy';
 import { onboardingCopy } from '../../onboarding/copy';
 import { OnboardingScreen } from '../../onboarding/OnboardingScreen';
 import { radioCopy } from '../../radio/copy';
-import { ASK_FOR_A_HAND } from '../../safety/wording';
 import { fakeNotifications } from '../../test-utils/fakeNotifications';
 import { FAKE_SCAN_LABEL } from '../../test-utils/fakeQrScanner';
 import { renderSampleApp, routeStandIn, withNoClubYet } from '../../test-utils/sampleApp';

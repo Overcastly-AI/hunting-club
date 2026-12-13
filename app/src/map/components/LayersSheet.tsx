@@ -11,6 +11,7 @@ import {
   type MapLayer,
   type OverlayId,
   type TileServiceId,
+  BACK_TO_LAYERS,
 } from '@huntclub/shared';
 import { useTileHost } from '@huntclub/shared/useTileHost';
 import { ChevronLeft } from 'lucide-react-native';
@@ -21,7 +22,7 @@ import { Button, Sheet } from '../../ui';
 import { savedAreasOf, type MapPack } from '../mapPacks';
 import { LayerInfoPage, OverlayLimitPage, type MakingRoom } from './layers/LayerPages';
 import { LayerPicker } from './layers/LayerPicker';
-import { BACK_TO_LAYERS, savedSummary } from './layers/layersWords';
+import { savedSummary } from './layers/layersWords';
 import { SavedMapsPage, type MapSaving } from './layers/SavedMapsPage';
 
 type Props = {

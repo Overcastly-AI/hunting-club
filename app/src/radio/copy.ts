@@ -1,3 +1,5 @@
+import { NO_RADIO_PAIRED } from '@huntclub/shared';
+
 import { PERMISSION_FIXES } from '../permissions/reasons';
 
 /**
@@ -95,7 +97,7 @@ export const radioCopy = {
     },
   },
   link: {
-    none: 'No radio paired',
+    none: NO_RADIO_PAIRED,
     connecting: 'Connecting to your radio…',
     loading: 'Reading your radio…',
     ready: 'Connected to your radio',

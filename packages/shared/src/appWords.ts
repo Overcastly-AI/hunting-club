@@ -44,3 +44,18 @@ export const DELETE_ACCOUNT_APP_PATH = `${APP_LABELS.clubTab} tab → ${APP_LABE
 
 /** How a member's phone gets the club's map pack (said wherever an admin builds one). */
 export const CLUB_MAP_PACK_ON_PHONES = `Members' phones download it the next time they open the app with signal. It shows as ${APP_LABELS.clubMap} under ${APP_LABELS.layers} → ${APP_LABELS.savedOnThisPhone}.`;
+
+/** The safety feature's name (never styled or worded like an emergency call), on every surface. */
+export const ASK_FOR_A_HAND = 'Ask for a Hand';
+
+/** Said where no radio is paired: the app's radio status and the web roster's radio column. */
+export const NO_RADIO_PAIRED = 'No radio paired';
+
+/** The not-found page's title on the web admin and the public site. */
+export const PAGE_NOT_FOUND = 'Page not found';
+
+/** The Back button's spoken name on the layer picker's inner pages (app and web alike). */
+export const BACK_TO_LAYERS = `Back to ${APP_LABELS.layers.toLowerCase()}`;
+
+/** The layer picker's button that puts the catalog's defaults back (app and web alike). */
+export const RESET_LAYERS = 'Reset to default';

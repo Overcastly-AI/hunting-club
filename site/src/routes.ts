@@ -3,7 +3,13 @@
 // CloudFront allowlist and redirects (infra/src/web-pages.ts) all come from here. Add a
 // page here and it is built, linked, served and tested.
 import { themes } from '@huntclub/design';
-import { APP_NAME, CLUB_PRICING, FREE_PARTY_MAX_MEMBERS, LEGAL_DOCS } from '@huntclub/shared';
+import {
+  APP_NAME,
+  CLUB_PRICING,
+  FREE_PARTY_MAX_MEMBERS,
+  LEGAL_DOCS,
+  PAGE_NOT_FOUND,
+} from '@huntclub/shared';
 import {
   ADMIN_PATH,
   CHECKOUT_RETURN_PATHS,
@@ -138,7 +144,7 @@ export const SITE_LOGO = { file: 'logo.png', size: 512 } as const;
  */
 export const NOT_FOUND_PAGE = {
   file: '404.html',
-  title: siteTitle('Page not found'),
+  title: siteTitle(PAGE_NOT_FOUND),
   description: `This page does not exist. Go to the ${APP_NAME} home page, or sign in to the club admin.`,
 } as const;
 

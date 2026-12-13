@@ -1,4 +1,10 @@
-import { ADMIN_PAGES, pluralize, type Invite, type Member } from '@huntclub/shared';
+import {
+  ADMIN_PAGES,
+  pluralize,
+  type Invite,
+  type Member,
+  NO_RADIO_PAIRED,
+} from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import { UserPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -15,7 +21,7 @@ import { useMyMembership } from '../signedInUser';
 import { ActiveInvites } from './ActiveInvites';
 import { MemberActions } from './MemberActions';
 import type { MemberAction } from './rosterActions';
-import { NO_RADIO, ONLY_ADMINS_INVITE } from './rosterCopy';
+import { ONLY_ADMINS_INVITE } from './rosterCopy';
 import { Members } from './RosterMembers';
 
 /** The header's tally: "12 members, 2 admins and 1 guest" (guests are not members). */
@@ -89,7 +95,7 @@ export function Roster(props: { api: ClubApi }) {
                 api={props.api}
                 roster={list}
                 me={me?.userId}
-                noRadio={NO_RADIO}
+                noRadio={NO_RADIO_PAIRED}
                 action={action}
                 onOpen={setAction}
                 onClose={() => setAction(null)}

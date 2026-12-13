@@ -1,5 +1,10 @@
 import { nodeId } from '@huntclub/mesh/node-id';
-import { MEMBER_ROLE_LABELS, type Member, type MemberRole } from '@huntclub/shared';
+import {
+  MEMBER_ROLE_LABELS,
+  type Member,
+  type MemberRole,
+  NO_RADIO_PAIRED,
+} from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@huntclub/ui/components/tabs';
@@ -11,7 +16,7 @@ import { formatDate } from '../format';
 import { InitialsAvatar } from '../shell/InitialsAvatar';
 import { useSignedInUser } from '../signedInUser';
 import { MemberMenu, MemberRowButton, type OpenMemberAction } from './rosterActions';
-import { NO_OTHER_MEMBERS, NO_RADIO } from './rosterCopy';
+import { NO_OTHER_MEMBERS } from './rosterCopy';
 
 type Filter = 'all' | MemberRole;
 
@@ -152,7 +157,7 @@ const DETAIL_COLUMNS: DataTableColumn<Member>[] = [
     header: 'Radio',
     cell: ({ row: { original: m } }) =>
       m.nodeId === undefined ? (
-        <span className={muted}>{NO_RADIO}</span>
+        <span className={muted}>{NO_RADIO_PAIRED}</span>
       ) : (
         <span className="tabular-nums">{nodeId(m.nodeId)}</span>
       ),

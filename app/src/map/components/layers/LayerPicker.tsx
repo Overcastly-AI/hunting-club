@@ -7,6 +7,7 @@ import {
   type LayerPicker as Picker,
   type MapLayer,
   type OverlayId,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import { ChevronRight, Download, RotateCcw } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
@@ -18,7 +19,7 @@ import { BasemapThumb } from '../BasemapThumb';
 import { LayerRow } from './LayerRow';
 import { MapData } from './LayerPages';
 import { useLayersStyles, usePickerStyles } from './layersStyles';
-import { RESET_LAYERS, SAVED_ON_THIS_PHONE, recentLabel } from './layersWords';
+import { SAVED_ON_THIS_PHONE, recentLabel } from './layersWords';
 
 export type LayerPickerProps = {
   picker: Picker;

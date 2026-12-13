@@ -51,11 +51,5 @@ export function savedSummary(
   return 'None yet';
 }
 
-/** The Back button's spoken name on the saved maps and Info pages. */
-export const BACK_TO_LAYERS = 'Back to map layers';
-
-/** The button that puts the catalog's defaults back. */
-export const RESET_LAYERS = 'Reset to default';
-
 /** A Recent chip's spoken name. */
 export const recentLabel = (label: string) => `Recent: ${label}`;

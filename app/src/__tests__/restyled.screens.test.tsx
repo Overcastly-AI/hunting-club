@@ -27,6 +27,9 @@ import {
   switchOverlay,
   privacyPolicy,
   RESEND_CODE_COOLDOWN_SECONDS,
+  ASK_FOR_A_HAND,
+  BACK_TO_LAYERS,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
@@ -50,12 +53,7 @@ import { JoinClubScreen } from '../club/JoinClubScreen';
 import { SignInScreen } from '../club/SignInScreen';
 import { DownloadAreaSheet } from '../map/components/DownloadAreaSheet';
 import { LayersSheet } from '../map/components/LayersSheet';
-import {
-  BACK_TO_LAYERS,
-  RESET_LAYERS,
-  SAVED_ON_THIS_PHONE,
-} from '../map/components/layers/layersWords';
-import { ASK_FOR_A_HAND } from '../safety/wording';
+import { SAVED_ON_THIS_PHONE } from '../map/components/layers/layersWords';
 import { CHANGE_MODE } from '../checkin/modes';
 import { MapBottomSheet } from '../map/components/MapBottomSheet';
 import { MapLegend } from '../map/components/MapLegend';

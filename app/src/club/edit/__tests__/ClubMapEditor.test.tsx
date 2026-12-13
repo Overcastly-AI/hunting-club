@@ -44,6 +44,7 @@ import {
   fixThisZoneNote,
   suggestedZoneName,
   zoneProblemWords,
+  RESET_LAYERS,
 } from '@huntclub/shared';
 import { mapChrome, sheetLayout, uiThemes, type SheetDetent } from '@huntclub/design';
 import {
@@ -64,7 +65,6 @@ import { yourAccessibilityLabel } from '../../../map/labels';
 import { REGION_START } from '../../../map/useMapOpening';
 import { CONTROL_LABELS } from '../../../map/components/MapControls';
 import { FIND_ME_HINT } from '../../../map/components/FindMeControl';
-import { RESET_LAYERS } from '../../../map/components/layers/layersWords';
 import { iconsOf } from '../../../test-utils/icons';
 import { fakeCamera } from '../../../test-utils/fakeMapLibre';
 import { a11yProblems, setLargeText } from '../../../test-utils/a11yAudit';
