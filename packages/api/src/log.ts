@@ -1,8 +1,10 @@
 // The one logger for server code (club API, site forms, Stripe webhook, the other Lambdas).
 // One JSON line per event: level, msg (the event name log searches use), time, then the fields.
-// Fields pass a deny-list first, at every depth: secrets, channel keys, tokens, passwords,
+// Fields pass the shared deny-list (@huntclub/shared redaction.ts) first, at every depth: secrets, channel keys, tokens, passwords,
 // cookies, signatures, message and body text, email, raw IP addresses and Stripe objects never
 // reach the logs. Errors are logged by name and code only: their message can carry user data.
+
+import { isDeniedKey, redactTree, WALK_INTO, type RedactRules } from '@huntclub/shared';
 
 export type LogLevel = 'info' | 'warn' | 'error';
 export type LogFields = Readonly<Record<string, unknown>>;
@@ -15,58 +17,6 @@ const MAX_DEPTH = 6;
 
 /** Keys owned by the line itself; a field cannot overwrite them. */
 const RESERVED = new Set(['level', 'msg', 'time']);
-
-/**
- * Denied key names, compared without case or separators ("Set-Cookie", "set_cookie" and
- * "setCookie" are one name). `exact` names match whole; `parts` match anywhere in the name.
- */
-const DENY_EXACT = new Set([
-  // Message and body text.
-  'body',
-  'rawbody',
-  'message',
-  'messages',
-  'text',
-  'content',
-  // Raw IP addresses.
-  'ip',
-  'ips',
-  'sourceip',
-  'clientip',
-  'remoteip',
-  'ipaddress',
-  'remoteaddress',
-  'xforwardedfor',
-  'xrealip',
-  // Keys (channel, API, private, PSK).
-  'key',
-  'keys',
-  'psk',
-  'salt',
-]);
-const DENY_PARTS = [
-  'secret',
-  'psk',
-  'channelkey',
-  'apikey',
-  'privatekey',
-  'token',
-  'authorization',
-  'password',
-  'passphrase',
-  'credential',
-  'cookie',
-  'signature',
-  'email',
-];
-
-const normalizeKey = (key: string) => key.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-/** True when a field with this name is never logged, whatever its value. */
-export function isDeniedKey(key: string): boolean {
-  const name = normalizeKey(key);
-  return DENY_EXACT.has(name) || DENY_PARTS.some((part) => name.includes(part));
-}
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
@@ -94,24 +44,27 @@ export function errorFields(error: unknown): { error: string; code?: string } {
     : { error: error.name };
 }
 
-/** The value with every denied key, string and object replaced, at any depth. */
-export function redact(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+/** A value the deny-list replaces or rewrites before the walk reaches into it. */
+function logLeaf(value: unknown): unknown {
   if (typeof value === 'string') return isDeniedString(value) ? REDACTED : value;
   if (typeof value === 'bigint') return value.toString();
   if (typeof value === 'function' || typeof value === 'symbol') return undefined;
-  if (value === null || typeof value !== 'object') return value;
   if (value instanceof Error) return errorFields(value);
   if (value instanceof Date) return value.toISOString();
   if (Buffer.isBuffer(value) || ArrayBuffer.isView(value)) return REDACTED;
-  if (depth >= MAX_DEPTH || seen.has(value) || isStripeObject(value)) return REDACTED;
-  seen.add(value);
-  if (Array.isArray(value)) return value.map((item) => redact(item, depth + 1, seen));
-  const out: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    out[key] = isDeniedKey(key) ? REDACTED : redact(item, depth + 1, seen);
-  }
-  return out;
+  if (value !== null && typeof value === 'object' && isStripeObject(value)) return REDACTED;
+  return WALK_INTO;
 }
+
+const LOG_RULES: RedactRules = {
+  isDeniedKey,
+  replacement: REDACTED,
+  maxDepth: MAX_DEPTH,
+  leaf: logLeaf,
+};
+
+/** The value with every denied key, string and object replaced, at any depth. */
+export const redact = (value: unknown): unknown => redactTree(value, LOG_RULES);
 
 /** The JSON line for one event (exported for tests; call `log` instead). */
 export function formatLogLine(

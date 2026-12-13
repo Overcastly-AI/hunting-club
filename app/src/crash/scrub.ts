@@ -1,3 +1,4 @@
+import { isDeniedCrashKey, redactTree, WALK_INTO, type RedactRules } from '@huntclub/shared';
 import type { Breadcrumb, ErrorEvent } from '@sentry/react-native';
 
 /**
@@ -12,13 +13,6 @@ const COORDINATE = '[coord]';
 
 /** Longest string kept from an error (a message or a stack). */
 export const MAX_SCRUBBED_LENGTH = 2000;
-
-/**
- * Keys whose values are never kept, wherever they appear in an event's free-form data (breadcrumb
- * data, extra, tags, contexts): keys and tokens, bodies and text, codes and links, places.
- */
-const SENSITIVE_KEY =
-  /(key|psk|token|secret|password|passwd|authorization|auth|cookie|session|body|text|payload|content|qr|invite|join|link|url|uri|href|code|email|phone|lat|lon|lng|latitude|longitude|coord|coords|coordinates|position|location|geo|place|address)$/i;
 
 /** Breadcrumb categories never sent: console output and network requests (their URLs carry ids). */
 const DROPPED_BREADCRUMB_CATEGORIES = new Set(['console', 'fetch', 'xhr', 'http']);
@@ -58,24 +52,26 @@ function looksLikeCoordinate(value: number): boolean {
   return !Number.isInteger(value) && Math.abs(value) <= 180 && /\.\d{4,}$/.test(`${value}`);
 }
 
-const MAX_DEPTH = 8;
-
-/**
- * Free-form data (breadcrumb data, extra, tags, contexts), walked: sensitive keys filtered,
- * strings scrubbed, position-like numbers dropped.
- */
-export function scrubData(value: unknown, depth = 0): unknown {
+/** A string scrubbed, a position-like number dropped; anything else walked as usual. */
+function crashLeaf(value: unknown): unknown {
   if (typeof value === 'string') return scrubString(value);
   if (typeof value === 'number') return looksLikeCoordinate(value) ? COORDINATE : value;
-  if (value === null || typeof value !== 'object') return value;
-  if (depth >= MAX_DEPTH) return FILTERED;
-  if (Array.isArray(value)) return value.map((item) => scrubData(item, depth + 1));
-  const out: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    out[key] = SENSITIVE_KEY.test(key) ? FILTERED : scrubData(item, depth + 1);
-  }
-  return out;
+  return WALK_INTO;
 }
+
+const CRASH_RULES: RedactRules = {
+  isDeniedKey: isDeniedCrashKey,
+  replacement: FILTERED,
+  maxDepth: 8,
+  leaf: crashLeaf,
+};
+
+/**
+ * Free-form data (breadcrumb data, extra, tags, contexts), walked: denied keys filtered (the
+ * shared deny-list, @huntclub/shared redaction.ts, and what a crash report also drops), strings
+ * scrubbed, position-like numbers dropped.
+ */
+export const scrubData = (value: unknown): unknown => redactTree(value, CRASH_RULES);
 
 function scrubRecord<T>(value: T | undefined): T | undefined {
   return value === undefined ? undefined : (scrubData(value) as T);
