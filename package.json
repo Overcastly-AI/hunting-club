@@ -13,7 +13,8 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present && prettier --check .",
+    "lint": "npm run lint --workspaces --if-present && npm run lint:scripts && prettier --check .",
+    "lint:scripts": "eslint scripts --max-warnings 0",
     "format": "prettier --write .",
     "test": "npm test --workspaces --if-present",
     "knip": "knip",

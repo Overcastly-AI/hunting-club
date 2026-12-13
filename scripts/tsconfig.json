@@ -1,0 +1,13 @@
+{
+  // The repo-level tools' TypeScript (coverage.d.cts), so the root `npm run lint:scripts` can lint
+  // it with type information. The .mjs and .cjs tools are linted without types (eslint.config.js).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["**/*.ts", "**/*.mts", "**/*.cts"]
+}
