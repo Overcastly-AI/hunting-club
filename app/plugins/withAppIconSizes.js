@@ -20,7 +20,16 @@ const path = require('node:path');
  * }} props
  */
 function withAppIconSizes(config, props) {
-  config = withDangerousMod(config, [
+  return withAndroidForegrounds(withIosIconSizes(config, props.ios), props.android);
+}
+
+/**
+ * iOS: one image per iPhone and iPad slot added to Expo's AppIcon.appiconset.
+ * @param {import('expo/config').ExpoConfig} config
+ * @param {{ dir: string, slots: { points: number, scale: number, file: string }[] }} ios
+ */
+function withIosIconSizes(config, ios) {
+  return withDangerousMod(config, [
     'ios',
     async (cfg) => {
       const { projectRoot, platformProjectRoot, projectName } = cfg.modRequest;
@@ -32,12 +41,9 @@ function withAppIconSizes(config, props) {
       );
       const contentsFile = path.join(set, 'Contents.json');
       const contents = JSON.parse(fs.readFileSync(contentsFile, 'utf8'));
-      for (const file of new Set(props.ios.slots.map((s) => s.file)))
-        fs.copyFileSync(
-          path.join(projectRoot, 'assets', props.ios.dir, file),
-          path.join(set, file),
-        );
-      const sized = props.ios.slots.map(({ points, scale, file }) => ({
+      for (const file of new Set(ios.slots.map((s) => s.file)))
+        fs.copyFileSync(path.join(projectRoot, 'assets', ios.dir, file), path.join(set, file));
+      const sized = ios.slots.map(({ points, scale, file }) => ({
         filename: file,
         idiom: 'universal',
         platform: 'ios',
@@ -50,19 +56,27 @@ function withAppIconSizes(config, props) {
       return cfg;
     },
   ]);
+}
+
+/**
+ * Android: the small master's adaptive icon foreground at the densities that draw it 87 px or less.
+ * @param {import('expo/config').ExpoConfig} config
+ * @param {{ dir: string, foregrounds: { density: string, file: string }[] }} android
+ */
+function withAndroidForegrounds(config, android) {
   return withDangerousMod(config, [
     'android',
     async (cfg) => {
       const { projectRoot, platformProjectRoot } = cfg.modRequest;
       const res = path.join(platformProjectRoot, 'app', 'src', 'main', 'res');
-      for (const { density, file } of props.android.foregrounds) {
+      for (const { density, file } of android.foregrounds) {
         const dir = path.join(res, `mipmap-${density}`);
         // Expo writes .webp, and one resource name may have only one file.
         for (const ext of ['webp', 'png'])
           fs.rmSync(path.join(dir, `ic_launcher_foreground.${ext}`), { force: true });
         fs.mkdirSync(dir, { recursive: true });
         fs.copyFileSync(
-          path.join(projectRoot, 'assets', props.android.dir, file),
+          path.join(projectRoot, 'assets', android.dir, file),
           path.join(dir, 'ic_launcher_foreground.png'),
         );
       }

@@ -103,29 +103,33 @@ export function MapLayers({
             );
           })
         : null}
-      {layers.hunters
-        ? data.hunters.map((hunter) => {
-            const side = hunterLabels ? hunterLabels.get(hunter.id) : 'right';
-            return (
-              <Marker
-                key={hunter.id}
-                id={`hunter-${hunter.id}`}
-                lngLat={[hunter.position.lon, hunter.position.lat]}
-                {...(side === 'left' ? LEFT_LABEL_ANCHOR : MARKER_ANCHOR)}
-              >
-                <HunterMarker
-                  hunter={hunter}
-                  now={now}
-                  compact={!side}
-                  labelSide={side ?? 'right'}
-                />
-              </Marker>
-            );
-          })
-        : null}
+      {layers.hunters ? (
+        <HunterMarkers hunters={data.hunters} now={now} hunterLabels={hunterLabels} />
+      ) : null}
       {alerts.map((alert) => (
         <HelpMarker key={alert.key} alert={alert} now={now} />
       ))}
     </>
   );
+}
+
+/** The other hunters' markers, each labelled on its side (`hunterLabels`) or a ring only. */
+function HunterMarkers({
+  hunters,
+  now,
+  hunterLabels,
+}: Pick<Props, 'now' | 'hunterLabels'> & { hunters: Props['data']['hunters'] }) {
+  return hunters.map((hunter) => {
+    const side = hunterLabels ? hunterLabels.get(hunter.id) : 'right';
+    return (
+      <Marker
+        key={hunter.id}
+        id={`hunter-${hunter.id}`}
+        lngLat={[hunter.position.lon, hunter.position.lat]}
+        {...(side === 'left' ? LEFT_LABEL_ANCHOR : MARKER_ANCHOR)}
+      >
+        <HunterMarker hunter={hunter} now={now} compact={!side} labelSide={side ?? 'right'} />
+      </Marker>
+    );
+  });
 }

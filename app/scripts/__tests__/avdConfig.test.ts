@@ -1,4 +1,4 @@
-import { SCREENSHOT_FRAME, SCREENSHOT_TABLET_FRAME } from '../../src/screenshot/shots';
+import { SCREENSHOT_FRAME, SCREENSHOT_TABLET_FRAME } from '../../src/screenshot/passes';
 import { avdFrameKeys, setIniKeys } from '../avdConfig';
 
 describe('setIniKeys', () => {

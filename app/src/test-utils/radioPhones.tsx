@@ -10,7 +10,8 @@ import { act } from '@testing-library/react-native';
 import { useContext, useEffect, type ReactElement } from 'react';
 
 import { BoardRadioContext, type BoardRadio } from '../board/BoardRadio';
-import { ChatRadioContext, connectChat, type ChatRadio } from '../chat/ChatRadio';
+import { ChatRadioContext, type ChatRadio } from '../chat/ChatRadio';
+import { connectChat } from '../chat/chatReceive';
 import { createChatStore } from '../chat/model';
 import { CheckInRadioContext, type CheckInRadio } from '../checkin/CheckInRadio';
 import { createMapDataStore } from '../map/dataSource';

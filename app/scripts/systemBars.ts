@@ -6,7 +6,7 @@
 // the device in gesture navigation and turns off the home apps that draw it before the first
 // shot (`systemBarCommands`), then fails the run if a shot still has it (`taskbarOnScreen`).
 // The device is the job's throwaway emulator (its snapshot is never saved after the run).
-import type { ScreenshotFrame } from '../src/screenshot/shots';
+import type { ScreenshotFrame } from '../src/screenshot/passes';
 
 /** The system UI's gesture navigation overlay: no button bar along the bottom. */
 export const GESTURE_NAV_OVERLAY = 'com.android.internal.systemui.navbar.gestural';

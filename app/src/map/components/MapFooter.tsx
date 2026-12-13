@@ -28,6 +28,14 @@ const INFO_ICON = CREDIT_FIT.icon;
 export const showCredits = (credits: readonly CreditId[]) =>
   Alert.alert(CREDIT_WORDS.title, creditWords(credits, 'full').join('\n'));
 
+type MapFooterProps = {
+  lat: number;
+  zoom: number;
+  credits: readonly CreditId[];
+  /** The widest the footer line may be, px. */
+  width: number;
+};
+
 /**
  * The footer line (docs/DESIGN.md "Map chrome" 6): the scale bar and its length on their backing,
  * then the credit of every source the map draws (the shared `mapCredits`), bottom left above the
@@ -36,18 +44,7 @@ export const showCredits = (credits: readonly CreditId[]) =>
  * info button after it (a 48 px target) lists every credit in full. The full attribution is in
  * Map layers. All of it draws in the map style's picture (`useStylePicture`), never the app's theme.
  */
-export function MapFooter({
-  lat,
-  zoom,
-  credits,
-  width,
-}: {
-  lat: number;
-  zoom: number;
-  credits: readonly CreditId[];
-  /** The widest the footer line may be, px. */
-  width: number;
-}) {
+export function MapFooter({ lat, zoom, credits, width }: MapFooterProps) {
   const styles = useStyles();
   const picture = useStylePicture();
   const scale = mapScaleBar(lat, zoom);

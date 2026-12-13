@@ -10,7 +10,8 @@ import {
 } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { connectChat, ChatRadioContext } from '../../chat/ChatRadio';
+import { ChatRadioContext } from '../../chat/ChatRadio';
+import { connectChat } from '../../chat/chatReceive';
 import { ChatScreen, openingFor } from '../../chat/ChatScreen';
 import { createChatStore, directConversation, groupConversation } from '../../chat/model';
 import { CHAT_ROUTE, conversationParam } from '../../chat/routes';

@@ -3,7 +3,7 @@
 // 480 (390 x 844 dp), the tablet at 1920 x 1200 px and density 240 (1280 x 800 dp). A `wm size`
 // override on the stock 320 x 640 AVD came out 1170 x 1920 instead. Written by
 // scripts/avd-frame.ts before each emulator launch.
-import type { ScreenshotFrame } from '../src/screenshot/shots';
+import type { ScreenshotFrame } from '../src/screenshot/passes';
 
 type Frame = Pick<ScreenshotFrame, 'widthPx' | 'heightPx' | 'density'>;
 

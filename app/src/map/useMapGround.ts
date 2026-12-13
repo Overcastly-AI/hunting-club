@@ -9,23 +9,34 @@ import type { NearestStand } from './components/MapBottomSheet';
 import { distanceMeters, formatDistance } from './geo';
 import type { ZoneOnlyHunter } from './types';
 
-/**
- * The club's ground on the Map tab, as saved on this phone: every member sees it, offline too,
- * with or without a radio (read only; admins change it in the club map editor). Nothing for a
- * free party.
- */
-export function useMapGround({
-  radio,
-  choices,
-  zoneOnly,
-  you,
-}: {
+type MapGroundProps = {
   radio: ReturnType<typeof useCheckInState>['radio'];
   choices: LayerChoices;
   /** Hunters sharing zone only: a stronger wash on their zone, and who is there in its name. */
   zoneOnly: readonly ZoneOnlyHunter[] | undefined;
   you: { lat: number; lon: number } | null;
-}) {
+};
+
+/** The club's stand nearest `you` (the first listed without a fix), when nobody is in it. */
+function nearestOpenStand(
+  clubStands: ReturnType<typeof useClubStands>,
+  you: MapGroundProps['you'],
+): NearestStand | null {
+  const nearest = clubStands ? sortStands(clubStands, you ?? undefined)[0] : undefined;
+  return nearest && !standTaken(nearest)
+    ? {
+        stand: nearest,
+        distance: you ? formatDistance(distanceMeters(you, nearest.position)) : null,
+      }
+    : null;
+}
+
+/**
+ * The club's ground on the Map tab, as saved on this phone: every member sees it, offline too,
+ * with or without a radio (read only; admins change it in the club map editor). Nothing for a
+ * free party.
+ */
+export function useMapGround({ radio, choices, zoneOnly, you }: MapGroundProps) {
   const allClubPacks = useClubMapPacks();
   const clubPacks = clubPacksFor(allClubPacks, choices.basemap);
   // The club's stands with who is in each now: the nearest stand offered is always an open one.
@@ -50,14 +61,7 @@ export function useMapGround({
     packs: clubPacks,
     stands: clubStands,
   });
-  const nearest = clubStands ? sortStands(clubStands, you ?? undefined)[0] : undefined;
-  const nearestStand: NearestStand | null =
-    nearest && !standTaken(nearest)
-      ? {
-          stand: nearest,
-          distance: you ? formatDistance(distanceMeters(you, nearest.position)) : null,
-        }
-      : null;
+  const nearestStand = nearestOpenStand(clubStands, you);
   return {
     clubPacks,
     groundZones,

@@ -15,10 +15,10 @@ import {
   ErrorText,
   HowText,
   PILL_BOTTOM,
-  shapePanel,
   Tool,
   type Panel,
 } from '../club/edit/ShapeTools';
+import { shapePanel } from '../club/edit/shapePanel';
 import { DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
 import { clubPacksFor, propertyBounds } from '../map/clubGround';
 import { FindMeControl } from '../map/components/FindMeControl';

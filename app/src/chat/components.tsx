@@ -1,24 +1,18 @@
-import { mapPlanColors, sharedMark, UI_BORDER_WIDTH } from '@huntclub/design';
-import { SharedShapeKind, type SharedShapeData } from '@huntclub/mesh';
-import { TEXT_MAX_BYTES } from '@huntclub/mesh';
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { formatClockTime } from '@huntclub/shared';
-import { Hand, Map as MapIcon, MapPin, Pentagon, RotateCcw, Send } from 'lucide-react-native';
+import { Map as MapIcon, RotateCcw } from 'lucide-react-native';
 import { Text, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
 
-import { OptionButtons } from '../components/OptionButtons';
-import { QUICK_REPLIES } from '../domain/quickReplies';
 import { placeLabel } from '../map/labels';
 import { unreadBadgeStyle, unreadBadgeText } from '../navigation/tabs';
-import { makeUiStyles, spacing, tabularNums, uiText, useUiTheme } from '../theme';
+import { makeUiStyles, spacing, tabularNums, uiText } from '../theme';
 import type { ChatItem, ShapeItem, TrackedItem } from './model';
-import { previewPoints, shapeCopy, shapeSummary } from './shapes';
-import { bubbleLabel, charactersLeft, deliveryFailed, deliveryText } from './wording';
-import { Button, TextField } from '../ui';
-import { ControlIcon } from '../ui/icon';
+import { shapeCopy, shapeSummary } from './shapes';
+import { bubbleLabel, deliveryFailed, deliveryText } from './wording';
+import { Button } from '../ui';
+import { ShapePreview } from './ShapePreview';
 
 type Text_ = Extract<ChatItem, { kind: 'text' }>;
-type System = Extract<ChatItem, { kind: 'system' }>;
 
 /**
  * How far our message got, under its bubble: "Sending…", "Delivered", or why it failed in the
@@ -148,158 +142,6 @@ export function ShapeBubble({
   );
 }
 
-/**
- * The bubble's small map: the shape on the plan's ground, as the Map tab draws it (solid pink
- * over the dark halo, an area washed, a pin a diamond). No tiles, so it is offline and light in
- * a long thread, the same on iOS and Android. A picture: the bubble reads out what it shows.
- */
-export function ShapePreview({ shape }: { shape: SharedShapeData }) {
-  const { width, height } = sharedMark.preview;
-  const at = previewPoints(shape.points, sharedMark.preview);
-  const path = at.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-  const area = shape.shape === SharedShapeKind.Area;
-  const d = area ? `${path} Z` : path;
-  const pin = at[0]!;
-  const r = sharedMark.pin / 2;
-  const ui = useUiTheme();
-  return (
-    <Svg width={width} height={height} testID="shape-preview" accessibilityElementsHidden>
-      <Rect width={width} height={height} rx={ui.radius.md} fill={mapPlanColors.mapGround} />
-      {shape.shape === SharedShapeKind.Pin ? (
-        <Path
-          d={`M${pin.x} ${pin.y - r} L${pin.x + r} ${pin.y} L${pin.x} ${pin.y + r} L${pin.x - r} ${pin.y} Z`}
-          fill={sharedMark.color}
-          stroke={sharedMark.halo.color}
-          strokeWidth={sharedMark.pinEdge}
-        />
-      ) : (
-        <>
-          <Path
-            d={d}
-            fill={area ? sharedMark.color : 'none'}
-            fillOpacity={sharedMark.fillOpacity}
-            stroke={sharedMark.halo.color}
-            strokeWidth={sharedMark.halo.width}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-          <Path
-            d={d}
-            fill="none"
-            stroke={sharedMark.color}
-            strokeWidth={sharedMark.width}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        </>
-      )}
-    </Svg>
-  );
-}
-
-/**
- * Check-ins, check-outs and shared harvests: one quiet line with a pin; from a hunter sharing
- * zone only, the zone's mark instead (no spot was sent, so no pin). Ask for a Hand stands out in
- * gold on its wash, never red, never worded like an emergency.
- */
-export function SystemCard({ item }: { item: System }) {
-  const styles = useStyles();
-  const ui = useUiTheme();
-  const time = formatClockTime(new Date(item.at));
-  const help = item.event === 'help';
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${item.text}, ${time}`}
-      style={[styles.system, help && styles.help]}
-    >
-      <ControlIcon
-        icon={help ? Hand : item.zoneOnly ? Pentagon : MapPin}
-        size={ui.control.badgeIcon}
-        color={ui.colors[help ? 'warning' : 'muted-foreground']}
-      />
-      <Text style={[styles.systemText, help && styles.helpText]}>
-        {item.text}, {time}
-      </Text>
-    </View>
-  );
-}
-
-/** The spec's quick replies, one tap to send, two to a row. */
-export function QuickReplies({
-  onSend,
-  disabled,
-}: {
-  onSend: (text: string) => void;
-  disabled: boolean;
-}) {
-  return (
-    <OptionButtons
-      grid
-      options={Object.values(QUICK_REPLIES)}
-      onPress={onSend}
-      accessibilityLabelFor={(reply) => `Send: ${reply}`}
-      disabled={disabled}
-    />
-  );
-}
-
-type ComposerProps = {
-  value: string;
-  onChange: (v: string) => void;
-  onSend: () => void;
-  disabled: boolean;
-  /** "Message the club", "Message your party", "Message Dale". */
-  placeholder: string;
-  /** A direct message: its radio limit can be lower (TEXT_MAX_BYTES). */
-  direct?: boolean;
-};
-
-/** The text field with its live "11 of 200" counter inside, and Send beside it. */
-export function Composer({
-  value,
-  onChange,
-  onSend,
-  disabled,
-  placeholder,
-  direct = false,
-}: ComposerProps) {
-  const styles = useStyles();
-  const counter = charactersLeft(value, direct);
-  const nearLimit = counter.left <= 20;
-  return (
-    <View style={styles.composer}>
-      <View style={styles.field}>
-        <TextField
-          label="Message"
-          hideLabel
-          placeholder={placeholder}
-          value={value}
-          onChangeText={onChange}
-          multiline
-          maxLength={TEXT_MAX_BYTES.group + 20}
-          trailing={
-            <Text
-              accessibilityLiveRegion={nearLimit ? 'polite' : 'none'}
-              style={[styles.counter, counter.over && styles.problem]}
-            >
-              {counter.text}
-            </Text>
-          }
-        />
-      </View>
-      <Button
-        variant="secondary"
-        size="icon"
-        icon={Send}
-        label="Send"
-        onPress={onSend}
-        disabled={disabled || counter.over || !value.trim()}
-      />
-    </View>
-  );
-}
-
 const useStyles = makeUiStyles((ui) => ({
   unread: {
     ...unreadBadgeStyle(ui),
@@ -348,21 +190,4 @@ const useStyles = makeUiStyles((ui) => ({
   },
   delivery: { ...uiText('small'), color: ui.colors['muted-foreground'], textAlign: 'right' },
   problem: { color: ui.colors.warning },
-  system: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  help: {
-    borderRadius: ui.radius.lg,
-    backgroundColor: ui.colors['warning-tint'],
-    paddingHorizontal: spacing[3],
-    paddingVertical: spacing.sm,
-  },
-  systemText: { ...uiText('small'), color: ui.colors['muted-foreground'], flexShrink: 1 },
-  helpText: { ...uiText('badge'), color: ui.colors.warning },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
-  field: { flex: 1 },
-  counter: { ...uiText('small'), ...tabularNums, color: ui.colors['muted-foreground'] },
 }));
