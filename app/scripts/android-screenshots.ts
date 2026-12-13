@@ -178,7 +178,12 @@ async function launch(waitMs: number) {
   throw new Error('The Expo dev menu is still open after Back');
 }
 
-async function main() {
+/**
+ * The emulator made ready for the shots: Metro reachable, the frame its own display, the clock
+ * and place the sample property's, every permission answered, the sample map pack in place and
+ * the system bars hidden.
+ */
+function prepareDevice() {
   mkdirSync(OUT, { recursive: true });
   adb('reverse', `tcp:${METRO_PORT}`, `tcp:${METRO_PORT}`);
   // Each device's frame is its AVD's own display (scripts/avd-frame.ts; a `wm size` override on
@@ -192,7 +197,10 @@ async function main() {
     shell('pm', 'grant', APP_ID, `android.permission.${permission}`);
   placeSamplePack();
   hideSystemBars(DEVICE);
+}
 
+async function main() {
+  prepareDevice();
   const captions: string[] = [];
   const problems: string[] = [];
   let first = true;
