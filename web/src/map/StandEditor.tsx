@@ -41,7 +41,9 @@ import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot, useEditSlots } from './editSlots';
 import { LabelledField } from '../components/LabelledField';
 import { EditPill } from './MapPill';
-import { Cross, DrawBar, drawCount, DrawTool, keyMove, savedToast } from './PropertyLineEditor';
+import { Cross } from './DrawLayer';
+import { DrawBar, drawCount, DrawTool, savedToast } from './drawTools';
+import { keyMove } from './useDrawDrag';
 import { MAP_SLOTS } from './slots';
 
 /**

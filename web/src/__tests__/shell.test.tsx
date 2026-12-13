@@ -22,7 +22,7 @@ import { STATUSES } from '../components/StatusBadge';
 import { ACCOUNT_LABEL, accountIdentity } from '../shell/Account';
 import { CLUB_LABEL } from '../shell/ClubSwitcher';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
-import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
+import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
 import { isOperatorPage, PAGES, pageHref } from '../shell/routes';
 import { slot } from '../map/slots';

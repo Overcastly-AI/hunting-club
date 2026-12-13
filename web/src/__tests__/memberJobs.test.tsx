@@ -21,7 +21,7 @@ import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import type { MemoryClubData } from '@huntclub/shared/testing';
 import { accountButton, openAccountMenu, pressMenuTrigger } from '../testing/shell';
 import { MORE_LABEL } from '../shell/tabBar';
-import { TAB_BAR_LABEL } from '../shell/Shell';
+import { TAB_BAR_LABEL } from '../shell/shellNav';
 
 const RUTH = 'Ruth Keller';
 const DALE = 'Dale Morgan';

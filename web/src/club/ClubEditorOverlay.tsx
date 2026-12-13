@@ -1,6 +1,7 @@
 import { DRAW_SUBJECTS, PROPERTY_NAME_LABEL, saveError } from '@huntclub/shared';
 import { type MapFrame } from '../map/mapTypes';
-import { DrawControls, DrawLayer } from '../map/PropertyLineEditor';
+import { DrawLayer } from '../map/DrawLayer';
+import { DrawControls } from '../map/PropertyLineEditor';
 import { StandFields, StandMarkerLayer } from '../map/StandEditor';
 import { StandMover } from '../map/StandMove';
 import { ZoneFields } from '../map/ZoneFields';

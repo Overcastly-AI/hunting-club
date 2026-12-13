@@ -1,49 +1,21 @@
 import {
   type ClubSession,
-  type CodeChallenge,
-  CognitoAuthError,
   BETA_SIGNUP_PATH,
-  emailCodeRules,
   JOIN_BETA_LABEL,
-  isPlausibleEmail,
-  RESEND_CODE_COOLDOWN_SECONDS,
   signInCopy as copy,
 } from '@huntclub/shared';
-import { useCodeEntry } from '@huntclub/shared/useCodeEntry';
-import { useCooldown } from '@huntclub/shared/useCooldown';
 import { Button } from '@huntclub/ui/components/button';
 import { Card } from '@huntclub/ui/components/card';
-import { Field, FieldDescription, FieldLabel } from '@huntclub/ui/components/field';
-import { Input } from '@huntclub/ui/components/input';
 import { Separator } from '@huntclub/ui/components/separator';
-import { focusRing, hudSurface } from '@huntclub/ui/lib/styles';
+import { focusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { CircleAlert, Map as MapIcon } from 'lucide-react';
-import {
-  Suspense,
-  useId,
-  useState,
-  type ClipboardEvent,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useId } from 'react';
 import { LegalSentence } from '../components/LegalSentence';
 import { usePageHeadingFocus } from '../components/Page';
-import { SAMPLE_PACK } from '@huntclub/shared/sample';
-import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { Brand } from '../shell/PublicShell';
-import { lazyPage } from '../shell/routes';
-
-// The sample map beside the form loads after it (the map's code is the page's heaviest part); its
-// frame shows the plain ground meanwhile.
-const ClubMap = lazyPage(() => import('../map/ClubMap').then((m) => m.ClubMap));
-
-type Busy = null | 'send' | 'resend' | 'confirm';
-
-/** The chip on the map beside the form: nobody is signed in, so it is a made-up club. */
-export const SAMPLE_CAPTION = 'Sample club map';
-/** Room the chip takes along the map's bottom edge (16 from the edge, 28 tall), kept clear of the property. */
-const SAMPLE_CHIP_ROOM = 44;
+import { fieldParts, SignInForm, SignInMessages } from './SignInForms';
+import { SignInMap } from './SignInMap';
+import { useSignIn } from './useSignIn';
 
 /**
  * Email, then the code from that email (the shared sign-in client). No passwords. Submit
@@ -57,125 +29,10 @@ export function SignIn(props: {
   /** Shown once on arrival, e.g. "Your session expired. Sign in again." */
   notice?: string;
 }) {
-  const { session, onSignedIn } = props;
-  const [email, setEmail] = useState('');
-  const [challenge, setChallenge] = useState<CodeChallenge | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(props.notice ?? null);
-  const [busy, setBusy] = useState<Busy>(null);
-  const cooldown = useCooldown(RESEND_CODE_COOLDOWN_SECONDS);
+  const state = useSignIn(props.session, props.onSignedIn, props.notice);
+  const { challenge } = state;
   const heading = usePageHeadingFocus();
-  const id = useId();
-
-  async function run(kind: Exclude<Busy, null>, step: () => Promise<void>) {
-    if (busy) return;
-    setBusy(kind);
-    // One message at a time: a new attempt clears the last one.
-    setFieldError(null);
-    setError(null);
-    setNotice(null);
-    try {
-      await step();
-    } catch (e) {
-      setError(copy.errors[e instanceof CognitoAuthError ? e.code : 'unknown']);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const sendCode = (e: FormEvent) => {
-    e.preventDefault();
-    if (!isPlausibleEmail(email)) {
-      setError(null);
-      setNotice(null);
-      setFieldError(copy.errors.invalid_email);
-      return;
-    }
-    setFieldError(null);
-    void run('send', async () => {
-      setChallenge(await session.requestCode(email.trim()));
-      cooldown.start();
-    });
-  };
-
-  const resend = () => {
-    if (!challenge || cooldown.remaining > 0) return;
-    void run('resend', async () => {
-      setChallenge(await session.requestCode(challenge.email));
-      cooldown.start();
-      entry.clear();
-      setNotice(copy.resent);
-    });
-  };
-
-  // Digits only, sent as soon as the last one lands, one confirm at a time (shared with the app).
-  const entry = useCodeEntry({
-    maxLength: challenge ? emailCodeRules(challenge.kind).length : undefined,
-    confirm: (value) => {
-      if (!challenge) return Promise.resolve();
-      setFieldError(null);
-      return run('confirm', async () => {
-        await session.confirmCode(challenge, value);
-        onSignedIn(challenge.email);
-      });
-    },
-    incomplete: () => {
-      if (!challenge) return;
-      setError(null);
-      setNotice(null);
-      setFieldError(copy.codeIncomplete(challenge.kind));
-    },
-  });
-
-  const confirm = (e: FormEvent) => {
-    e.preventDefault();
-    entry.submit();
-  };
-
-  /**
-   * A paste is read whole (spaces and dashes dropped) rather than cut at maxlength first:
-   * a code with one digit too many is refused on submit, never silently shortened.
-   */
-  const pasteCode = (e: ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    entry.change(e.clipboardData.getData('text'));
-  };
-
-  const otherEmail = () => {
-    setChallenge(null);
-    entry.clear();
-    setFieldError(null);
-    setError(null);
-    setNotice(null);
-  };
-
-  const fieldId = `${id}-field`;
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const describedBy = [challenge ? hintId : null, fieldError ? errorId : null]
-    .filter(Boolean)
-    .join(' ');
-  /** What the field says about itself: its hint and, after a submit, what is wrong. */
-  const fieldNotes = (
-    <>
-      {challenge ? (
-        <FieldDescription id={hintId}>{copy.codeHelp(challenge.kind)}</FieldDescription>
-      ) : null}
-      {fieldError ? (
-        <p id={errorId} className="m-0 flex items-start gap-1.5 text-small text-destructive">
-          <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {fieldError}
-        </p>
-      ) : null}
-    </>
-  );
-  const fieldA11y = {
-    id: fieldId,
-    'aria-invalid': fieldError ? true : undefined,
-    'aria-describedby': describedBy || undefined,
-  };
-
+  const field = fieldParts(useId(), state);
   return (
     <div data-slot="sign-in" className="min-h-svh bg-background lg:flex lg:h-svh">
       <section
@@ -197,133 +54,29 @@ export function SignIn(props: {
               {challenge ? copy.codeSent(challenge.email) : copy.intro}
             </p>
           </div>
-          {challenge === null ? (
-            <form className="grid gap-6" onSubmit={sendCode} noValidate>
-              <Field>
-                <FieldLabel htmlFor={fieldId}>{copy.email}</FieldLabel>
-                <Input
-                  {...fieldA11y}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder={copy.emailPlaceholder}
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-                {fieldNotes}
-              </Field>
-              <Button size="lg" className="w-full" type="submit" aria-busy={busy === 'send'}>
-                {busy === 'send' ? copy.sending : copy.sendCode}
-              </Button>
-            </form>
-          ) : (
-            <form className="grid gap-6" onSubmit={confirm} noValidate>
-              <Field>
-                <FieldLabel htmlFor={fieldId}>{copy.code(challenge.kind)}</FieldLabel>
-                {/* One field, not a slot per digit: the code fills from the email (one-time-code). */}
-                <Input
-                  {...fieldA11y}
-                  className="h-11 text-center text-code touch:h-12"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={emailCodeRules(challenge.kind).length}
-                  required
-                  value={entry.code}
-                  onChange={(e) => entry.change(e.target.value)}
-                  onPaste={pasteCode}
-                />
-                {fieldNotes}
-              </Field>
-              <div className="grid gap-2">
-                <Button size="lg" className="w-full" type="submit" aria-busy={busy === 'confirm'}>
-                  {busy === 'confirm' ? copy.signingIn : copy.confirm}
-                </Button>
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-3"
-                    disabled={busy !== null}
-                    onClick={otherEmail}
-                  >
-                    {copy.useOtherEmail}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-mr-3 tabular-nums"
-                    disabled={busy !== null || cooldown.remaining > 0}
-                    onClick={resend}
-                  >
-                    {busy === 'resend'
-                      ? copy.sending
-                      : cooldown.remaining > 0
-                        ? copy.resendIn(cooldown.remaining)
-                        : copy.resend}
-                  </Button>
-                </div>
-              </div>
-            </form>
-          )}
-          {notice ? <Message role="status">{notice}</Message> : null}
-          {error ? (
-            <Message role="alert" tone="destructive">
-              {error}
-            </Message>
-          ) : null}
+          <SignInForm state={state} field={field} />
+          <SignInMessages state={state} />
           <Separator />
-          <div className="grid justify-items-start gap-2">
-            <p className="m-0 text-label font-normal text-muted-foreground">{copy.freeApp}</p>
-            <Button asChild variant="link" className="h-auto px-0">
-              <a href={BETA_SIGNUP_PATH}>{JOIN_BETA_LABEL}</a>
-            </Button>
-          </div>
+          <FreeApp />
         </Card>
         <LegalSentence
           sentence={copy.agreement}
           className="mt-6 text-center lg:absolute lg:bottom-6 lg:left-8 lg:mt-0 lg:text-left"
         />
       </section>
-      {/* The map's scale and credit line rides above the chip (16 from the edge, 28 tall: 44). */}
-      <div className="relative m-2 hidden min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background [--map-footer-lift:calc(var(--spacing)*11)] lg:block">
-        <Suspense fallback={null}>
-          <ClubMap
-            className="absolute inset-0"
-            backdrop
-            {...SAMPLE_PLAN}
-            compact
-            // The sample's aerial, read as My club reads a club's pack; the plain ground until it loads.
-            packs={[SAMPLE_PACK]}
-            label={`${SAMPLE_CAPTION}: a property with two zones and three stands.`}
-            insets={{ bottom: SAMPLE_CHIP_ROOM }}
-          />
-        </Suspense>
-        <p
-          aria-hidden="true"
-          className={cn(
-            'absolute bottom-4 left-4 m-0 flex h-7 items-center gap-1.5 rounded-full px-2.5 text-badge [&_svg]:size-3.5',
-            hudSurface,
-          )}
-        >
-          <MapIcon aria-hidden />
-          {SAMPLE_CAPTION}
-        </p>
-      </div>
+      <SignInMap />
     </div>
   );
 }
 
-/** A line under the form: a notice (muted) or what went wrong (destructive), announced. */
-function Message(props: { role: 'status' | 'alert'; tone?: 'destructive'; children: ReactNode }) {
+/** A hunter with no club gets the free app, which needs no account; or joins the beta. */
+function FreeApp() {
   return (
-    <p
-      role={props.role}
-      className={cn('m-0 text-small', props.tone ? 'text-destructive' : 'text-muted-foreground')}
-    >
-      {props.children}
-    </p>
+    <div className="grid justify-items-start gap-2">
+      <p className="m-0 text-label font-normal text-muted-foreground">{copy.freeApp}</p>
+      <Button asChild variant="link" className="h-auto px-0">
+        <a href={BETA_SIGNUP_PATH}>{JOIN_BETA_LABEL}</a>
+      </Button>
+    </div>
   );
 }

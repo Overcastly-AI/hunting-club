@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
 import { fakeClubClient, fakeCognitoAuth, fakeTokens, sampleData } from './fakeClubApi';
-import { ADMIN_NAV_LABEL } from '../shell/Shell';
+import { ADMIN_NAV_LABEL } from '../shell/shellNav';
 
 /** Follows a hash link, as the browser does. */
 export function go(hash: string) {

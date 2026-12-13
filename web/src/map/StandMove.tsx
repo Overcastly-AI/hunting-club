@@ -34,7 +34,7 @@ import { type MapFrame, type StandHold, type StandMenu } from './mapTypes';
 import { DeleteConfirm } from './DeleteConfirm';
 import { InSlot } from './editSlots';
 import { EditPill } from './MapPill';
-import { DrawBar, drawCount, DrawTool } from './PropertyLineEditor';
+import { DrawBar, drawCount, DrawTool } from './drawTools';
 import { MAP_SLOTS } from './slots';
 import { StandMarkerLayer } from './StandEditor';
 

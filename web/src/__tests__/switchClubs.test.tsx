@@ -20,7 +20,7 @@ import { adminApi } from '../api/admin';
 import { CLUB_CHOICE_KEY } from '../api/clubChoiceStore';
 import { App } from '../App';
 import { CLUB_LABEL, SWITCHER_MENU } from '../shell/ClubSwitcher';
-import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/Shell';
+import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
 import { renderSignedIn, settled } from '../testing/app';
 import {
