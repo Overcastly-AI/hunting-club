@@ -213,7 +213,8 @@ The freshness ring with its label: "Creek Stand / Dale B., 2 min ago". It is the
   sheet with hold-to-send. Never red, never a siren or flashing, never "Emergency" or "SOS", never
   styled or worded like a 911 call.
 - iOS and Android get the same components, names and sizes (the app's hand-port of `packages/ui`;
-  `app/src/theme/__tests__/uiParity.test.ts` holds the tokens equal).
+  `app/src/theme/__tests__/uiParity.test.tsx` holds the tokens equal and `uiParity.kit.test.tsx` the
+  components' measures).
 - Dark first. Daylight is white on a faint grey-green page, not cream.
 - Location: "Nobody can see you yet" until check-in.
 

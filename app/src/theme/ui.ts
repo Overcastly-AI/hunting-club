@@ -15,7 +15,7 @@ import { tabularNums } from './typography';
  * The redesign's theme object for the app's hand-ported shadcn components (app/src/ui):
  * shadcn colour names, effects, corner radius, and the touch type and control sizes, built from
  * @huntclub/design's theme.ts like the web's theme.css. The parity test
- * (__tests__/uiParity.test.ts) holds the two equal.
+ * (__tests__/uiParity.test.tsx) holds the two equal.
  */
 export { uiThemes, useUiTheme };
 export type { UiTheme };
