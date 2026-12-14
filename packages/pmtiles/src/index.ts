@@ -7,6 +7,7 @@ export {
   zxyToTileId,
 } from './format';
 export {
+  FETCH_TIMEOUT_MS,
   fetchRangeReader,
   openPmtiles,
   parseDirectory,

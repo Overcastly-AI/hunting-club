@@ -130,24 +130,37 @@ export const streamGunzip: Gunzip = async (bytes) => {
 };
 
 /**
- * Ranges of a file over HTTP (the archive is served as is, e.g. by CloudFront from S3). A
- * server that ignores Range sends the whole file, which is sliced instead. A missing file (404)
- * fails with PmtilesMissingError, any other status with a plain Error.
+ * How long one HTTP read may take, its body read in full, before it is abandoned: a range read
+ * here, and a USGS tile in the map-pack builder (@huntclub/api). Without it a server that stops
+ * answering holds the read (and a map-pack build, for the Lambda's whole 900 s) until the
+ * platform gives up.
+ */
+export const FETCH_TIMEOUT_MS = 30_000;
+
+/**
+ * Ranges of a file over HTTP (the archive is served as is, e.g. by CloudFront from S3). Only a
+ * 206 is an answer: a server that ignores Range sends the whole file (hundreds of MB for the
+ * contours), which is never read, so it fails like any other status. A missing file (404) fails
+ * with PmtilesMissingError, any other status with a plain Error, and a read with no answer
+ * within `timeoutMs` with the fetch's TimeoutError.
  */
 export function fetchRangeReader(
   url: string,
   fetchBytes: typeof fetch = (input, init) => fetch(input, init),
+  timeoutMs: number = FETCH_TIMEOUT_MS,
 ): RangeReader {
   return async (offset, length) => {
     const response = await fetchBytes(url, {
       headers: { range: `bytes=${offset}-${offset + length - 1}` },
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 404)
       throw new PmtilesMissingError(`map pack request failed (${response.status})`);
-    if (response.status !== 206 && response.status !== 200)
+    if (response.status !== 206) {
+      await response.body?.cancel();
       throw new Error(`map pack request failed (${response.status})`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return response.status === 206 ? bytes : bytes.subarray(offset, offset + length);
+    }
+    return new Uint8Array(await response.arrayBuffer());
   };
 }
 

@@ -6,6 +6,7 @@
  */
 import { type ClubData, isClubDataError, SERVICE } from '@huntclub/club-data';
 import {
+  FETCH_TIMEOUT_MS,
   type Gunzip,
   openPmtiles,
   type RangeReader,
@@ -51,7 +52,7 @@ export type TileFetcher = (url: string) => Promise<Uint8Array | null>;
 export interface PoliteFetchOptions {
   fetch: (
     url: string,
-    init: { headers: Record<string, string> },
+    init: { headers: Record<string, string>; signal: AbortSignal },
   ) => Promise<{
     status: number;
     arrayBuffer(): Promise<ArrayBuffer>;
@@ -60,6 +61,8 @@ export interface PoliteFetchOptions {
   userAgent: string;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** How long one request may take, its body read (FETCH_TIMEOUT_MS unless given; tests shorten it). */
+  timeoutMs?: number;
 }
 
 /** A fetcher that keeps to TILE_FETCH_POLICY's rate and retries transient failures. */
@@ -78,12 +81,15 @@ export function politeTileFetcher(options: PoliteFetchOptions): TileFetcher {
       await waitTurn();
       let status = 0;
       try {
-        const res = await options.fetch(url, { headers: { 'user-agent': options.userAgent } });
+        const res = await options.fetch(url, {
+          headers: { 'user-agent': options.userAgent },
+          signal: AbortSignal.timeout(options.timeoutMs ?? FETCH_TIMEOUT_MS),
+        });
         status = res.status;
         if (status === 200) return new Uint8Array(await res.arrayBuffer());
         if (status === 404) return null;
       } catch {
-        status = 0; // network error: retry
+        status = 0; // network error, or no answer in time: retry
       }
       const transient = status === 0 || status === 429 || status >= 500;
       if (!transient || attempt >= TILE_FETCH_POLICY.retries) {

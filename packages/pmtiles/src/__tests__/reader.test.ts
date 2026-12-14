@@ -1,5 +1,7 @@
 // The reader against archives from our own writer (writer.test.ts checks those against the
 // reference implementation), over the same range reads a browser makes.
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   fetchRangeReader,
@@ -88,8 +90,10 @@ it('refuses what is not a PMTiles v3 archive', () => {
   expect(() => parseHeader(v2)).toThrow('version 3');
 });
 
+/** A tiny "archive" served over HTTP. */
+const archive = Buffer.from('0123456789');
+
 describe('fetchRangeReader', () => {
-  const archive = Buffer.from('0123456789');
   const fake = (honoursRange: boolean, status = 200) =>
     jest.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const range = new Headers(init?.headers).get('range')!;
@@ -106,12 +110,8 @@ describe('fetchRangeReader', () => {
     expect(text(await read(2, 3))).toBe('234');
     expect(fetchBytes).toHaveBeenCalledWith('/packs/c/p.pmtiles', {
       headers: { range: 'bytes=2-4' },
+      signal: expect.any(AbortSignal),
     });
-  });
-
-  it('slices the whole file from a server that ignores Range', async () => {
-    const read = fetchRangeReader('/p', fake(false) as typeof fetch);
-    expect(text(await read(5, 2))).toBe('56');
   });
 
   it('fails on a missing archive as missing, and on any other status as a plain error', async () => {
@@ -123,6 +123,30 @@ describe('fetchRangeReader', () => {
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(PmtilesMissingError);
     expect(String(error)).toContain('503');
+  });
+});
+
+describe('fetchRangeReader against a server that misbehaves', () => {
+  it('fails on a server that ignores Range, without reading the whole file', async () => {
+    const response = new Response(new Uint8Array(archive), { status: 200 });
+    const readBody = jest.spyOn(response, 'arrayBuffer');
+    const read = fetchRangeReader('/p', async () => response);
+    await expect(read(5, 2)).rejects.toThrow('map pack request failed (200)');
+    // The body (a whole archive: hundreds of MB for the contours) is never read into memory.
+    expect(readBody).not.toHaveBeenCalled();
+  });
+
+  it('abandons a read the server never answers', async () => {
+    const server = createServer(() => undefined);
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const read = fetchRangeReader(`http://127.0.0.1:${port}/p`, undefined, 50);
+      await expect(read(0, 2)).rejects.toMatchObject({ name: 'TimeoutError' });
+    } finally {
+      server.closeAllConnections();
+      await new Promise((closed) => server.close(closed));
+    }
   });
 });
 

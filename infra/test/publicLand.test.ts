@@ -113,7 +113,7 @@ describe('the automatic build', () => {
     );
     expect(missing).toHaveBeenCalledWith(
       expect.stringContaining(hostedArchiveKey(CONTOUR_ARCHIVE)),
-      { headers: { range: 'bytes=0-0' } },
+      expect.objectContaining({ headers: { range: 'bytes=0-0' } }),
     );
     expect(await archiveStatus(PUBLIC_LAND_ARCHIVE, answering(206))).toBe(
       `build=false\nversion=${PUBLIC_LAND_ARCHIVE.version}`,

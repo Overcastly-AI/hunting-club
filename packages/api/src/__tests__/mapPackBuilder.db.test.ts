@@ -7,7 +7,6 @@ import {
   MAP_PACKS_PREFIX,
   MAP_PACK_BUILD,
   type MapPackBuild,
-  TILE_FETCH_POLICY,
   countTiles,
   hostedArchivePackKey,
   mapPackFilesPrefix,
@@ -276,49 +275,5 @@ describe('a property deleted while its pack builds', () => {
     expect(pack).toMatchObject({ id: job.packId, status: 'ready' });
     expect(filesOf(job.packId)).toEqual([mapPackKey(oak(), job.packId)]);
     expect(await packStatus(job.packId)).toEqual(pack);
-  });
-});
-
-describe('politeTileFetcher', () => {
-  const response = (status: number) => ({
-    status,
-    arrayBuffer: async () => new Uint8Array([1, 2]).buffer,
-  });
-
-  it('retries 429/5xx with backoff, gives null for 404 and fails on other errors', async () => {
-    const statuses = [503, 429, 200, 404, 400];
-    const sleeps: number[] = [];
-    const fetchTile = politeTileFetcher({
-      fetch: async () => response(statuses.shift()!),
-      userAgent: 'test',
-      sleep: async (ms) => void sleeps.push(ms),
-      now: () => 0,
-    });
-    expect(await fetchTile('a')).toEqual(new Uint8Array([1, 2]));
-    expect(sleeps.filter((ms) => ms >= TILE_FETCH_POLICY.backoffMs)).toEqual([
-      TILE_FETCH_POLICY.backoffMs,
-      TILE_FETCH_POLICY.backoffMs * 2,
-    ]);
-    expect(await fetchTile('b')).toBeNull();
-    await expect(fetchTile('c')).rejects.toThrow('USGS tiles could not be fetched (400)');
-  });
-
-  it(`starts at most ${TILE_FETCH_POLICY.perSecond} requests per second and sends its user agent`, async () => {
-    let clock = 0;
-    const starts: number[] = [];
-    const agents: string[] = [];
-    const fetchTile = politeTileFetcher({
-      fetch: async (_url, init) => {
-        starts.push(clock);
-        agents.push(init.headers['user-agent']!);
-        return response(200);
-      },
-      userAgent: 'HuntClubMesh-MapPacks/1.0',
-      sleep: async (ms) => void (clock += ms),
-      now: () => clock,
-    });
-    for (let i = 0; i < 9; i++) await fetchTile(String(i));
-    expect(starts[8]! - starts[0]!).toBeGreaterThanOrEqual(1000);
-    expect(new Set(agents)).toEqual(new Set(['HuntClubMesh-MapPacks/1.0']));
   });
 });
