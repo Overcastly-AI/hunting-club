@@ -61,15 +61,22 @@ export interface CognitoAuthOptions {
 /** The Cognito user pools API for a region: the sign-in client calls it, the web CSP allows it. */
 export const cognitoEndpoint = (region: string) => `https://cognito-idp.${region}.amazonaws.com/`;
 
-export function createCognitoAuth(options: CognitoAuthOptions) {
-  const now = options.now ?? Date.now;
-  const endpoint = cognitoEndpoint(options.region);
+/** One Cognito action: its request body (the client id added), and its answer. */
+type CognitoCall = <T>(action: string, body: Record<string, unknown>) => Promise<T>;
 
-  /**
-   * One Cognito call and its answer, read in full within the time allowed. No answer in time is
-   * `network`, like no connection: never a reason to sign out (ClubSession.refresh).
-   */
-  async function call<T>(action: string, body: Record<string, unknown>): Promise<T> {
+type InitiateResponse = {
+  ChallengeName?: string;
+  Session?: string;
+  AuthenticationResult?: AuthenticationResult;
+};
+
+/**
+ * One Cognito call and its answer, read in full within the time allowed. No answer in time is
+ * `network`, like no connection: never a reason to sign out (ClubSession.refresh).
+ */
+function cognitoCall(options: CognitoAuthOptions): CognitoCall {
+  const endpoint = cognitoEndpoint(options.region);
+  return async <T>(action: string, body: Record<string, unknown>): Promise<T> => {
     let res: { status: number; json: Record<string, unknown> | undefined };
     try {
       res = await withDeadline(options.timeoutMs ?? REQUEST_TIMEOUT_MS, async (signal) => {
@@ -95,24 +102,87 @@ export function createCognitoAuth(options: CognitoAuthOptions) {
       throw new CognitoAuthError(ERROR_CODES[type] ?? 'unknown', type);
     }
     return json as T;
+  };
+}
+
+/** The tokens of an answer (`refreshToken`: the one kept when the answer has none). */
+function tokensOf(
+  now: () => number,
+  r: AuthenticationResult | undefined,
+  refreshToken?: string,
+): AuthTokens {
+  const refresh = r?.RefreshToken ?? refreshToken;
+  if (!r?.AccessToken || !refresh) throw new CognitoAuthError('unknown', 'NoTokens');
+  return {
+    accessToken: r.AccessToken,
+    refreshToken: refresh,
+    ...(r.IdToken ? { idToken: r.IdToken } : {}),
+    expiresAt: now() + r.ExpiresIn * 1000,
+  };
+}
+
+/** `requestCode` (see createCognitoAuth). */
+async function requestCode(call: CognitoCall, email: string): Promise<CodeChallenge> {
+  try {
+    await call('SignUp', {
+      Username: email,
+      UserAttributes: [{ Name: 'email', Value: email }],
+    });
+    return { kind: 'signUp', email };
+  } catch (error) {
+    if (!(error instanceof CognitoAuthError) || error.awsType !== 'UsernameExistsException')
+      throw error;
   }
+  try {
+    const out = await call<InitiateResponse>('InitiateAuth', {
+      AuthFlow: 'USER_AUTH',
+      AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: 'EMAIL_OTP' },
+    });
+    if (out.ChallengeName !== 'EMAIL_OTP' || !out.Session) {
+      throw new CognitoAuthError('unknown', out.ChallengeName);
+    }
+    return { kind: 'signIn', email, session: out.Session };
+  } catch (error) {
+    if (!(error instanceof CognitoAuthError) || error.awsType !== 'UserNotConfirmedException')
+      throw error;
+    await call('ResendConfirmationCode', { Username: email });
+    return { kind: 'signUp', email };
+  }
+}
 
-  const tokens = (r: AuthenticationResult | undefined, refreshToken?: string): AuthTokens => {
-    const refresh = r?.RefreshToken ?? refreshToken;
-    if (!r?.AccessToken || !refresh) throw new CognitoAuthError('unknown', 'NoTokens');
-    return {
-      accessToken: r.AccessToken,
-      refreshToken: refresh,
-      ...(r.IdToken ? { idToken: r.IdToken } : {}),
-      expiresAt: now() + r.ExpiresIn * 1000,
-    };
-  };
+/** `confirmCode` (see createCognitoAuth): the answer that carries the tokens. */
+async function confirmCode(
+  call: CognitoCall,
+  challenge: CodeChallenge,
+  code: string,
+): Promise<AuthenticationResult | undefined> {
+  if (challenge.kind === 'signIn') {
+    const out = await call<{ AuthenticationResult?: AuthenticationResult }>(
+      'RespondToAuthChallenge',
+      {
+        ChallengeName: 'EMAIL_OTP',
+        Session: challenge.session,
+        ChallengeResponses: { USERNAME: challenge.email, EMAIL_OTP_CODE: code },
+      },
+    );
+    return out.AuthenticationResult;
+  }
+  // A new user confirms with the sign-up code, then signs in with that session.
+  const confirmed = await call<{ Session?: string }>('ConfirmSignUp', {
+    Username: challenge.email,
+    ConfirmationCode: code,
+  });
+  const out = await call<InitiateResponse>('InitiateAuth', {
+    AuthFlow: 'USER_AUTH',
+    AuthParameters: { USERNAME: challenge.email },
+    Session: confirmed.Session,
+  });
+  return out.AuthenticationResult;
+}
 
-  type InitiateResponse = {
-    ChallengeName?: string;
-    Session?: string;
-    AuthenticationResult?: AuthenticationResult;
-  };
+export function createCognitoAuth(options: CognitoAuthOptions) {
+  const now = options.now ?? Date.now;
+  const call = cognitoCall(options);
 
   return {
     /**
@@ -124,57 +194,12 @@ export function createCognitoAuth(options: CognitoAuthOptions) {
      * - Existing user who never confirmed: the confirmation code is sent again.
      */
     async requestCode(email: string): Promise<CodeChallenge> {
-      try {
-        await call('SignUp', {
-          Username: email,
-          UserAttributes: [{ Name: 'email', Value: email }],
-        });
-        return { kind: 'signUp', email };
-      } catch (error) {
-        if (!(error instanceof CognitoAuthError) || error.awsType !== 'UsernameExistsException')
-          throw error;
-      }
-      try {
-        const out = await call<InitiateResponse>('InitiateAuth', {
-          AuthFlow: 'USER_AUTH',
-          AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: 'EMAIL_OTP' },
-        });
-        if (out.ChallengeName !== 'EMAIL_OTP' || !out.Session) {
-          throw new CognitoAuthError('unknown', out.ChallengeName);
-        }
-        return { kind: 'signIn', email, session: out.Session };
-      } catch (error) {
-        if (!(error instanceof CognitoAuthError) || error.awsType !== 'UserNotConfirmedException')
-          throw error;
-        await call('ResendConfirmationCode', { Username: email });
-        return { kind: 'signUp', email };
-      }
+      return requestCode(call, email);
     },
 
     /** Exchanges the emailed code for tokens. */
     async confirmCode(challenge: CodeChallenge, code: string): Promise<AuthTokens> {
-      if (challenge.kind === 'signIn') {
-        const out = await call<{ AuthenticationResult?: AuthenticationResult }>(
-          'RespondToAuthChallenge',
-          {
-            ChallengeName: 'EMAIL_OTP',
-            Session: challenge.session,
-            ChallengeResponses: { USERNAME: challenge.email, EMAIL_OTP_CODE: code },
-          },
-        );
-        return tokens(out.AuthenticationResult);
-      }
-      // A new user confirms with the sign-up code, then signs in with that session.
-      const confirmed = await call<{ Session?: string }>('ConfirmSignUp', {
-        Username: challenge.email,
-        ConfirmationCode: code,
-      });
-      const out = await call<InitiateResponse>('InitiateAuth', {
-        AuthFlow: 'USER_AUTH',
-        AuthParameters: { USERNAME: challenge.email },
-        Session: confirmed.Session,
-      });
-      return tokens(out.AuthenticationResult);
+      return tokensOf(now, await confirmCode(call, challenge, code));
     },
 
     /** New access token from the refresh token (which stays the same). */
@@ -183,7 +208,7 @@ export function createCognitoAuth(options: CognitoAuthOptions) {
         AuthFlow: 'REFRESH_TOKEN_AUTH',
         AuthParameters: { REFRESH_TOKEN: refreshToken },
       });
-      return tokens(out.AuthenticationResult, refreshToken);
+      return tokensOf(now, out.AuthenticationResult, refreshToken);
     },
 
     /** Revokes the refresh token (signing out on this device). */
