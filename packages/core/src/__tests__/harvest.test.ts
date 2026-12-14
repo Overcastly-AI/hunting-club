@@ -78,6 +78,22 @@ describe('harvestShareMessage', () => {
     expect(decodeAppMessage(bytes)).toMatchObject({ species: 'Deer', note: msg.note });
   });
 
+  // One character as the hunter sees it can be several code points: never split one.
+  it.each([
+    ['a family emoji (5 code points)', '👨‍👩‍👧'],
+    ['a flag (2 code points)', '🇺🇸'],
+    ['a thumbs up with a skin tone', '👍🏽'],
+    ['a letter with a combining accent', 'e\u0301'],
+  ])('shortens a note of %s on whole characters', (_name, unit) => {
+    const msg = harvestShareMessage(
+      { species: 'Deer', sex: 'male', note: unit.repeat(NOTES_MAX) },
+      base,
+    );
+    expect(msg.note).toBeTruthy();
+    expect(msg.note!.split(unit).every((rest) => rest === '')).toBe(true);
+    expect(isWithinBudget(AppMessageType.HarvestShare, encodeAppMessage(msg))).toBe(true);
+  });
+
   it('a zone-only share carries the zone and share = zone, never the pin or the stand', () => {
     const msg = harvestShareMessage(
       {

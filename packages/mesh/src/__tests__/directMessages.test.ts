@@ -224,6 +224,20 @@ describe('acks for a direct message', () => {
     await expect(ok.result).resolves.toEqual({ status: 'acked', by: BOB, implicit: false });
   });
 
+  it('an ack from a node other than the destination does not settle it', async () => {
+    const { aliceRadio, alice } = await pair({ alice: { ackMode: 'none' } });
+    const h = sendDirect(alice, BOB);
+    await tick(3_000);
+    let settled = false;
+    void h.result.then(() => (settled = true));
+    aliceRadio.injectRouting(h.id, Mesh.Routing_Error.NONE, NODES.carol);
+    await tick();
+    expect(settled).toBe(false);
+    aliceRadio.injectRouting(h.id, Mesh.Routing_Error.NONE, BOB);
+    await tick();
+    await expect(h.result).resolves.toEqual({ status: 'acked', by: BOB, implicit: false });
+  });
+
   it('a broadcast still settles on the implicit ack', async () => {
     const { aliceRadio, alice } = await pair({ alice: { ackMode: 'none' } });
     const h = alice.sendText('All quiet', { wantAck: true });

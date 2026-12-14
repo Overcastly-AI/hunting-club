@@ -40,8 +40,8 @@ import {
   MAX_CHANNEL_NAME_BYTES,
   VALID_PSK_LENGTHS,
 } from './codec/channelUrl';
-import { DEFAULT_HOP_LIMIT } from './codec/radio';
-import { FIRMWARE_MAX_HOP_LIMIT, FIRMWARE_NODE_INFO_BROADCAST_SECS } from './firmware';
+import { DEFAULT_HOP_LIMIT, usableHopLimit } from './codec/radio';
+import { FIRMWARE_NODE_INFO_BROADCAST_SECS } from './firmware';
 import { bytesEqual, encodeUtf8 } from './runtime';
 import { ownerChange } from './owner';
 
@@ -308,8 +308,7 @@ function desiredLora(
       (out as Record<string, unknown>)[f] = group[f];
     }
   }
-  const hop = group?.hopLimit || out.hopLimit;
-  out.hopLimit = hop >= 1 && hop <= FIRMWARE_MAX_HOP_LIMIT ? hop : DEFAULT_HOP_LIMIT;
+  out.hopLimit = usableHopLimit(group?.hopLimit || out.hopLimit);
   out.txEnabled = true;
   // The region is where the radio is used, a legal setting: always the radio's own. Firmware
   // never transmits without one, and guessing could be illegal, so the hunter must set it.
