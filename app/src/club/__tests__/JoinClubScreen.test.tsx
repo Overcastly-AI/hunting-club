@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { saveProfile } from '../../db/appState';
 import { fakeClubApi, fakeSession, memorySecureStorage } from '../../test-utils/fakeClubApi';
 import { joinedClubScreen, NOW, clubScreen } from '../../test-utils/clubScreens';
+import { REFUSED_INVITES } from '../../test-utils/fakeClubOptions';
 import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { router } from 'expo-router';
 
@@ -50,14 +51,7 @@ describe('a second phone joining (owner bug 2026-12-05: no error text, could not
   });
 
   it('every refusal names a next step and says the radio still works', () => {
-    for (const reason of [
-      'invite_not_found',
-      'invite_expired',
-      'invite_used_up',
-      'club_inactive',
-      'club_full',
-      'member_removed',
-    ] as const) {
+    for (const reason of REFUSED_INVITES) {
       expect(clubCopy.section.inviteRefused(reason)).toMatch(/Ask your club admin/);
       expect(clubCopy.section.inviteRefused(reason)).toMatch(/radio already works/);
     }

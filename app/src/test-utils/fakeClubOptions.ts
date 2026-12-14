@@ -51,3 +51,13 @@ export interface FakeClubOptions {
   /** The account that made the club (none by default). */
   createdBy?: string;
 }
+
+/** Invite refusals the club gives that no retry gets past (not a sign-in, not an app update). */
+export const REFUSED_INVITES = [
+  'invite_not_found',
+  'invite_expired',
+  'invite_used_up',
+  'club_inactive',
+  'club_full',
+  'member_removed',
+] as const satisfies readonly RedeemInviteError[];
