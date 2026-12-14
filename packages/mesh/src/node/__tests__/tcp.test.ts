@@ -16,30 +16,39 @@ const waitFor = async (cond: () => boolean, ms = 5_000) => {
   }
 };
 
-describe('TcpTransport (Node)', () => {
-  let servers: FakeRadioServer[] = [];
-  let clients: MeshClient[] = [];
+let servers: FakeRadioServer[] = [];
+
+let clients: MeshClient[] = [];
+
+async function node(nodeNum: number, air: FakeAir) {
+  const radio = new FakeRadio({ nodeNum });
+  air.attach(radio);
+  radio.dropLink(); // the server connects it when a client arrives
+  const server = await serveFakeRadioTcp(radio);
+  servers.push(server);
+  const client = new MeshClient({
+    transport: tcpTransport({ port: server.port, reconnect: { initialMs: 50, maxMs: 200 } }),
+    random: seededRandom(nodeNum),
+  });
+  clients.push(client);
+  return { radio, server, client };
+}
+
+/**
+ * The set-up every describe of this name runs:
+ * TcpTransport (Node)
+ */
+function tcptransportNodeHooks(): void {
   afterEach(async () => {
     await Promise.all(clients.map((c) => c.close()));
     await Promise.all(servers.map((s) => s.close()));
     servers = [];
     clients = [];
   });
+}
 
-  async function node(nodeNum: number, air: FakeAir) {
-    const radio = new FakeRadio({ nodeNum });
-    air.attach(radio);
-    radio.dropLink(); // the server connects it when a client arrives
-    const server = await serveFakeRadioTcp(radio);
-    servers.push(server);
-    const client = new MeshClient({
-      transport: tcpTransport({ port: server.port, reconnect: { initialMs: 50, maxMs: 200 } }),
-      random: seededRandom(nodeNum),
-    });
-    clients.push(client);
-    return { radio, server, client };
-  }
-
+describe('TcpTransport (Node)', () => {
+  tcptransportNodeHooks();
   it('handshakes over TCP and texts between two nodes', async () => {
     const air = new FakeAir();
     const a = await node(NODES.alice, air);
@@ -85,7 +94,10 @@ describe('TcpTransport (Node)', () => {
     expect(a.client.channels.get(0)?.settings?.psk).toEqual(party.settings[0]!.psk);
     expect(a.radio.violations).toEqual([]);
   });
+});
 
+describe('TcpTransport (Node)', () => {
+  tcptransportNodeHooks();
   it('reports a refused connection', async () => {
     const air = new FakeAir();
     const a = await node(NODES.alice, air);

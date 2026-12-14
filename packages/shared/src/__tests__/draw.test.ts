@@ -84,7 +84,9 @@ describe('drawing state', () => {
     expect(state.options).toEqual({ maxPoints: 3 });
     expect(drawMaxPoints(startDrawing())).toBe(500);
   });
+});
 
+describe('drawing state', () => {
   it('an open drawing (a line) never closes, by the tool or the first corner', () => {
     let state = SQUARE.reduce<DrawState>(
       (s, at) => drawReducer(s, { type: 'add', at }),
@@ -207,7 +209,9 @@ describe('moving the whole shape', () => {
     expect(showsShapeHandle(open)).toBe(false);
     expect(showsShapeHandle(closedSquare())).toBe(true);
   });
+});
 
+describe('moving the whole shape', () => {
   it('starts over: every corner goes, the shape opens, and Undo brings it back', () => {
     const state = closedSquare();
     const cleared = drawReducer(state, { type: 'clear' });

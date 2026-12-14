@@ -27,68 +27,15 @@ import {
   Emitter,
   randomUint32,
   type HelpRequest,
-  type LatLon,
   type Unsubscribe,
 } from '@huntclub/mesh';
-import { zoneWhereFields, type CheckInController } from './checkIn';
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 import { onReceipt } from './receipts';
-import { replyTo, responseOf, withLatestAnswer, type HelpResponse } from './helpAnswers';
+import { replyTo, responseOf, withLatestAnswer } from './helpAnswers';
 import { CORE_CONFIG, SECOND_MS } from './config';
-import { Retrier, type HelpRetrySchedule } from './retry';
-
-export type HelpStatus = 'sending' | 'acknowledged' | 'cancelled';
-
-/**
- * Why our Ask for a Hand ended, when it was not the hunter's own "I'm OK" or a check-out:
- * 'leftParty', the hunter left the free party it pinged (core's SafetyKeeper.leaveGroup), so
- * nobody would hear it any more.
- */
-export type HelpEndReason = 'leftParty';
-
-export interface HelpState {
-  /** Message id shared by every copy. */
-  id: number;
-  status: HelpStatus;
-  /** Copies sent so far. */
-  attempts: number;
-  /** Members who sent a Receipt or an answer. */
-  acknowledgedBy: number[];
-  /** Each member's latest answer ("Coming", "Can't come"), in the order last answered. */
-  responses: HelpResponse[];
-  startedAt: number;
-  /** Set when it ended for a reason other than "I'm OK" or a check-out (HelpEndReason). */
-  endedBy?: HelpEndReason;
-}
-
-/**
- * An Ask for a Hand not ended yet, as kept on the phone (core's SafetyKeeper) so it carries on
- * after the app is relaunched or the radio links again: still being sent, or seen and answered.
- * `status`, `acknowledgedBy` and `responses` are absent in one kept before they were (still
- * being sent, nobody had seen it).
- */
-export interface SavedHelp {
-  id: number;
-  attempts: number;
-  startedAt: number;
-  note?: string;
-  status?: Exclude<HelpStatus, 'cancelled'>;
-  acknowledgedBy?: number[];
-  responses?: HelpResponse[];
-}
-
-export interface HelpOptions {
-  /**
-   * Our current location (GPS); spec: current location, not just the stand. The freshest we
-   * have, even an old one, with when its fix was taken (`at`, ms) when known.
-   */
-  getLocation: () => (LatLon & { at?: number }) | undefined;
-  /** Looks for a fresh fix (the phone's GPS) for getLocation; never waited for. */
-  locate?: () => Promise<unknown>;
-  /** Adds the check-in mode/stand/zone when checked in. */
-  checkIns?: CheckInController;
-  schedule?: Partial<HelpRetrySchedule>;
-}
+import { Retrier } from './retry';
+import { helpCheckInFields } from './helpCheckIn';
+import { type HelpEndReason, type HelpOptions, type HelpState, type SavedHelp } from './helpState';
 
 export class HelpRequester extends Emitter<{ change: HelpState }> {
   private readonly ctx: ResolvedContext;
@@ -325,20 +272,10 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
       id,
       sender: client.myNodeNum,
       time: unixSeconds(now()),
+      ...helpCheckInFields(this.opts.checkIns),
     };
-    const open = this.opts.checkIns?.current;
-    if (open && this.opts.checkIns?.share === 'zone') {
-      // Sharing zone only: the zone our club knows, beside the exact pin (the override).
-      msg.mode = open.placement.mode;
-      Object.assign(msg, zoneWhereFields(open.where));
-    } else if (open) {
-      msg.mode = open.placement.mode;
-      if ('standId' in open.placement && open.placement.standId)
-        msg.standId = open.placement.standId;
-      if ('zoneId' in open.placement && open.placement.zoneId) msg.zoneId = open.placement.zoneId;
-    }
     const fix = this.opts.getLocation();
-    const pin = fix ?? open?.placement.pin;
+    const pin = fix ?? this.opts.checkIns?.current?.placement.pin;
     if (pin) msg.pin = { lat: pin.lat, lon: pin.lon };
     if (fix) this.fixSent = true;
     // How old the fix is, so receivers keep the freshest copy's pin and can say its age.

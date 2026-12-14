@@ -52,7 +52,9 @@ describe('harvestShareMessage', () => {
     expect(msg.note!.length).toBeLessThan(60);
     expect(isWithinBudget(AppMessageType.HarvestShare, encodeAppMessage(msg))).toBe(true);
   });
+});
 
+describe('harvestShareMessage', () => {
   // A note may be as long as the harvest form allows: far over the radio's 200-byte cap.
   it.each([
     ['letters', 'a'],
@@ -93,7 +95,9 @@ describe('harvestShareMessage', () => {
     expect(msg.note!.split(unit).every((rest) => rest === '')).toBe(true);
     expect(isWithinBudget(AppMessageType.HarvestShare, encodeAppMessage(msg))).toBe(true);
   });
+});
 
+describe('harvestShareMessage', () => {
   it('a zone-only share carries the zone and share = zone, never the pin or the stand', () => {
     const msg = harvestShareMessage(
       {

@@ -57,6 +57,43 @@ export function serveFramed(
   return link;
 }
 
+/** One device-side stream over `radio`, with the device's own close and push. */
+function framedStream(radio: FakeRadio): {
+  stream: ByteStream;
+  close(): void;
+  push(b: Uint8Array): void;
+} {
+  const dataCbs = new Set<(c: Uint8Array) => void>();
+  const closeCbs = new Set<() => void>();
+  let closed = false;
+  const push = (b: Uint8Array) => {
+    if (!closed) for (const cb of [...dataCbs]) cb(b);
+  };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    link.end();
+    for (const cb of [...closeCbs]) cb();
+  };
+  const link = serveFramed(radio, push, close);
+  const stream: ByteStream = {
+    write: async (bytes) => {
+      if (closed) throw new Error('stream closed');
+      link.receive(bytes);
+    },
+    onData: (cb): Unsubscribe => {
+      dataCbs.add(cb);
+      return () => dataCbs.delete(cb);
+    },
+    onClose: (cb): Unsubscribe => {
+      closeCbs.add(cb);
+      return () => closeCbs.delete(cb);
+    },
+    close: async () => close(),
+  };
+  return { stream, close, push };
+}
+
 /**
  * An in-memory StreamOpener backed by a FakeRadio. `kill()` on the returned
  * control closes the current stream from the device side.
@@ -76,36 +113,9 @@ export function framedFakeRadio(radio: FakeRadio): {
       failNext = false;
       throw new Error('connection refused');
     }
-    const dataCbs = new Set<(c: Uint8Array) => void>();
-    const closeCbs = new Set<() => void>();
-    let closed = false;
-    const push = (b: Uint8Array) => {
-      if (!closed) for (const cb of [...dataCbs]) cb(b);
-    };
-    const close = () => {
-      if (closed) return;
-      closed = true;
-      link.end();
-      for (const cb of [...closeCbs]) cb();
-    };
-    const link = serveFramed(radio, push, close);
-    current = { close, push };
-    const stream: ByteStream = {
-      write: async (bytes) => {
-        if (closed) throw new Error('stream closed');
-        link.receive(bytes);
-      },
-      onData: (cb): Unsubscribe => {
-        dataCbs.add(cb);
-        return () => dataCbs.delete(cb);
-      },
-      onClose: (cb): Unsubscribe => {
-        closeCbs.add(cb);
-        return () => closeCbs.delete(cb);
-      },
-      close: async () => close(),
-    };
-    return stream;
+    const served = framedStream(radio);
+    current = served;
+    return served.stream;
   };
   return {
     open,

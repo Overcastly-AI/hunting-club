@@ -39,7 +39,9 @@ describe('beta list sign-up schema', () => {
     expect(Object.values(RADIO_ANSWERS)).toEqual(['Yes', 'No', 'Not yet']);
     expect(WAITLIST_STATES).toBe(US_STATES);
   });
+});
 
+describe('beta list sign-up schema', () => {
   it('refuses a missing or unticked box, a bad address and an unknown answer, in its own words', () => {
     const problems = problemsOf(
       WaitlistSignupSchema.safeParse({
@@ -77,7 +79,9 @@ describe('beta list sign-up schema', () => {
     const parsed = WaitlistSignupSchema.parse({ email: 'a@b.co', consent: true, admin: true });
     expect(parsed).not.toHaveProperty('admin');
   });
+});
 
+describe('beta list sign-up schema', () => {
   it('keeps the honeypot field optional and bounded', () => {
     expect(
       WaitlistSignupSchema.safeParse({ email: 'a@b.co', consent: true, [HONEYPOT_FIELD]: 'x' })

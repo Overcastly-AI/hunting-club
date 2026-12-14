@@ -24,15 +24,15 @@ import {
   type SendHandle,
 } from '@huntclub/mesh';
 import { graphemes, harvestShare, policyInForce, type LocationPolicy } from '@huntclub/shared';
+import type { CheckInController } from './checkIn';
 import {
   knownZoneWhere,
   zoneWhereFields,
   zoneWhereOf,
-  type CheckInController,
   type Placement,
   type ZoneOf,
   type ZoneWhere,
-} from './checkIn';
+} from './placement';
 import {
   RADIO_NOT_CONNECTED,
   resolveContext,

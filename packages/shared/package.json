@@ -52,7 +52,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 65",
+    "lint": "eslint . --max-warnings 0",
     "test": "jest"
   },
   "dependencies": {

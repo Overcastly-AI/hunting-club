@@ -48,7 +48,9 @@ describe('signal on the node record', () => {
     expect(bob).toMatchObject({ snr: -12, hopsAway: 1 });
     expect(bob?.rssi).toBeUndefined();
   });
+});
 
+describe('signal on the node record', () => {
   it('does not take a public-key direct message’s channel 0 as the node’s channel', async () => {
     const { radio, client } = await connectedClient({ nodeNum: ALICE });
     radio.injectText(BOB, 'party', { channel: 1 });
@@ -68,35 +70,35 @@ describe('signal on the node record', () => {
   });
 });
 
+const REPORT: RouteReport = {
+  towards: { relays: [CAROL], snr: [7, -4] },
+  back: { relays: [CAROL], snr: [-2, 6.5] },
+};
+
+async function start() {
+  // A party on the secondary channel, as in a club.
+  const { radio, client } = await connectedClient({
+    nodeNum: ALICE,
+    channels: [STOCK_DEFAULT_CHANNEL, { ...STOCK_DEFAULT_CHANNEL, name: 'Party', psk: TEST_PSK }],
+  });
+  radio.injectText(BOB, 'hi', { channel: 1 });
+  await tick();
+  return { radio, client };
+}
+
+const lastTraceroute = (radio: Awaited<ReturnType<typeof start>>['radio']) => {
+  const p = radio
+    .sentPackets()
+    .filter(
+      (s) =>
+        s.payloadVariant.case === 'decoded' &&
+        s.payloadVariant.value.portnum === Portnums.PortNum.TRACEROUTE_APP,
+    )
+    .at(-1);
+  return p ? { packet: p, data: p.payloadVariant.value as Mesh.Data } : undefined;
+};
+
 describe('traceroute (Check signal)', () => {
-  const REPORT: RouteReport = {
-    towards: { relays: [CAROL], snr: [7, -4] },
-    back: { relays: [CAROL], snr: [-2, 6.5] },
-  };
-
-  async function start() {
-    // A party on the secondary channel, as in a club.
-    const { radio, client } = await connectedClient({
-      nodeNum: ALICE,
-      channels: [STOCK_DEFAULT_CHANNEL, { ...STOCK_DEFAULT_CHANNEL, name: 'Party', psk: TEST_PSK }],
-    });
-    radio.injectText(BOB, 'hi', { channel: 1 });
-    await tick();
-    return { radio, client };
-  }
-
-  const lastTraceroute = (radio: Awaited<ReturnType<typeof start>>['radio']) => {
-    const p = radio
-      .sentPackets()
-      .filter(
-        (s) =>
-          s.payloadVariant.case === 'decoded' &&
-          s.payloadVariant.value.portnum === Portnums.PortNum.TRACEROUTE_APP,
-      )
-      .at(-1);
-    return p ? { packet: p, data: p.payloadVariant.value as Mesh.Data } : undefined;
-  };
-
   it('sends a stock traceroute to the node on its channel, and reads the answer', async () => {
     const { radio, client } = await start();
     const result = client.traceroute(BOB);
@@ -142,7 +144,9 @@ describe('traceroute (Check signal)', () => {
     await tick(500);
     expect(lastTraceroute(radio)!.packet.id).not.toBe(sent.packet.id);
   });
+});
 
+describe('traceroute (Check signal)', () => {
   it('gives up with no answer after TRACEROUTE_TIMEOUT_MS', async () => {
     const { client } = await start();
     const results: TracerouteResult[] = [];

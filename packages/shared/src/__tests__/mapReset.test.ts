@@ -67,17 +67,20 @@ describe('mapResetTarget', () => {
     expect(mapResetTarget({})).toEqual({ kind: 'none' });
     expect(mapResetTarget({ you: null, ground: null, savedMaps: [] })).toEqual({ kind: 'none' });
   });
+});
 
+describe('mapResetTarget', () => {
   it('always comes back north up and flat', () => {
     expect(MAP_RESET_CAMERA).toEqual({ bearing: 0, pitch: 0 });
   });
 });
 
+const LAST = { lat: 40.79, lon: -77.85 };
+
+const EASTERN = 'America/New_York';
+
 // Every map's first camera (owner, 2026-12-08): never the whole US.
 describe('mapOpening', () => {
-  const LAST = { lat: 40.79, lon: -77.85 };
-  const EASTERN = 'America/New_York';
-
   it("opens on the club's ground first, even with a fix elsewhere", () => {
     expect(
       mapOpening({
@@ -124,7 +127,9 @@ describe('mapOpening', () => {
     expect(opening.kind === 'region' && opening.region).toBe('eastern');
     for (const region of Object.values(MAP_REGIONS)) expect(region.tileZoom).toBeGreaterThan(5);
   });
+});
 
+describe('mapOpening', () => {
   it('a still-downloading area never counts', () => {
     expect(mapOpening({ savedMaps: [{ bounds: NEW_MAP, downloadedAt: null }] }).kind).toBe(
       'region',

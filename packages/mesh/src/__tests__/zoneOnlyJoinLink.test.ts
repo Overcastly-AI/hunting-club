@@ -102,7 +102,9 @@ describe('Zone only Club QR code', () => {
       ChannelUrlError,
     );
   });
+});
 
+describe('Zone only Club QR code', () => {
   it('keeps the key out of error messages and logs', () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
       jest.spyOn(console, m).mockImplementation(() => undefined),

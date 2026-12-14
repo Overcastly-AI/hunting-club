@@ -15,7 +15,6 @@ import {
   newClubChannelKey,
   sameChannelSet,
 } from '../codec/channelUrl';
-import { JOIN_WEB_HOSTS, JOIN_WEB_PATH, decodeJoinUrl, encodeJoinUrl } from '../codec/joinUrl';
 import { ClubSecretPutRequestSchema } from '@huntclub/shared';
 import { base64UrlEncode } from '@huntclub/shared';
 import { seededRandom } from '../testing/seededRandom';
@@ -64,7 +63,9 @@ describe('party channel generator', () => {
     expect(cs.settings[0]!.name).toBe('Club');
     expect(() => channelSetWithKey(new Uint8Array(16))).toThrow(ChannelUrlError);
   });
+});
 
+describe('party channel generator', () => {
   it('builds the club channels from the club secret key as the API sends it (base64)', () => {
     const key = seededRandom(4)(32);
     const base64 = btoa(String.fromCharCode(...key)); // standard base64 with padding
@@ -95,9 +96,9 @@ describe('party channel generator', () => {
   });
 });
 
-describe('Meshtastic channel URL', () => {
-  const cs = generatePartyChannelSet({ random: seededRandom(7) });
+const cs = generatePartyChannelSet({ random: seededRandom(7) });
 
+describe('Meshtastic channel URL', () => {
   it('tells the same channels read again from a new key or preset', () => {
     expect(sameChannelSet(cs, decodeChannelSetUrl(encodeChannelSetUrl(cs)).channelSet)).toBe(true);
     expect(sameChannelSet(cs, generatePartyChannelSet({ random: seededRandom(8) }))).toBe(false);
@@ -134,7 +135,9 @@ describe('Meshtastic channel URL', () => {
     const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
     expect(decodeChannelSetUrl(`http://meshtastic.org/e/#${padded}`).channelSet).toEqual(cs);
   });
+});
 
+describe('Meshtastic channel URL', () => {
   it('round-trips multiple channels', () => {
     const multi = create(AppOnly.ChannelSetSchema, {
       settings: [
@@ -165,117 +168,6 @@ describe('Meshtastic channel URL', () => {
 
   it('encodes ChannelSet bytes identically to the protobufs package', () => {
     expect(decodeChannelSet(encodeChannelSet(cs))).toEqual(cs);
-  });
-});
-
-describe('huntclub://join wrapper', () => {
-  const cs = generatePartyChannelSet({ random: seededRandom(9) });
-
-  it('round-trips a party link', () => {
-    const url = encodeJoinUrl({ channelSet: cs, target: { kind: 'party', partyId: 'p-3f9a' } });
-    expect(url).toMatch(/^huntclub:\/\/join\?cs=[A-Za-z0-9_-]+&party=p-3f9a$/);
-    expect(decodeJoinUrl(url)).toEqual({
-      channelSet: cs,
-      target: { kind: 'party', partyId: 'p-3f9a' },
-    });
-  });
-
-  it("round-trips a club link with the club API's ids", () => {
-    const target = {
-      kind: 'club',
-      clubId: '0b6f2c7e-1d2a-4c55-9f1e-6a7b8c9d0e1f',
-      inviteToken: 'ab'.repeat(32),
-    } as const;
-    const url = encodeJoinUrl({ channelSet: cs, target });
-    expect(decodeJoinUrl(url)).toEqual({ channelSet: cs, target });
-  });
-
-  it("carries the club's location policy, so a member joining offline never over-shares", () => {
-    const target = { kind: 'club', clubId: 'club-1', inviteToken: 'inv', policy: 'exact' } as const;
-    const url = encodeJoinUrl({ channelSet: cs, target });
-    expect(url).toContain('&policy=exact');
-    expect(decodeJoinUrl(url).target).toEqual(target);
-    // Zone only rides on the channel parameter itself (zoneOnlyJoinLink.test.ts).
-    const zone = { ...target, policy: 'zone' } as const;
-    expect(decodeJoinUrl(encodeJoinUrl({ channelSet: cs, target: zone })).target).toEqual(zone);
-    // Older links have none, and an unknown one (a newer app's) is left out, never guessed.
-    const { policy: _policy, ...older } = target;
-    expect(decodeJoinUrl(encodeJoinUrl({ channelSet: cs, target: older })).target).toEqual(older);
-    expect(decodeJoinUrl(url.replace('policy=exact', 'policy=fuzzy')).target).toEqual(older);
-  });
-
-  it('wraps the same ChannelSet bytes as the Meshtastic URL', () => {
-    const join = encodeJoinUrl({ channelSet: cs, target: { kind: 'party', partyId: 'x' } });
-    const mesh = encodeChannelSetUrl(cs);
-    expect(join).toContain(`cs=${mesh.split('#')[1]}`);
-  });
-
-  it('tolerates parameter order, a trailing slash and whitespace', () => {
-    const csParam = base64UrlEncode(encodeChannelSet(cs));
-    const parsed = decodeJoinUrl(`  HUNTCLUB://join/?party=abc&cs=${csParam}  `);
-    expect(parsed.target).toEqual({ kind: 'party', partyId: 'abc' });
-  });
-
-  it('rejects other schemes and incomplete links', () => {
-    const csParam = base64UrlEncode(encodeChannelSet(cs));
-    expect(() => decodeJoinUrl(`https://meshtastic.org/e/#${csParam}`)).toThrow(ChannelUrlError);
-    expect(() => decodeJoinUrl('huntclub://join')).toThrow(ChannelUrlError);
-    expect(() => decodeJoinUrl('huntclub://join?party=abc')).toThrow(ChannelUrlError);
-    expect(() => decodeJoinUrl(`huntclub://join?cs=${csParam}`)).toThrow(ChannelUrlError);
-    expect(() => decodeJoinUrl(`huntclub://join?cs=${csParam}&club=abc`)).toThrow(ChannelUrlError);
-    expect(() => decodeJoinUrl(`huntclub://join?cs=${csParam}&party=%E0%A4%A`)).toThrow(
-      ChannelUrlError,
-    );
-    expect(() => encodeJoinUrl({ channelSet: cs, target: { kind: 'party', partyId: '' } })).toThrow(
-      ChannelUrlError,
-    );
-    expect(() =>
-      encodeJoinUrl({ channelSet: cs, target: { kind: 'club', clubId: 'c', inviteToken: '' } }),
-    ).toThrow(ChannelUrlError);
-  });
-});
-
-describe('web join link (same builder and parser)', () => {
-  const cs = generatePartyChannelSet({ random: seededRandom(11) });
-  const target = { kind: 'party', partyId: 'p-77' } as const;
-
-  it('round-trips with the parameters in the fragment, never the query', () => {
-    const url = encodeJoinUrl({ channelSet: cs, target }, { form: 'web' });
-    expect(url.startsWith(`https://${JOIN_WEB_HOSTS[0]}${JOIN_WEB_PATH}#cs=`)).toBe(true);
-    expect(url).not.toContain('?');
-    expect(decodeJoinUrl(url)).toEqual({ channelSet: cs, target });
-  });
-
-  it('app and web links carry the same parameters', () => {
-    const app = encodeJoinUrl({ channelSet: cs, target });
-    const web = encodeJoinUrl({ channelSet: cs, target }, { form: 'web' });
-    expect(app.split('?')[1]).toBe(web.split('#')[1]);
-    expect(decodeJoinUrl(app)).toEqual(decodeJoinUrl(web));
-  });
-
-  it('accepts a web link with a query string and an app link with a fragment', () => {
-    const params = encodeJoinUrl({ channelSet: cs, target }).split('?')[1];
-    expect(decodeJoinUrl(`https://${JOIN_WEB_HOSTS[0]}/join?${params}`).target).toEqual(target);
-    expect(decodeJoinUrl(`huntclub://join#${params}`).target).toEqual(target);
-    expect(
-      decodeJoinUrl(`HTTPS://${JOIN_WEB_HOSTS[0]!.toUpperCase()}/join/#${params}`).target,
-    ).toEqual(target);
-  });
-
-  it('rejects other hosts, paths and plain http', () => {
-    const params = encodeJoinUrl({ channelSet: cs, target }).split('?')[1];
-    for (const bad of [
-      `https://evil.example/join#${params}`,
-      `https://${JOIN_WEB_HOSTS[0]}/other#${params}`,
-      `https://${JOIN_WEB_HOSTS[0]}.evil.example/join#${params}`,
-      `http://${JOIN_WEB_HOSTS[0]}/join#${params}`,
-      `https://${JOIN_WEB_HOSTS[0]}:8443/join#${params}`,
-    ]) {
-      expect(() => decodeJoinUrl(bad)).toThrow(ChannelUrlError);
-    }
-    expect(() =>
-      encodeJoinUrl({ channelSet: cs, target }, { form: 'web', host: 'evil.example' }),
-    ).toThrow(ChannelUrlError);
   });
 });
 

@@ -37,37 +37,35 @@ const zone = (name: string, boundary: ReturnType<typeof box>, meshId = 1) => ({
   propertyId: 'home',
 });
 
+const west = zone('West', box(-90, 40, 0.005, 0.01));
+
+const cases: [string, ReturnType<typeof box>, ReturnType<typeof zoneProblem>][] = [
+  ['inside the line', box(-89.995, 40.002, 0.002), null],
+  ['on the line (sharing its sides and corner)', box(-89.995, 40, 0.005), null],
+  ['the whole property', box(-90, 40, 0.01), { problem: 'overlapsZone', name: 'West' }],
+  [
+    'crossing the line',
+    box(-89.994, 40.008, 0.004),
+    { problem: 'outsideProperty', name: 'Home Farm' },
+  ],
+  ['wholly outside', box(-89.95, 40.002, 0.002), { problem: 'outsideProperty', name: 'Home Farm' }],
+  [
+    'overlapping a neighbour',
+    box(-89.996, 40.002, 0.002),
+    { problem: 'overlapsZone', name: 'West' },
+  ],
+  ['touching a neighbour along a side', box(-89.995, 40.002, 0.002), null],
+  ['meeting a neighbour at a corner only', box(-89.995, 40.01 - 0.002, 0.002), null],
+  ['apart from it (a gap)', box(-89.994, 40.002, 0.002), null],
+  [
+    'identical to a neighbour',
+    box(-90, 40, 0.005, 0.01),
+    { problem: 'overlapsZone', name: 'West' },
+  ],
+  ['inside a neighbour', box(-89.999, 40.002, 0.002), { problem: 'overlapsZone', name: 'West' }],
+];
+
 describe('zoneProblem: inside its property, no overlaps, gaps allowed', () => {
-  const west = zone('West', box(-90, 40, 0.005, 0.01));
-  const cases: [string, ReturnType<typeof box>, ReturnType<typeof zoneProblem>][] = [
-    ['inside the line', box(-89.995, 40.002, 0.002), null],
-    ['on the line (sharing its sides and corner)', box(-89.995, 40, 0.005), null],
-    ['the whole property', box(-90, 40, 0.01), { problem: 'overlapsZone', name: 'West' }],
-    [
-      'crossing the line',
-      box(-89.994, 40.008, 0.004),
-      { problem: 'outsideProperty', name: 'Home Farm' },
-    ],
-    [
-      'wholly outside',
-      box(-89.95, 40.002, 0.002),
-      { problem: 'outsideProperty', name: 'Home Farm' },
-    ],
-    [
-      'overlapping a neighbour',
-      box(-89.996, 40.002, 0.002),
-      { problem: 'overlapsZone', name: 'West' },
-    ],
-    ['touching a neighbour along a side', box(-89.995, 40.002, 0.002), null],
-    ['meeting a neighbour at a corner only', box(-89.995, 40.01 - 0.002, 0.002), null],
-    ['apart from it (a gap)', box(-89.994, 40.002, 0.002), null],
-    [
-      'identical to a neighbour',
-      box(-90, 40, 0.005, 0.01),
-      { problem: 'overlapsZone', name: 'West' },
-    ],
-    ['inside a neighbour', box(-89.999, 40.002, 0.002), { problem: 'overlapsZone', name: 'West' }],
-  ];
   it.each(cases)('%s', (_, boundary, expected) => {
     expect(zoneProblem({ boundary }, property, [west])).toEqual(expected);
   });
@@ -107,13 +105,17 @@ describe('zoneProblem: inside its property, no overlaps, gaps allowed', () => {
   });
 });
 
-describe('placeAt: where a point is', () => {
-  const second = { id: 'lease', meshId: 2, name: 'Lease', boundary: box(-89.98, 40, 0.01) };
-  const west = zone('West', box(-90, 40, 0.005, 0.01), 7);
-  const east = zone('East', box(-89.995, 40, 0.005, 0.01), 3);
-  const places = [property, second];
-  const zones = [west, east];
+const second = { id: 'lease', meshId: 2, name: 'Lease', boundary: box(-89.98, 40, 0.01) };
 
+const westPlaceAtWhere = zone('West', box(-90, 40, 0.005, 0.01), 7);
+
+const east = zone('East', box(-89.995, 40, 0.005, 0.01), 3);
+
+const places = [property, second];
+
+const zones = [westPlaceAtWhere, east];
+
+describe('placeAt: where a point is', () => {
   it('inside a zone of a property', () => {
     expect(placeAt([-89.998, 40.005], places, zones)).toEqual({
       propertyId: 'home',
@@ -132,7 +134,7 @@ describe('placeAt: where a point is', () => {
       propertyId: 'home',
       zoneId: 'East',
     });
-    expect(placeAt([-89.995, 40.005], places, [east, west])).toEqual({
+    expect(placeAt([-89.995, 40.005], places, [east, westPlaceAtWhere])).toEqual({
       propertyId: 'home',
       zoneId: 'East',
     });
@@ -145,7 +147,11 @@ describe('placeAt: where a point is', () => {
 
   it('leaves inactive places out', () => {
     expect(
-      placeAt([-89.998, 40.005], [{ ...property, active: false }], [{ ...west, active: false }]),
+      placeAt(
+        [-89.998, 40.005],
+        [{ ...property, active: false }],
+        [{ ...westPlaceAtWhere, active: false }],
+      ),
     ).toEqual({});
   });
 
@@ -153,10 +159,14 @@ describe('placeAt: where a point is', () => {
     expect(standZoneId({ lat: 40.005, lon: -89.998 }, zones)).toBe('West');
     expect(standZoneId({ lat: 40.005, lon: -89.975 }, zones)).toBeUndefined();
   });
+});
 
+describe('placeAt: where a point is', () => {
   it('works on mesh ids as well as UUIDs (the radio sends mesh ids)', () => {
     const byMesh = [{ ...property, id: 1 }];
-    expect(placeAt([-89.998, 40.005], byMesh, [{ ...west, id: 7, propertyId: 1 }])).toEqual({
+    expect(
+      placeAt([-89.998, 40.005], byMesh, [{ ...westPlaceAtWhere, id: 7, propertyId: 1 }]),
+    ).toEqual({
       propertyId: 1,
       zoneId: 7,
     });
@@ -208,12 +218,14 @@ describe('a new zone’s suggested name', () => {
   });
 });
 
-describe('snapping a corner onto a neighbour or the property line', () => {
-  const west = zone('West', box(-90, 40, 0.005, 0.01));
-  const targets = zoneSnapTargets([property], [west]);
-  /** Metres to degrees of longitude at 40° N. */
-  const lonDegrees = (metres: number) => metres / (111_320 * Math.cos((40 * Math.PI) / 180));
+const westSnappingCorner = zone('West', box(-90, 40, 0.005, 0.01));
 
+const targets = zoneSnapTargets([property], [westSnappingCorner]);
+
+/** Metres to degrees of longitude at 40° N. */
+const lonDegrees = (metres: number) => metres / (111_320 * Math.cos((40 * Math.PI) / 180));
+
+describe('snapping a corner onto a neighbour or the property line', () => {
   it(`snaps within ${ZONE_SNAP_METRES} m of a neighbour's corner onto it`, () => {
     expect(snapCorner([-89.995 + lonDegrees(2), 40.01 - 0.00001], targets)).toEqual([
       -89.995, 40.01,
@@ -222,7 +234,7 @@ describe('snapping a corner onto a neighbour or the property line', () => {
 
   it("snaps onto a neighbour's side, on the grid and never inside it", () => {
     const snapped = snapCorner([-89.995 + lonDegrees(2), 40.004321], targets);
-    expect(pointOnShape(snapped, west.boundary)).not.toBe('inside');
+    expect(pointOnShape(snapped, westSnappingCorner.boundary)).not.toBe('inside');
     expect(Math.abs(snapped[0] + 89.995)).toBeLessThan(2e-7);
     expect(snapped[1]).toBeCloseTo(40.004321, 6);
   });
@@ -252,7 +264,9 @@ describe('snapping a corner onto a neighbour or the property line', () => {
     });
     expect(snapDrawAction({ type: 'undo' }, targets)).toEqual({ type: 'undo' });
   });
+});
 
+describe('snapping a corner onto a neighbour or the property line', () => {
   it('makes neighbours drawn by hand meet without overlapping', () => {
     const near = lonDegrees(1.5);
     const corners = (
@@ -264,7 +278,7 @@ describe('snapping a corner onto a neighbour or the property line', () => {
       ] as [number, number][]
     ).map((c) => snapCorner(c, targets));
     const drawn = propertyLinePolygon(corners);
-    expect(shapesOverlap(drawn, west.boundary)).toBe(false);
-    expect(zoneProblem({ boundary: drawn }, property, [west])).toBeNull();
+    expect(shapesOverlap(drawn, westSnappingCorner.boundary)).toBe(false);
+    expect(zoneProblem({ boundary: drawn }, property, [westSnappingCorner])).toBeNull();
   });
 });

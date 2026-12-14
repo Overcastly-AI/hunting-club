@@ -59,7 +59,9 @@ describe('the property line rule', () => {
     });
     expect(propertyLineProblem(propertyLinePolygon(many))).toBe('tooManyPoints');
   });
+});
 
+describe('the property line rule', () => {
   it('refuses a line that crosses itself, touches itself or folds back', () => {
     const bowTie: Ring = [
       [-90, 40],
@@ -97,7 +99,9 @@ describe('the property line rule', () => {
     expect(propertyLineProblem(propertyLinePolygon(square(0.0005)))).toBe('tooSmall');
     expect(propertyLineProblem(propertyLinePolygon(square(1)))).toBe('tooBig');
   });
+});
 
+describe('the property line rule', () => {
   it('is what the club create and update requests apply, with its own words', () => {
     const bowTie = propertyLinePolygon([
       [-90, 40],

@@ -55,7 +55,9 @@ describe('club pricing (owner decision)', () => {
     expect(formatUsd(10000)).toBe('$100');
     expect(formatUsd(1250)).toBe('$12.50');
   });
+});
 
+describe('club pricing (owner decision)', () => {
   it('defaults Checkout to the yearly price and accepts only known intervals', () => {
     expect(CheckoutRequestSchema.parse({ planId: 'club_standard' }).interval).toBe('year');
     expect(

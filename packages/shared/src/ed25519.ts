@@ -42,53 +42,67 @@ function readWord(bytes: Uint8Array, at: number): bigint {
   return word;
 }
 
-export function sha512(message: Uint8Array): Uint8Array {
-  // Padding: 0x80, zeros, then the bit length as a 128-bit big-endian number.
+/** The message padded: 0x80, zeros, then the bit length as a 128-bit big-endian number. */
+function sha512Padded(message: Uint8Array): Uint8Array {
   const length = Math.ceil((message.length + 17) / 128) * 128;
   const padded = new Uint8Array(length);
   padded.set(message);
   padded[message.length] = 0x80;
   let bits = BigInt(message.length) * 8n;
   for (let i = length - 1; bits > 0n; i--, bits >>= 8n) padded[i] = Number(bits & 0xffn);
+  return padded;
+}
 
+/** The message schedule of the 128-byte block at `block`, into `w`. */
+function sha512Schedule(w: bigint[], padded: Uint8Array, block: number): void {
+  for (let t = 0; t < 16; t++) w[t] = readWord(padded, block + t * 8);
+  for (let t = 16; t < 80; t++) {
+    const a = w[t - 15]!;
+    const b = w[t - 2]!;
+    const s0 = rotr(a, 1n) ^ rotr(a, 8n) ^ (a >> 7n);
+    const s1 = rotr(b, 19n) ^ rotr(b, 61n) ^ (b >> 6n);
+    w[t] = (w[t - 16]! + s0 + w[t - 7]! + s1) & MASK64;
+  }
+}
+
+/** One block's 80 rounds over the schedule `w`, added into the hash `h`. */
+function sha512Rounds(h: bigint[], w: readonly bigint[]): void {
+  let [a, b, c, d, e, f, g, hh] = h as [
+    bigint,
+    bigint,
+    bigint,
+    bigint,
+    bigint,
+    bigint,
+    bigint,
+    bigint,
+  ];
+  for (let t = 0; t < 80; t++) {
+    const sum1 = rotr(e, 14n) ^ rotr(e, 18n) ^ rotr(e, 41n);
+    const choice = (e & f) ^ (~e & MASK64 & g);
+    const t1 = (hh + sum1 + choice + SHA512_K[t]! + w[t]!) & MASK64;
+    const sum0 = rotr(a, 28n) ^ rotr(a, 34n) ^ rotr(a, 39n);
+    const majority = (a & b) ^ (a & c) ^ (b & c);
+    const t2 = (sum0 + majority) & MASK64;
+    hh = g;
+    g = f;
+    f = e;
+    e = (d + t1) & MASK64;
+    d = c;
+    c = b;
+    b = a;
+    a = (t1 + t2) & MASK64;
+  }
+  [a, b, c, d, e, f, g, hh].forEach((v, i) => (h[i] = (h[i]! + v) & MASK64));
+}
+
+export function sha512(message: Uint8Array): Uint8Array {
+  const padded = sha512Padded(message);
   const h = [...SHA512_H];
   const w: bigint[] = new Array<bigint>(80);
-  for (let block = 0; block < length; block += 128) {
-    for (let t = 0; t < 16; t++) w[t] = readWord(padded, block + t * 8);
-    for (let t = 16; t < 80; t++) {
-      const a = w[t - 15]!;
-      const b = w[t - 2]!;
-      const s0 = rotr(a, 1n) ^ rotr(a, 8n) ^ (a >> 7n);
-      const s1 = rotr(b, 19n) ^ rotr(b, 61n) ^ (b >> 6n);
-      w[t] = (w[t - 16]! + s0 + w[t - 7]! + s1) & MASK64;
-    }
-    let [a, b, c, d, e, f, g, hh] = h as [
-      bigint,
-      bigint,
-      bigint,
-      bigint,
-      bigint,
-      bigint,
-      bigint,
-      bigint,
-    ];
-    for (let t = 0; t < 80; t++) {
-      const sum1 = rotr(e, 14n) ^ rotr(e, 18n) ^ rotr(e, 41n);
-      const choice = (e & f) ^ (~e & MASK64 & g);
-      const t1 = (hh + sum1 + choice + SHA512_K[t]! + w[t]!) & MASK64;
-      const sum0 = rotr(a, 28n) ^ rotr(a, 34n) ^ rotr(a, 39n);
-      const majority = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (sum0 + majority) & MASK64;
-      hh = g;
-      g = f;
-      f = e;
-      e = (d + t1) & MASK64;
-      d = c;
-      c = b;
-      b = a;
-      a = (t1 + t2) & MASK64;
-    }
-    [a, b, c, d, e, f, g, hh].forEach((v, i) => (h[i] = (h[i]! + v) & MASK64));
+  for (let block = 0; block < padded.length; block += 128) {
+    sha512Schedule(w, padded, block);
+    sha512Rounds(h, w);
   }
   const out = new Uint8Array(64);
   h.forEach((word, i) => {

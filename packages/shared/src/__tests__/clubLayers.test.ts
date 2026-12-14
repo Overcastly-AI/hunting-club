@@ -4,9 +4,9 @@ import { mapChrome } from '@huntclub/design/mapChrome';
 
 import { mapStylePicture, propertyLineLayers } from '../clubLayers';
 
-describe('the property line paint (web and app alike)', () => {
-  const { width, casing } = mapChrome.lines.property;
+const { width, casing } = mapChrome.lines.property;
 
+describe('the property line paint (web and app alike)', () => {
   it('draws a whole dark casing, then the heavy stroke in the theme colour, round-joined', () => {
     const line = mapPictures.dark.line;
     expect(propertyLineLayers('club-line', line)).toEqual([
@@ -42,7 +42,9 @@ describe('the property line paint (web and app alike)', () => {
     expect(cased!.paint!['line-color']).toBe(mapPictures.red.line.casing);
     expect(stroke!.paint!['line-color']).toBe(mapPictures.red.line.stroke);
   });
+});
 
+describe('the property line paint (web and app alike)', () => {
   it("is dimmed on Night Scout by the style's own token (UI review 2026-12-09), on no other", () => {
     const dim = basemapPalettes.nightScout.propertyLine.opacity;
     expect(dim).toBeCloseTo(0.6);

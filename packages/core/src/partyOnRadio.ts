@@ -1,0 +1,222 @@
+/**
+ * The party as this phone holds it (PartyService, partyService.ts): its roster, kept from live
+ * packets on the party channel (`heard`: node info, check-ins, positions, texts), not the radio's
+ * node DB, which may hold radios from before we joined; and its channels on the radio. A radio
+ * heard once the party is full is never a member: it goes on the `refused` list and existing
+ * members get an `overCapacity` event.
+ */
+import {
+  Emitter,
+  decodeJoinUrl,
+  type ChannelSet,
+  type HeardEvent,
+  type ProvisioningWrite,
+  type Unsubscribe,
+} from '@huntclub/mesh';
+import { CORE_CONFIG, type CoreConfig } from './config';
+import { resolveContext, type CoreContext, type ResolvedContext } from './context';
+import { NO_PARTY, type PartyOfPacket } from './heardIn';
+import { FREE_PARTY_MAX_MEMBERS, canJoinParty } from './party';
+import type { PartyMember, PartyStore, StoredParty } from './partyStore';
+import {
+  CLUB_PARTY_CHANNEL,
+  PartyError,
+  type PartyMemberView,
+  type PartyServiceEvents,
+  type PartyServiceOptions,
+  type PartyView,
+} from './partyTypes';
+import {
+  ChannelApplyError,
+  applyChannelSet,
+  radioHasChannelSet,
+  radioProfileWrite,
+} from './radioChannels';
+
+export class PartyOnRadio extends Emitter<PartyServiceEvents> {
+  protected readonly ctx: ResolvedContext;
+  protected readonly store: PartyStore;
+  protected readonly config: CoreConfig['party'];
+  /** null = no cap (parties inside a club). */
+  protected readonly maxMembers: number | null;
+  protected clubChannelSet: ChannelSet | undefined;
+  protected readonly clubChannelsMissing: boolean;
+  /** Where our party lives on the radio: primary, or the secondary next to the club's. */
+  protected readonly partyChannel: number;
+  protected party: StoredParty | null = null;
+  /** Radios heard after the party was full; reset whenever the party changes. */
+  protected refused: PartyMember[] = [];
+  protected readonly lastSaved = new Map<number, number>();
+  protected readonly offHeard: Unsubscribe;
+  protected readonly sharingLocation: () => boolean;
+
+  constructor(ctx: CoreContext, opts: PartyServiceOptions) {
+    super();
+    this.ctx = resolveContext(ctx);
+    this.store = opts.store;
+    this.config = { ...CORE_CONFIG.party, ...opts.config };
+    this.clubChannelSet = opts.clubChannelSet;
+    this.clubChannelsMissing = !opts.clubChannelSet && (opts.clubChannelsMissing ?? false);
+    this.sharingLocation = opts.sharingLocation ?? (() => false);
+    this.maxMembers = this.clubChannelSet ? null : (opts.maxMembers ?? FREE_PARTY_MAX_MEMBERS);
+    this.partyChannel = this.clubChannelSet ? CLUB_PARTY_CHANNEL : 0;
+    this.offHeard = this.ctx.client.on('heard', (e) => this.onHeard(e));
+  }
+
+  /** The current party, or null. */
+  get current(): PartyView | null {
+    return this.party && this.view(this.party);
+  }
+
+  /**
+   * The party a packet was heard in: ours when it came on our party's channel, else NO_PARTY (a
+   * club's channel, no party, or a direct message, whose channel says nothing about the group).
+   */
+  readonly partyOf: PartyOfPacket = ({ channel, pkiEncrypted }) =>
+    this.party && !pkiEncrypted && channel === this.partyChannel ? this.party.id : NO_PARTY;
+
+  /**
+   * Brings the radio to the hunt profile for what this service holds, writing only what differs
+   * (nothing when the radio matches): the saved party's channels (after the club's, in a club),
+   * else the club's alone, else the channels the radio has. Run at every connect and at check-in
+   * and check-out (which only switches the hunt channel's position sharing, with no reboot).
+   * Not exclusive: the radio client runs settings changes one at a time.
+   */
+  async applyProfile(): Promise<void> {
+    const party = this.party;
+    if (party) return this.provision(decodeJoinUrl(party.joinLink).channelSet);
+    if (this.clubChannelSet) return this.provision(this.clubChannelSet, { alone: true });
+    return this.provision(null);
+  }
+
+  /** True when the radio already carries applyProfile's profile. */
+  radioMatchesProfile(): boolean {
+    return this.profileWrite() === 'none';
+  }
+
+  /**
+   * What applyProfile would write now: nothing, a lone set_channel for position sharing (no
+   * reboot), or a settings transaction (a reboot).
+   */
+  profileWrite(): ProvisioningWrite {
+    const party = this.party;
+    const sharing = { sharingLocation: this.sharingLocation };
+    if (party) {
+      const under = this.clubChannelSet;
+      return radioProfileWrite(this.ctx.client, decodeJoinUrl(party.joinLink).channelSet, {
+        ...sharing,
+        ...(under ? { under } : {}),
+      });
+    }
+    return radioProfileWrite(this.ctx.client, this.clubChannelSet ?? null, sharing);
+  }
+
+  /**
+   * The club's channels changed (its key was reset): later provisioning writes these. Same
+   * club, same slots, so a club party stays the secondary channel. Only inside a club.
+   */
+  setClubChannelSet(channelSet: ChannelSet): void {
+    if (!this.clubChannelSet) throw new Error('A party outside a club has no club channels');
+    this.clubChannelSet = channelSet;
+  }
+
+  /** True when the radio already holds the saved party's channel at its slot (or there is none). */
+  radioHasParty(): boolean {
+    return (
+      !this.party ||
+      radioHasChannelSet(
+        this.ctx.client,
+        decodeJoinUrl(this.party.joinLink).channelSet,
+        this.partyChannel,
+      )
+    );
+  }
+
+  dispose(): void {
+    this.offHeard();
+  }
+
+  protected onHeard(e: HeardEvent): void {
+    const party = this.party;
+    if (!party || e.channel !== party.channelIndex || e.from === this.ctx.client.myNodeNum) return;
+    // A direct message decrypted with its sender's public key arrives as channel 0 from any
+    // radio that knows ours, party or not: it never proves the sender is on the party channel.
+    if (e.pkiEncrypted) return;
+    const t = this.ctx.now();
+    const existing = party.members.find((m) => m.node === e.from);
+    if (existing) {
+      existing.lastHeard = t;
+      const saved = this.lastSaved.get(e.from) ?? 0;
+      if (t - saved >= this.config.lastHeardSaveMs) this.persist(e.from, t);
+      return;
+    }
+    const refused = this.refused.find((m) => m.node === e.from);
+    if (refused) {
+      refused.lastHeard = t;
+      return;
+    }
+    const heard = { node: e.from, firstHeard: t, lastHeard: t };
+    if (canJoinParty(this.sizeOf(party), this.maxMembers)) {
+      party.members.push(heard);
+      this.persist(e.from, t);
+      this.emit('change', this.view(party));
+      return;
+    }
+    this.refused.push(heard);
+    const view = this.view(party);
+    this.emit('change', view);
+    this.emit('overCapacity', view);
+  }
+
+  protected persist(node: number, t: number): void {
+    this.lastSaved.set(node, t);
+    if (this.party) void this.store.save(this.party);
+  }
+
+  /** Party channels go on the radio (after the club's, in a club); `alone` writes just this set. */
+  protected async provision(
+    channelSet: ChannelSet | null,
+    opts: { alone?: boolean } = {},
+  ): Promise<void> {
+    const under = opts.alone || !channelSet ? undefined : this.clubChannelSet;
+    try {
+      await applyChannelSet(this.ctx.client, channelSet, {
+        // Asked at every write: a retry puts on whether we share then.
+        sharingLocation: this.sharingLocation,
+        ...(under ? { under } : {}),
+      });
+    } catch (error) {
+      if (error instanceof ChannelApplyError) throw new PartyError(error.code, error.message);
+      throw error;
+    }
+  }
+
+  protected view(p: StoredParty): PartyView {
+    const size = this.sizeOf(p);
+    const named = (m: PartyMember): PartyMemberView => {
+      const node = this.ctx.client.nodes.get(m.node);
+      const name = node?.user?.longName;
+      const batteryLevel = node?.deviceMetrics?.batteryLevel;
+      return {
+        ...m,
+        ...(name ? { name } : {}),
+        ...(batteryLevel !== undefined ? { batteryLevel } : {}),
+        ...(node?.deviceMetricsAt !== undefined ? { batteryAt: node.deviceMetricsAt } : {}),
+      };
+    };
+    return {
+      id: p.id,
+      role: p.role,
+      joinedAt: p.joinedAt,
+      members: p.members.map(named),
+      size,
+      isFull: !canJoinParty(size, this.maxMembers),
+      refused: this.refused.map(named),
+      overCapacity: this.refused.length > 0,
+    };
+  }
+
+  protected sizeOf(p: StoredParty): number {
+    return p.members.length + 1;
+  }
+}

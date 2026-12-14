@@ -56,7 +56,9 @@ describe('stream framing', () => {
     const frames = d.push(Uint8Array.of(...bogus, ...encodeFrame(p(4, 4))));
     expect(frames.map((f) => [...f])).toEqual([[4, 4]]);
   });
+});
 
+describe('stream framing', () => {
   it('waits for the rest of a partial frame, and reset() drops it', () => {
     const d = new FrameDecoder();
     const f = encodeFrame(p(1, 2, 3, 4));

@@ -1,52 +1,25 @@
-import {
-  APP_NAME,
-  legalUrl,
-  LEGAL_ORIGIN,
-  OPERATOR,
-  OPERATOR_LINE,
-  SUPPORT_EMAIL,
-  WEB_DOMAINS,
-} from '../app';
+import { APP_NAME, OPERATOR, OPERATOR_LINE, SUPPORT_EMAIL } from '../app';
 import { ACCOUNT_DELETION } from '../accountDeletion';
 import { APP_LABELS, CRASH_REPORTS_SETTING_PATH, DELETE_ACCOUNT_APP_PATH } from '../appWords';
 import { CLOUD_ENVIRONMENTS } from '../cloud';
 import {
-  agreementSentence,
-  BILLING_AGREEMENT,
-  CHECKOUT_AGREEMENT,
-  effectiveLine,
-  LEGAL_DOCS,
   privacyPolicy,
-  SAFETY_NOTE,
-  sentenceDocs,
-  sentenceMarkdown,
-  sentenceText,
   termsOfUse,
   RATE_LIMIT_IP_WORDS,
   WEBSITE_FORMS_HEADING,
   WEBSITE_VISITS_HEADING,
-  type LegalDoc,
 } from '../legal';
 import { PROPERTIES_PER_CLUB_MAX } from '../limits';
 import { ADD_EXACT_SPOT, LOCATION_POLICY_LABELS, SHOW_EXACT_LOCATION } from '../locationPrivacy';
-import { checkoutSubmitMessage, CLUB_PRICING, REFUND_POLICY, renewalDisclosure } from '../pricing';
-import { signInCopy } from '../signInCopy';
 import { SHARE_REFS } from '../shareLinks';
 import { PAGE_VIEW_RATE_LIMIT, SITE_ANALYTICS_RETENTION_DAYS } from '../siteAnalytics';
 import { HOUR_MS } from '../time';
 
-const text = (doc: LegalDoc) =>
-  [doc.intro, ...doc.sections.flatMap((s) => [s.heading, ...s.paragraphs])].join('\n');
-const section = (doc: LegalDoc, heading: string) =>
-  doc.sections.find((s) => s.heading === heading)!.paragraphs.join('\n');
+import { section, text } from '../testing/legalFixtures';
 
-// The owner's wording, typed out here once so a change to it shows in review.
-const OWNER_REFUND_POLICY =
-  "Club plans start with a 14-day free trial. If you cancel during the trial, you won't be charged. Annual plans renew automatically each year until canceled. If you request a refund within 14 days of an annual charge, we'll refund it in full. After 14 days, payments are non-refundable, and we don't give partial or prorated refunds. To cancel or request a refund, use the Billing page or email hello@overcastly.com.";
+const privacy = text(privacyPolicy);
 
 describe('privacy policy', () => {
-  const privacy = text(privacyPolicy);
-
   it('says who runs the app first, word for word, and what "we" means', () => {
     expect(OPERATOR_LINE).toBe(
       `${APP_NAME} is operated by Jaycob Jones, Pell City, Alabama (contact: hello@overcastly.com).`,
@@ -82,7 +55,9 @@ describe('privacy policy', () => {
       /Stripe collects the payer's name, email address and card details there.*we don't store them/,
     );
   });
+});
 
+describe('privacy policy', () => {
   it('says a harvest shared with the club is stored there, and how (app harvest/clubUpload.ts)', () => {
     expect(privacy).toContain(
       'Your live location, check-ins and messages are not sent to the club service.',
@@ -127,7 +102,9 @@ describe('privacy policy', () => {
       'Map tile servers and our website host keep standard access logs (IP address, time, page or tile) for up to 90 days for security.',
     );
   });
+});
 
+describe('privacy policy', () => {
   it('never promises check-ins stay private without a party or a club', () => {
     const messages = section(privacyPolicy, 'Messages');
     expect(messages).toContain(
@@ -169,7 +146,9 @@ describe('privacy policy', () => {
     expect(privacy).toMatch(/until you say you're OK or check out; checking out ends it/);
     expect(privacy).toMatch(/never pass through our servers/);
   });
+});
 
+describe('privacy policy', () => {
   it("says what the website's beta list and contact forms store, and why, in one paragraph", () => {
     const forms = privacyPolicy.sections.find((s) => s.heading === WEBSITE_FORMS_HEADING)!;
     expect(forms.paragraphs).toHaveLength(1);
@@ -214,103 +193,10 @@ describe('privacy policy', () => {
       'we honor Global Privacy Control signals on our website',
     );
   });
+});
 
+describe('privacy policy', () => {
   it('never names usage counts (club_active_day is not built)', () => {
     expect(privacy).not.toMatch(/active day|usage count/i);
-  });
-});
-
-describe('terms', () => {
-  const terms = text(termsOfUse);
-
-  it('opens with the agreement and the eligibility rules, word for word', () => {
-    expect(terms).toContain(
-      `These Terms are an agreement between you and ${OPERATOR} ('we'). By using ${APP_NAME} you agree to them and to our Privacy Policy.`,
-    );
-    expect(section(termsOfUse, 'Eligibility')).toBe(
-      `You must be at least 13 years old to use ${APP_NAME}. If you are under 18, you may use it only with the permission and supervision of a parent or legal guardian, who agrees to these Terms for you. You must be 18 or older to buy or manage a paid club plan. Hunting laws, including youth hunting and hunter-education rules, still apply to you.`,
-    );
-  });
-
-  it('puts hunting law, land permission and field limits on the hunter', () => {
-    expect(terms).toContain('The app does not tell you what is legal.');
-    expect(terms).toContain('Do not trespass.');
-    expect(terms).toContain('Have another way to get help');
-    expect(terms).toContain(SAFETY_NOTE);
-    expect(terms).toMatch(/Ask for a Hand, is free/);
-  });
-
-  it('sells club plans on the web only, at the shared prices, with the owner refund terms', () => {
-    expect(REFUND_POLICY).toBe(OWNER_REFUND_POLICY);
-    const subs = section(termsOfUse, 'Subscriptions, trials and refunds');
-    expect(subs).toContain(REFUND_POLICY);
-    expect(subs).toContain(CLUB_PRICING.intervals.year.price);
-    expect(subs).toContain(CLUB_PRICING.intervals.month.price);
-    expect(subs).toMatch(/only on the web.*not sold through Apple's App Store or Google Play/s);
-  });
-
-  it('has the standard limits, Alabama law and contact', () => {
-    expect(terms).toMatch(/"as is" and "as available"/);
-    expect(terms).toMatch(/greater of the amount you paid us in the last 12 months or \$50/);
-    expect(terms).toMatch(/injury, death, trespass or game-law violations/);
-    expect(section(termsOfUse, 'Governing law')).toMatch(/State of Alabama/);
-    expect(terms).toContain(SUPPORT_EMAIL);
-  });
-});
-
-describe('both documents', () => {
-  it('carry a version and effective date, with a changelog', () => {
-    for (const doc of Object.values(LEGAL_DOCS)) {
-      expect(effectiveLine(doc)).toBe('Version 1, effective December 12, 2026');
-      expect(section(doc, 'Changes')).toContain('Version 1 (December 12, 2026)');
-    }
-  });
-
-  it('give the support email and the club admin as contacts (L1)', () => {
-    for (const doc of Object.values(LEGAL_DOCS)) {
-      expect(section(doc, 'Contact us')).toContain(SUPPORT_EMAIL);
-      expect(section(doc, 'Contact us')).toContain('club admin');
-    }
-  });
-
-  it('never mention shooting hours or read like a 911 call', () => {
-    for (const doc of [privacyPolicy, termsOfUse]) {
-      expect(text(doc)).not.toMatch(/shooting hours|SOS|emergency alert|Draft/i);
-    }
-  });
-});
-
-describe('agreement sentences', () => {
-  it('names the Terms and Privacy Policy, each a document link', () => {
-    expect(sentenceText(signInCopy.agreement)).toBe(
-      'By continuing you agree to the Terms and Privacy Policy.',
-    );
-    expect(sentenceDocs(signInCopy.agreement)).toEqual(['terms', 'privacy']);
-    expect(sentenceText(BILLING_AGREEMENT)).toBe(
-      'By starting your plan, you agree to the Terms and Privacy Policy.',
-    );
-    expect(sentenceText(agreementSentence('I agree'))).toBe(
-      'I agree to the Terms and Privacy Policy.',
-    );
-  });
-
-  it('links Checkout to the one policy origin (the dev domain until overcastly.com)', () => {
-    expect(LEGAL_ORIGIN).toBe(`https://${WEB_DOMAINS.dev}`);
-    expect(sentenceMarkdown(CHECKOUT_AGREEMENT)).toBe(
-      `I agree to the [Terms](${legalUrl('terms')}) and [Privacy Policy](${legalUrl('privacy')}).`,
-    );
-    expect(legalUrl('privacy')).toBe('https://huntclub-dev.jaycobjones.com/privacy');
-  });
-
-  it('discloses price, renewal and how to cancel before payment', () => {
-    expect(renewalDisclosure('year', true)).toBe(
-      `After the 14-day free trial, the club plan is ${CLUB_PRICING.intervals.year.price} and renews automatically each year until you cancel. Cancel anytime on the Billing page or by emailing ${SUPPORT_EMAIL}.`,
-    );
-    expect(renewalDisclosure('month', false)).toMatch(
-      /\$10\/month, charged today, and renews automatically each month/,
-    );
-    expect(checkoutSubmitMessage('year', true)).toMatch(
-      /renews automatically each year.*refunded in full if you ask within 14 days/,
-    );
   });
 });

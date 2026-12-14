@@ -56,10 +56,17 @@ describe('profileFromOwner', () => {
   });
 });
 
-describe('setOwner', () => {
+/**
+ * The set-up every describe of this name runs:
+ * setOwner
+ */
+function setownerHooks(): void {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
+}
 
+describe('setOwner', () => {
+  setownerHooks();
   it('writes the owner inside one settings transaction, never licensed', () => {
     const msgs = ownerMessages({}, { longName: 'Dale', shortName: 'DE' });
     expect(msgs.map((m) => m.payloadVariant.case)).toEqual([
@@ -103,7 +110,10 @@ describe('setOwner', () => {
     });
     expect(radio.reboots).toBe(1);
   });
+});
 
+describe('setOwner', () => {
+  setownerHooks();
   it('shares the new name in the node info we send', async () => {
     const { radio, client } = await connectedClient();
     // Our own node takes the name at once; the write to the radio runs on.

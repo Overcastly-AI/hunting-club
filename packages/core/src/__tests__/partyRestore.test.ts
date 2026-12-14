@@ -3,7 +3,8 @@
 // keeper still puts our check-in and Ask for a Hand back and keeps saving them.
 import { generatePartyChannelSet } from '@huntclub/mesh';
 import { collect, seededRandom } from '@huntclub/mesh/testing';
-import { PartyRestoreError, PartyService } from '../partyService';
+import { PartyService } from '../partyService';
+import { PartyRestoreError } from '../partyTypes';
 import type { PartyStore } from '../partyStore';
 import { FailingPartyStore, T0, party, savedParty, settle } from '../testing/party';
 
@@ -63,7 +64,9 @@ describe('restore() when the phone cannot read or rewrite the saved party', () =
     expect(service.partyOf({ channel: 0 })).toBe(saved.id);
     expectSafeReport(reported, 'save', saved.joinLink);
   });
+});
 
+describe('restore() when the phone cannot read or rewrite the saved party', () => {
   it.each([
     ['no one to report to', {}],
     [

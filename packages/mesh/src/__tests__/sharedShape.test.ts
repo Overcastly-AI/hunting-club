@@ -101,7 +101,9 @@ describe('shared shape wire format', () => {
       expect(Math.abs(p.lon - points[i]!.lon)).toBeLessThanOrEqual(SHARED_SHAPE_PRECISION_DEG / 2);
     });
   });
+});
 
+describe('shared shape wire format', () => {
   it('is compact: a three-point line with no label is 40 bytes', () => {
     const size = encodeAppMessage(shape()).length;
     // Version and type 2, id 5, sender 5, time 6, kind 3, points 3 + 8 + 2 * 4.
@@ -139,7 +141,9 @@ describe('shared shape wire format', () => {
     expect(varintSize(MAX_U32)).toBe(5);
     expect(Math.round(maxSpanDeg / SHARED_SHAPE_PRECISION_DEG) * 2 + 2).toBeLessThan(16384);
   });
+});
 
+describe('shared shape wire format', () => {
   describe('decoder', () => {
     const body = (points: number[]) => {
       const bytes = encodeAppMessage(shape({ points: ROUTE.slice(0, 1) }));
@@ -216,7 +220,9 @@ describe('sharedShapeProblem (the shared rule)', () => {
     // A line may cross itself: a track doubles back.
     expect(sharedShapeProblem({ shape: SharedShapeKind.Line, points: bowtie })).toBeNull();
   });
+});
 
+describe('sharedShapeProblem (the shared rule)', () => {
   it('refuses a shape wider than the span, off the globe, or with a long label', () => {
     const wide = [ROUTE[0]!, { lat: ROUTE[0]!.lat, lon: ROUTE[0]!.lon + maxSpanDeg + 0.001 }];
     expect(sharedShapeProblem({ shape: SharedShapeKind.Line, points: wide })).toBe('tooBig');

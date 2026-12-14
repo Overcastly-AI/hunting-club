@@ -72,7 +72,9 @@ describe('StreamTransport', () => {
       'ready',
     ]);
   });
+});
 
+describe('StreamTransport', () => {
   it('disconnect() closes the stream and stops reconnecting', async () => {
     const { transport, alice } = await setup();
     await transport.disconnect();

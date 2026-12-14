@@ -38,7 +38,9 @@ describe('receipts', () => {
     expect(alice!.receipts.sent).toBe(0);
     expect(onAir(air, AppMessageType.Receipt)).toHaveLength(1);
   });
+});
 
+describe('receipts', () => {
   it('the one a shape was sent to receipts it, and the sender counts it delivered', async () => {
     const { phones, air } = await party({ size: 2 });
     const [alice, bob] = phones;
@@ -67,7 +69,9 @@ describe('receipts', () => {
     await tick(5000);
     expect(onAir(air, AppMessageType.Receipt)).toHaveLength(1);
   });
+});
 
+describe('receipts', () => {
   it('rate-limits receipts per sender so a chatty sender cannot flood the air', async () => {
     // A burst no Hunt Club phone sends (it spaces texts for the firmware's
     // limit): a stock client on firmware without that limit.
@@ -107,7 +111,9 @@ describe('receipts', () => {
     await tick(5000);
     expect(onAir(air, AppMessageType.Receipt)).toHaveLength(2);
   });
+});
 
+describe('receipts', () => {
   it('jitters receipts so the party does not transmit at the same moment', async () => {
     const { phones } = await party();
     const times: number[] = [];

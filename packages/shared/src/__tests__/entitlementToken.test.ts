@@ -63,7 +63,9 @@ describe('ed25519Verify', () => {
     for (let i = 32; i < 64; i++, big >>= 8n) malleable[i] = Number(big & 0xffn);
     expect(ed25519Verify(malleable, new Uint8Array(), pub)).toBe(false);
   });
+});
 
+describe('ed25519Verify', () => {
   it('refuses wrong lengths and bytes that are not a point', () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
     const signature = new Uint8Array(sign(null, Buffer.from('x'), privateKey));
@@ -74,10 +76,11 @@ describe('ed25519Verify', () => {
   });
 });
 
-describe('entitlement tokens', () => {
-  const { sign: signer, publicKey } = testEntitlementSigner();
-  const token = signer({ clubId: CLUB, status: 'active', featuresUntil: UNTIL }, NOW).token!;
+const { sign: signer, publicKey } = testEntitlementSigner();
 
+const token = signer({ clubId: CLUB, status: 'active', featuresUntil: UNTIL }, NOW).token!;
+
+describe('entitlement tokens', () => {
   it('verifies a token for its club from a trusted key', () => {
     expect(verifyEntitlementToken(token, CLUB, [publicKey])).toEqual({
       v: 1,
@@ -119,7 +122,9 @@ describe('entitlement tokens', () => {
       expect(verifyEntitlementToken(junk, CLUB, [publicKey])).toBeNull();
     }
   });
+});
 
+describe('entitlement tokens', () => {
   it('signs with a PKCS#8 PEM key, as kept in SSM', () => {
     const { privateKey, publicKey: pub } = generateKeyPairSync('ed25519');
     const pem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
