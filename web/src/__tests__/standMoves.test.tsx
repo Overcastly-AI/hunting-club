@@ -59,7 +59,7 @@ const sentAt = (spy: ReturnType<typeof vi.fn>, call = 0) => {
   return [patch.lon, patch.lat];
 };
 
-describe('hold a stand to move it (admins)', () => {
+describe('hold a stand to move it (admins): lifting it', () => {
   it('lifts it on a hold, drops it where the finger lets go, and Undo puts it back', async () => {
     const { spy, oak } = await myClub();
     const [x, y] = hold();
@@ -106,7 +106,9 @@ describe('hold a stand to move it (admins)', () => {
     expect(await screen.findByRole('dialog', { name: OAK })).toBeTruthy();
     expect(spy.updateStand).not.toHaveBeenCalled();
   });
+});
 
+describe('hold a stand to move it (admins): pinches and the menu', () => {
   it('picks nothing up when a second finger pinches the map', async () => {
     await myClub();
     const [x, y] = translateOf(marker());
@@ -147,7 +149,9 @@ describe('hold a stand to move it (admins)', () => {
     tap(20, 20);
     expect(screen.queryByRole('menu')).toBeNull();
   });
+});
 
+describe('hold a stand to move it (admins): Edit, Delete and Move', () => {
   it("opens the stand editor from Edit, and Delete's confirm step from Delete", async () => {
     const { spy, oak, clubId } = await myClub();
     fireEvent.contextMenu(marker());
@@ -194,7 +198,9 @@ describe('hold a stand to move it (admins)', () => {
     expect(spy.updateStand).toHaveBeenCalledTimes(2);
     expect(ground()).toBeTruthy();
   });
+});
 
+describe('hold a stand to move it (admins): a refused move', () => {
   it('says a move the club API refused, and leaves the stand where it was', async () => {
     const { spy } = await myClub();
     spy.updateStand.mockRejectedValueOnce(new Error('offline'));

@@ -70,15 +70,15 @@ describe('browserTokenStore', () => {
   });
 });
 
-describe('the web session across reloads', () => {
-  function load(storage: Storage, auth = fakeCognitoAuth()) {
-    const session = new ClubSession(
-      auth,
-      browserTokenStore(() => storage),
-    );
-    return render(<App session={session} api={adminApi(fakeClubClient(sampleData()))} />);
-  }
+function load(storage: Storage, auth = fakeCognitoAuth()) {
+  const session = new ClubSession(
+    auth,
+    browserTokenStore(() => storage),
+  );
+  return render(<App session={session} api={adminApi(fakeClubClient(sampleData()))} />);
+}
 
+describe('the web session across reloads: staying signed in', () => {
   it('stays signed in after a reload, on the route that was asked for', async () => {
     const storage = memoryStorage();
     storage.setItem(KEY, 'kept-refresh-token');
@@ -123,7 +123,9 @@ describe('the web session across reloads', () => {
     await signIn();
     expect(await screen.findByRole('heading', { level: 1, name: 'Members' })).toBeTruthy();
   });
+});
 
+describe('the web session across reloads: an expired session', () => {
   it('says the session expired only for a kept one that did, and restores the deep link', async () => {
     const storage = memoryStorage();
     storage.setItem(KEY, 'expired');
@@ -164,7 +166,9 @@ describe('the web session across reloads', () => {
     expect(cachedQueries()).toEqual([]);
     expect(localStorage.getItem(CLUB_CHOICE_KEY)).toBeNull();
   });
+});
 
+describe('the web session across reloads: signing out', () => {
   it('revokes and forgets the token on sign out', async () => {
     const storage = memoryStorage();
     storage.setItem(KEY, 'kept');

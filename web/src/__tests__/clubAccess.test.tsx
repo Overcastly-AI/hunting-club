@@ -115,7 +115,7 @@ describe('switching accounts on one browser', () => {
   });
 });
 
-describe('the selected club', () => {
+describe('the selected club: stale, moved and looked up', () => {
   it('drops a stale club the account no longer runs and falls back to its own', async () => {
     const session = new ClubSession(fakeCognitoAuth(), memoryTokenStore(tokensFor(SIGNED_IN)));
     const a = sampleData();
@@ -158,7 +158,9 @@ describe('the selected club', () => {
     await api.listStands();
     expect(listMyClubs).toHaveBeenCalledTimes(3);
   });
+});
 
+describe('the selected club: no access', () => {
   it('shows the no-access state on a 403, not a load failure', async () => {
     const session = new ClubSession(fakeCognitoAuth(), memoryTokenStore(tokensFor(SIGNED_IN)));
     const data = sampleData();

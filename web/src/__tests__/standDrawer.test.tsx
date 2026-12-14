@@ -37,7 +37,7 @@ const facts = (drawer: HTMLElement) =>
 
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-describe('stand details on the club map', () => {
+describe('stand details on the club map: what it says', () => {
   it("opens from a stand's marker with its name, type, status and zone (never coordinates), and closes with the close button", async () => {
     const data = sampleData();
     const stand = sampleStand(data, 'Big Oak Ladder');
@@ -66,6 +66,22 @@ describe('stand details on the club map', () => {
     expect(marker.hasAttribute('data-selected')).toBe(false);
   });
 
+  it('says a closed stand is closed, and shows its notes when it has them', async () => {
+    const data = sampleData();
+    const stand = sampleStand(data, 'Field Blind');
+    stand.notes = 'Faces the bean field.\nPark at the north gate.';
+    const { marker } = await openMyClub(data, stand);
+    fireEvent.click(marker);
+    const drawer = await screen.findByRole('dialog', { name: stand.name });
+    expect(facts(drawer).slice(0, 3)).toEqual([
+      `Type: ${STAND_TYPE_LABELS.ground_blind}`,
+      `Check-in: ${STAND_STATUS_LABELS.closed}`,
+      `Notes: ${stand.notes}`,
+    ]);
+  });
+});
+
+describe('stand details on the club map: the keyboard', () => {
   it('opens with Enter or Space, closes with Esc, and gives focus back to the marker', async () => {
     const data = sampleData();
     const stand = sampleStand(data, 'Creek Stand');
@@ -87,21 +103,9 @@ describe('stand details on the club map', () => {
     fireEvent.keyDown(marker, { key: 'a' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+});
 
-  it('says a closed stand is closed, and shows its notes when it has them', async () => {
-    const data = sampleData();
-    const stand = sampleStand(data, 'Field Blind');
-    stand.notes = 'Faces the bean field.\nPark at the north gate.';
-    const { marker } = await openMyClub(data, stand);
-    fireEvent.click(marker);
-    const drawer = await screen.findByRole('dialog', { name: stand.name });
-    expect(facts(drawer).slice(0, 3)).toEqual([
-      `Type: ${STAND_TYPE_LABELS.ground_blind}`,
-      `Check-in: ${STAND_STATUS_LABELS.closed}`,
-      `Notes: ${stand.notes}`,
-    ]);
-  });
-
+describe('stand details on the club map: its harvests', () => {
   it("lists the stand's harvests shared with the club, and says when there are none", async () => {
     const data = sampleData();
     const oak = sampleStand(data, 'Big Oak Ladder');
@@ -130,7 +134,9 @@ describe('stand details on the club map', () => {
     const empty = await screen.findByRole('dialog', { name: creek.name });
     expect(within(empty).getByText(STAND_HARVESTS_EMPTY)).toBeTruthy();
   });
+});
 
+describe('stand details on the club map: a load failure, and members', () => {
   it('says when harvests could not be loaded, and offers a member no way to edit the stand', async () => {
     const data = sampleData();
     // The signed-in person is a member; the club's admin is someone else.
