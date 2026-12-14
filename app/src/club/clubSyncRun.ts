@@ -15,6 +15,7 @@ import {
   type SentEdits,
 } from './edits';
 import type { MapPackSync } from './mapPacks';
+import { signedInUserId } from './signedIn';
 import { syncAllClubs, syncMapPacks, type SyncResult } from './sync';
 
 export type ClubSyncRun = {
@@ -36,9 +37,15 @@ export type ClubSyncRun = {
   load: (renumbered?: readonly Renumbered[]) => Promise<void>;
 };
 
-/** Sends the queued edits (never throws: not sent counts as nothing sent) and notes them. */
-async function sendEdits({ db, api, now, onSent }: ClubSyncRun): Promise<SentEdits> {
-  const edits = await sendQueuedEdits(db, api, now()).catch(() => EDITS_NOT_SENT);
+/**
+ * Sends the signed-in account's queued edits (never throws: not sent counts as nothing sent) and
+ * notes them. Another account's wait for it (outbox.ts).
+ */
+async function sendEdits({ db, api, session, now, onSent }: ClubSyncRun): Promise<SentEdits> {
+  const userId = await signedInUserId(session).catch(() => undefined);
+  const edits = userId
+    ? await sendQueuedEdits(db, api, userId, now()).catch(() => EDITS_NOT_SENT)
+    : EDITS_NOT_SENT;
   onSent(edits);
   return edits;
 }
@@ -46,11 +53,11 @@ async function sendEdits({ db, api, now, onSent }: ClubSyncRun): Promise<SentEdi
 /** Downloads every club; any edit still waiting stays on the map over it, even if a club failed. */
 async function downloadClubs(run: ClubSyncRun): Promise<SyncResult> {
   const { db, api, secrets, session, now } = run;
-  const userId = (await session.user())?.userId;
+  const userId = await signedInUserId(session);
   try {
     return await syncAllClubs(db, api, secrets, now(), userId);
   } finally {
-    await reapplyQueuedEdits(db, now());
+    await reapplyQueuedEdits(db, userId, now());
   }
 }
 

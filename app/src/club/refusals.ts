@@ -119,6 +119,11 @@ export async function dismissRefusedEdit(db: SqlDatabase, key: string): Promise<
   await db.runAsync('DELETE FROM refused_club_edits WHERE key = ?', key);
 }
 
+/** A club ended on this phone: its notes go (it would only bring back a club already left). */
+export async function dismissClubRefusals(db: SqlStatements, clubId: string): Promise<void> {
+  await db.runAsync('DELETE FROM refused_club_edits WHERE club_id = ?', clubId);
+}
+
 /** A refused rename's note for one club: the name goes to every club, each may refuse it. */
 export const nameRefusalKey = (nameKey: string, clubId: string) => `${nameKey}:${clubId}`;
 

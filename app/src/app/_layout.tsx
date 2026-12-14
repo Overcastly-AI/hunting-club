@@ -7,7 +7,8 @@ import { useEffect, type ReactNode } from 'react';
 
 import { ClubProvider } from '../club/ClubProvider';
 import { createAppClubServices } from '../club/cloud';
-import { RootErrorBoundary, ScreensErrorBoundary } from '../crash/ErrorBoundary';
+import { signedInUserId } from '../club/signedIn';
+import { DatabaseGate, RootErrorBoundary, ScreensErrorBoundary } from '../crash/ErrorBoundary';
 import { installErrorLog } from '../crash/globalHandler';
 import { startCrashReporting } from '../crash/sentry';
 import { DATABASE_NAME, initDatabase } from '../db';
@@ -34,6 +35,8 @@ export const ErrorBoundary = RootErrorBoundary;
  * dev-only screenshot mode signs its sample admin in, with no club service (src/screenshot).
  */
 const clubServices = screenshotMode?.clubServices ?? createAppClubServices();
+/** The signed-in club account, if any: a rename is queued for its clubs only then. */
+const clubAccount = () => signedInUserId(clubServices.session);
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontSources);
@@ -50,19 +53,22 @@ export default function RootLayout() {
   }
 
   return (
-    <SQLiteProvider
-      databaseName={DATABASE_NAME}
-      onInit={screenshotMode?.initDatabase ?? initDatabase}
-    >
-      <AppProviders>
-        {/* A screen that fails to draw is replaced on its own: the database, radio and check-in
-            above it keep running (without this React removes the whole app, as in the 0.1.0 (4)
-            TestFlight crash). */}
-        <ScreensErrorBoundary>
-          <AppStack />
-        </ScreensErrorBoundary>
-      </AppProviders>
-    </SQLiteProvider>
+    // A database from a newer app asks for an update instead of failing to start.
+    <DatabaseGate>
+      <SQLiteProvider
+        databaseName={DATABASE_NAME}
+        onInit={screenshotMode?.initDatabase ?? initDatabase}
+      >
+        <AppProviders>
+          {/* A screen that fails to draw is replaced on its own: the database, radio and check-in
+              above it keep running (without this React removes the whole app, as in the 0.1.0 (4)
+              TestFlight crash). */}
+          <ScreensErrorBoundary>
+            <AppStack />
+          </ScreensErrorBoundary>
+        </AppProviders>
+      </SQLiteProvider>
+    </DatabaseGate>
   );
 }
 
@@ -113,7 +119,7 @@ function AppProviders({ children }: { children: ReactNode }) {
   const Radio = screenshotMode?.RadioStandIn ?? AppRadioProvider;
   return (
     <ThemeProvider db={db}>
-      <ProfileProvider db={db}>
+      <ProfileProvider db={db} signedInUserId={clubAccount}>
         <ClubProvider services={clubServices}>
           <Radio>{children}</Radio>
         </ClubProvider>

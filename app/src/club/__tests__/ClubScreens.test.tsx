@@ -26,6 +26,7 @@ import {
   fakeSession,
   memorySecureStorage,
   partyJoinUrl,
+  OTHER_USER_ID,
   USER_ID,
 } from '../../test-utils/fakeClubApi';
 import { StyleSheet, Text } from 'react-native';
@@ -138,7 +139,7 @@ describe('the Club tab as a list (UI review 2026-12-04)', () => {
 });
 
 it("hides another account's club after a user switch, keeps it saved, and shows it again for its own account", async () => {
-  const session = fakeSession(true, '00000000-0000-4000-8000-0000000000bb');
+  const session = fakeSession(true, OTHER_USER_ID);
   // The first account (USER_ID) joined and synced Oak Ridge on this phone.
   const { db, wrap } = await joined({ session, api: fakeClubApi() });
   await syncClub(db, fakeClubApi(), CLUB_ID, NOW);
@@ -167,7 +168,7 @@ function RadioProbe() {
 
 it("the radio's club channel and paid features follow the signed-in account", async () => {
   const secrets = memorySecureStorage();
-  const session = fakeSession(true, '00000000-0000-4000-8000-0000000000bb');
+  const session = fakeSession(true, OTHER_USER_ID);
   // No signal: what shows is only what this phone has saved.
   const { db, wrap } = await setup({ session, api: fakeClubApi({ offline: true }), secrets });
   // Account A (USER_ID) joined Oak Ridge (its key in the keystore) and synced paid features.
@@ -360,8 +361,9 @@ it('sends party QR codes and other links elsewhere', async () => {
 describe('a queued map edit the club refused in a background sync', () => {
   it('shows on the Club tab what did not save and why until OK, and is not sent again', async () => {
     const synced = fakeClubApi({ admin: true });
-    // The club has since made this admin a member: the club API refuses map edits.
-    const cloud = fakeClubApi();
+    // The club has since made this admin a member (still on its roster): the club API refuses
+    // map edits.
+    const cloud = fakeClubApi({ onRoster: true });
     const { db, wrap } = await joined({ session: fakeSession(true), api: cloud });
     await syncClub(db, synced, CLUB_ID, NOW);
     const blind = { name: 'Field Blind', type: 'ground_blind' as const, lat: 40, lon: -90 };
@@ -404,7 +406,7 @@ it('shows a renamed name the club refused in the same place, why in its words, u
   cloud.updateMemberProfile.mockRejectedValue(new ClubApiRequestError('club_inactive', 403));
   const { db, wrap } = await joined({ session: fakeSession(true), api: cloud });
   await syncClub(db, fakeClubApi(), CLUB_ID, NOW);
-  await queueNameSync(db, { displayName: 'Jake Smith', initials: 'JS' }, NOW);
+  await queueNameSync(db, { displayName: 'Jake Smith', initials: 'JS' }, USER_ID, NOW);
 
   await render(wrap(<ClubSection now={() => NOW} />));
   const title = 'Name “Jake Smith” not saved';
@@ -470,7 +472,7 @@ it('says a club that took this account off its roster is radio only: no role, fe
   const cloud = fakeClubApi(); // GET /me/clubs no longer lists the club
   const { db, wrap } = await joined({ session: fakeSession(true), api: cloud });
   await syncClub(db, fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' }), CLUB_ID, NOW);
-  await queueNameSync(db, { displayName: 'Kelsey Jones', initials: 'KJ' }, NOW);
+  await queueNameSync(db, { displayName: 'Kelsey Jones', initials: 'KJ' }, USER_ID, NOW);
 
   await render(wrap(<ClubSection now={() => NOW} />));
   expect(await screen.findByText(clubCopy.section.notOnRoster)).toBeTruthy();

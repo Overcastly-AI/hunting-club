@@ -1,5 +1,5 @@
 // Renaming in the app: the club provider sends the name at once when signed in, and never
-// calls the backend for someone who isn't.
+// calls the backend for (or queues anything of) someone who isn't.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
@@ -50,10 +50,10 @@ it('sends a signed-in member’s new name to their club', async () => {
   await waitFor(async () => expect(await loadQueuedName(db)).toBeNull());
 });
 
-it('sends nothing when no one is signed in (the name stays queued on the phone)', async () => {
+it('sends nothing when no one is signed in, and queues nothing (the name stays on the phone)', async () => {
   const { api, db } = await renameOn(false);
   await act(async () => undefined);
   expect(api.updateMemberProfile).not.toHaveBeenCalled();
   expect(api.listMyClubs).not.toHaveBeenCalled();
-  expect(await loadQueuedName(db)).toMatchObject(JAKE);
+  expect(await loadQueuedName(db)).toBeNull();
 });

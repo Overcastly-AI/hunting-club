@@ -16,6 +16,7 @@ import { verifiedFeaturesUntil } from './entitlement';
 import type { SqlDatabase } from '../db/types';
 import { flag } from './clubSnapshot';
 import { saveClubMembers } from './members';
+import { forgetClubChanges } from './outboxEnd';
 
 export {
   loadClubGround,
@@ -130,8 +131,9 @@ export async function saveJoinedClub(
 
 /**
  * The club no longer lists this phone's account (GET /me/clubs: removed from the roster, or the
- * club is gone). The club stays saved for the radio, but its role, cached entitlement and roster
- * go, so the Club tab never shows a membership the club has ended (and the name is not sent).
+ * club is gone), or the hunter left or deleted it. The club stays saved for the radio, but its
+ * role, cached entitlement and roster go, so the Club tab never shows a membership the club has
+ * ended (and the name is not sent). Its waiting changes and refusal notes go too (outboxEnd.ts).
  */
 export async function markClubLeft(db: SqlDatabase, clubId: string): Promise<void> {
   await db.withTransactionAsync(async (tx) => {
@@ -141,6 +143,8 @@ export async function markClubLeft(db: SqlDatabase, clubId: string): Promise<voi
       clubId,
     );
     await saveClubMembers(tx, clubId, []);
+    // While the club still names this account (my_user_id): its own waiting changes go.
+    await forgetClubChanges(tx, clubId);
     // The Club tab falls back from it to a club still on (currentClubOf).
     await tx.runAsync(
       'UPDATE app_state SET current_club_id = NULL WHERE id = 1 AND current_club_id = ?',

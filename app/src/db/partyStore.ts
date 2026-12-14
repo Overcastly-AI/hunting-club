@@ -1,4 +1,5 @@
 import type { PartyStore, StoredParty } from '@huntclub/core';
+import { isRecord, parsedJson } from '@huntclub/shared';
 
 import { SECURE_KEYS, secureStorage, type SecureStorage } from '../storage/secure';
 import type { SqlDatabase } from './types';
@@ -20,13 +21,22 @@ export function sqlitePartyStore(
     async load() {
       const row = await db.getFirstAsync<{ data: string }>('SELECT data FROM party WHERE id = 1');
       if (!row) return null;
-      const { joinLink: legacyLink, ...party } = JSON.parse(row.data) as PartyRow;
+      const saved = parsedJson(row.data);
+      if (!isRecord(saved)) {
+        // Damaged (half a write): no party can come back from it; start clean, as with none.
+        await store.clear();
+        return null;
+      }
+      // core's restore() checks the rest: a party it cannot show is reported, never a hang.
+      const { joinLink: legacyLink, ...party } = saved as PartyRow;
       if (legacyLink) {
         // Saved before the link moved to secure storage: move it now.
         const moved = { ...party, joinLink: legacyLink };
         await store.save(moved);
         return moved;
       }
+      // A keystore that will not answer (locked) fails the load: core's restore() reports it and
+      // settles, and the party stays for the next run.
       const joinLink = await secure.get(JOIN_LINK);
       if (!joinLink) {
         // Without its key the party can't be used; start clean.

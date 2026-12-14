@@ -232,6 +232,8 @@ describe('migration 15: area edits in the club outbox', () => {
         payload: '{"create":true}',
         revision: 3,
         queued_at: 7,
+        // No club `c` synced here: no account known (version 33), kept but never sent.
+        owner_user_id: null,
       },
     ]);
     db.raw

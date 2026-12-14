@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 
+import { recordCaught } from '../crash/recordCaught';
 import type { MyProfile } from '../db/appState';
 import { appAway } from '../notifications/away';
 import { CLUB_SYNC_ON_RETURN_GAP_MS } from './clubState';
@@ -52,9 +53,13 @@ export function useClubSyncTriggers(
     void packFlight(() => tidyClubMapPacks(db, mapPackSync.files)).catch(() => undefined);
   }, [db, mapPackSync, packFlight]);
 
-  // Load once, then sync when signed in (silently: offline is normal in the field).
+  // Load once, then sync when signed in (silently: offline is normal in the field). A failed
+  // read (a keystore hiccup) goes in the error log, and the sync still runs: it reads them again.
   useEffect(() => {
-    void reload().then(() => sync().catch(() => undefined));
+    void reload()
+      .catch((error: unknown) => recordCaught(error))
+      .then(() => sync())
+      .catch(() => undefined);
   }, [reload, sync]);
 
   // A rename (not the profile loading) goes out at once when it can; else it waits queued.

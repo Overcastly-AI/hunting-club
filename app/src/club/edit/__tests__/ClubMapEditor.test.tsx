@@ -79,6 +79,7 @@ import {
   memorySecureStorage,
   PROPERTY_ID,
   stand,
+  USER_ID,
 } from '../../../test-utils/fakeClubApi';
 import { ClubSection } from '../../ClubSection';
 import { useClub, usePropertySelection } from '../../ClubProvider';
@@ -681,7 +682,7 @@ describe('stands', () => {
       expect(await loadOutbox(db, ['stand'])).toHaveLength(1);
 
       const online = fakeClubApi({ ...PAID, admin: true, onRoster: true });
-      await sendQueuedEdits(db, online, NOW + 1);
+      await sendQueuedEdits(db, online, USER_ID, NOW + 1);
       expect(online.deleteStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id);
       expect(await loadOutbox(db, ['stand'])).toEqual([]);
     });
@@ -757,7 +758,7 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     expect(cloud.updateStand).toHaveBeenCalledTimes(1); // tried, no signal
     expect(await loadOutbox(db, ['stand'])).toHaveLength(1);
     const online = fakeClubApi({ ...PAID, admin: true, onRoster: true });
-    await sendQueuedEdits(db, online, NOW + 1);
+    await sendQueuedEdits(db, online, USER_ID, NOW + 1);
     const [, , sent] = online.updateStand.mock.calls[0]!;
     expect(sent.lat).toBeCloseTo(landing(0, 80).lat, 9);
     expect(await loadOutbox(db, ['stand'])).toEqual([]);

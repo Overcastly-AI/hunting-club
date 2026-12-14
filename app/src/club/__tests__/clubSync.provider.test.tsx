@@ -4,7 +4,8 @@
 import { ClubApiRequestError, type ClubApiClient } from '@huntclub/shared';
 import { act, render, waitFor } from '@testing-library/react-native';
 
-import { clubWrapper } from '../../test-utils/clubFixture';
+import { clearErrorLog, readErrorLog } from '../../crash/errorLog';
+import { clubWrapper, syncedClubPhone } from '../../test-utils/clubFixture';
 import { fakeMapPackFiles } from '../../test-utils/fakeMapPackFiles';
 import {
   CLUB_ID,
@@ -15,6 +16,7 @@ import {
   fakeSession,
   mapPack,
   memorySecureStorage,
+  OTHER_USER_ID,
   stand,
 } from '../../test-utils/fakeClubApi';
 import type { SecureStorage } from '../../storage/secure';
@@ -67,6 +69,39 @@ function gate() {
 }
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+it('still syncs, and logs it, when the first read of the clubs fails (a keystore hiccup)', async () => {
+  clearErrorLog();
+  const api = fakeClubApi({ admin: true, onRoster: true });
+  const session = fakeSession(true);
+  const user = session.user.bind(session);
+  session.user = jest
+    .fn<ReturnType<typeof session.user>, []>()
+    .mockRejectedValueOnce(new Error('keystore not ready'))
+    .mockImplementation(user);
+  const { wrap } = await clubWrapper({ session, api, secrets: memorySecureStorage() }, () => NOW);
+  await render(wrap(null));
+  await waitFor(() => expect(api.listMyClubs).toHaveBeenCalled());
+  expect(readErrorLog()).toEqual([expect.objectContaining({ name: 'Error' })]);
+});
+
+it("never sends another account's waiting edit with this account's token", async () => {
+  // The admin made a stand offline, signed out, and another account signed in on this phone.
+  const db = await syncedClubPhone(fakeClubApi({ admin: true }), NOW);
+  await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, () => NEW_ID);
+  const api = fakeClubApi({ admin: true, onRoster: true });
+  const session = fakeSession(true, OTHER_USER_ID);
+  const { wrap } = await clubWrapper(
+    { session, api, secrets: memorySecureStorage() },
+    () => NOW,
+    db,
+  );
+  await render(wrap(null));
+  await waitFor(() => expect(api.listMyClubs).toHaveBeenCalled());
+  await settle();
+  expect(api.createStand).not.toHaveBeenCalled();
+  expect(await loadOutbox(db, ['stand'])).toHaveLength(1);
+});
 
 it('sends a queued create once when syncs are asked for at once', async () => {
   const api = fakeClubApi({ admin: true, onRoster: true });

@@ -3,7 +3,7 @@
  * core services. Shared by every core test file.
  */
 import type { CalendarDay, SunApi } from '@huntclub/shared';
-import { connectedMesh, NODES, seededRandom } from '@huntclub/mesh/testing';
+import { connectedMesh, NODES, seededRandom, tick } from '@huntclub/mesh/testing';
 import type { FakeAirOptions, FakeRadio, FakeRadioOptions } from '@huntclub/mesh/testing';
 import {
   HUNTCLUB_PORT,
@@ -18,6 +18,7 @@ import {
 } from '@huntclub/mesh';
 import type { FakeAir } from '@huntclub/mesh/testing';
 import { CheckInBoard, CheckInController, type CheckInOptions } from '../checkIn';
+import { CORE_CONFIG } from '../config';
 import { MemoryPartyStore, type StoredParty } from '../partyStore';
 import { DeliveryTracker, ReceiptService, type ReceiptPolicy } from '../receipts';
 
@@ -180,4 +181,19 @@ export class FailingPartyStore extends MemoryPartyStore {
     this.failing = false;
     return true;
   }
+}
+
+/**
+ * Runs a promise while advancing fake time (a second at a time) until it settles, or `ms` (a party
+ * join's discovery and then some) has passed.
+ */
+export async function settle<T>(
+  p: Promise<T>,
+  ms = CORE_CONFIG.party.discoveryMs + 5_000,
+): Promise<T> {
+  let done = false;
+  const out = p.finally(() => (done = true));
+  out.catch(() => {}); // the caller asserts on it; don't report it as unhandled meanwhile
+  for (let t = 0; t < ms && !done; t += 1_000) await tick(1_000);
+  return out;
 }

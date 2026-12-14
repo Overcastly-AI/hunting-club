@@ -15,8 +15,9 @@ import {
   saveProfile,
   type MyProfile,
 } from '../db/appState';
-import type { SqlDatabase } from '../db/types';
 import { queueNameSync } from '../club/nameSync';
+import { recordCaught } from '../crash/recordCaught';
+import type { SqlDatabase } from '../db/types';
 
 export type ProfileContextValue = {
   /** undefined while loading; null before the hunter enters a name. */
@@ -36,31 +37,48 @@ export function useProfile(): ProfileContextValue {
   return value;
 }
 
+/** No club account: a free hunter, and screens shown without the club layer. */
+const NO_ACCOUNT = () => Promise.resolve(undefined);
+
 export function ProfileProvider({
   db,
   now = Date.now,
+  signedInUserId = NO_ACCOUNT,
   children,
 }: {
   db: SqlDatabase;
   now?: () => number;
+  /** The signed-in club account, if any (read on the phone: club/signedIn.ts). */
+  signedInUserId?: () => Promise<string | undefined>;
   children: ReactNode;
 }) {
   const [profile, setProfile] = useState<MyProfile | null>();
   const [nameSkipped, setNameSkipped] = useState(false);
   useEffect(() => {
-    void Promise.all([loadProfile(db), loadNameSkippedAt(db)]).then(([saved, skippedAt]) => {
-      setNameSkipped(skippedAt !== null);
-      setProfile(saved);
-    });
+    void Promise.all([loadProfile(db), loadNameSkippedAt(db)]).then(
+      ([saved, skippedAt]) => {
+        setNameSkipped(skippedAt !== null);
+        setProfile(saved);
+      },
+      (error: unknown) => {
+        // Not read (a database error): no name yet, as before one was set, so no screen waits
+        // for it for good; the hunter can set it again.
+        recordCaught(error);
+        setProfile(null);
+      },
+    );
   }, [db]);
   const save = useCallback(
     async (next: MyProfile) => {
       await saveProfile(db, next);
-      // Club members' clubs get the new name with the next club sync (offline-safe queue).
-      await queueNameSync(db, next, now());
+      // A signed-in member's clubs get the new name with the next club sync (offline-safe queue).
+      // A free hunter's stays on the phone: nothing is queued for the club service. Not known (a
+      // keystore hiccup) counts as signed out.
+      const userId = await signedInUserId().catch(() => undefined);
+      if (userId) await queueNameSync(db, next, userId, now());
       setProfile(next);
     },
-    [db, now],
+    [db, now, signedInUserId],
   );
   const skipName = useCallback(async () => {
     await markNameSkipped(db, now());

@@ -6,18 +6,15 @@ import {
   generatePartyChannelSet,
 } from '@huntclub/mesh';
 import { collect, seededRandom, tick } from '@huntclub/mesh/testing';
-import { CORE_CONFIG } from '../config';
 import { FREE_PARTY_MAX_MEMBERS, PartyFullError } from '../party';
-import { PartyError, PartyRestoreError, PartyService, SOLO_CHANNEL_NAME } from '../partyService';
+import { PartyError, PartyService, SOLO_CHANNEL_NAME } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
 import { applyChannelSet } from '../radioChannels';
 import { MINUTE_MS } from '../config';
-import { FailingPartyStore, T0, party, savedParty, type Phone } from '../testing/party';
+import { T0, party, savedParty, settle, type Phone } from '../testing/party';
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
-
-const { discoveryMs } = CORE_CONFIG.party;
 
 /** Four radios, each on its own private channel, each phone with a PartyService. */
 async function fourHunters() {
@@ -27,15 +24,6 @@ async function fourHunters() {
     return { ...p, store, party: new PartyService(p.ctx, { store }) };
   });
   return { hunters, air };
-}
-
-/** Runs a promise while advancing fake time until it settles. */
-async function settle<T>(p: Promise<T>, ms = discoveryMs + 5_000): Promise<T> {
-  let done = false;
-  const out = p.finally(() => (done = true));
-  out.catch(() => {}); // the caller asserts on it; don't report it as unhandled meanwhile
-  for (let t = 0; t < ms && !done; t += 1_000) await tick(1_000);
-  return out;
 }
 
 const nodesOf = (h: Phone & { party: PartyService }) =>
@@ -306,82 +294,4 @@ describe('party lifecycle', () => {
     });
     expect(hunters[0]!.party.current).toBeNull();
   });
-});
-
-/** A service restarted over `store`, with what it reported. */
-async function restarted(store: FailingPartyStore) {
-  const { phones } = await party({ size: 2 });
-  const reported: unknown[] = [];
-  const service = new PartyService(phones[0]!.ctx, {
-    store,
-    reportError: (error) => reported.push(error),
-  });
-  return { service, reported, changes: collect(service, 'change') };
-}
-
-/** A report names the step and the kind of failure, never the store's words (the key). */
-function expectSafeReport(reported: unknown[], step: 'load' | 'save', words: string) {
-  expect(reported).toEqual([expect.any(PartyRestoreError)]);
-  const error = reported[0] as PartyRestoreError;
-  expect(error.step).toBe(step);
-  expect(error.message).toContain('SyntaxError');
-  for (const text of [error.message, error.stack, JSON.stringify(error)]) {
-    expect(text).not.toContain(words);
-  }
-}
-
-describe('restore() when the phone cannot read or rewrite the saved party', () => {
-  it('load fails: starts with no party, `restored` settles (rejected) and the failure is reported', async () => {
-    const saved = savedParty(generatePartyChannelSet({ random: seededRandom(5) }));
-    const store = new FailingPartyStore('load', saved);
-    const { service, reported, changes } = await restarted(store);
-
-    await expect(service.restore()).resolves.toBeNull();
-    // Settled, so what waits on it goes on (the safety keeper, party chat); rejected, since
-    // which party this phone is in is not known.
-    await expect(service.restored).rejects.toBeInstanceOf(PartyRestoreError);
-    expect(service.current).toBeNull();
-    expect(changes).toEqual([null]);
-    expectSafeReport(reported, 'load', saved.joinLink);
-
-    // Nothing stops the hunter: a new party starts and is saved.
-    const created = await settle(service.create());
-    expect((await store.load())?.id).toBe(created.id);
-  });
-
-  it('a moved slot cannot be saved: the party comes back at its new slot, reported', async () => {
-    const saved = savedParty(generatePartyChannelSet({ random: seededRandom(5) }), {
-      channelIndex: 1,
-    });
-    const store = new FailingPartyStore('save', saved);
-    const { service, reported } = await restarted(store);
-
-    await expect(service.restore()).resolves.toMatchObject({ id: saved.id });
-    await expect(service.restored).resolves.toMatchObject({ id: saved.id });
-    expect(service.partyOf({ channel: 0 })).toBe(saved.id);
-    expectSafeReport(reported, 'save', saved.joinLink);
-  });
-
-  it.each([
-    ['no one to report to', {}],
-    [
-      'a reporter that throws',
-      {
-        reportError: () => {
-          throw new Error('log full');
-        },
-      },
-    ],
-  ])('with %s, a failed load still settles', async (_name, extra) => {
-    const { phones } = await party({ size: 2 });
-    const store = new FailingPartyStore('load');
-    const service = new PartyService(phones[0]!.ctx, { store, ...extra });
-    await expect(service.restore()).resolves.toBeNull();
-    await expect(service.restored).rejects.toBeInstanceOf(PartyRestoreError);
-  });
-});
-
-it('PartyRestoreError: a native store rejecting with a bare string is named by its type only', () => {
-  const error = new PartyRestoreError('load', 'decrypt failed for huntclub://join?cs=KEY');
-  expect(error.message).toBe('The saved party could not be read (string)');
 });

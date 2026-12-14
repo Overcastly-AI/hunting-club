@@ -13,7 +13,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint . --max-warnings 44",
+    "lint": "eslint . --max-warnings 43",
     "test": "jest"
   },
   "dependencies": {

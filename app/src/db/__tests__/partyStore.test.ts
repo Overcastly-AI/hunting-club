@@ -65,3 +65,29 @@ describe('sqlitePartyStore', () => {
     expect(await sqlRow()).toBeUndefined();
   });
 });
+
+describe('sqlitePartyStore when the saved party cannot be read', () => {
+  it.each([
+    ['bad JSON', '{"id":"abcdEFGH",'],
+    ['JSON that is not a party', 'null'],
+  ])('drops a row it cannot read (%s): none, and the next start is clean', async (_name, data) => {
+    const { db, store, secure, sqlRow } = await setUp();
+    await store.save(PARTY);
+    await db.runAsync('UPDATE party SET data = ? WHERE id = 1', data);
+
+    expect(await store.load()).toBeNull();
+    expect(await sqlRow()).toBeUndefined();
+    expect(secure.items.size).toBe(0);
+  });
+
+  it('lets a keystore that will not answer fail the load, keeping the party for the next run', async () => {
+    const { db, secure, sqlRow } = await setUp();
+    await sqlitePartyStore(db, secure).save(PARTY);
+    const locked = { ...secure, get: () => Promise.reject(new Error('keystore locked')) };
+
+    // core's restore() reports it and settles; nothing is forgotten on a guess.
+    await expect(sqlitePartyStore(db, locked).load()).rejects.toThrow('keystore locked');
+    expect(await sqlRow()).toBeDefined();
+    expect(await sqlitePartyStore(db, secure).load()).toEqual(PARTY);
+  });
+});

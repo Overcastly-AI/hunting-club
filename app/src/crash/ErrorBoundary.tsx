@@ -1,9 +1,10 @@
 import type { ErrorBoundaryProps } from 'expo-router';
-import { RefreshCw, Share2 } from 'lucide-react-native';
+import { Download, RefreshCw, Share2 } from 'lucide-react-native';
 import { Component, useEffect, useMemo, type ErrorInfo, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DatabaseNewerThanAppError } from '../db/migrate';
 import { makeUiStyles, spacing as space, uiText } from '../theme';
 import { Button, Empty } from '../ui';
 import { crashCopy } from './copy';
@@ -11,7 +12,7 @@ import { errorCodeOf } from './errorLog';
 import { recordCaught } from './recordCaught';
 import { shareErrorLog } from './shareErrorLog';
 
-type Scope = Exclude<keyof typeof crashCopy.fallback, 'retry' | 'code'>;
+type Scope = Exclude<keyof typeof crashCopy.fallback, 'retry' | 'code' | 'update'>;
 
 /**
  * What shows in place of what stopped: what still runs, a short code to read out to us, one way
@@ -82,6 +83,45 @@ export class ScreensErrorBoundary extends Component<{ children: ReactNode }, { e
     if (this.state.error !== undefined) {
       return <ErrorFallback scope="screens" error={this.state.error} onRetry={this.retry} />;
     }
+    return this.props.children;
+  }
+}
+
+/**
+ * In place of the whole app when the phone's saved data comes from a newer app (the migrations
+ * refuse it): a calm ask to update, nothing to retry (it would only stop again). Uses no provider:
+ * the database is what could not open.
+ */
+function UpdateAppFallback() {
+  const styles = useStyles();
+  return (
+    <SafeAreaView style={styles.page} testID="update-app">
+      <Empty icon={Download} title={crashCopy.fallback.update.title}>
+        {crashCopy.fallback.update.body}
+      </Empty>
+    </SafeAreaView>
+  );
+}
+
+/**
+ * Around the app's database (SQLiteProvider, which throws what opening it threw): a database
+ * newer than this app shows UpdateAppFallback; any other error goes on to the boundary above
+ * (RootErrorBoundary), as before. A boundary rather than SQLiteProvider's onError, which it calls
+ * while drawing, where the screen cannot be swapped.
+ */
+export class DatabaseGate extends Component<{ children: ReactNode }, { error?: Error }> {
+  state: { error?: Error } = {};
+
+  static getDerivedStateFromError(error: unknown) {
+    // Named by its type only when it is not an Error: its words could hold anything.
+    return { error: error instanceof Error ? error : new Error(`Thrown: ${typeof error}`) };
+  }
+
+  render() {
+    const { error } = this.state;
+    if (error instanceof DatabaseNewerThanAppError) return <UpdateAppFallback />;
+    // Not ours: handed on to the boundary above, which logs it and offers Reopen.
+    if (error !== undefined) throw error;
     return this.props.children;
   }
 }

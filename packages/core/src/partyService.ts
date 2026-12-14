@@ -110,7 +110,8 @@ export interface PartyServiceEvents {
 
 /**
  * The phone could not read the saved party (`load`: bad JSON, a SQLite error, a Keystore that will
- * not decrypt) or write back its new slot (`save`), at restore(). Its words never repeat the
+ * not decrypt, or a damaged party it cannot show) or write back its new slot (`save`), at
+ * restore(). Its words never repeat the
  * store's, which could quote the join link (the channel key): only the step and the kind of error.
  */
 export class PartyRestoreError extends Error {
@@ -215,18 +216,29 @@ export class PartyService extends Emitter<PartyServiceEvents> {
    * so it never listens on, or sends to, the old club's slot.
    */
   async restore(): Promise<PartyView | null> {
-    let party: StoredParty | null;
+    let restored: PartyView | null = null;
+    let failure: PartyRestoreError | undefined;
     try {
-      party = await this.store.load();
+      restored = await this.putBack();
     } catch (error) {
-      // No party, as with none saved, and `restored` settles, so the safety keeper still puts our
-      // check-in and Ask for a Hand back and keeps saving; the hunter can start or join one.
+      // Not read (bad JSON, a SQLite error, a Keystore that will not decrypt), or read but not a
+      // party it can show: no party, as with none saved; the hunter can start or join one.
+      failure = this.reported(new PartyRestoreError('load', error));
       this.party = null;
       this.refused = [];
       this.emit('change', null);
-      this.failRestored(this.reported(new PartyRestoreError('load', error)));
-      return null;
+    } finally {
+      // Settles however the restore ended: the safety keeper waits on it before it puts our
+      // check-in and Ask for a Hand back and keeps saving them.
+      if (failure) this.failRestored(failure);
+      else this.settleRestored(restored);
     }
+    return restored;
+  }
+
+  /** The saved party, at this service's slot, as the current one (restore). */
+  private async putBack(): Promise<PartyView | null> {
+    const party = await this.store.load();
     if (party && party.channelIndex !== this.partyChannel) {
       party.channelIndex = this.partyChannel;
       // Used at its new slot even when not written: the next save writes it (or the next start).
@@ -236,9 +248,9 @@ export class PartyService extends Emitter<PartyServiceEvents> {
     }
     this.party = party;
     this.refused = [];
-    this.emit('change', this.current);
-    this.settleRestored(this.current);
-    return this.current;
+    const view = this.current;
+    this.emit('change', view);
+    return view;
   }
 
   /** Hands a restore failure to the app; a faulty reporter never stops the restore. */

@@ -36,11 +36,17 @@ export async function applyClubDetails(
 }
 
 /**
- * Lays every map edit still waiting back over the club as last downloaded, so an edit made
- * offline stays on the map until the cloud has it.
+ * Lays every map edit of `userId` (the signed-in account) still waiting back over the club as last
+ * downloaded, so an edit made offline stays on the map until the cloud has it. Another account's
+ * waits unseen, as the club has the map, until that account signs in again (outbox.ts).
  */
-export async function reapplyQueuedEdits(db: SqlDatabase, now: number): Promise<void> {
-  for (const entry of await loadOutbox(db, EDIT_KINDS)) {
+export async function reapplyQueuedEdits(
+  db: SqlDatabase,
+  userId: string | undefined,
+  now: number,
+): Promise<void> {
+  if (!userId) return;
+  for (const entry of await loadOutbox(db, EDIT_KINDS, userId)) {
     if (!entry.clubId) continue;
     if (entry.kind === 'propertyLine') await applyLine(db, entry.clubId, entry.payload as LineEdit);
     else if (entry.kind === 'club')
