@@ -7,7 +7,8 @@ import { Text } from 'react-native';
 
 import { a11yProblems, setLargeText } from '../../test-utils/a11yAudit';
 import { renderInTheme } from '../../test-utils/themeAudit';
-import { button, flat } from '../../test-utils/uiParity';
+import { flat } from '../../test-utils/styles';
+import { button } from '../../test-utils/uiParity';
 import { asPhone } from '../../test-utils/platform';
 import { Screen } from '../../components/Screen';
 import {

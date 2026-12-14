@@ -7,7 +7,8 @@ import { Text } from 'react-native';
 
 import { offRedLight } from '@huntclub/design/testing';
 import { colorsOnScreen } from '../../test-utils/themeAudit';
-import { check, flat, step, styleOf, textOf, typeOf, ui, web } from '../../test-utils/uiParity';
+import { flat } from '../../test-utils/styles';
+import { check, step, styleOf, textOf, typeOf, ui, web } from '../../test-utils/uiParity';
 import { ThemeOverride, uiText, uiThemes } from '..';
 import {
   Alert,

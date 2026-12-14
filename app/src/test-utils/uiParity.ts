@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
 
 import { uiThemes } from '../theme';
+import { flat } from './styles';
 
 /**
  * Each hand-ported component (app/src/ui), rendered and measured, against the web kit
@@ -15,8 +15,6 @@ export const ui = uiThemes.dark;
 const KIT = join(__dirname, '..', '..', '..', 'packages', 'ui', 'src', 'components');
 export const web = (file: string) =>
   readFileSync(join(KIT, file.includes('/') ? `${file}.ts` : `${file}.tsx`), 'utf8');
-export const flat = (style: unknown) =>
-  (StyleSheet.flatten(style as never) ?? {}) as Record<string, number | string | undefined>;
 /** The button screen readers call `name`. */
 export const button = (name: string) => screen.getByRole('button', { name });
 /** Tailwind's spacing step (4 px): `p-3` is 12. */

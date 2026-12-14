@@ -5,7 +5,8 @@ import { AccessibilityInfo, Platform, Text } from 'react-native';
 
 import { iconsOf } from '../../test-utils/icons';
 import { renderInTheme } from '../../test-utils/themeAudit';
-import { button, flat } from '../../test-utils/uiParity';
+import { flat } from '../../test-utils/styles';
+import { button } from '../../test-utils/uiParity';
 import {
   Alert,
   ALERT_VARIANTS,

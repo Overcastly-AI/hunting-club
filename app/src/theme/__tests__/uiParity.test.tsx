@@ -8,7 +8,8 @@ import { render, screen } from '@testing-library/react-native';
 import { Users } from 'lucide-react-native';
 
 import { iconsOf } from '../../test-utils/icons';
-import { check, flat, step, textOf, typeOf, ui, web } from '../../test-utils/uiParity';
+import { flat } from '../../test-utils/styles';
+import { check, step, textOf, typeOf, ui, web } from '../../test-utils/uiParity';
 import { uiThemes } from '..';
 import {
   Badge,
