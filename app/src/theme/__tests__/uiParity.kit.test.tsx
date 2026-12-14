@@ -8,7 +8,7 @@ import { Text } from 'react-native';
 import { offRedLight } from '@huntclub/design/testing';
 import { colorsOnScreen } from '../../test-utils/themeAudit';
 import { flat } from '../../test-utils/styles';
-import { check, step, styleOf, textOf, typeOf, ui, web } from '../../test-utils/uiParity';
+import { check, step, styleOf, typeOf, ui, web } from '../../test-utils/uiParity';
 import { ThemeOverride, uiText, uiThemes } from '..';
 import {
   Alert,
@@ -61,8 +61,8 @@ describe('each app component measures as the web kit, per variant and size', () 
       [
         'card title',
         {
-          fontSize: textOf(screen.getByText('Club')).fontSize,
-          lineHeight: textOf(screen.getByText('Club')).lineHeight,
+          fontSize: styleOf(screen.getByText('Club')).fontSize,
+          lineHeight: styleOf(screen.getByText('Club')).lineHeight,
         },
         'text-title',
         'card',
@@ -84,8 +84,8 @@ describe('each app component measures as the web kit, per variant and size', () 
         [
           `${variant} type`,
           {
-            fontSize: textOf(screen.getByText('Heads up')).fontSize,
-            lineHeight: textOf(screen.getByText('Heads up')).lineHeight,
+            fontSize: styleOf(screen.getByText('Heads up')).fontSize,
+            lineHeight: styleOf(screen.getByText('Heads up')).lineHeight,
           },
           'text-body',
           'alert',
@@ -157,7 +157,7 @@ describe('each app component measures as the web kit, per variant and size', () 
 
   it('Label: 16/20/500 on touch', async () => {
     await render(<Label>Email</Label>);
-    const text = textOf(screen.getByText('Email', { includeHiddenElements: true }));
+    const text = styleOf(screen.getByText('Email', { includeHiddenElements: true }));
     check([
       [
         'label type',
@@ -212,7 +212,7 @@ describe('each app component measures as the web kit, per variant and size', () 
     const trigger = screen.getByRole('tab', { name: 'Everyone' });
     const list = styleOf(trigger.parent);
     const box = flat(trigger.props.style);
-    const text = textOf(screen.getByText('Everyone'));
+    const text = styleOf(screen.getByText('Everyone'));
     check([
       ['tabs track', list.minHeight, 'h-tabs', 'tabs', ui.control.tabs],
       ['tabs track radius', list.borderRadius, 'rounded-lg', 'tabs', ui.radius.lg],
@@ -235,7 +235,7 @@ describe('each app component measures as the web kit, per variant and size', () 
   ] as const)('Avatar %s: its size, round, 13/600 initials', async (size, webClass, token) => {
     await render(<Avatar size={size} initials="DB" accessibilityLabel="Dale" />);
     const box = flat(screen.getByLabelText('Dale').props.style);
-    const text = textOf(screen.getByText('DB'));
+    const text = styleOf(screen.getByText('DB'));
     check([
       [`avatar ${size}`, box.width, webClass, 'avatar', ui.control[token]],
       [`avatar ${size} radius`, box.borderRadius, 'rounded-full', 'avatar', ui.radius.full],
@@ -257,7 +257,7 @@ describe('each app component measures as the web kit, per variant and size', () 
         <Text>Body</Text>
       </Sheet>,
     );
-    const title = textOf(screen.getByText('Map layers'));
+    const title = styleOf(screen.getByText('Map layers'));
     const close = flat(screen.getByRole('button', { name: 'Close' }).props.style);
     const panel = styleOf(
       screen.getByRole('header', { name: 'Map layers' }).parent!.parent!.parent,

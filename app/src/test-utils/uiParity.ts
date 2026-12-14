@@ -21,7 +21,6 @@ export const button = (name: string) => screen.getByRole('button', { name });
 export const step = (n: number) => n * 4;
 /** A rendered node's own style. */
 export const styleOf = (node: unknown) => flat((node as { props: { style: unknown } }).props.style);
-export const textOf = styleOf;
 export const typeOf = (name: keyof typeof ui.text) => ({
   fontSize: ui.text[name].size,
   lineHeight: ui.text[name].lineHeight,

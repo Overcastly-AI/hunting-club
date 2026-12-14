@@ -9,7 +9,7 @@ import { Users } from 'lucide-react-native';
 
 import { iconsOf } from '../../test-utils/icons';
 import { flat } from '../../test-utils/styles';
-import { check, step, textOf, typeOf, ui, web } from '../../test-utils/uiParity';
+import { check, step, styleOf, typeOf, ui, web } from '../../test-utils/uiParity';
 import { uiThemes } from '..';
 import {
   Badge,
@@ -125,7 +125,7 @@ describe('each app component measures as the web kit, per variant and size', () 
       check([
         [
           `${size} label`,
-          textOf(screen.getByText('Go')).fontSize,
+          styleOf(screen.getByText('Go')).fontSize,
           'text-label',
           'button',
           ui.text.label.size,
@@ -140,7 +140,7 @@ describe('each app component measures as the web kit, per variant and size', () 
     async (variant) => {
       await render(<Button variant={variant} label="Go" onPress={jest.fn()} />);
       const box = flat(screen.getByRole('button', { name: 'Go' }).props.style);
-      const label = textOf(screen.getByText('Go'));
+      const label = styleOf(screen.getByText('Go'));
       expect([label.fontSize, label.lineHeight]).toEqual([
         ui.text.label.size,
         ui.text.label.lineHeight,
@@ -171,8 +171,8 @@ describe('each app component measures as the web kit, per variant and size', () 
       [
         `${variant} type`,
         {
-          fontSize: textOf(screen.getByText('Open')).fontSize,
-          lineHeight: textOf(screen.getByText('Open')).lineHeight,
+          fontSize: styleOf(screen.getByText('Open')).fontSize,
+          lineHeight: styleOf(screen.getByText('Open')).lineHeight,
         },
         'text-badge',
         'badge',

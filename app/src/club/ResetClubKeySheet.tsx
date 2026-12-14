@@ -21,12 +21,7 @@ type ResetClubKeySheetProps = {
  * reset. Needs signal; a failure says so and the sheet stays open to try again. Afterwards the
  * club's QR codes are the new ones, and this phone's radio follows the new key.
  */
-export function ResetClubKeySheet({
-  clubId,
-  ask,
-  visible,
-  onClose,
-}: ResetClubKeySheetProps) {
+export function ResetClubKeySheet({ clubId, ask, visible, onClose }: ResetClubKeySheetProps) {
   const { resetClubKey } = useClub();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<ResetKeyOutcome | null>(null);
