@@ -6,8 +6,9 @@
 import { CLUB_SETTINGS, clubEndRefusalWords, DELETE_CLUB, LEAVE_CLUB } from '@huntclub/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Linking, Platform } from 'react-native';
+import { Linking } from 'react-native';
 
+import { asPhoneInEachTest, PHONE_OSES } from '../../test-utils/platform';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
@@ -50,15 +51,14 @@ async function settings(api: ReturnType<typeof fakeClubApi>) {
 const endedOnPhone = async (db: Awaited<ReturnType<typeof settings>>['db']) =>
   expect((await loadClubs(db)).map((club) => club.role)).toEqual([null]);
 
-describe.each(['ios', 'android'] as const)('on %s', (os) => {
-  const original = Platform.OS;
-  beforeAll(() => {
-    Platform.OS = os;
-  });
-  afterAll(() => {
-    Platform.OS = original;
-  });
+/** As this phone, with no navigation yet in each test. */
+function onPhoneHooks(os: (typeof PHONE_OSES)[number]) {
+  asPhoneInEachTest(os);
   beforeEach(() => jest.mocked(router.push).mockClear());
+}
+
+describe.each(PHONE_OSES)('on %s', (os) => {
+  onPhoneHooks(os);
 
   it("gives a member Club settings on the Club tab, opening the club's settings", async () => {
     const api = fakeClubApi({ onRoster: true, featuresUntil: PAID });
@@ -96,6 +96,10 @@ describe.each(['ios', 'android'] as const)('on %s', (os) => {
     expect(api.removeMember).toHaveBeenCalledWith(CLUB_ID, expect.any(String));
     await endedOnPhone(db);
   });
+});
+
+describe.each(PHONE_OSES)('on %s', (os) => {
+  onPhoneHooks(os);
 
   it('the only admin is told first to make another admin, from the roster on this phone', async () => {
     const others = [rosterMember(2, 'Ruth', 'RK', 'member')];
@@ -125,6 +129,10 @@ describe.each(['ios', 'android'] as const)('on %s', (os) => {
     expect((await loadClubs(db)).map((club) => club.role)).toEqual(['admin']);
     openURL.mockRestore();
   });
+});
+
+describe.each(PHONE_OSES)('on %s', (os) => {
+  onPhoneHooks(os);
 
   it('an admin deletes the club once its name is typed; the radio key for it goes', async () => {
     const api = fakeClubApi({ onRoster: true, admin: true, others: coAdmin() });

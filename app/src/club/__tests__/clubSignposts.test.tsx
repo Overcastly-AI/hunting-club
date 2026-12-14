@@ -15,8 +15,9 @@ import {
 } from '@huntclub/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Linking, Platform } from 'react-native';
+import { Linking } from 'react-native';
 
+import { asPhoneInEachTest, PHONE_OSES } from '../../test-utils/platform';
 import { hitHeight } from '../../test-utils/a11yAudit';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
@@ -294,24 +295,18 @@ describe('Members', () => {
   });
 });
 
-describe.each(['ios', 'android'] as const)("Members: a club admin's member actions (%s)", (os) => {
-  const was = Platform.OS;
-  beforeEach(() => {
-    Platform.OS = os;
-  });
-  afterEach(() => {
-    Platform.OS = was;
-  });
+/** Ruth's row, as screen readers name it. */
+const ruthRow = () => screen.getByLabelText(`Ruth King. ${copy.role.member}`);
 
-  /** Ruth's row, as screen readers name it. */
-  const ruthRow = () => screen.getByLabelText(`Ruth King. ${copy.role.member}`);
+/** Opens a member's actions from their row; resolves once the sheet shows their name. */
+async function openActions(row: () => ReturnType<typeof screen.getByLabelText>, name: string) {
+  await screen.findByText(copy.memberCount(3));
+  await fireEvent.press(row());
+  return screen.findByRole('header', { name });
+}
 
-  /** Opens a member's actions from their row; resolves once the sheet shows their name. */
-  async function openActions(row: () => ReturnType<typeof screen.getByLabelText>, name: string) {
-    await screen.findByText(copy.memberCount(3));
-    await fireEvent.press(row());
-    return screen.findByRole('header', { name });
-  }
+describe.each(PHONE_OSES)("Members: a club admin's member actions (%s)", (os) => {
+  asPhoneInEachTest(os);
 
   it("opens the member's actions from their row, and changes them to a guest for a week", async () => {
     const { wrap, online } = await syncedClub({ admin: true, others: OTHERS.slice(0, 2) });
@@ -346,6 +341,10 @@ describe.each(['ios', 'android'] as const)("Members: a club admin's member actio
     // The roster here follows the change (a sync after it).
     expect(await screen.findByLabelText(`Ruth King. ${copy.role.guest}`)).toBeTruthy();
   });
+});
+
+describe.each(PHONE_OSES)("Members: a club admin's member actions (%s)", (os) => {
+  asPhoneInEachTest(os);
 
   it('renames a member with the one name form, and removes one after a confirm that names them', async () => {
     const { wrap, online } = await syncedClub({ admin: true, others: OTHERS.slice(0, 2) });
@@ -374,6 +373,10 @@ describe.each(['ios', 'android'] as const)("Members: a club admin's member actio
     expect(online.removeMember).toHaveBeenCalledWith(CLUB_ID, OTHERS[1]!.userId);
     await waitFor(() => expect(screen.queryByText('Ruth Kingsley')).toBeNull());
   });
+});
+
+describe.each(PHONE_OSES)("Members: a club admin's member actions (%s)", (os) => {
+  asPhoneInEachTest(os);
 
   it('never demotes or removes the last admin: it says why, and asks the club nothing', async () => {
     // This phone's account (Max) is the only admin.
@@ -418,6 +421,10 @@ describe.each(['ios', 'android'] as const)("Members: a club admin's member actio
       screen.getByRole('header', { name: MEMBER_ACTIONS.roleTitle('Ruth King') }),
     ).toBeTruthy();
   });
+});
+
+describe.each(PHONE_OSES)("Members: a club admin's member actions (%s)", (os) => {
+  asPhoneInEachTest(os);
 
   it('gives a member no member actions: a row opens nothing', async () => {
     const { wrap } = await syncedClub({ admin: false, others: OTHERS.slice(0, 2) });

@@ -22,13 +22,22 @@ const MAP = {
 };
 const VIEW = { center: { lat: 31.21, lon: -83.43 }, zoom: 17, bearing: 0 };
 
-describe.each([
+/** The editor's sheet at each of its heights, and on its side (a short window). */
+const SHEETS = [
   ['peek', false],
   ['half', false],
   ['peek', true],
-] as const)('the sheet at its %s (short window: %s)', (detent, short) => {
+] as const;
+
+/** The editor's sheet at `detent`, and the open map's cross over it. */
+function editorSheet(detent: (typeof SHEETS)[number][0], short: boolean) {
   const sheet = sheetLayout(MAP, detent, 'editor', short);
   const cross = openMapCross(MAP, sheet, { top: SAFE.top, left: SAFE.left });
+  return { sheet, cross };
+}
+
+describe.each(SHEETS)('the sheet at its %s (short window: %s)', (detent, short) => {
+  const { sheet, cross } = editorSheet(detent, short);
 
   it('puts the cross in the middle of the padded open map the camera fits into', () => {
     const pad = openMapPadding(sheet, 0, SAFE);
@@ -42,6 +51,10 @@ describe.each([
     expect(SCREEN.height - fit.bottom + sizes.minTapTarget / 2).toBeLessThanOrEqual(footerTop);
     expect((fit.top + SCREEN.height - fit.bottom) / 2).toBeCloseTo(cross.y, 6);
   });
+});
+
+describe.each(SHEETS)('the sheet at its %s (short window: %s)', (detent, short) => {
+  const { sheet, cross } = editorSheet(detent, short);
 
   it('reads the camera after a fit into the open map as the whole view, padding and all', () => {
     // MapLibre keeps the fit's padding and reports `center` as the padded space's middle (iOS

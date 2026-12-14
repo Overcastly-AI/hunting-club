@@ -14,3 +14,20 @@ export function asPhoneGranted(os: 'ios' | 'android', apiLevel = 34): void {
   asPhone(os, apiLevel);
   jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
 }
+
+/**
+ * Runs each test of the describe it is called in as this phone (iOS or Android): Platform.OS
+ * set before each test and put back after it.
+ */
+export function asPhoneInEachTest(os: 'ios' | 'android'): void {
+  const original = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = os;
+  });
+  afterEach(() => {
+    Platform.OS = original;
+  });
+}
+
+/** Both phones, for a describe.each that runs its tests on iOS and on Android alike. */
+export const PHONE_OSES = ['ios', 'android'] as const;
