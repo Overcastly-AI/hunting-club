@@ -101,7 +101,9 @@ describe('PairRadioScreen', () => {
     await act(() => fakeBle.stopScanEvent.emit({}));
     expect(await screen.findByText(radioCopy.pair.noneFound)).toBeTruthy();
   });
+});
 
+describe('PairRadioScreen', () => {
   it('after "Not now" or a refusal, says how to allow Bluetooth and opens Settings', async () => {
     answerAlerts(PERMISSION_BUTTONS.notNow);
     const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();

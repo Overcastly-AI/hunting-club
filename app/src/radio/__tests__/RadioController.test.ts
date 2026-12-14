@@ -55,7 +55,9 @@ describe('RadioController with the mesh FakeRadio', () => {
     expect(radio.handshakes).toBe(1);
     await controller.dispose();
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('starts the background link before the link is up, on launch and when pairing', async () => {
     for (const begin of [
       (c: RadioController) => c.init(),
@@ -83,7 +85,9 @@ describe('RadioController with the mesh FakeRadio', () => {
     await controller.init();
     expect(controller.getSnapshot().link).toBe('none');
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('exposes each session’s MeshClient, and two phones hear each other over the air', async () => {
     const a = new FakeRadio(RADIO_A);
     const b = new FakeRadio(RADIO_B);
@@ -122,7 +126,9 @@ describe('RadioController with the mesh FakeRadio', () => {
     expect(radio.handshakes).toBe(2);
     await controller.dispose();
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('does not remember a radio it could not connect to', async () => {
     const radio = new FakeRadio(RADIO_A);
     jest.spyOn(radio, 'connect').mockRejectedValueOnce(new Error('Wrong PIN'));
@@ -150,7 +156,9 @@ describe('RadioController with the mesh FakeRadio', () => {
       expect.objectContaining({ link: 'none', pairedRadio: null, radio: null }),
     );
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('surfaces reconnecting and re-pair hints from the transport', async () => {
     const radio = new FakeRadio(RADIO_A);
     let reconnecting = () => {};

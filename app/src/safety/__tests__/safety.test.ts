@@ -53,7 +53,9 @@ describe('safety wording', () => {
     expect(listNames(['Dale', 'Sam'])).toBe('Dale and Sam');
     expect(listNames(['Dale', 'Sam', 'Joe'])).toBe('Dale, Sam and Joe');
   });
+});
 
+describe('safety wording', () => {
   it('shows Ask for a Hand progress and who has seen it', () => {
     expect(helpProgress(help({ attempts: 1 }), nameOf, 'party')).toEqual({
       title: 'Asking your party for a hand',
@@ -102,7 +104,9 @@ describe('safety wording', () => {
       ).toEqual({ title: 'Stopped asking', detail: HELP_ENDED_LEFT_PARTY });
     }
   });
+});
 
+describe('safety wording', () => {
   it('says who answered what, leaving our own answer out', () => {
     const answers = [DALE, 0x3000, 0x4000, ME].map((member, i) => ({
       member,

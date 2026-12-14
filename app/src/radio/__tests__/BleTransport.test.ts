@@ -123,7 +123,9 @@ describe('BleTransport fromRadio drain loop', () => {
 
     expect(received).toEqual([[5]]);
   });
+});
 
+describe('BleTransport fromRadio drain loop', () => {
   it('ignores notifies from other radios and other characteristics', async () => {
     const { transport } = setup();
     await transport.connect();
@@ -167,7 +169,9 @@ describe('BleTransport writes', () => {
 
     expect(received).toEqual([[42]]);
   });
+});
 
+describe('BleTransport writes', () => {
   it.each(['android', 'ios'] as const)(
     '%s: drops and reconnects a link whose writes keep failing while it says it is up',
     async (platform) => {
@@ -248,7 +252,9 @@ describe('BleTransport reconnect', () => {
     expect(fakeBle.calls.filter((c) => c.startsWith('connect'))).toHaveLength(1);
     expect(statuses.at(-1)).toBe('disconnected');
   });
+});
 
+describe('BleTransport reconnect', () => {
   it('does not retry a failed first connect when pairing a new radio', async () => {
     fakeBle.connectErrors = ['Connection error'];
     const { transport, reconnects } = setup();
@@ -270,7 +276,9 @@ describe('BleTransport reconnect', () => {
     expect(reconnects).toEqual([500]);
     expect(transport.linkStatus).toBe('connected');
   });
+});
 
+describe('BleTransport reconnect', () => {
   describe.each(['android', 'ios'] as const)('%s: Bluetooth switched off and on', (platform) => {
     it('links again when the link was up', async () => {
       const { transport, statuses } = setup({ platform, initialBackoffMs: 30_000 });
@@ -315,7 +323,9 @@ describe('BleTransport reconnect', () => {
       expect(transport.linkStatus).toBe('connected');
     });
   });
+});
 
+describe('BleTransport reconnect', () => {
   it('retries at once when Bluetooth is switched back on', async () => {
     const { transport } = setup({ initialBackoffMs: 30_000 });
     await transport.connect();

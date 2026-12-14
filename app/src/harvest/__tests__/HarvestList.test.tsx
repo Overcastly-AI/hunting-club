@@ -92,7 +92,9 @@ describe('My harvests: Share', () => {
     expect(shareButton()).toBeNull();
     expect(screen.queryByText(/^Shared with/)).toBeNull();
   });
+});
 
+describe('My harvests: Share', () => {
   it('has no Share in a club with no party and a lapsed plan', async () => {
     await show(harvestSetup({ party: false, plan: false }));
     expect(shareButton()).toBeNull();

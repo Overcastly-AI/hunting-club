@@ -64,7 +64,9 @@ describe('weatherNow', () => {
     expect(view.updated).toBe('Updated 3 hr ago');
     expect(view.updatedSpoken).toBe('forecast updated 3 hours ago');
   });
+});
 
+describe('weatherNow', () => {
   it('is unknown ("—") with no forecast, outside its area, or once its hours have ended', () => {
     const cache = cheyenneCache(FETCHED);
     expect(weatherNow(null, PLACE, FETCHED)).toBe(UNKNOWN_WEATHER);

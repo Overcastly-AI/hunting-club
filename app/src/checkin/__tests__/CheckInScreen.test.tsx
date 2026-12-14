@@ -103,7 +103,9 @@ describe('Check In modes', () => {
     ]);
     expect(screen.queryByText(STANDS_NEAREST_FIRST)).toBeNull();
   });
+});
 
+describe('Check In modes', () => {
   it('lists the stands nearest first, taken ones last, with how far each is', async () => {
     await show(checkInRadio('club'));
     await fireEvent.press(screen.getByRole('radio', { name: /^At a stand/ }));
@@ -150,7 +152,9 @@ describe('Check In modes', () => {
       expect.objectContaining({ mode: CheckInMode.Stand, standId: 1 }),
     );
   });
+});
 
+describe('Check In modes', () => {
   it('checks in on the move with no stand and no location', async () => {
     const radio = checkInRadio('party');
     await show(radio);
@@ -259,7 +263,9 @@ describe('Check In while checked in (UI review 2026-12-04): one slide at a time'
     await fireEvent.press(screen.getByRole('radio', { name: /^Right here/ }));
     expect(slideNames()).toEqual([slideLabel(true, null)]);
   });
+});
 
+describe('Check In while checked in (UI review 2026-12-04): one slide at a time', () => {
   it('says Not at a stand on the move or at a spot, with where', async () => {
     await showCheckedIn(checkedInRadio('party', { mode: CheckInMode.Moving }));
     expect(

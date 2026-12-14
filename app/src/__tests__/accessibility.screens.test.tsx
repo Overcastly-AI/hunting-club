@@ -114,7 +114,9 @@ describe('onboarding at 200 % text', () => {
   it('permissions', async () => {
     expect(await audit(<PermissionsStep onNext={jest.fn()} />)).toEqual([]);
   });
+});
 
+describe('onboarding at 200 % text', () => {
   it('map download, with its download sheet open', async () => {
     answerPermissionAlerts();
     placePhone({ lat: 46, lon: -94 });

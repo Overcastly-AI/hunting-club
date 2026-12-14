@@ -82,7 +82,9 @@ describe('migrate', () => {
     await db.execAsync('PRAGMA user_version = 99');
     await expect(migrate(db, migrations)).rejects.toThrow(/newer than this app supports/);
   });
+});
 
+describe('migrate', () => {
   it('rejects migrations with gaps or out of order', () => {
     expect(() =>
       assertMigrationsOrdered([

@@ -77,7 +77,9 @@ describe('ThemeProvider', () => {
     );
     expect(seen[seen.length - 1]).toBe(themes.dark);
   });
+});
 
+describe('ThemeProvider', () => {
   it('saves a choice on the phone and loads it on the next launch', async () => {
     const db = await migratedDb();
     const first = await render(

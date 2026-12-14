@@ -129,7 +129,9 @@ describe('Club tab rows', () => {
     await fireEvent.press(screen.getByText(copy.webAdmin));
     expect(Linking.openURL).toHaveBeenLastCalledWith(home);
   });
+});
 
+describe('Club tab rows', () => {
   it('Members opens the club roster', async () => {
     const { wrap } = await syncedClub();
     await render(wrap(<ClubSection now={() => NOW} />));
@@ -275,7 +277,9 @@ describe('Members', () => {
     await fireEvent.press(screen.getByRole('button', { name: clubCopy.members.done }));
     expect(onDone).toHaveBeenCalled();
   });
+});
 
+describe('Members', () => {
   it('search matches every word typed, in any case', () => {
     const roster: LocalMember[] = OTHERS.map(({ userId, displayName, initials, role }) => ({
       userId,

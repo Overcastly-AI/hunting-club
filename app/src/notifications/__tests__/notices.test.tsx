@@ -131,7 +131,9 @@ describe('Ask for a Hand and overdue alerts as notifications', () => {
     await settle();
     expect(fakeNotifications.posts()).toEqual([]);
   });
+});
 
+describe('Ask for a Hand and overdue alerts as notifications', () => {
   it('posts an overdue alert about another hunter in the background, not in the foreground', async () => {
     const away = safetySetup(true);
     away.overdue.fire('overdue', { ...overdueEvent, source: 'heard' });
@@ -442,7 +444,9 @@ describe('tapping a notification', () => {
     await settle();
     expect(open).toHaveBeenCalledWith(SAFETY_NOTICE_ROUTE);
   });
+});
 
+describe('tapping a notification', () => {
   it('a chat link opens Chat on that conversation: the party, or the direct thread', async () => {
     const party = conversationParam(decodeURIComponent('group%3Aparty'))!;
     await render(

@@ -142,7 +142,9 @@ describe('a drag on the thumb belongs to the slide in every host', () => {
     await slide(SLIDE_TO_CHECK_OUT, 400);
     expect(radio.checkIns.checkOut).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('a drag on the thumb belongs to the slide in every host', () => {
   it('Ask for a Hand: sends with a full drag, not with a partial one, and stays open', async () => {
     const safety = safetyRadio();
     const onClose = jest.fn();

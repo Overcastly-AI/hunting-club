@@ -82,7 +82,9 @@ describe('ScanCodeRow (Club tab)', () => {
     await scanWith(SCAN_ROW_LABEL, 'https://example.com/menu');
     expect(await screen.findByText(copy.notACode)).toBeTruthy();
   });
+});
 
+describe('ScanCodeRow (Club tab)', () => {
   it('in a party already, offers Leave and join this one, and only joins when asked', async () => {
     const services = inParty([RADIO_B]);
     const { radio } = await renderParty(<ScanCodeRow />, { services });

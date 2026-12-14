@@ -66,7 +66,9 @@ describe('icons (Lucide)', () => {
     await render(<StandTypeIcon type="tree_stand" size={16} />);
     expect(drawnIcons()[0]!.props.width).toBe(16);
   });
+});
 
+describe('icons (Lucide)', () => {
   it('turns the wind arrow toward where the wind blows, in the wind colour', async () => {
     await render(<WindArrowIcon towardDeg={90} />);
     const [arrow] = drawnIcons();

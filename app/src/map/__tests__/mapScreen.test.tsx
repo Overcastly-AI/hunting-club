@@ -773,7 +773,9 @@ describe('the top pill', () => {
     ]);
     expect(pill.minHeight).toBe(uiThemes.dark.control.pill);
   });
+});
 
+describe('the top pill', () => {
   it('keeps the club name to one line, cut with an ellipsis, and speaks it whole', async () => {
     await showMap();
     const name = screen.getByText('Pine Ridge Hunt Club');
@@ -1594,7 +1596,9 @@ describe('the sheet', () => {
     expect(screen.getByRole('button', { name: 'Check Out' })).toBeTruthy();
     expect(askForHand()).toBeTruthy();
   });
+});
 
+describe('the sheet', () => {
   // UAT 2026-12-11 (runs 209-215): checked in at a stand, the status took two lines, the peek
   // grew past the spec's and its top cut through the scale bar and the credit. The footer line
   // and the open map are laid out from the heights the sheet draws (sheetDetentHeights with the

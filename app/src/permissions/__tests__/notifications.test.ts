@@ -76,7 +76,9 @@ describe('ensureNotificationPermission', () => {
     );
     await expect(ensureNotificationPermission()).resolves.toBe(false);
   });
+});
 
+describe('ensureNotificationPermission', () => {
   it('offers Settings when refused', async () => {
     get.mockResolvedValue(status(false));
     request.mockResolvedValue(status(false));

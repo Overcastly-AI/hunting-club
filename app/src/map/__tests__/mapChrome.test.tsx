@@ -193,7 +193,9 @@ describe('markers (redesign spec 3)', () => {
     expect(flat(screen.getByText('Available').props.style).color).toBe(darkTheme.colors.fresh);
     expect(screen.getByLabelText('Ridge Stand, ladder stand, available')).toBeTruthy();
   });
+});
 
+describe('markers (redesign spec 3)', () => {
   it('rings the selected stand 2 px in --primary, keeping its centre', async () => {
     await draw(
       <OpenStandMarker stand={openStandFixture} selected onPress={jest.fn()} />,
@@ -209,7 +211,9 @@ describe('markers (redesign spec 3)', () => {
     expect([square.width, square.margin]).toEqual([MARKERS.stand.size + 2 * grow, -grow]);
     expect(screen.getByRole('button', { selected: true })).toBeTruthy();
   });
+});
 
+describe('markers (redesign spec 3)', () => {
   describe('someone who asked for a hand (HelpMarker)', () => {
     const asked: IncomingAlert = {
       kind: 'help',
@@ -266,7 +270,9 @@ describe('markers (redesign spec 3)', () => {
       expect(screen.queryByTestId('help-ring')).toBeNull();
     });
   });
+});
 
+describe('markers (redesign spec 3)', () => {
   it('puts the centre of the 48 px box, not the label, on the point', () => {
     expect(MARKER_ANCHOR).toEqual({ anchor: 'left', offset: [-sizes.minTapTarget / 2, 0] });
   });
@@ -379,7 +385,9 @@ describe('the bottom sheet', () => {
       expect(screen.queryByText(/SOS|911|emergency/i)).toBeNull();
     },
   );
+});
 
+describe('the bottom sheet', () => {
   it('checked in on the move: where and since when, Check Out and Ask for a Hand; half has the rest', async () => {
     await draw(
       <MapBottomSheet
@@ -423,7 +431,9 @@ describe('the bottom sheet', () => {
     );
     expect(orange).toHaveLength(1);
   });
+});
 
+describe('the bottom sheet', () => {
   it("peeks at the app's 88 px: the grabber, then one 48 px row of the status and the actions", async () => {
     await draw(
       <MapBottomSheet {...sheetFixture()} state="notCheckedIn" onCheckIn={jest.fn()} />,
@@ -445,7 +455,9 @@ describe('the bottom sheet', () => {
       SHEET.actionRow,
     );
   });
+});
 
+describe('the bottom sheet', () => {
   it('on a short window (851 by 393) keeps the status and both actions in the 360 px side sheet', async () => {
     mockShortWindow = true;
     try {

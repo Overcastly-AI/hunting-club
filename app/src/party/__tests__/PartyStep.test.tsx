@@ -50,7 +50,9 @@ describe('PartyStep', () => {
     await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.setUpLater }));
     expect(onNext).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('PartyStep', () => {
   describe('scanning a code', () => {
     async function scan(link: string) {
       const onNext = jest.fn();

@@ -77,7 +77,9 @@ describe('harvest form', () => {
       harvestedAt: NOW,
     });
   });
+});
 
+describe('harvest form', () => {
   it('offers Party only with a party, and Club only to club members while the plan is on', () => {
     const targets = (audience: 'party' | 'club', hasParty: boolean, clubPlanOn: boolean) =>
       shareTargets({ audience, hasParty, clubPlanOn });

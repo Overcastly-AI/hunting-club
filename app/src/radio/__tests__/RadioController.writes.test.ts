@@ -102,7 +102,9 @@ describe('RadioController remembering a radio it paired', () => {
     expect(controller.getSnapshot().pairedRadio).toBeNull();
     await controller.dispose();
   });
+});
 
+describe('RadioController remembering a radio it paired', () => {
   it('a later reconnect whose save fails keeps the radio remembered as it was', async () => {
     const store = memoryStore();
     const { controller, radio } = await readyPhone(new FakeRadio(RADIO_A), store);

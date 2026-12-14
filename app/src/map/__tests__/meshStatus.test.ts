@@ -50,7 +50,9 @@ describe('describeMeshStatus', () => {
         .text,
     ).toBe('Mesh: 1 radio, heard 0s ago');
   });
+});
 
+describe('describeMeshStatus', () => {
   it('counts days once the mesh has been quiet that long', () => {
     expect(
       describeMeshStatus(

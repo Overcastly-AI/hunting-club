@@ -109,7 +109,9 @@ describe('Button', () => {
     await fireEvent.press(button('Updating…'));
     expect(onPress).not.toHaveBeenCalled();
   });
+});
 
+describe('Button', () => {
   it('draws Ask for a Hand as an outline with a gold hand, never red', async () => {
     await render(
       <Button
@@ -219,7 +221,9 @@ describe('Badge, Alert, Empty, Card, Avatar, Separator, Skeleton', () => {
     // Android reads the live region; iOS has none, so the alert announces itself there.
     expect(alert.props.accessibilityLiveRegion).toBe('polite');
   });
+});
 
+describe('Badge, Alert, Empty, Card, Avatar, Separator, Skeleton', () => {
   it('announces live alerts and field errors on iOS, where there are no live regions', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     expect(Platform.OS).toBe('ios');
@@ -251,7 +255,9 @@ describe('Badge, Alert, Empty, Card, Avatar, Separator, Skeleton', () => {
     ).toBeTruthy();
     expect(button('Pair a radio')).toBeTruthy();
   });
+});
 
+describe('Badge, Alert, Empty, Card, Avatar, Separator, Skeleton', () => {
   it('card has a heading, a description and an action', async () => {
     await render(
       <Card>
@@ -334,7 +340,9 @@ describe('RadioGroup, Tabs, Switch, Checkbox', () => {
       selected: true,
     });
   });
+});
 
+describe('RadioGroup, Tabs, Switch, Checkbox', () => {
   it('switch on is the foreground track, not orange; checkbox toggles', async () => {
     const onSwitch = jest.fn();
     const onCheck = jest.fn();
@@ -501,7 +509,9 @@ describe('ListGroup (the Club tab’s settings list)', () => {
     expect(screen.queryByTestId('empty')).toBeNull();
     expect(screen.queryByText('My harvests')).toBeNull();
   });
+});
 
+describe('ListGroup (the Club tab’s settings list)', () => {
   it('keeps a row’s own small control reachable for screen readers', async () => {
     const share = jest.fn();
     await render(

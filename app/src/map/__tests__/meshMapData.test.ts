@@ -112,7 +112,9 @@ describe('buildMapData', () => {
     const data = buildMapData(snapshot({ checkIns: [checkIn(ME, CheckInMode.Moving)] }), {}, NOW);
     expect(data.hunters).toEqual([]);
   });
+});
 
+describe('buildMapData', () => {
   it('uses the spot pin when the radio has no GPS fix, timed from the check-in', () => {
     const pin = { lat: 40.81, lon: -77.84 };
     const data = buildMapData(
@@ -154,7 +156,9 @@ describe('buildMapData', () => {
       heardAt: NOW - 20_000,
     });
   });
+});
 
+describe('buildMapData', () => {
   it('drops a hunter on the move with no position rather than guessing', () => {
     const data = buildMapData(
       snapshot({
@@ -198,7 +202,9 @@ describe('buildMapData', () => {
     );
     expect(data.hunters[0]?.place).toEqual({ kind: 'moving', zoneName: 'North 40' });
   });
+});
 
+describe('buildMapData', () => {
   it('counts radios heard in the last 10 minutes, not ours', () => {
     const data = buildMapData(
       snapshot({
@@ -349,7 +355,9 @@ describe('connectMapData', () => {
       { lat: 40.8, lon: -77.85 },
     ]);
   });
+});
 
+describe('connectMapData', () => {
   it('never shows a hunter at a position heard before this check-in (a missed check-out)', () => {
     const client = new FakeClient();
     const board = new FakeBoard();
@@ -385,7 +393,9 @@ describe('connectMapData', () => {
     connectMapData({ client, board }, free, {}, () => NOW, UNPACED);
     expect(free.getSnapshot().openStands).toEqual([]);
   });
+});
 
+describe('connectMapData', () => {
   it('counts radios heard and shows hunters from the same radio node DB', () => {
     const client = new FakeClient();
     const board = new FakeBoard();

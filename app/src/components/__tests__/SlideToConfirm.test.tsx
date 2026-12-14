@@ -70,7 +70,9 @@ describe('SlideToConfirm', () => {
     await dragSlide(slideThumb(), -200);
     expect(onConfirm).not.toHaveBeenCalled();
   });
+});
 
+describe('SlideToConfirm', () => {
   it('does not take the touch while disabled', async () => {
     const onConfirm = await show({ disabled: true });
     expect(slideThumb().props.onStartShouldSetResponder()).toBe(false);

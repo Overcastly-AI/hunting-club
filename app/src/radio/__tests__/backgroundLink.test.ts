@@ -89,7 +89,9 @@ describe('keptBackgroundLink (Android foreground service)', () => {
     expect(service.starts).toBe(2);
     expect(service.running).toBe(true);
   });
+});
 
+describe('keptBackgroundLink (Android foreground service)', () => {
   it('Android 14+: no start without Nearby devices; starts once it is allowed again', async () => {
     const { service, appAway, permission, link } = setUp({ mayStart: false });
     link.start();

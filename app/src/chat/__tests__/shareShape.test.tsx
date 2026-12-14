@@ -108,7 +108,9 @@ describe('ShareShapeScreen', () => {
       { lat: ROUTE[1]![1], lon: ROUTE[1]![0] },
     ]);
   });
+});
 
+describe('ShareShapeScreen', () => {
   it('draws a line point by point, with its label, against the most one message takes', async () => {
     const { radio } = await compose(SharedShapeKind.Line);
     for (const at of ROUTE) await tapMap(at);
@@ -146,7 +148,9 @@ describe('ShareShapeScreen', () => {
       await tapMap([-94.2 + i * 1e-4, 46.358 + (i % 2) * 1e-4]);
     expect(screen.getAllByTestId('corner')).toHaveLength(SHARED_SHAPE_LIMITS.maxPoints);
   });
+});
 
+describe('ShareShapeScreen', () => {
   it('sends an area only once it is closed', async () => {
     const { radio } = await compose(SharedShapeKind.Area);
     for (const at of ROUTE) await tapMap(at);

@@ -131,7 +131,9 @@ describe('chat wording', () => {
       'Not sent. Check your radio.',
     );
   });
+});
 
+describe('chat wording', () => {
   it('shows "Sending…" until the radio has sent a group message, then who has it', () => {
     const mine = { mine: true, delivered: { to: 0, of: 2 } } as const;
     expect(deliveryText(text({ ...mine, sendState: 'sending' }))).toBe('Sending…');
@@ -159,7 +161,9 @@ describe('chat wording', () => {
       'Delivered',
     );
   });
+});
 
+describe('chat wording', () => {
   it('says why a message failed, in plain words, without channel or key jargon', () => {
     const dm = { mine: true, sendState: 'failed', conversation: directConversation(DALE) } as const;
     expect(deliveryText(text({ ...dm, problem: 'peer-unknown' }))).toBe(
@@ -222,7 +226,9 @@ describe('connectChat', () => {
       ),
     ).toEqual(['Coming to you']);
   });
+});
 
+describe('connectChat', () => {
   it('names a zone-only hunter’s zone on their harvest and check-in cards, never a spot', () => {
     const { radio, client, store } = setup();
     (radio as ChatRadio).names = { stand: () => 'Creek Stand', zone: () => 'Creek Bottom' };
@@ -310,7 +316,9 @@ describe('sendChat', () => {
     const [sent] = store.getSnapshot();
     expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Sent');
   });
+});
 
+describe('sendChat', () => {
   it('keeps the radio’s reason for a failed send, and a cancelled send is not sent', async () => {
     const { radio, client, store } = setup();
     client.results = [
@@ -357,7 +365,9 @@ describe('sendChat', () => {
       delivered: { to: 1, of: 1 },
     });
   });
+});
 
+describe('sendChat', () => {
   it('Try again sends a failed group text under its first packet id and keeps counting receipts for it', async () => {
     const { radio, client, delivery, store } = setup();
     client.results = [
@@ -443,7 +453,9 @@ describe('shapes in direct messages', () => {
     const [sent] = store.getSnapshot();
     expect(sent && sent.kind === 'shape' && deliveryText(sent)).toBe('Delivered');
   });
+});
 
+describe('shapes in direct messages', () => {
   it('Try again sends a failed shape under the same message id, so the other phone shows it once', async () => {
     const { radio, client, delivery, store } = setup();
     client.results = [{ status: 'timeout' }, { status: 'acked', by: DALE, implicit: false }];
@@ -486,7 +498,9 @@ describe('shapes in direct messages', () => {
     expect(client.sentApp).toEqual([]);
     expect(store.getSnapshot()).toEqual([]);
   });
+});
 
+describe('shapes in direct messages', () => {
   it('shows a shape sent to us in its direct thread, once, and drops anything else', () => {
     const { client, store } = setup();
     const message = {
@@ -527,7 +541,9 @@ describe('shapes in direct messages', () => {
       /^Area, 3 corners, \d+ acres?$/,
     );
   });
+});
 
+describe('shapes in direct messages', () => {
   it('fits a shape into its preview, a pin in the middle', () => {
     const box = { width: 200, height: 100, pad: 10 };
     const at = previewPoints(ROUTE.points, box);

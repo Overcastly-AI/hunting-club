@@ -198,7 +198,9 @@ describe('stands', () => {
     expect(api.updateStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id, moved);
     expect(api.createStand).not.toHaveBeenCalled();
   });
+});
 
+describe('stands', () => {
   it('adds a stand offline with its own id, then the cloud creates it once', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
@@ -233,7 +235,9 @@ describe('stands', () => {
       expect.objectContaining({ id: NEW_ID, synced: true }),
     ]);
   });
+});
 
+describe('stands', () => {
   it('creates the stand once when its create is sent again (a lost response, two syncs)', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
@@ -277,7 +281,9 @@ describe('stands', () => {
     expect(api.deleteStand).toHaveBeenCalledWith(CLUB_ID, NEW_ID);
     expect(await loadRefusedEdits(db)).toEqual([]);
   });
+});
 
+describe('stands', () => {
   it('turns a move made while the stand was being created into an update of the new stand', async () => {
     const db = await adminPhone();
     await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
@@ -324,7 +330,9 @@ describe('stands', () => {
     expect(plan.properties.map((p) => p.boundary)).toEqual([LINE]);
     expect(plan.stands.some((s) => s.id === NEW_ID)).toBe(true);
   });
+});
 
+describe('stands', () => {
   it('deletes a saved stand from the phone at once, and from the cloud with signal', async () => {
     const db = await adminPhone();
     const key = await queueStandDelete(db, CLUB_ID, CREEK.id, NOW);
@@ -351,7 +359,9 @@ describe('stands', () => {
     expect(api.deleteStand).not.toHaveBeenCalled();
     expect(await isQueued(db, key)).toBe(false);
   });
+});
 
+describe('stands', () => {
   it('clears a deleted stand from check-ins and harvests there, as the club API does', async () => {
     const db = await adminPhone();
     await db.runAsync(

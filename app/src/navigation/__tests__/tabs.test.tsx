@@ -115,7 +115,9 @@ describe('bottom tab bar', () => {
     expect(word!.props.numberOfLines).toBe(2);
     expect(StyleSheet.flatten(word!.props.style).marginStart).toBeUndefined();
   });
+});
 
+describe('bottom tab bar', () => {
   it('shows unread messages on the Chat tab in the unread red, and says how many', async () => {
     await renderTabs();
     for (const n of [1, 2]) {
@@ -146,7 +148,9 @@ describe('bottom tab bar', () => {
     expect(screen.queryByText('2', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByLabelText('Chat')).toBeTruthy();
   });
+});
 
+describe('bottom tab bar', () => {
   it('shows an icon above every word label, the selected one in --foreground with its mark', async () => {
     await renderTabs();
     for (const { name, title, accessibilityLabel } of TABS) {
@@ -185,7 +189,9 @@ describe('bottom tab bar', () => {
     expect(tabAccessibilityLabel('Chat', 0)).toBe('Chat');
     expect(tabAccessibilityLabel('Chat', 3)).toBe('Chat, 3 unread');
   });
+});
 
+describe('bottom tab bar', () => {
   it('opens Chat at the first unread message, or the pick when several conversations have some', async () => {
     await renderTabs();
     await pressTab('Map');
@@ -209,7 +215,9 @@ describe('bottom tab bar', () => {
       await act(() => unreadStore.view(conversation));
     await act(() => unreadStore.view(null));
   });
+});
 
+describe('bottom tab bar', () => {
   // UI Director's review of PR 370 (2026-12-11): under a Red light or Night Scout map the tab bar
   // is in the map's surfaces' theme, not a light strip; on the other tabs it is the app's.
   // (The app here is in its dark theme, so Red light's reds are the case that shows it.)

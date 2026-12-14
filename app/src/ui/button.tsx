@@ -86,7 +86,10 @@ export function Button(props: ButtonProps) {
   const accent = iconColor && !disabled ? ui.colors[iconColor] : undefined;
   return (
     <Pressable
-      {...spokenAs(props)}
+      accessibilityRole="button"
+      accessibilityLabel={spokenName(props)}
+      accessibilityHint={props.accessibilityHint}
+      accessibilityState={stateOf(props)}
       disabled={!!disabled || !!loading}
       onPress={props.onPress}
       hitSlop={hitSlop(height, iconOnly ? height : undefined)}
@@ -116,38 +119,19 @@ export function Button(props: ButtonProps) {
   );
 }
 
-/** What a screen reader says and knows of a button: its name, detail, hint and state. */
-function spokenAs({
-  label,
-  detail,
-  spoken,
-  accessibilityHint,
-  disabled,
-  loading,
-  selected,
-  expanded,
-}: Pick<
-  ButtonProps,
-  | 'label'
-  | 'detail'
-  | 'spoken'
-  | 'accessibilityHint'
-  | 'disabled'
-  | 'loading'
-  | 'selected'
-  | 'expanded'
->) {
+/** A button's spoken name: what it shows (or `spoken`), then its detail line. */
+function spokenName({ label, detail, spoken }: ButtonProps): string {
   const name = spoken ?? label;
+  return detail ? `${name}. ${detail}` : name;
+}
+
+/** What a screen reader knows of a button: disabled, busy, and picked or open where it can be. */
+function stateOf({ disabled, loading, selected, expanded }: ButtonProps) {
   return {
-    accessibilityRole: 'button' as const,
-    accessibilityLabel: detail ? `${name}. ${detail}` : name,
-    accessibilityHint,
-    accessibilityState: {
-      disabled: !!disabled,
-      busy: !!loading,
-      ...(selected === undefined ? {} : { selected }),
-      ...(expanded === undefined ? {} : { expanded }),
-    },
+    disabled: !!disabled,
+    busy: !!loading,
+    ...(selected === undefined ? {} : { selected }),
+    ...(expanded === undefined ? {} : { expanded }),
   };
 }
 

@@ -54,7 +54,9 @@ describe('NameStep (the name prompt at first run)', () => {
     expect(screen.getByLabelText(nameCopy.nameLabel).props.value).toBe('Sam');
     expect(screen.getByLabelText(nameCopy.initialsLabel).props.value).toBe('SM');
   });
+});
 
+describe('NameStep (the name prompt at first run)', () => {
   it('defaults to the paired radio’s name and says where it came from', async () => {
     const onNext = jest.fn();
     await render(
@@ -95,7 +97,9 @@ describe('NameStep (the name prompt at first run)', () => {
     );
     expect(screen.getByLabelText(nameCopy.nameLabel).props.value).toBe('');
   });
+});
 
+describe('NameStep (the name prompt at first run)', () => {
   it('can be skipped', async () => {
     const onNext = jest.fn();
     const onSkip = jest.fn();

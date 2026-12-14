@@ -59,7 +59,9 @@ describe('askPermission', () => {
     expect(titles(alerts)).toEqual(['Ask title', 'Denied title']);
     expect(Linking.openSettings).toHaveBeenCalled();
   });
+});
 
+describe('askPermission', () => {
   it('uses plain words on every button', () => {
     expect(Object.values(PERMISSION_BUTTONS)).toEqual([
       'Continue',

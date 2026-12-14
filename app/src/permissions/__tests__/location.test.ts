@@ -102,7 +102,9 @@ describe('ensureLocationPermission', () => {
     await expect(ensureLocationPermission()).resolves.toEqual(HERE);
     expect(titles(alerts)).toHaveLength(2);
   });
+});
 
+describe('ensureLocationPermission', () => {
   it('denied: offers Settings and never waits for a fix', async () => {
     fakeLocationManager.requestPermissions.mockResolvedValue(false);
     fakeLocationManager.addListener.mockClear();

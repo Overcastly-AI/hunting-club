@@ -89,7 +89,9 @@ describe('Log a harvest under Zone only', () => {
     await act(async () => s.privacy.setShowExact(false));
     expect(screen.getByText('Your club sees: Creek Bottom')).toBeTruthy();
   });
+});
 
+describe('Log a harvest under Zone only', () => {
   it('under Exact nothing changes: no zone line, no switch, the stand and pin go', async () => {
     const s = setup('exact');
     await show(s);

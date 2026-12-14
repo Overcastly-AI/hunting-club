@@ -263,7 +263,9 @@ describe('who sees it', () => {
     expect([hint.fontSize, hint.color]).toEqual([13, uiThemes.dark.colors['muted-foreground']]);
     expect(iconsOf(row, ChevronRight)).toHaveLength(1);
   });
+});
 
+describe('who sees it', () => {
   it("lists the club's properties on the Club tab, and shows one on the map", async () => {
     const synced = fakeClubApi({ ...PAID, boundary: propertyLinePolygon(SQUARE) });
     const { db, wrap } = await clubWrapper(
@@ -297,7 +299,9 @@ describe('who sees it', () => {
     expect(screen.getByTestId('picked')).toHaveTextContent(PROPERTY_ID);
     expect(router.navigate).toHaveBeenCalledWith('/');
   });
+});
 
+describe('who sees it', () => {
   it('shows a member no editor on the Club tab', async () => {
     const synced = fakeClubApi(PAID);
     const { db, wrap } = await clubWrapper(
@@ -365,7 +369,9 @@ describe('a property', () => {
     expect(await screen.findByText(PROPERTY_LINE_PROBLEMS.tooFewPoints)).toBeTruthy();
     expect(cloud.createProperty).not.toHaveBeenCalled();
   });
+});
 
+describe('a property', () => {
   it('adds a corner and moves the selected one at the cross', async () => {
     await openEditor('admin');
     await fromMenu(editCopy.addProperty);
@@ -403,7 +409,9 @@ describe('a property', () => {
     ];
     shown.forEach((short, i) => expect(said[i]!.startsWith(short)).toBe(true));
   });
+});
 
+describe('a property', () => {
   it('keeps Find me while drawing: it centres on you, and stays put when location is refused', async () => {
     await openEditor('admin');
     await fromMenu(editCopy.addProperty);
@@ -451,7 +459,9 @@ describe('a property', () => {
     expect(screen.getByText(editCopy.addProperty, { includeHiddenElements: true })).toBeTruthy();
     expect(cloud.createProperty).not.toHaveBeenCalled();
   });
+});
 
+describe('a property', () => {
   it('saves offline on the phone and queues the line for when there is signal', async () => {
     const { db } = await openEditor('admin', { offline: true });
     await fromMenu(editCopy.addProperty);
@@ -603,7 +613,9 @@ describe('stands', () => {
     expect(sent.lon).toBeCloseTo(at.lon, 9);
     expect(await screen.findByText(editCopy.saved('stand'))).toBeTruthy();
   });
+});
 
+describe('stands', () => {
   it('moves and renames a saved stand', async () => {
     const { cloud } = await openEditor('admin');
     const creek = stand(1, 'Creek Stand');
@@ -623,7 +635,9 @@ describe('stands', () => {
     );
     expect(await screen.findByLabelText(editCopy.standMarker('Creek Ladder'))).toBeTruthy();
   });
+});
 
+describe('stands', () => {
   describe('deleting a saved stand', () => {
     const CREEK = stand(1, 'Creek Stand');
     const DELETE = DELETE_CONFIRM.action('stand');
