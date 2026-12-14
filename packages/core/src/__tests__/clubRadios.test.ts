@@ -8,10 +8,7 @@ import {
   HUNT_POSITION_PRECISION,
   HUNT_NODE_INFO_BROADCAST_SECS,
   Protobufs,
-  clubChannelSet,
-  base64UrlEncode,
   type PhonePosition,
-  PORT,
 } from '@huntclub/mesh';
 import {
   STOCK_DEFAULT_CHANNEL,
@@ -23,22 +20,12 @@ import { LocationShare, LOCATION_SHARE_INTERVAL_MS } from '../locationShare';
 import { PartyService } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
 import { HOME, T0, party } from '../testing/party';
+import { CLUB, positionsFrom, settle } from '../testing/clubFixtures';
 
 const { Channel, Config } = Protobufs;
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
-
-const CLUB = clubChannelSet(base64UrlEncode(new Uint8Array(32).fill(0x2a)));
-
-/** Advances fake time until the promise settles. */
-async function settle<T>(p: Promise<T>, ms = 30_000): Promise<T> {
-  let done = false;
-  const out = p.finally(() => (done = true));
-  out.catch(() => {});
-  for (let t = 0; t < ms && !done; t += 500) await tick(500);
-  return out;
-}
 
 async function clubMembers() {
   const { phones, air } = await party({
@@ -77,14 +64,11 @@ async function clubMembers() {
   };
 }
 
-const positionsFrom = (air: { log: { from: number; data: { portnum: number } }[] }, node: number) =>
-  air.log.filter((p) => p.from === node && Number(p.data.portnum) === PORT.position).length;
+type ClubParty = Awaited<ReturnType<typeof clubMembers>>;
+type ClubMember = ClubParty['phones'][number];
 
-it('two club radios: profile, discovery, DM, chat and positions only while checked in', async () => {
-  const { air, phones } = await clubMembers();
-  const [a, b] = phones as [(typeof phones)[0], (typeof phones)[0]];
-
-  // ---- The club radio profile, at connect ----
+/** The club radio profile, at connect. */
+async function applyClubProfile(phones: ClubMember[], a: ClubMember, b: ClubMember) {
   for (const p of phones) await settle(p.party.applyProfile());
   for (const p of phones) {
     expect(p.radio.violations).toEqual([]);
@@ -111,8 +95,10 @@ it('two club radios: profile, discovery, DM, chat and positions only while check
   // Applying again writes nothing and reboots nothing (at every connect).
   await settle(a.party.applyProfile());
   expect(a.radio.reboots).toBe(1);
+}
 
-  // ---- Discovery: NodeInfo over the air (the radios knew nothing of each other) ----
+/** Discovery: NodeInfo over the air (the radios knew nothing of each other). */
+async function discover(a: ClubMember, b: ClubMember) {
   expect(a.client.nodes.get(b.client.myNodeNum)?.user).toBeUndefined();
   a.client.sendNodeInfo({ wantResponse: true });
   await tick(2_000);
@@ -121,8 +107,10 @@ it('two club radios: profile, discovery, DM, chat and positions only while check
   // No radio clock: the phone dates what it heard.
   const heard = b.client.nodes.get(a.client.myNodeNum)?.lastHeard ?? 0;
   expect(Date.now() / 1000 - heard).toBeLessThan(3);
+}
 
-  // ---- DM and club chat, from the app and from the radio's own screen ----
+/** DM and club chat, from the app and from the radio's own screen. */
+async function dmAndChat(a: ClubMember, b: ClubMember) {
   const atB = collect(b.client, 'text');
   const dm = a.client.sendText('Meet at the truck', { to: b.client.myNodeNum, wantAck: true });
   await tick(3_000);
@@ -136,8 +124,10 @@ it('two club radios: profile, discovery, DM, chat and positions only while check
     ['Club: heading in', false],
     ['typed on the radio', false],
   ]);
+}
 
-  // ---- Check-in: A's position reaches B (radio without GPS: the phone's fix) ----
+/** Check-in: A's position reaches B (radio without GPS: the phone's fix). */
+async function checkInShares(air: ClubParty['air'], a: ClubMember, b: ClubMember) {
   const writesBefore = a.radio.adminLog.length;
   a.checkIns.checkIn({ mode: CheckInMode.Moving });
   await tick(2_000);
@@ -163,8 +153,15 @@ it('two club radios: profile, discovery, DM, chat and positions only while check
   // B (not checked in) shares nothing.
   expect(positionsFrom(air, b.client.myNodeNum)).toBe(0);
   expect(b.radio.broadcastOwnPosition()).toBe(false);
+}
 
-  // ---- Check-out: nothing more ----
+/** Check-out: nothing more. */
+async function checkOutStops(
+  air: ClubParty['air'],
+  phones: ClubMember[],
+  a: ClubMember,
+  b: ClubMember,
+) {
   a.checkIns.checkOut();
   await tick(2_000);
   expect(b.board.get(a.client.myNodeNum)).toBeUndefined();
@@ -175,4 +172,15 @@ it('two club radios: profile, discovery, DM, chat and positions only while check
   expect(positionsFrom(air, a.client.myNodeNum)).toBe(after);
   expect(a.radio.reboots).toBe(1);
   for (const p of phones) expect(p.radio.violations).toEqual([]);
+}
+
+it('two club radios: profile, discovery, DM, chat and positions only while checked in', async () => {
+  const { air, phones } = await clubMembers();
+  const [a, b] = phones as [ClubMember, ClubMember];
+
+  await applyClubProfile(phones, a, b);
+  await discover(a, b);
+  await dmAndChat(a, b);
+  await checkInShares(air, a, b);
+  await checkOutStops(air, phones, a, b);
 });

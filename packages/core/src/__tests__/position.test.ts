@@ -71,42 +71,49 @@ describe('outingPosition', () => {
   });
 });
 
-describe("a member's outing on the board, dated by this phone's clock", () => {
+/** Alice checks in with her phone's clock `fastBy` ms ahead of Bob's; Bob hears it at once. */
+async function aliceCheckedIn(fastBy: number) {
+  const { phones } = await party({ size: 2 });
+  const [alice, bob] = phones as [Phone, Phone];
+  const sender = alice.client.myNodeNum;
+  alice.client.sendAppMessage({
+    type: AppMessageType.CheckIn,
+    id: 9,
+    sender,
+    time: Math.floor((Date.now() + fastBy) / SECOND_MS),
+    mode: CheckInMode.Moving,
+  });
+  await tick(SECOND_MS);
+  const checkedInAt = Date.now();
+  /** Bob's radio hears Alice's position, taken at `at` (Bob's clock). */
+  const positionAt = async (at: number) => {
+    bob.radio.injectFromRadio({
+      payloadVariant: {
+        case: 'nodeInfo',
+        value: { num: sender, position: { ...FIX, time: Math.floor(at / SECOND_MS) } },
+      },
+    });
+    await tick();
+  };
+  const shown = () =>
+    outingPosition(
+      bob.client.nodes.get(sender),
+      memberOuting(bob.board.get(sender), bob.board.checkedOutAt(sender)),
+    );
+  return { alice, bob, checkedInAt, positionAt, shown };
+}
+
+/**
+ * The set-up every describe of this name runs:
+ * a member's outing on the board, dated by this phone's clock
+ */
+function membersOutingBoardHooks(): void {
   beforeEach(() => jest.useFakeTimers({ now: T0 }));
   afterEach(() => jest.useRealTimers());
+}
 
-  /** Alice checks in with her phone's clock `fastBy` ms ahead of Bob's; Bob hears it at once. */
-  async function aliceCheckedIn(fastBy: number) {
-    const { phones } = await party({ size: 2 });
-    const [alice, bob] = phones as [Phone, Phone];
-    const sender = alice.client.myNodeNum;
-    alice.client.sendAppMessage({
-      type: AppMessageType.CheckIn,
-      id: 9,
-      sender,
-      time: Math.floor((Date.now() + fastBy) / SECOND_MS),
-      mode: CheckInMode.Moving,
-    });
-    await tick(SECOND_MS);
-    const checkedInAt = Date.now();
-    /** Bob's radio hears Alice's position, taken at `at` (Bob's clock). */
-    const positionAt = async (at: number) => {
-      bob.radio.injectFromRadio({
-        payloadVariant: {
-          case: 'nodeInfo',
-          value: { num: sender, position: { ...FIX, time: Math.floor(at / SECOND_MS) } },
-        },
-      });
-      await tick();
-    };
-    const shown = () =>
-      outingPosition(
-        bob.client.nodes.get(sender),
-        memberOuting(bob.board.get(sender), bob.board.checkedOutAt(sender)),
-      );
-    return { alice, bob, checkedInAt, positionAt, shown };
-  }
-
+describe("a member's outing on the board, dated by this phone's clock", () => {
+  membersOutingBoardHooks();
   // Within SENDER_CLOCK_SKEW_MS, so her own check-in time is kept (further off, it is Bob's).
   it('her clock 4 min fast: a position heard 2 min after Bob heard her check in counts', async () => {
     const { bob, alice, checkedInAt, positionAt, shown } = await aliceCheckedIn(4 * MINUTE_MS);

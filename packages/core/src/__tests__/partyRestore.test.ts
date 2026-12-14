@@ -64,7 +64,9 @@ describe('restore() when the phone cannot read or rewrite the saved party', () =
     expect(service.partyOf({ channel: 0 })).toBe(saved.id);
     expectSafeReport(reported, 'save', saved.joinLink);
   });
+});
 
+describe('restore() when the phone cannot read or rewrite the saved party', () => {
   it.each([
     ['no one to report to', {}],
     [
