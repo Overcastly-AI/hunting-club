@@ -2,6 +2,7 @@
 // club, which may answer slowly. The sample club, its sign-in and Operator samples live with it
 // in @huntclub/shared/memoryClub, which the dev-only demo serves too.
 import {
+  ClubApiRequestError,
   formatAcres,
   propertyLinePolygon,
   type ClubApiClient,
@@ -66,6 +67,9 @@ export function withSecondProperty(data = sampleData()): MemoryClubData {
   };
   return { ...data, properties: [...data.properties, second], mapPacks: [...data.mapPacks, pack] };
 }
+
+/** The club service unreachable (no connection), as a call refuses. */
+export const offline = () => new ClubApiRequestError('network', 0);
 
 /** How long a slow club service (`fakeClubClient`'s `slow`) takes to answer each call. */
 export const SLOW_ANSWER_MS = 150;

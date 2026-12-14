@@ -19,3 +19,6 @@ export function atTime(iso: string) {
     vi.unstubAllEnvs();
   });
 }
+
+/** The ISO timestamp of `ms` since the epoch (a date the club service would send). */
+export const iso = (ms: number) => new Date(ms).toISOString();

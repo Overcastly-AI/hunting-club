@@ -90,7 +90,9 @@ describe('3D on the club map', () => {
     expect(basemap().getAttribute('data-tilted')).toBe('on');
     expect(plan().getAttribute('tabindex')).toBeNull();
   });
+});
 
+describe('on the tilted club map', () => {
   it('opens a stand tapped on the tilted map', async () => {
     const onStand = drawMap();
     await groundLoaded();
@@ -122,7 +124,9 @@ describe('3D on the club map', () => {
     expect(basemap().getAttribute('data-tilted')).toBeNull();
     expect(plan().getAttribute('tabindex')).toBe('0');
   });
+});
 
+describe('3D at once, or none', () => {
   it('tilts at once for a reader who asked for less motion', async () => {
     matchMediaOnly(REDUCED_MOTION_MEDIA);
     drawMap();
