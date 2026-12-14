@@ -8,6 +8,8 @@ import { JOBS_DOC, jobById, parseBudget, parseJobs, readJobs } from '../jobs';
 const ROOT = resolve(__dirname, '../../../..');
 const JOBS = readJobs(ROOT);
 const APP_TEST = 'app/src/navigation/__tests__/jobEntryPoints.test.tsx';
+/** Where the app test's cases are written: the test itself and its table of app jobs. */
+const APP_CASES = [APP_TEST, 'app/src/test-utils/appJobs.ts'];
 /** The end-to-end specs' folders: the admin's jobs and the public site's. */
 const SPEC_DIRS = { A: 'e2e/web', P: 'e2e/site' } as const;
 
@@ -81,8 +83,8 @@ describe(JOBS_DOC, () => {
     const listed = JOBS.flatMap((job) => job.tests);
     for (const dir of Object.values(SPEC_DIRS))
       for (const file of readdirSync(join(ROOT, dir))) expect(listed).toContain(`${dir}/${file}`);
-    const appTest = readFileSync(join(ROOT, APP_TEST), 'utf8');
+    const appCases = APP_CASES.map((file) => readFileSync(join(ROOT, file), 'utf8')).join('\n');
     for (const job of JOBS.filter((j) => j.surfaces.includes('A')))
-      expect([job.id, appTest.includes(`'${job.id}'`)]).toEqual([job.id, true]);
+      expect([job.id, appCases.includes(`'${job.id}'`)]).toEqual([job.id, true]);
   });
 });
