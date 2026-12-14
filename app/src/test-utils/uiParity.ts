@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { uiThemes } from '../theme';
@@ -16,6 +17,8 @@ export const web = (file: string) =>
   readFileSync(join(KIT, file.includes('/') ? `${file}.ts` : `${file}.tsx`), 'utf8');
 export const flat = (style: unknown) =>
   (StyleSheet.flatten(style as never) ?? {}) as Record<string, number | string | undefined>;
+/** The button screen readers call `name`. */
+export const button = (name: string) => screen.getByRole('button', { name });
 /** Tailwind's spacing step (4 px): `p-3` is 12. */
 export const step = (n: number) => n * 4;
 /** A rendered node's own style. */
