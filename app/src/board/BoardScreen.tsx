@@ -62,7 +62,6 @@ function useNoHardwareBack(): void {
  */
 export function BoardScreen({ onLeave }: { onLeave: () => void }) {
   const styles = useStyles();
-  const ui = useUiTheme();
   useKeepAwake();
   useNoHardwareBack();
   const radio = useBoardRadio();
@@ -85,6 +84,29 @@ export function BoardScreen({ onLeave }: { onLeave: () => void }) {
     );
   }
 
+  const { board, link, clubhouse } = boardView(radio, now);
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.mapPane}>
+        <BoardMap radio={radio} now={now} />
+      </View>
+      <SafeAreaView style={styles.listPane} edges={['top', 'right', 'bottom']}>
+        <BoardHeader clubName={entitlement!.clubName} now={now} clubhouse={clubhouse} />
+        <LinkBanner {...link} />
+        <ScrollView contentContainerStyle={styles.lists}>
+          <OutList entries={board.out} />
+          <OpenStandsList stands={board.openStands} />
+        </ScrollView>
+        {leave}
+      </SafeAreaView>
+      <SafetyLayer canReply={false} onShowOnMap={() => undefined} />
+    </View>
+  );
+}
+
+/** What the board shows from what its radio has heard: who is out, the open stands, the link. */
+function boardView(radio: BoardRadio | null, now: number) {
   const input = radio
     ? {
         myNodeNum: radio.client.myNodeNum,
@@ -100,37 +122,39 @@ export function BoardScreen({ onLeave }: { onLeave: () => void }) {
   const link = boardLinkStatus(radio ? radio.client.state : null, input ?? EMPTY, now);
   const self = radio?.client.nodes.get(radio.client.myNodeNum);
   const clubhouse = self ? nodePosition(self) : undefined;
+  return { board, link, clubhouse };
+}
 
+/** The club's name and the clock, then the sunrise or sunset line at the clubhouse. */
+function BoardHeader({
+  clubName,
+  now,
+  clubhouse,
+}: {
+  clubName: string;
+  now: number;
+  clubhouse: ReturnType<typeof nodePosition> | undefined;
+}) {
+  const styles = useStyles();
+  const ui = useUiTheme();
   return (
-    <View style={styles.root}>
-      <View style={styles.mapPane}>
-        <BoardMap radio={radio} now={now} />
+    <>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={styles.title}>
+          {clubName}
+        </Text>
+        <Text style={[styles.title, styles.clock]}>{formatClockTime(new Date(now))}</Text>
       </View>
-      <SafeAreaView style={styles.listPane} edges={['top', 'right', 'bottom']}>
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {entitlement!.clubName}
-          </Text>
-          <Text style={[styles.title, styles.clock]}>{formatClockTime(new Date(now))}</Text>
-        </View>
-        <View style={styles.sunRow}>
-          <Sunrise
-            size={ICON_SIZE.lg}
-            color={ui.colors['muted-foreground']}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-          <Text style={styles.sun}>{sunSentence(sunReadout(clubhouse ?? null, now))}</Text>
-        </View>
-        <LinkBanner {...link} />
-        <ScrollView contentContainerStyle={styles.lists}>
-          <OutList entries={board.out} />
-          <OpenStandsList stands={board.openStands} />
-        </ScrollView>
-        {leave}
-      </SafeAreaView>
-      <SafetyLayer canReply={false} onShowOnMap={() => undefined} />
-    </View>
+      <View style={styles.sunRow}>
+        <Sunrise
+          size={ICON_SIZE.lg}
+          color={ui.colors['muted-foreground']}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+        <Text style={styles.sun}>{sunSentence(sunReadout(clubhouse ?? null, now))}</Text>
+      </View>
+    </>
   );
 }
 

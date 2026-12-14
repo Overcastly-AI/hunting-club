@@ -127,6 +127,61 @@ function newestReady(packs: readonly MapPack[]): ReadyPack[] {
   return [...bySlot.values()];
 }
 
+/** Removes a pack's archive once no row on the phone (any club, any property) lists it. */
+async function removeIfUnlisted(db: SqlDatabase, files: MapPackFiles, packId: string) {
+  const listed = await db.getFirstAsync<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM club_map_packs WHERE pack_id = ?',
+    packId,
+  );
+  if (!listed?.n) await files.remove(packId).catch(() => undefined);
+}
+
+/** Saves a downloaded pack as its property and source's one pack on the phone. */
+async function savePack(db: SqlDatabase, clubId: string, pack: ReadyPack, now: number) {
+  await db.runAsync(
+    `INSERT INTO club_map_packs (club_id, property_id, source, pack_id, bounds, min_zoom,
+       max_zoom, size_bytes, built_at, downloaded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (club_id, property_id, source) DO UPDATE SET pack_id = excluded.pack_id,
+       bounds = excluded.bounds, min_zoom = excluded.min_zoom, max_zoom = excluded.max_zoom,
+       size_bytes = excluded.size_bytes, built_at = excluded.built_at,
+       downloaded_at = excluded.downloaded_at`,
+    clubId,
+    pack.propertyId!,
+    pack.source,
+    pack.id,
+    JSON.stringify(pack.bounds),
+    pack.minZoom,
+    pack.maxZoom,
+    pack.sizeBytes,
+    pack.builtAt,
+    now,
+  );
+}
+
+/**
+ * Removes the packs of a property the club no longer has (deleted, or the line saved before
+ * properties).
+ */
+async function removeGoneProperties(
+  db: SqlDatabase,
+  files: MapPackFiles,
+  clubId: string,
+  here: readonly LocalClubMapPack[],
+  ready: readonly ReadyPack[],
+) {
+  const properties = new Set(ready.map((p) => p.propertyId));
+  for (const gone of here.filter((p) => !properties.has(p.propertyId))) {
+    await db.runAsync(
+      'DELETE FROM club_map_packs WHERE club_id = ? AND property_id = ? AND source = ?',
+      clubId,
+      gone.propertyId,
+      gone.source,
+    );
+    await removeIfUnlisted(db, files, gone.packId);
+  }
+}
+
 /**
  * Brings this phone's copy of one club's map packs up to date: downloads the newest ready pack
  * per property and source when it is new or rebuilt (a file already here under another property,
@@ -148,14 +203,6 @@ export async function syncClubMapPacks(
   const downloaded: string[] = [];
   const failed: { packId: string; error: unknown }[] = [];
   const ready = newestReady(await api.listMapPacks(clubId));
-  /** Removes a pack's archive once no row on the phone (any club, any property) lists it. */
-  const removeIfUnlisted = async (packId: string) => {
-    const listed = await db.getFirstAsync<{ n: number }>(
-      'SELECT COUNT(*) AS n FROM club_map_packs WHERE pack_id = ?',
-      packId,
-    );
-    if (!listed?.n) await files.remove(packId).catch(() => undefined);
-  };
   for (const pack of ready) {
     const old = have.get(slotOf(pack));
     // Saved here, under this property or another (the line from before properties), and its
@@ -172,39 +219,11 @@ export async function syncClubMapPacks(
         continue;
       }
     }
-    await db.runAsync(
-      `INSERT INTO club_map_packs (club_id, property_id, source, pack_id, bounds, min_zoom,
-         max_zoom, size_bytes, built_at, downloaded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (club_id, property_id, source) DO UPDATE SET pack_id = excluded.pack_id,
-         bounds = excluded.bounds, min_zoom = excluded.min_zoom, max_zoom = excluded.max_zoom,
-         size_bytes = excluded.size_bytes, built_at = excluded.built_at,
-         downloaded_at = excluded.downloaded_at`,
-      clubId,
-      pack.propertyId!,
-      pack.source,
-      pack.id,
-      JSON.stringify(pack.bounds),
-      pack.minZoom,
-      pack.maxZoom,
-      pack.sizeBytes,
-      pack.builtAt,
-      now,
-    );
-    if (old && old.packId !== pack.id) await removeIfUnlisted(old.packId);
+    await savePack(db, clubId, pack, now);
+    if (old && old.packId !== pack.id) await removeIfUnlisted(db, files, old.packId);
     if (!onPhone) downloaded.push(pack.id);
   }
-  // Packs of a property the club no longer has (deleted, or the line saved before properties).
-  const properties = new Set(ready.map((p) => p.propertyId));
-  for (const gone of here.filter((p) => !properties.has(p.propertyId))) {
-    await db.runAsync(
-      'DELETE FROM club_map_packs WHERE club_id = ? AND property_id = ? AND source = ?',
-      clubId,
-      gone.propertyId,
-      gone.source,
-    );
-    await removeIfUnlisted(gone.packId);
-  }
+  await removeGoneProperties(db, files, clubId, here, ready);
   return { downloaded, failed };
 }
 

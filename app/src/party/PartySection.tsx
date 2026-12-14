@@ -3,7 +3,7 @@ import { joinMeta } from '@huntclub/design';
 import { describeBattery, type MeshSignal } from '@huntclub/mesh';
 import { describeFreshness, initialsFor } from '@huntclub/shared';
 import { LogOut, Users } from 'lucide-react-native';
-import { useContext, useState } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import { QrCode } from '../components/QrCode';
@@ -34,7 +34,6 @@ const copy = partyCopy.section;
  * internet and no account. The QR link holds the channel key: never log it.
  */
 export function PartySection() {
-  const styles = useStyles();
   const service = useContext(PartyRadioContext);
   const party = usePartyView(service);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
@@ -58,38 +57,16 @@ export function PartySection() {
   // Our Ask for a Hand ended when we left a party (by Leave party or Leave and join): said here,
   // calmly, until we ask again.
   const helpEnded = useHelpState()?.endedBy === 'leftParty';
-  const feedback =
-    message || helpEnded ? (
-      <>
-        {message ? (
-          <Alert variant={message.ok ? 'success' : 'warning'} live>
-            {message.text}
-          </Alert>
-        ) : null}
-        {helpEnded ? (
-          <Alert variant="info" live>
-            {HELP_ENDED_LEFT_PARTY}
-          </Alert>
-        ) : null}
-      </>
-    ) : null;
+  const feedback = partyFeedback(message, helpEnded);
 
   if (!service || !party) {
     return (
-      <ListGroup title={copy.title}>
-        <ListGroupBody>
-          {feedback}
-          <Text style={styles.body}>{service ? copy.empty : copy.needsRadio}</Text>
-          <Button
-            variant="default"
-            icon={Users}
-            label={starting ? partyCopy.step.starting : partyCopy.step.start}
-            loading={starting}
-            disabled={!service}
-            onPress={() => void start()}
-          />
-        </ListGroupBody>
-      </ListGroup>
+      <NoParty
+        feedback={feedback}
+        hasRadio={!!service}
+        starting={starting}
+        onStart={() => void start()}
+      />
     );
   }
 
@@ -102,6 +79,58 @@ export function PartySection() {
       <PartyQr service={service} />
       <LeaveParty onLeave={leave} />
     </>
+  );
+}
+
+/**
+ * What the party section says above it: how the last start or leave went, and that our Ask for a
+ * Hand ended when we left a party.
+ */
+function partyFeedback(message: { text: string; ok: boolean } | null, helpEnded: boolean) {
+  return message || helpEnded ? (
+    <>
+      {message ? (
+        <Alert variant={message.ok ? 'success' : 'warning'} live>
+          {message.text}
+        </Alert>
+      ) : null}
+      {helpEnded ? (
+        <Alert variant="info" live>
+          {HELP_ENDED_LEFT_PARTY}
+        </Alert>
+      ) : null}
+    </>
+  ) : null;
+}
+
+/** No party yet: Start a party (it needs a radio). */
+function NoParty({
+  feedback,
+  hasRadio,
+  starting,
+  onStart,
+}: {
+  feedback: ReactNode;
+  hasRadio: boolean;
+  starting: boolean;
+  onStart: () => void;
+}) {
+  const styles = useStyles();
+  return (
+    <ListGroup title={copy.title}>
+      <ListGroupBody>
+        {feedback}
+        <Text style={styles.body}>{hasRadio ? copy.empty : copy.needsRadio}</Text>
+        <Button
+          variant="default"
+          icon={Users}
+          label={starting ? partyCopy.step.starting : partyCopy.step.start}
+          loading={starting}
+          disabled={!hasRadio}
+          onPress={onStart}
+        />
+      </ListGroupBody>
+    </ListGroup>
   );
 }
 

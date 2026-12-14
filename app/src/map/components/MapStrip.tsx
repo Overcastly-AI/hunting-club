@@ -14,6 +14,7 @@ import { useMapStyle } from '../useMapStyle';
 import { useMapData, type MapDataSource } from '../dataSource';
 import { useFramedBounds } from '../useFramedBounds';
 import { usePlacedLabels } from '../usePlacedLabels';
+import type { MapData } from '../types';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from './MapLayers';
 
 /** "5 out now. Tap to see the map." over the chat's strip of map. */
@@ -40,6 +41,32 @@ type Props = {
 export function MapStrip({ height, onPress, dataSource }: Props) {
   const styles = useStyles();
   const data = useMapData(dataSource);
+  const map = <StripMap data={data} compact={!!onPress} />;
+
+  if (!onPress) {
+    return <View style={[styles.strip, { minHeight: height }]}>{map}</View>;
+  }
+  const caption = outNowCaption(data.hunters.length);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={caption}
+      onPress={onPress}
+      style={[styles.strip, { minHeight: height }]}
+    >
+      {map}
+      <View style={styles.caption}>
+        <Text style={styles.captionText}>{caption}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * The strip's map: framed around everyone out (or, with nobody out, where every map opens), each
+ * hunter's name and how long ago they were heard.
+ */
+function StripMap({ data, compact }: { data: MapData; compact: boolean }) {
   const alerts = useIncomingAlerts();
   const now = useNow();
   const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES);
@@ -49,12 +76,11 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
   const opening = useMapOpening({
     ground: propertyBounds({ properties: ground?.properties, zones: ground?.zones }),
   });
-  const compact = !!onPress;
   // Every hunter's name and how long ago they were heard (owner, 2026-12-08: rings alone were
   // not understood), placed by the shared rule so none is drawn over another.
   const placed = usePlacedLabels(data, now);
 
-  const map = (
+  return (
     <Map
       style={StyleSheet.absoluteFill}
       mapStyle={mapStyle}
@@ -79,24 +105,6 @@ export function MapStrip({ height, onPress, dataSource }: Props) {
         hunterLabels={placed.hunters}
       />
     </Map>
-  );
-
-  if (!onPress) {
-    return <View style={[styles.strip, { minHeight: height }]}>{map}</View>;
-  }
-  const caption = outNowCaption(data.hunters.length);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={caption}
-      onPress={onPress}
-      style={[styles.strip, { minHeight: height }]}
-    >
-      {map}
-      <View style={styles.caption}>
-        <Text style={styles.captionText}>{caption}</Text>
-      </View>
-    </Pressable>
   );
 }
 

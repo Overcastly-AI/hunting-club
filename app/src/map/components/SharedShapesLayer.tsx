@@ -15,6 +15,12 @@ import { MapLabel } from './MapLabel';
 /** A shape to draw, with an id unique on its map (its chat item id). */
 export type DrawnSharedShape = { id: string; shape: SharedShapeData };
 
+type SharedShapesLayerProps = {
+  /** The source's id: one per map. */
+  id: string;
+  shapes: readonly DrawnSharedShape[];
+};
+
 const ZONES: FilterSpecification = ['==', ['geometry-type'], 'Polygon'];
 
 /** A shape as GeoJSON: a zone a closed ring, a line a line string, a pin a point. */
@@ -34,14 +40,7 @@ export function sharedShapeGeometry(shape: SharedShapeData): GeoJSON.Geometry {
  * a conversation's overlay on the Map tab and in the composer that draws one; never on the club
  * map or anyone else's. It takes no taps.
  */
-export function SharedShapesLayer({
-  id,
-  shapes,
-}: {
-  /** The source's id: one per map. */
-  id: string;
-  shapes: readonly DrawnSharedShape[];
-}) {
+export function SharedShapesLayer({ id, shapes }: SharedShapesLayerProps) {
   const features = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -56,7 +55,6 @@ export function SharedShapesLayer({
     [shapes],
   );
   const picture = useMapPicture().shared;
-  const styles = useStyles();
   return (
     <>
       {features.features.length ? (
@@ -81,30 +79,35 @@ export function SharedShapesLayer({
           />
         </GeoJSONSource>
       ) : null}
-      {shapes.map((s) => {
-        const at = s.shape.points[0];
-        if (!at) return null;
-        const pin = s.shape.shape === SharedShapeKind.Pin;
-        if (!pin && !s.shape.label) return null;
-        return (
-          <Marker
-            key={s.id}
-            id={`${id}-mark-${s.id}`}
-            lngLat={[at.lon, at.lat]}
-            anchor={pin ? 'top' : 'bottom'}
-            // A pin's diamond sits on its point, its label under it.
-            {...(pin ? { offset: [0, -sharedMark.pin / 2] as [number, number] } : {})}
-          >
-            <View pointerEvents="none" style={styles.mark} testID="shared-shape-mark">
-              {pin ? <PinDiamond /> : null}
-              {s.shape.label ? (
-                <MapLabel text={mapLabelText(s.shape.label).text} pointerEvents="none" />
-              ) : null}
-            </View>
-          </Marker>
-        );
-      })}
+      {shapes.map((s) => (
+        <SharedShapeMark key={s.id} sourceId={id} drawn={s} />
+      ))}
     </>
+  );
+}
+
+/** A pin's diamond, or a line or zone's label at its first point; each with its label, if any. */
+function SharedShapeMark({ sourceId, drawn: s }: { sourceId: string; drawn: DrawnSharedShape }) {
+  const styles = useStyles();
+  const at = s.shape.points[0];
+  if (!at) return null;
+  const pin = s.shape.shape === SharedShapeKind.Pin;
+  if (!pin && !s.shape.label) return null;
+  return (
+    <Marker
+      id={`${sourceId}-mark-${s.id}`}
+      lngLat={[at.lon, at.lat]}
+      anchor={pin ? 'top' : 'bottom'}
+      // A pin's diamond sits on its point, its label under it.
+      {...(pin ? { offset: [0, -sharedMark.pin / 2] as [number, number] } : {})}
+    >
+      <View pointerEvents="none" style={styles.mark} testID="shared-shape-mark">
+        {pin ? <PinDiamond /> : null}
+        {s.shape.label ? (
+          <MapLabel text={mapLabelText(s.shape.label).text} pointerEvents="none" />
+        ) : null}
+      </View>
+    </Marker>
   );
 }
 

@@ -59,22 +59,7 @@ export function MapDownloadStep({ onNext, onDownload }: Props) {
           <Button variant="default" size="lg" label={copy.continue} onPress={onNext} />
         </>
       ) : (
-        <>
-          {status === 'noLocation' ? (
-            <Alert variant="warning" live>
-              {copy.noLocation}
-            </Alert>
-          ) : null}
-          <Button
-            variant="default"
-            size="lg"
-            icon={Download}
-            label={status === 'finding' ? copy.finding : copy.findArea}
-            loading={status === 'finding'}
-            onPress={() => void findArea()}
-          />
-          <Button variant="ghost" label={radioCopy.pair.setUpLater} onPress={onNext} />
-        </>
+        <FindArea status={status} onFind={() => void findArea()} onNext={onNext} />
       )}
       <DownloadAreaSheet
         visible={bounds !== null}
@@ -84,5 +69,36 @@ export function MapDownloadStep({ onNext, onDownload }: Props) {
         onClose={() => setBounds(null)}
       />
     </Screen>
+  );
+}
+
+/** Find my area (it asks for location), or set it up later; a refused location says so. */
+function FindArea({
+  status,
+  onFind,
+  onNext,
+}: {
+  status: Exclude<Status, 'downloading'>;
+  onFind: () => void;
+  onNext: () => void;
+}) {
+  const copy = onboardingCopy.map;
+  return (
+    <>
+      {status === 'noLocation' ? (
+        <Alert variant="warning" live>
+          {copy.noLocation}
+        </Alert>
+      ) : null}
+      <Button
+        variant="default"
+        size="lg"
+        icon={Download}
+        label={status === 'finding' ? copy.finding : copy.findArea}
+        loading={status === 'finding'}
+        onPress={onFind}
+      />
+      <Button variant="ghost" label={radioCopy.pair.setUpLater} onPress={onNext} />
+    </>
   );
 }

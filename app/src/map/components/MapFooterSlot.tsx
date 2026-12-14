@@ -32,7 +32,7 @@ type Props = {
 /** The Map tab's footer line (scale bar and credit) and the one slot over it. */
 export function MapFooterSlot(props: Props) {
   const styles = useStyles();
-  const { fade, legend, layout } = props;
+  const { fade, layout } = props;
   // Above the sheet's peek, or beside a side sheet on the map's bottom; as wide as its line may
   // run (footerWidth).
   const left = layout.insets.left + mapChrome.inset + layout.footerAt.shift;
@@ -72,23 +72,40 @@ export function MapFooterSlot(props: Props) {
         />
       </Animated.View>
 
+      <OverFooterSlot {...props} at={overFooter} />
+    </>
+  );
+}
+
+/**
+ * The one slot over the footer line: the legend chip, else the "Not saved" line; over it, never
+ * on the scale bar or the credit.
+ */
+function OverFooterSlot({
+  fade,
+  legend,
+  notSaved,
+  onDownload,
+  at,
+}: Pick<Props, 'fade' | 'legend' | 'notSaved' | 'onDownload'> & {
+  at: { left: number; maxWidth: number; bottom: number };
+}) {
+  const styles = useStyles();
+  return (
+    <>
       {legend.legends.length ? (
-        <Animated.View
-          testID="map-chrome-legend"
-          {...fade}
-          style={[styles.legend, overFooter, fade.style]}
-        >
+        <Animated.View testID="map-chrome-legend" {...fade} style={[styles.legend, at, fade.style]}>
           <MapLegend {...legend} />
         </Animated.View>
       ) : null}
 
-      {props.notSaved && !legend.legends.length ? (
+      {notSaved && !legend.legends.length ? (
         <Animated.View
           testID="map-chrome-offline"
           {...fade}
-          style={[styles.legend, overFooter, fade.style]}
+          style={[styles.legend, at, fade.style]}
         >
-          <NotSavedHint onDownload={props.onDownload} />
+          <NotSavedHint onDownload={onDownload} />
         </Animated.View>
       ) : null}
     </>

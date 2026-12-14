@@ -101,6 +101,39 @@ function extraOf(item: ChatItem): Extra {
   };
 }
 
+/** Saves a message, then trims its conversation to the newest CHAT_HISTORY_LIMIT, together. */
+async function addItem(db: SqlDatabase, item: ChatItem): Promise<void> {
+  const tracked = item.kind === 'system' ? undefined : item;
+  await db.withTransactionAsync(async (tx) => {
+    await tx.runAsync(
+      `INSERT OR IGNORE INTO chat_messages
+         (kind, sender, message_id, conversation, body, at, mine, send_state,
+          delivered_to, delivered_of, send_problem, extra)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      item.kind,
+      item.from,
+      item.messageId,
+      item.conversation,
+      bodyOf(item),
+      item.at,
+      tracked?.mine ? 1 : 0,
+      tracked?.sendState ?? null,
+      tracked?.delivered?.to ?? null,
+      tracked?.delivered?.of ?? null,
+      tracked?.problem ?? null,
+      JSON.stringify(extraOf(item)),
+    );
+    await tx.runAsync(
+      `DELETE FROM chat_messages WHERE conversation = ? AND rowid NOT IN (
+         SELECT rowid FROM chat_messages WHERE conversation = ?
+         ORDER BY at DESC, rowid DESC LIMIT ?)`,
+      item.conversation,
+      item.conversation,
+      CHAT_HISTORY_LIMIT,
+    );
+  });
+}
+
 /** Chat history in the phone's SQLite database (newest CHAT_HISTORY_LIMIT per conversation). */
 export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
   return {
@@ -108,37 +141,7 @@ export function sqliteChatHistory(db: SqlDatabase): ChatHistory {
       const rows = await db.getAllAsync<Row>('SELECT * FROM chat_messages ORDER BY at, rowid');
       return rows.map(toItem);
     },
-    async add(item) {
-      const tracked = item.kind === 'system' ? undefined : item;
-      await db.withTransactionAsync(async (tx) => {
-        await tx.runAsync(
-          `INSERT OR IGNORE INTO chat_messages
-             (kind, sender, message_id, conversation, body, at, mine, send_state,
-              delivered_to, delivered_of, send_problem, extra)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          item.kind,
-          item.from,
-          item.messageId,
-          item.conversation,
-          bodyOf(item),
-          item.at,
-          tracked?.mine ? 1 : 0,
-          tracked?.sendState ?? null,
-          tracked?.delivered?.to ?? null,
-          tracked?.delivered?.of ?? null,
-          tracked?.problem ?? null,
-          JSON.stringify(extraOf(item)),
-        );
-        await tx.runAsync(
-          `DELETE FROM chat_messages WHERE conversation = ? AND rowid NOT IN (
-             SELECT rowid FROM chat_messages WHERE conversation = ?
-             ORDER BY at DESC, rowid DESC LIMIT ?)`,
-          item.conversation,
-          item.conversation,
-          CHAT_HISTORY_LIMIT,
-        );
-      });
-    },
+    add: (item) => addItem(db, item),
     async update(item) {
       await db.runAsync(
         `UPDATE chat_messages SET send_state = ?, delivered_to = ?, delivered_of = ?,

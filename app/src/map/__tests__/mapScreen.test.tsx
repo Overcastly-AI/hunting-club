@@ -128,7 +128,7 @@ import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
 import { NOT_SAVED } from '../components/NotSavedHint';
 import { HALO_STEPS } from '../components/MapLabel';
-import { PARTY_LINK } from '../components/MapPill';
+import { PARTY_LINK } from '../components/MapPillCard';
 import { SCALE_BACKING, SCALE_LABEL_GAP } from '../components/ScaleBar';
 import { MapScreen, type MapScreenProps } from '../MapScreen';
 import { ClubMapEditor } from '../../club/edit/ClubMapEditor';

@@ -1,20 +1,14 @@
 import {
   CLUB_NAME_MAX,
   CLUB_SETTINGS,
-  checkClubDetails,
-  clubDetailsDraft,
   LORA_REGIONS,
   loraRegion,
   loraRegionLabel,
   propertyRegion,
   type LoraRegion,
   type ClubDetails,
-  type ClubDetailsDraft,
-  type ClubDetailsField,
-  DELETE_CLUB,
-  LEAVE_CLUB,
 } from '@huntclub/shared';
-import { DoorOpen, Save, Trash2 } from 'lucide-react-native';
+import { Save } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 
@@ -26,14 +20,14 @@ import {
   ListGroup,
   ListGroupBody,
   ListRow,
-  ListRowIcon,
   RadioGroup,
   RadioGroupItem,
   TextField,
 } from '../ui';
 import { useClub } from './ClubProvider';
-import { DeleteClubSheet, LeaveClubSheet } from './ClubEndSheets';
+import { DangerZone } from './ClubDangerZone';
 import { LocationSharing } from './LocationSharing';
+import { useClubDetailsForm } from './useClubDetailsForm';
 import type { LocalClub } from './store';
 
 const words = CLUB_SETTINGS.details;
@@ -81,51 +75,6 @@ export function ClubDetailsScreen({ clubId, onDone }: { clubId: string; onDone: 
   );
 }
 
-/**
- * The danger zone, last: Leave club (everyone) and Delete club (admins), rows that each open
- * their confirm sheet (ClubEndSheets). Both need signal, and say so. Done, the screen closes.
- */
-function DangerZone({
-  club,
-  admin,
-  onEnded,
-}: {
-  club: LocalClub;
-  admin: boolean;
-  onEnded: () => void;
-}) {
-  const [open, setOpen] = useState<'leave' | 'delete' | null>(null);
-  const close = () => setOpen(null);
-  return (
-    <>
-      <ListGroup title={CLUB_SETTINGS.dangerZone}>
-        <ListRow
-          key="leave"
-          leading={<ListRowIcon icon={DoorOpen} />}
-          title={LEAVE_CLUB.action}
-          detail={LEAVE_CLUB.hint}
-          accessibilityLabel={`${LEAVE_CLUB.action}. ${LEAVE_CLUB.hint}`}
-          onPress={() => setOpen('leave')}
-        />
-        {admin ? (
-          <ListRow
-            key="delete"
-            leading={<ListRowIcon icon={Trash2} />}
-            title={DELETE_CLUB.action}
-            detail={DELETE_CLUB.hint}
-            accessibilityLabel={`${DELETE_CLUB.action}. ${DELETE_CLUB.hint}`}
-            onPress={() => setOpen('delete')}
-          />
-        ) : null}
-      </ListGroup>
-      <LeaveClubSheet club={club} visible={open === 'leave'} onClose={close} onDone={onEnded} />
-      {admin ? (
-        <DeleteClubSheet club={club} visible={open === 'delete'} onClose={close} onDone={onEnded} />
-      ) : null}
-    </>
-  );
-}
-
 function ClubDetailsForm({
   club,
   near,
@@ -138,36 +87,7 @@ function ClubDetailsForm({
   /** Left or deleted (the danger zone). */
   onEnded: () => void;
 }) {
-  const styles = useStyles();
-  const [draft, setDraft] = useState<ClubDetailsDraft>(() =>
-    clubDetailsDraft({
-      name: club.name,
-      region: club.region ?? '',
-      overdueGraceMinutes: club.graceMinutes,
-    }),
-  );
-  const [problems, setProblems] = useState<Partial<Record<ClubDetailsField, string>>>({});
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const edit = (field: ClubDetailsField) => (value: string) => {
-    setDraft((d) => ({ ...d, [field]: value }));
-    setFailed(false);
-  };
-  const save = async () => {
-    const checked = checkClubDetails(draft);
-    if (!checked.ok) {
-      setProblems(checked.problems);
-      return;
-    }
-    setProblems({});
-    setBusy(true);
-    try {
-      await onSave(checked.details);
-    } catch {
-      setFailed(true);
-      setBusy(false);
-    }
-  };
+  const { draft, problems, busy, failed, edit, save } = useClubDetailsForm(club, onSave);
   return (
     <Screen title={words.title} description={club.name}>
       <TextField
@@ -184,19 +104,58 @@ function ClubDetailsForm({
         error={problems.region}
         onChange={edit('region')}
       />
-      <TextField
-        label={words.overdue}
+      <OverdueField
         value={draft.overdueGraceMinutes}
-        keyboardType="number-pad"
-        description={words.overdueHint}
         error={problems.overdueGraceMinutes}
-        onChangeText={edit('overdueGraceMinutes')}
-        trailing={
-          <Text style={styles.unit} importantForAccessibility="no" accessible={false}>
-            {words.overdueAfter}
-          </Text>
-        }
+        onChange={edit('overdueGraceMinutes')}
       />
+      <SaveDetails busy={busy} failed={failed} onSave={() => void save()} />
+      <LocationSharing club={club} admin />
+      <DangerZone club={club} admin onEnded={onEnded} />
+    </Screen>
+  );
+}
+
+/** The overdue alert's minutes, "minutes after" beside them. */
+function OverdueField({
+  value,
+  error,
+  onChange,
+}: {
+  value: string;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  const styles = useStyles();
+  return (
+    <TextField
+      label={words.overdue}
+      value={value}
+      keyboardType="number-pad"
+      description={words.overdueHint}
+      error={error}
+      onChangeText={onChange}
+      trailing={
+        <Text style={styles.unit} importantForAccessibility="no" accessible={false}>
+          {words.overdueAfter}
+        </Text>
+      }
+    />
+  );
+}
+
+/** Save, and what went wrong if the change was not kept. */
+function SaveDetails({
+  busy,
+  failed,
+  onSave,
+}: {
+  busy: boolean;
+  failed: boolean;
+  onSave: () => void;
+}) {
+  return (
+    <>
       <Button
         variant="default"
         size="lg"
@@ -204,16 +163,14 @@ function ClubDetailsForm({
         label={busy ? words.saving : words.save}
         loading={busy}
         disabled={busy}
-        onPress={() => void save()}
+        onPress={onSave}
       />
       {failed ? (
         <Alert variant="destructive" live>
           {words.notKept}
         </Alert>
       ) : null}
-      <LocationSharing club={club} admin />
-      <DangerZone club={club} admin onEnded={onEnded} />
-    </Screen>
+    </>
   );
 }
 

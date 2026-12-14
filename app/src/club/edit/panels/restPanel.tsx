@@ -17,13 +17,7 @@ import { editCopy } from '../copy';
 import { HowText, LabelText, ProblemText, Tool, type Panel } from '../ShapeTools';
 import { Menu, MenuRow } from './Menu';
 
-/**
- * At rest: the one Add menu (docs/DESIGN.md "Map chrome" 7, as the web's "+ Add"): its button in
- * the peek raises the sheet to the menu, Add stand, Add zone and Add property (until the club has
- * as many as it may); then the club's properties and zones, each opening in its editor; and what
- * the last change did.
- */
-export function restPanel(props: {
+type RestProps = {
   properties: readonly PlanProperty[];
   zones: readonly PlanZone[];
   message: string | null;
@@ -38,8 +32,15 @@ export function restPanel(props: {
   onAddStand: () => void;
   onAddZone: () => void;
   onZone: (id: string) => void;
-}): Panel {
-  const findings = zoneFindings(props.properties, props.zones);
+};
+
+/**
+ * At rest: the one Add menu (docs/DESIGN.md "Map chrome" 7, as the web's "+ Add"): its button in
+ * the peek raises the sheet to the menu, Add stand, Add zone and Add property (until the club has
+ * as many as it may); then the club's properties and zones, each opening in its editor; and what
+ * the last change did.
+ */
+export function restPanel(props: RestProps): Panel {
   return {
     status: props.message ?? editCopy.restHow,
     actions: (
@@ -70,51 +71,73 @@ export function restPanel(props: {
             {props.message}
           </Alert>
         ) : null}
-        <Menu>
-          <MenuRow icon={Plus} label={EDIT_MENU.addStand} onPress={props.onAddStand} />
-          <MenuRow icon={Plus} label={EDIT_MENU.addZone} onPress={props.onAddZone} />
-          {canAddProperty(props.properties.length) ? (
-            <MenuRow icon={Pentagon} label={EDIT_MENU.addProperty} onPress={props.onAddProperty} />
-          ) : null}
-        </Menu>
-        {canAddProperty(props.properties.length) ? null : (
-          <HowText>{PROPERTY_PROBLEMS.tooMany()}</HowText>
-        )}
-        {props.properties.length ? (
-          <>
-            <LabelText text={editCopy.properties} />
-            {props.properties.map((property) => (
-              <MenuRow
-                key={property.id}
-                icon={Pencil}
-                label={propertyLabel(property)}
-                spoken={EDIT_MENU.edit}
-                onPress={() => props.onProperty(property.id)}
-              />
-            ))}
-          </>
-        ) : null}
-        {props.zones.length ? (
-          <>
-            <LabelText text={editCopy.zones} />
-            {props.zones.map((zone) => {
-              // A zone saved before the zone rule that breaks it: kept, flagged for the admin.
-              const found = findings.get(zone.id);
-              return (
-                <View key={zone.id}>
-                  <MenuRow
-                    icon={found ? TriangleAlert : Pencil}
-                    label={zone.name}
-                    spoken={EDIT_MENU.edit}
-                    onPress={() => props.onZone(zone.id)}
-                  />
-                  {found ? <ProblemText text={fixThisZoneNote(found)} /> : null}
-                </View>
-              );
-            })}
-          </>
-        ) : null}
+        {addMenu(props)}
+        {propertyRows(props)}
+        {zoneRows(props)}
       </>
     ),
   };
+}
+
+/** Add stand, Add zone and Add property (until the club has as many as it may). */
+function addMenu(props: RestProps): ReactNode {
+  return (
+    <>
+      <Menu>
+        <MenuRow icon={Plus} label={EDIT_MENU.addStand} onPress={props.onAddStand} />
+        <MenuRow icon={Plus} label={EDIT_MENU.addZone} onPress={props.onAddZone} />
+        {canAddProperty(props.properties.length) ? (
+          <MenuRow icon={Pentagon} label={EDIT_MENU.addProperty} onPress={props.onAddProperty} />
+        ) : null}
+      </Menu>
+      {canAddProperty(props.properties.length) ? null : (
+        <HowText>{PROPERTY_PROBLEMS.tooMany()}</HowText>
+      )}
+    </>
+  );
+}
+
+/** The club's properties, each opening in its editor. */
+function propertyRows(props: RestProps): ReactNode {
+  if (!props.properties.length) return null;
+  return (
+    <>
+      <LabelText text={editCopy.properties} />
+      {props.properties.map((property) => (
+        <MenuRow
+          key={property.id}
+          icon={Pencil}
+          label={propertyLabel(property)}
+          spoken={EDIT_MENU.edit}
+          onPress={() => props.onProperty(property.id)}
+        />
+      ))}
+    </>
+  );
+}
+
+/** The club's zones, each opening in its editor; a zone that breaks the zone rules is flagged. */
+function zoneRows(props: RestProps): ReactNode {
+  if (!props.zones.length) return null;
+  const findings = zoneFindings(props.properties, props.zones);
+  return (
+    <>
+      <LabelText text={editCopy.zones} />
+      {props.zones.map((zone) => {
+        // A zone saved before the zone rule that breaks it: kept, flagged for the admin.
+        const found = findings.get(zone.id);
+        return (
+          <View key={zone.id}>
+            <MenuRow
+              icon={found ? TriangleAlert : Pencil}
+              label={zone.name}
+              spoken={EDIT_MENU.edit}
+              onPress={() => props.onZone(zone.id)}
+            />
+            {found ? <ProblemText text={fixThisZoneNote(found)} /> : null}
+          </View>
+        );
+      })}
+    </>
+  );
 }

@@ -92,7 +92,6 @@ const NOT_ALLOWED_TEXT: Record<Exclude<Outcome, 'allowed'>, string> = {
  * continue either way.
  */
 export function PermissionsStep({ onNext }: { onNext: () => void }) {
-  const styles = useStyles();
   const [rows] = useState(rowsForThisPhone);
   const [battery] = useState(batteryOptimisation);
   const [outcomes, setOutcomes] = useState<Partial<Record<Row['id'], Outcome>>>({});
@@ -114,34 +113,13 @@ export function PermissionsStep({ onNext }: { onNext: () => void }) {
         // Already left out of battery optimisation: nothing to ask.
         const outcome = row.id === 'battery' && battery === 'exempt' ? 'allowed' : outcomes[row.id];
         return (
-          <Card key={row.id}>
-            <CardHeader>
-              <CardTitle>{copy[row.id]}</CardTitle>
-              {outcome === 'allowed' ? (
-                <CardAction>
-                  <Badge variant="success" label={copy.allowed} />
-                </CardAction>
-              ) : null}
-            </CardHeader>
-            <CardContent>
-              <Text style={styles.body}>{row.reason.askBody}</Text>
-              {outcome && outcome !== 'allowed' ? (
-                <Alert variant="warning" live>
-                  {NOT_ALLOWED_TEXT[outcome]}
-                </Alert>
-              ) : null}
-              {outcome !== 'allowed' ? (
-                <Button
-                  variant="outline"
-                  icon={row.icon}
-                  label={copy.allow[row.id]}
-                  disabled={asking !== null && asking !== row.id}
-                  loading={asking === row.id}
-                  onPress={() => void ask(row)}
-                />
-              ) : null}
-            </CardContent>
-          </Card>
+          <PermissionCard
+            key={row.id}
+            row={row}
+            outcome={outcome}
+            asking={asking}
+            onAsk={() => void ask(row)}
+          />
         );
       })}
       <Button
@@ -152,6 +130,52 @@ export function PermissionsStep({ onNext }: { onNext: () => void }) {
         onPress={onNext}
       />
     </Screen>
+  );
+}
+
+/** One permission: its reason, then Allow, or "Allowed", or why it is still off. */
+function PermissionCard({
+  row,
+  outcome,
+  asking,
+  onAsk,
+}: {
+  row: Row;
+  outcome: Outcome | undefined;
+  /** The permission being asked now: the others wait for it. */
+  asking: Row['id'] | null;
+  onAsk: () => void;
+}) {
+  const styles = useStyles();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{copy[row.id]}</CardTitle>
+        {outcome === 'allowed' ? (
+          <CardAction>
+            <Badge variant="success" label={copy.allowed} />
+          </CardAction>
+        ) : null}
+      </CardHeader>
+      <CardContent>
+        <Text style={styles.body}>{row.reason.askBody}</Text>
+        {outcome && outcome !== 'allowed' ? (
+          <Alert variant="warning" live>
+            {NOT_ALLOWED_TEXT[outcome]}
+          </Alert>
+        ) : null}
+        {outcome !== 'allowed' ? (
+          <Button
+            variant="outline"
+            icon={row.icon}
+            label={copy.allow[row.id]}
+            disabled={asking !== null && asking !== row.id}
+            loading={asking === row.id}
+            onPress={onAsk}
+          />
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 
