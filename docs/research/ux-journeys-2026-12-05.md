@@ -36,7 +36,7 @@ Ratings: **Good** (found in 1 to 2 taps, explains its gates), **Fair** (findable
 | Offline map download (free) | Onboarding step 6; Map → Layers → Saved on this phone → "Download the map for this area" | 3 taps | Online, location for onboarding | Empty "No areas saved yet…" inside Layers only. **The map never says "this area isn't saved" when you're looking at it** | Fair |
 | Club map pack | Downloads automatically on sync; listed as "Club map" in Layers → Saved on this phone | 0 taps (automatic) | Signed in, plan, built pack | Web copy says members "download it in the app, under Map packs" (`web/src/pages/MapPacks.tsx:285`), but there is no such screen | Fair |
 | Wind, scent cone, sunrise and sunset | Map pill (tap for the card); You marker | 1 tap | **Phone location fix** | **On launch the map sits on the continental US (`map/MapScreen.tsx:139`). `you` stays null until Find me is tapped (`map/useYourLocation.ts`, `MapScreen.tsx:200`), so there's no You marker or scent cone. For a free user, sunrise and sunset need zoom ≥ 8 (`MapScreen.tsx:218`)**. A club user gets the property fitted | Poor (free / on the move) |
-| Mesh status | Map pill dot + card | 1 tap | none | Card text only; SPEC says "tapping it opens radio details". There is no link to radio or pairing (`map/components/MapPill.tsx:88-97`) | Fair |
+| Mesh status | Map pill dot + card | 1 tap | none | Card text only; SPEC says "tapping it opens radio details". There is no link to radio or pairing (`map/components/MapPillCard.tsx`) | Fair |
 | Out now (who's out) | Map sheet half detent | Drag up | none | Rows can't be tapped: no "show on map", no "message" (`MapBottomSheet.tsx:186-206`) | Fair |
 | Harvest log | Map sheet half → Log a harvest; Club tab → My harvests → Log a harvest | 2 taps | none (offline, local) | n/a | Good |
 | Club map editor (app) | Club tab → club rows → Edit club map | 2 taps | Admin AND features on (`club/ClubSection.tsx:132`) | Lapsed: "Club features are paused…" (good). **Not yet synced: hidden silently** (`synced && !featuresOn` is false, `ClubSection.tsx:127`) | Fair (after #205) |
@@ -120,7 +120,7 @@ Ratings: **Good** (found in 1 to 2 taps, explains its gates), **Fair** (findable
 **H4. No-radio states are dead ends on Check In, Ask for a Hand and Chat.**
 - Each says "Connect your radio…" with no action (`CheckInScreen.tsx:34`, `AskForHandSheet.tsx:58`, `ChatScreen.tsx:149`).
 - The only way to pair is Club tab → Your radio → Pair your radio.
-- The map pill's "No radio connected" doesn't link there either (`MapPill.tsx:88-97`).
+- The map pill's "No radio connected" doesn't link there either (`MapPillCard.tsx`).
 - *Improvement:* add one shared `NeedsRadio` block (`app/src/radio/ui/NeedsRadio.tsx`): the reason plus a 52 px "Pair your radio" button to `PAIR_RADIO_ROUTE`. Use it in all three places and in the pill card's mesh row (SPEC: "tapping it opens radio details").
   - When a radio is paired but out of reach, show "Radio out of reach. Reconnecting…" from `radioCopy.link` instead of "Connect".
 
@@ -147,7 +147,7 @@ Ratings: **Good** (found in 1 to 2 taps, explains its gates), **Fair** (findable
 ### Medium
 
 **M1. Ask for a Hand and the map controls have no word label.**
-- Ask for a Hand is a 48 px icon square (`MapBottomSheet.tsx:98-106`, `size="icon-action"` hides the label, `app/src/ui/button.tsx:77,196`). Layers and Find me are icon-only too (`MapControls.tsx:51-52`).
+- Ask for a Hand is a 48 px icon square (`MapBottomSheet.tsx:98-106`, `size="icon-action"` hides the label, `app/src/ui/buttonSizes.ts`). Layers and Find me are icon-only too (`MapControls.tsx:51-52`).
 - SPEC product rule 6 and Accessibility say "a word label on every control". The users are 50 to 75 years old, at dawn, in gloves.
 - `docs/design/decisions.md:62` lists it under "Not decisions, but flagged", so it was never decided.
 - *Improvement:* needs owner decision O1. The proposal is a 2-line label under the hand ("Ask for / a Hand", 13 px) inside the same 48 px wide cell, raising the peek by about 16 px. Alternatively, the label could show at the half detent only.
