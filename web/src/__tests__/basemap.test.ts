@@ -58,9 +58,9 @@ describe('which packs My club draws', () => {
   });
 });
 
-describe('reading a pack', () => {
-  const pack = topo;
+const pack = topo;
 
+describe('reading a pack: its tiles', () => {
   it('is a raster source within its own bounds and zooms, credited as its basemap', () => {
     expect(packSource(pack)).toEqual({
       type: 'raster',
@@ -101,7 +101,9 @@ describe('reading a pack', () => {
     });
     await expect(offline({ url: packTileUrl(pack, z, range.minX, range.minY) })).rejects.toThrow();
   });
+});
 
+describe('reading a pack: hosted archives', () => {
   it('answers a whole archive (the contours on the tile host) with its TileJSON, then its tiles', async () => {
     const url = 'https://tiles.example.test/contours/v/contours.pmtiles';
     const archive = writePmtiles([{ z: 10, x: 268, y: 410, data: Buffer.from('lines') }], {
@@ -145,7 +147,9 @@ describe('reading a pack', () => {
       stop();
     }
   });
+});
 
+describe('reading a pack: archives that fail', () => {
   it.each([
     ['a server error', async () => new Response(null, { status: 503 })],
     ['no connection', () => Promise.reject(new TypeError('Failed to fetch'))],
@@ -178,7 +182,9 @@ describe('reading a pack', () => {
     await expect(tile({ url: packTileUrl(pack, 16, 0, 0) })).rejects.toThrow();
     expect(unreadable).toHaveBeenCalledTimes(2);
   });
+});
 
+describe('reading a pack: its own origin', () => {
   it('reads the pack from its own origin only, by range, opening it once', async () => {
     const fetch = packFetch(pack, packArchive(pack));
     vi.stubGlobal('fetch', fetch);

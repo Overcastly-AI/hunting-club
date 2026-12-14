@@ -1,37 +1,24 @@
+// Club settings: where admins find it, and the page itself. Saving it: clubSettingsSave.test.tsx;
+// location sharing: locationSharing.test.tsx; the club key: resetClubKey.test.tsx.
 import {
-  APP_FEATURE_LEVEL,
-  CLUB_DETAILS_PROBLEMS,
   CLUB_SETTINGS,
-  LOCATION_POLICY_LABELS,
-  LOCATION_POLICY_SET_BY_ADMIN,
   LOCATION_SHARING_TITLE,
   RESET_CLUB_KEY,
-  ZONE_ONLY_RESET_PROMPT,
-  zoneOnlyWaitsFor,
-  ZONE_ONLY_WAITING_TITLE,
   ADMIN_PAGES,
-  ClubApiRequestError,
-  ZONE_ONLY_REFUSED,
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { slot } from '../map/slots';
 import { CLUB_ROW_LABEL } from '../shell/ClubRows';
 import { CLUB_LABEL, SWITCHER_MENU } from '../shell/ClubSwitcher';
-import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
+import { TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
 import { CREATE_INVITE, INVITE_TITLE } from '../components/inviteCopy';
-import { go, renderSignedIn } from '../testing/app';
-import { asMember, fakeClubClient, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
-import { pressMenuTrigger } from '../testing/shell';
+import { renderSignedIn } from '../testing/app';
+import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
+import { nav, pressMenuTrigger } from '../testing/shell';
 import { fakeClipboard } from '../testing/clipboard';
+import { SETTINGS, type, words } from '../testing/clubSettings';
 
-/** Club settings' route. */
-const SETTINGS = '#/settings';
-const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
-const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
-const type = (label: string, value: string) =>
-  fireEvent.change(field(label), { target: { value } });
-const words = CLUB_SETTINGS.details;
 /** My club's map, with the editor it has open (data-editing). */
 const clubView = () => document.querySelector(slot('clubView'));
 
@@ -81,7 +68,9 @@ describe('Club settings: where to find it', () => {
     fireEvent.click(rows[1]!);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: MORE_LABEL })).toBeNull());
   });
+});
 
+describe('Club settings: the switcher', () => {
   it("lists the club's own places in the switcher menu, in order, between separators", async () => {
     const club = sampleData().club!;
     await renderSignedIn(sampleData(), '#/roster');
@@ -115,7 +104,9 @@ describe('Club settings: where to find it', () => {
     }
     expect(menu.className).toMatch(/min-w-60/);
   });
+});
 
+describe('Club settings: its links', () => {
   it("Edit property line opens My club's property editor", async () => {
     await renderSignedIn(sampleData(), '#/roster');
     pressMenuTrigger(await screen.findByRole('button', { name: new RegExp(`^${CLUB_LABEL}: `) }));
@@ -177,7 +168,9 @@ describe('Club settings: the page', () => {
     const plan = within(summary).getByRole('link', { name: /^Open Billing ?: Active$/ });
     expect(plan.getAttribute('href')).toBe('#/billing');
   });
+});
 
+describe('Club settings: the Club ID and invite', () => {
   it('shows admins the Club ID for support, read only, with a button that copies it', async () => {
     const writeText = vi.fn(async () => undefined);
     fakeClipboard(writeText);
@@ -204,7 +197,9 @@ describe('Club settings: the page', () => {
     expect(await within(dialog).findByRole('img', { name: 'Club invite QR code' })).toBeTruthy();
     expect(window.location.hash).toBe(SETTINGS);
   });
+});
 
+describe('Club settings: the region and the name', () => {
   it('picks the radio region in plain words, the code small under it, offering where the property is', async () => {
     const data = sampleData();
     data.club = { ...data.club!, region: 'EU_868' };
@@ -239,255 +234,5 @@ describe('Club settings: the page', () => {
     fireEvent.click(screen.getByRole('button', { name: CLUB_SETTINGS.propertyLine.edit }));
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await waitFor(() => expect(clubView()?.getAttribute('data-editing')).toBe('property'));
-  });
-
-  it('saves the name, region and overdue alert, and the switcher and My club show the new name', async () => {
-    const data = sampleData();
-    await renderSignedIn(data, SETTINGS);
-    expect(field(words.name).value).toBe(data.club!.name);
-    expect(field(words.overdue).value).toBe(String(data.club!.overdueGraceMinutes));
-    type(words.name, 'Cedar Hollow Hunt Club');
-    type(words.region, 'EU_868');
-    type(words.overdue, '60');
-    fireEvent.click(screen.getByRole('button', { name: words.save }));
-    expect(await screen.findByText(words.saved)).toBeTruthy();
-    expect(data.club).toMatchObject({
-      name: 'Cedar Hollow Hunt Club',
-      region: 'EU_868',
-      overdueGraceMinutes: 60,
-    });
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: new RegExp(`^${CLUB_LABEL}: `) }).textContent,
-      ).toContain('Cedar Hollow Hunt Club'),
-    );
-    go('#/club');
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Cedar Hollow Hunt Club' }),
-    ).toBeTruthy();
-  });
-
-  it('refuses what the club would, inline, and focuses the first field to fix', async () => {
-    const data = sampleData();
-    const { client } = await renderSignedIn(data, SETTINGS);
-    const updateClub = vi.spyOn(client, 'updateClub');
-    type(words.name, '  ');
-    type(words.overdue, '800');
-    fireEvent.click(screen.getByRole('button', { name: words.save }));
-    expect(await screen.findByText(CLUB_DETAILS_PROBLEMS.name)).toBeTruthy();
-    expect(screen.getByText(CLUB_DETAILS_PROBLEMS.overdueGraceMinutes)).toBeTruthy();
-    expect(field(words.name).getAttribute('aria-invalid')).toBe('true');
-    await waitFor(() => expect(document.activeElement).toBe(field(words.name)));
-    expect(updateClub).not.toHaveBeenCalled();
-  });
-
-  it('says plainly when the save fails, and keeps what was typed', async () => {
-    const data = sampleData();
-    const { client } = await renderSignedIn(data, SETTINGS);
-    vi.spyOn(client, 'updateClub').mockRejectedValue(new Error('server'));
-    type(words.name, 'Cedar Hollow');
-    fireEvent.click(screen.getByRole('button', { name: words.save }));
-    expect((await screen.findByRole('alert')).textContent).toBe(words.failed);
-    expect(field(words.name).value).toBe('Cedar Hollow');
-  });
-});
-
-/** Opens Club settings, leaves it, and lets another admin change the club while away. */
-async function changedWhileAway() {
-  const data = sampleData();
-  const client = fakeClubClient(data, { slow: true });
-  await renderSignedIn(data, SETTINGS, client);
-  go('#/roster');
-  await screen.findByRole('heading', { level: 1, name: ADMIN_PAGES.roster });
-  data.club = {
-    ...data.club!,
-    region: 'EU_868',
-    overdueGraceMinutes: 45,
-    locationPolicy: 'zone',
-  };
-  // Back on Club settings: what was cached shows at once, then the club loads again.
-  go(SETTINGS);
-  await screen.findByRole('heading', { level: 1, name: CLUB_SETTINGS.title });
-  return { data, client };
-}
-
-describe('Club settings: another admin changed the club meanwhile', () => {
-  it('shows their values once the club loads again, and Save waits for it', async () => {
-    await changedWhileAway();
-    const save = () => screen.getByRole<HTMLButtonElement>('button', { name: words.save });
-    expect(field(words.region).value).not.toBe('EU_868');
-    expect(save().disabled).toBe(true);
-    await waitFor(() => expect(field(words.region).value).toBe('EU_868'));
-    expect(field(words.overdue).value).toBe('45');
-    expect(save().disabled).toBe(false);
-    await waitFor(async () =>
-      expect(
-        (
-          await screen.findByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) })
-        ).getAttribute('aria-checked'),
-      ).toBe('true'),
-    );
-  });
-
-  it("keeps the admin's own edit, and saves the other fields as the club has them now", async () => {
-    const { data } = await changedWhileAway();
-    type(words.name, 'Cedar Hollow');
-    await waitFor(() => expect(field(words.region).value).toBe('EU_868'));
-    expect(field(words.name).value).toBe('Cedar Hollow');
-    fireEvent.click(screen.getByRole('button', { name: words.save }));
-    expect(await screen.findByText(words.saved)).toBeTruthy();
-    expect(data.club).toMatchObject({
-      name: 'Cedar Hollow',
-      region: 'EU_868',
-      overdueGraceMinutes: 45,
-    });
-  });
-});
-
-describe('Location sharing (Milestone 17)', () => {
-  const zoneChoice = () =>
-    screen.findByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) });
-
-  it("waits for Zone only until every member's app knows it, naming who from the roster", async () => {
-    const data = sampleData();
-    data.members = data.members.map((m, i) =>
-      i === 0 ? { ...m, appLevel: APP_FEATURE_LEVEL } : m,
-    );
-    await renderSignedIn(data, SETTINGS);
-    fireEvent.click(await zoneChoice());
-    const words = await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz']));
-    expect(data.club?.locationPolicy ?? 'exact').toBe('exact');
-    // Information, not an error (UI review 2026-12-08): a neutral status with its heading,
-    // never the red alert of a failure.
-    const notice = words.closest('[data-slot="alert"]')!;
-    expect(notice.getAttribute('role')).toBe('status');
-    expect(within(notice as HTMLElement).getByText(ZONE_ONLY_WAITING_TITLE)).toBeTruthy();
-    expect(notice.className).not.toMatch(/destructive/);
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('calls the admin reading it "you", never by their own name (UI review 2026-12-09)', async () => {
-    const data = sampleData();
-    const me = data.members[0]!;
-    await renderSignedIn(data, SETTINGS);
-    fireEvent.click(await zoneChoice());
-    const words = await screen.findByText(zoneOnlyWaitsFor(['Ruth Keller', 'Sam Ortiz'], true));
-    expect(words.textContent).toMatch(/Waiting for you, Ruth Keller and Sam Ortiz:/);
-    expect(words.textContent).not.toContain(me.displayName);
-  });
-
-  it('an admin sets Zone only once every member is up to date', async () => {
-    const data = sampleData();
-    data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
-    await renderSignedIn(data, SETTINGS);
-    fireEvent.click(await zoneChoice());
-    await waitFor(() => expect(data.club?.locationPolicy).toBe('zone'));
-    await waitFor(async () =>
-      expect((await zoneChoice()).getAttribute('aria-checked')).toBe('true'),
-    );
-    // It saves the moment it is picked: said under the heading, and toasted (one save model).
-    expect(screen.getByText(CLUB_SETTINGS.locationSharing.savesAtOnce)).toBeTruthy();
-    expect(
-      await screen.findByText(CLUB_SETTINGS.locationSharing.saved(LOCATION_POLICY_LABELS.zone)),
-    ).toBeTruthy();
-  });
-
-  it.each([
-    ['conflict', 409, ZONE_ONLY_REFUSED],
-    ['forbidden', 403, CLUB_SETTINGS.locationSharing.failed],
-  ] as const)(
-    "says the club service's %s refusal in its own words, never the server's",
-    async (code, status, said) => {
-      const data = sampleData();
-      data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
-      const client = fakeClubClient(data);
-      vi.spyOn(client, 'updateClub').mockRejectedValue(
-        new ClubApiRequestError(code, status, 'raw server words'),
-      );
-      await renderSignedIn(data, SETTINGS, client);
-      fireEvent.click(await zoneChoice());
-      expect(await screen.findByText(said)).toBeTruthy();
-      expect(screen.queryByText(/raw server words/)).toBeNull();
-    },
-  );
-
-  it('recommends resetting the club key after the switch; Not now keeps the key', async () => {
-    const data = sampleData();
-    data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
-    await renderSignedIn(data, SETTINGS);
-    fireEvent.click(await zoneChoice());
-    const prompt = await screen.findByRole('alertdialog', { name: ZONE_ONLY_RESET_PROMPT.title });
-    expect(data.club?.locationPolicy).toBe('zone');
-    expect(within(prompt).getByText(ZONE_ONLY_RESET_PROMPT.body)).toBeTruthy();
-    fireEvent.click(within(prompt).getByRole('button', { name: ZONE_ONLY_RESET_PROMPT.later }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(data.keyVersion ?? 1).toBe(1);
-  });
-
-  it('Reset key now from the Zone only prompt resets the club key', async () => {
-    const data = sampleData();
-    data.members = data.members.map((m) => ({ ...m, appLevel: APP_FEATURE_LEVEL }));
-    await renderSignedIn(data, SETTINGS);
-    fireEvent.click(await zoneChoice());
-    const prompt = await screen.findByRole('alertdialog', { name: ZONE_ONLY_RESET_PROMPT.title });
-    fireEvent.click(within(prompt).getByRole('button', { name: ZONE_ONLY_RESET_PROMPT.reset }));
-    await waitFor(() => expect(data.keyVersion).toBe(2));
-    expect(await screen.findByText(RESET_CLUB_KEY.done)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  });
-
-  it('a member reads the policy and cannot change it', async () => {
-    const data = sampleData();
-    asMember(data);
-    data.members[1] = { ...data.members[1]!, role: 'admin' };
-    await renderSignedIn(data, SETTINGS);
-    expect(await screen.findByText(new RegExp(LOCATION_POLICY_SET_BY_ADMIN))).toBeTruthy();
-    expect(
-      screen.queryByRole('radio', { name: new RegExp(LOCATION_POLICY_LABELS.zone) }),
-    ).toBeNull();
-    // Nor is the club key theirs to reset, nor the Club ID theirs to hand to support.
-    expect(screen.queryByRole('button', { name: RESET_CLUB_KEY.action })).toBeNull();
-    expect(screen.queryByText(CLUB_SETTINGS.clubId.label)).toBeNull();
-    expect(screen.queryByRole('button', { name: CLUB_SETTINGS.clubId.copy })).toBeNull();
-  });
-});
-
-describe('Reset club key', () => {
-  const openReset = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: RESET_CLUB_KEY.action }));
-    return screen.findByRole('alertdialog', { name: RESET_CLUB_KEY.title });
-  };
-
-  it('says plainly what a reset means before it resets, and Keep the key changes nothing', async () => {
-    const data = sampleData();
-    await renderSignedIn(data, SETTINGS);
-    const dialog = await openReset();
-    for (const effect of RESET_CLUB_KEY.effects)
-      expect(within(dialog).getByText(effect)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: RESET_CLUB_KEY.cancel }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(data.keyVersion ?? 1).toBe(1);
-  });
-
-  it('resets the key on confirm and says to show members the new code', async () => {
-    const data = sampleData();
-    const { client } = await renderSignedIn(data, SETTINGS);
-    const resetClubKey = vi.spyOn(client, 'resetClubKey');
-    const dialog = await openReset();
-    fireEvent.click(within(dialog).getByRole('button', { name: RESET_CLUB_KEY.confirm }));
-    await waitFor(() => expect(data.keyVersion).toBe(2));
-    expect(resetClubKey).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(RESET_CLUB_KEY.done)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  });
-
-  it('keeps the dialog open with a plain reason when the reset fails', async () => {
-    const data = sampleData();
-    const { client } = await renderSignedIn(data, SETTINGS);
-    vi.spyOn(client, 'resetClubKey').mockRejectedValue(new Error('offline'));
-    const dialog = await openReset();
-    fireEvent.click(within(dialog).getByRole('button', { name: RESET_CLUB_KEY.confirm }));
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(RESET_CLUB_KEY.failed);
-    expect(screen.getByRole('alertdialog', { name: RESET_CLUB_KEY.title })).toBeTruthy();
   });
 });

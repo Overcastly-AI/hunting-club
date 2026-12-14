@@ -1,31 +1,25 @@
-// The UI Director's member jobs on the web admin: A09 remove a member, A10 change a role or a
-// guest pass (Roster: each row's actions menu and the member's sheet), A11 revoke an unused
-// invite (Active invites) and A22 edit your own name and initials (account menu, More sheet).
-// Every job runs through visible, labelled controls against the fake club service.
+// The UI Director's member jobs on the web admin: A09 remove a member and A10 change a role or a
+// guest pass (Roster: each row's actions menu and the member's sheet). Every job runs through
+// visible, labelled controls against the fake club service. A11: revokeInvite.test.tsx; A22:
+// yourName.test.tsx.
 import {
   DATE_PROBLEMS,
   DAY_MS,
-  DISPLAY_NAME_PURPOSE,
   guestPassDays,
   lastAdminBlock,
   MEMBER_ACTIONS,
   memberActionProblem,
   NO_CONNECTION,
   ClubApiRequestError,
-  type Invite,
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { ACTIVE_INVITES } from '../pages/rosterCopy';
-import { YOUR_NAME } from '../pages/YourName';
 import { renderSignedIn } from '../testing/app';
 import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import type { MemoryClubData } from '@huntclub/shared/testing';
-import { accountButton, openAccountMenu, pressMenuTrigger } from '../testing/shell';
-import { MORE_LABEL } from '../shell/tabBar';
-import { TAB_BAR_LABEL } from '../shell/shellNav';
+import { pressMenuTrigger } from '../testing/shell';
 
-const RUTH = 'Ruth Keller';
-const DALE = 'Dale Morgan';
+import { DALE, RUTH } from '../testing/roster';
+import { toastSays } from '../testing/toasts';
 
 /** Opens a member's actions menu from their row's ellipsis button. */
 async function openMemberMenu(name: string) {
@@ -42,16 +36,10 @@ async function memberAction(name: string, item: string, role = 'dialog') {
 /** The roster's row for `name`, as its table row. */
 const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 
-/** A success toast's title, once it shows. */
-const toastSays = (title: string) =>
-  waitFor(() =>
-    expect(screen.getAllByRole('status').some((s) => s.textContent?.includes(title))).toBe(true),
-  );
-
 const member = (data: MemoryClubData, name: string) =>
   data.members.find((m) => m.displayName === name);
 
-describe('Roster member actions (A09, A10)', () => {
+describe('Roster member actions (A09, A10): the menu', () => {
   it('gives every row a 44 px actions menu named for its member, with the three actions', async () => {
     await renderSignedIn(sampleData(), '#/roster');
     for (const name of [DALE, RUTH, 'Sam Ortiz']) {
@@ -70,7 +58,9 @@ describe('Roster member actions (A09, A10)', () => {
         .getAttribute('data-variant'),
     ).toBe('destructive');
   });
+});
 
+describe('Roster member actions (A09, A10): changing a role', () => {
   it('changes a member to a guest with a pass end date, then says so in a toast', async () => {
     const data = sampleData();
     await renderSignedIn(data, '#/roster');
@@ -102,7 +92,9 @@ describe('Roster member actions (A09, A10)', () => {
     expect(new Date(ruth.expiresAt!).getDate()).toBe(day.getDate());
     expect(within(row(RUTH).closest('tr')!).getByText(/^Guest until/)).toBeTruthy();
   });
+});
 
+describe('Roster member actions (A09, A10): the rules', () => {
   it('holds a guest pass to the shared one-year rule before calling the club service', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);
@@ -138,7 +130,9 @@ describe('Roster member actions (A09, A10)', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Admin/ }));
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
+});
 
+describe('Roster member actions (A09, A10): removing', () => {
   it('blocks removing the last admin with the reason; only Keep them is offered', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);
@@ -171,7 +165,9 @@ describe('Roster member actions (A09, A10)', () => {
     );
     expect(member(data, RUTH)).toBeUndefined();
   });
+});
 
+describe("Roster member actions (A09, A10): the member's sheet", () => {
   it("opens a member's sheet from their row, with the same actions; Edit name saves", async () => {
     const data = sampleData();
     await renderSignedIn(data, '#/roster');
@@ -200,7 +196,9 @@ describe('Roster member actions (A09, A10)', () => {
     expect(data.members[1]).toMatchObject({ displayName: 'Ruth Keller-Ames', initials: 'RA' });
     expect(await screen.findByRole('button', { name: /^Ruth Keller-Ames/ })).toBeTruthy();
   });
+});
 
+describe('Roster member actions (A09, A10): no connection or a refusal', () => {
   it('says plainly when there is no connection, and keeps the dialog open', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);
@@ -227,7 +225,9 @@ describe('Roster member actions (A09, A10)', () => {
     );
     await waitFor(() => expect(list).toHaveBeenCalled());
   });
+});
 
+describe('Roster member actions (A09, A10): removed elsewhere, and members', () => {
   it('loads the roster again when the member was already removed elsewhere', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);
@@ -258,116 +258,5 @@ describe('Roster member actions (A09, A10)', () => {
     await screen.findByRole('table', { name: 'Club members' });
     expect(screen.queryByRole('button', { name: MEMBER_ACTIONS.menu(RUTH) })).toBeNull();
     expect(screen.queryByRole('button', { name: new RegExp(`^${RUTH}`) })).toBeNull();
-  });
-});
-
-describe('Revoke an unused invite (A11)', () => {
-  const invite = (data: MemoryClubData): Invite => {
-    const now = Date.now();
-    return {
-      id: '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d01',
-      clubId: data.club!.id,
-      token: '01'.repeat(16),
-      role: 'member',
-      uses: 0,
-      expiresAt: new Date(now + 7 * DAY_MS).toISOString(),
-      createdAt: new Date(now).toISOString(),
-      updatedAt: new Date(now).toISOString(),
-    };
-  };
-
-  it('asks first, then revokes it: gone from the list and the club, with a toast', async () => {
-    const data = sampleData();
-    data.invites = [invite(data)];
-    await renderSignedIn(data, '#/roster');
-    const revoke = await screen.findByRole('button', {
-      name: new RegExp(`^${ACTIVE_INVITES.revoke}, member invite until`),
-    });
-    expect(revoke.className).toMatch(/\bh-control\b/);
-    expect(revoke.className).toMatch(/\bborder-destructive\b/);
-    fireEvent.click(revoke);
-    const dialog = await screen.findByRole('alertdialog', { name: ACTIVE_INVITES.revokeTitle });
-    expect(ACTIVE_INVITES.revokeTitle).toBe(
-      "Revoke this invite? Anyone holding the QR code can't join with it.",
-    );
-    fireEvent.click(within(dialog).getByRole('button', { name: ACTIVE_INVITES.revoke }));
-    await toastSays(ACTIVE_INVITES.revoked);
-    expect(await screen.findByText(ACTIVE_INVITES.none)).toBeTruthy();
-    expect(data.invites).toEqual([]);
-  });
-
-  it('keeps the invite when the admin keeps it', async () => {
-    const data = sampleData();
-    data.invites = [invite(data)];
-    await renderSignedIn(data, '#/roster');
-    fireEvent.click(
-      await screen.findByRole('button', { name: new RegExp(`^${ACTIVE_INVITES.revoke}, `) }),
-    );
-    const dialog = await screen.findByRole('alertdialog', { name: ACTIVE_INVITES.revokeTitle });
-    fireEvent.click(within(dialog).getByRole('button', { name: ACTIVE_INVITES.keep }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(data.invites).toHaveLength(1);
-  });
-});
-
-/** The Your name dialog, as it opens. */
-const nameDialog = () => screen.findByRole('dialog', { name: YOUR_NAME.title });
-
-describe('Your name (A22)', () => {
-  it('opens the first-run name form from the account menu, starting from your name', async () => {
-    const data = sampleData();
-    await renderSignedIn(data);
-    fireEvent.click(
-      within(await openAccountMenu()).getByRole('menuitem', { name: YOUR_NAME.title }),
-    );
-    const dialog = await nameDialog();
-    expect(within(dialog).getByText(DISPLAY_NAME_PURPOSE)).toBeTruthy();
-    const name = within(dialog).getByLabelText<HTMLInputElement>(YOUR_NAME.nameLabel);
-    expect(name.value).toBe(DALE);
-    fireEvent.change(name, { target: { value: 'Dale R Morgan' } });
-    fireEvent.change(within(dialog).getByLabelText(YOUR_NAME.initialsLabel), {
-      target: { value: 'DRM' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: YOUR_NAME.save }));
-    await toastSays(MEMBER_ACTIONS.nameSaved);
-    expect(data.members[0]).toMatchObject({ displayName: 'Dale R Morgan', initials: 'DRM' });
-    await waitFor(() =>
-      expect(within(screen.getByText('Dale R Morgan').closest('button')!).getByText('DRM')),
-    );
-    expect(within(await accountButton()).getByText('Dale R Morgan')).toBeTruthy();
-  });
-
-  it("is in the phone's More sheet too, and Cancel leaves the name as it was", async () => {
-    const data = sampleData();
-    await renderSignedIn(data);
-    const tabs = screen.getByRole('navigation', { name: TAB_BAR_LABEL });
-    fireEvent.click(within(tabs).getByRole('button', { name: MORE_LABEL }));
-    const sheet = await screen.findByRole('dialog', { name: MORE_LABEL });
-    fireEvent.click(within(sheet).getByRole('button', { name: YOUR_NAME.title }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: MORE_LABEL })).toBeNull());
-    const dialog = await nameDialog();
-    fireEvent.change(within(dialog).getByLabelText(YOUR_NAME.nameLabel), {
-      target: { value: 'Somebody Else' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: YOUR_NAME.cancel }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: YOUR_NAME.title })).toBeNull());
-    expect(data.members[0]!.displayName).toBe(DALE);
-  });
-});
-
-describe('Your name (A22), offline', () => {
-  it('says plainly when there is no connection', async () => {
-    const data = sampleData();
-    const client = fakeClubClient(data);
-    vi.spyOn(client, 'updateMemberProfile').mockRejectedValue(
-      new ClubApiRequestError('network', 0),
-    );
-    await renderSignedIn(data, '', client);
-    fireEvent.click(
-      within(await openAccountMenu()).getByRole('menuitem', { name: YOUR_NAME.title }),
-    );
-    const dialog = await nameDialog();
-    fireEvent.click(within(dialog).getByRole('button', { name: YOUR_NAME.save }));
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(NO_CONNECTION);
   });
 });

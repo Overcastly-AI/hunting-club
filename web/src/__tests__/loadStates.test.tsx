@@ -9,10 +9,9 @@ import { ACTIVE_INVITES } from '../pages/rosterCopy';
 import { NO_SUN_YET } from '../club/myClubCopy';
 import { slot } from '../map/slots';
 import { go, renderSignedIn } from '../testing/app';
-import { fakeClubClient, sampleData } from '../testing/fakeClubApi';
+import { fakeClubClient, offline, sampleData } from '../testing/fakeClubApi';
 
 const serverError = () => new ClubApiRequestError('internal', 500);
-const offline = () => new ClubApiRequestError('network', 0);
 const map = () => screen.getByRole('application', { name: /^Map/ });
 
 describe('error copy says what failed and why', () => {

@@ -31,7 +31,7 @@ describe('fake club API data', () => {
   });
 });
 
-describe('admin API over the shared client', () => {
+describe('admin API over the shared client: the club and the person', () => {
   it('finds the club the signed-in person administers', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);
@@ -77,7 +77,9 @@ describe('admin API over the shared client', () => {
     expect(await api.getClub()).toBeNull();
     await expect(api.listMembers()).rejects.toBeInstanceOf(NoClubError);
   });
+});
 
+describe('admin API over the shared client: clubs, invites and the radio channel', () => {
   it('creates a club, then works with it', async () => {
     const api = adminApi(fakeClubClient({ ...sampleData(), club: null }));
     const club = await api.createClub({
@@ -120,7 +122,9 @@ describe('admin API over the shared client', () => {
     expect(settings.name).toBe('Club');
     expect(btoa(String.fromCharCode(...settings.psk))).toBe(secret.channelKey);
   });
+});
 
+describe('admin API over the shared client: the club key and Checkout', () => {
   it('resets the club key to a new one made in the browser, which the next Club QR code carries', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);
@@ -164,7 +168,9 @@ describe('admin API over the shared client', () => {
       source,
     });
   });
+});
 
+describe('admin API over the shared client: map packs and errors', () => {
   it('lists and requests map packs for its own club', async () => {
     const data = sampleData();
     const client = fakeClubClient(data);

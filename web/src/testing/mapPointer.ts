@@ -132,3 +132,10 @@ export const propertyRow =
 export async function openPropertyEditor(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: propertyRow(name) }));
 }
+
+/** Taps three corners of a triangle on the map's ground: a line that closes into a good shape. */
+export function tapTriangle() {
+  tap(330, 170);
+  tap(630, 170);
+  tap(630, 470);
+}

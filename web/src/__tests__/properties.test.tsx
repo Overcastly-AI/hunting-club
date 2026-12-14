@@ -58,7 +58,7 @@ function drawSquare(x: number, y: number, w: number) {
   fireEvent.click(screen.getByRole('button', { name: 'Close shape' }));
 }
 
-describe('adding and editing properties on My club', () => {
+describe('adding and editing properties on My club: adding', () => {
   it('adds a second named property beside the first, with its deeded acres, and refuses one that overlaps it', async () => {
     const view = await renderSignedIn();
     await screen.findByRole('button', { name: propertyRow(FIRST) });
@@ -95,7 +95,9 @@ describe('adding and editing properties on My club', () => {
     ]);
     expect(screen.getByText(new RegExp(`^${formatAcres(sum)}, `))).toBeTruthy();
   });
+});
 
+describe('adding and editing properties on My club: editing and the cap', () => {
   it('renames a property, clears its deeded acres, and deletes it after a confirm', async () => {
     const view = await renderSignedIn(withSecondProperty());
     const update = vi.spyOn(view.client, 'updateProperty');

@@ -108,7 +108,9 @@ describe('pinch zoom', () => {
     expect(x).toBeCloseTo(sx + 40, 0);
     expect(y).toBeCloseTo(sy + 30, 0);
   });
+});
 
+describe('pinch zoom over a stand', () => {
   it('works when a finger lands on a stand, and opens nothing', () => {
     const { onStandSelect } = renderMap();
     const before = zoom();
@@ -130,7 +132,9 @@ describe('pinch zoom', () => {
     fireEvent.click(stand(), { detail: 1 });
     expect(onStandSelect).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('pinch zoom at its limits', () => {
   it('stops at the deepest and widest zoom the basemap allows', () => {
     renderMap();
     const spread = (from: number, to: number) =>
@@ -150,7 +154,9 @@ describe('pinch zoom', () => {
     for (let i = 0; i < 6; i++) spread(400, 10);
     expect(zoom()).toBe(VIEW_ZOOM.min);
   });
+});
 
+describe('one mouse pointer', () => {
   it('leaves a mouse alone: one pointer drags as before', () => {
     renderMap();
     const before = zoom();

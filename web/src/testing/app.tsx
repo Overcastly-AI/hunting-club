@@ -1,10 +1,12 @@
 // Rendering the admin in tests: signed in already (a kept session restores), on a given page.
-import { ClubSession, memoryTokenStore } from '@huntclub/shared';
+import { ClubSession, memoryTokenStore, type ClubApiClient } from '@huntclub/shared';
 import { render, screen, waitFor } from '@testing-library/react';
 import { adminApi } from '../api/admin';
 import { App } from '../App';
+import type { WebClubServices } from '../cloud';
 import { fakeClubClient, fakeCognitoAuth, fakeTokens, sampleData } from './fakeClubApi';
 import { ADMIN_NAV_LABEL } from '../shell/shellNav';
+import { signIn } from './shell';
 
 /** Follows a hash link, as the browser does (its event says where from and to). */
 export function go(hash: string) {
@@ -63,4 +65,29 @@ export function findLoaded<E extends Element>(get: () => E): Promise<E> {
     expect(found.closest(BUSY)).toBeNull();
     return found;
   });
+}
+
+/** Signed-out services over a fake club client, so a test can make one call fail. */
+export function servicesFor(client: ClubApiClient): WebClubServices {
+  return {
+    session: new ClubSession(fakeCognitoAuth(), memoryTokenStore()),
+    api: adminApi(client),
+  };
+}
+
+/** The admin signed out (no kept session), over `data` or the given services, at the app's root. */
+export function renderApp(
+  data = sampleData(),
+  services: WebClubServices = servicesFor(fakeClubClient(data)),
+) {
+  openAt('');
+  return render(<App {...services} />);
+}
+
+/** The admin over `data` (or `services`), signed in from the sign-in screen, then gone to `hash`. */
+export async function signInAt(hash: string, data = sampleData(), services?: WebClubServices) {
+  const view = renderApp(data, services);
+  await signIn();
+  go(hash);
+  return view;
 }

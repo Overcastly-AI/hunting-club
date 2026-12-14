@@ -15,10 +15,10 @@ import { axeViolations } from '@huntclub/ui/testing/axe';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { WEB_PLACES } from '../components/DeleteAccountDialog';
 import { renderSignedIn } from '../testing/app';
+import { SETTINGS } from '../testing/clubSettings';
 import { asMember, fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import type { MemoryClubData } from '@huntclub/shared/testing';
 
-const SETTINGS = '#/settings';
 const CLUB = sampleData().club!.name;
 const danger = () => screen.getByRole('region', { name: CLUB_SETTINGS.dangerZone });
 

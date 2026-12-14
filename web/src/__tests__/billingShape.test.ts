@@ -12,70 +12,75 @@ import { subscriptionLabel } from '../billingStatus';
 import { COMP_PLAN } from '../pages/billingCopy';
 import { CLUB_SHAPE_CLUB, clubShapeKey } from '../clubShape';
 import { sampleData } from '../testing/fakeClubApi';
+import { iso } from '../testing/clock';
 
-const iso = (ms: number) => new Date(ms).toISOString();
 const PAID = { plan: 'paid', notice: null, offer: null } as const;
 const sub = (change: Partial<Subscription>): Subscription => ({
   ...sampleData().subscription!,
   ...change,
 });
 
-describe("Billing's shape", () => {
-  it.each([
-    ['paid', sub({ status: 'active' }), true, PAID],
-    [
-      'on its trial',
-      sub({ status: 'trialing', paidThrough: iso(Date.now() + 10 * DAY_MS) }),
-      true,
-      { plan: 'trial', notice: null, offer: null },
-    ],
-    [
-      'ending its trial',
-      sub({ status: 'trialing', paidThrough: iso(Date.now() + 2 * DAY_MS) }),
-      true,
-      { plan: 'trial', notice: 'trialEnding', offer: null },
-    ],
-    [
-      'set not to renew',
-      sub({ cancelAtPeriodEnd: true }),
-      true,
-      { plan: 'paid', notice: 'renewalOff', offer: null },
-    ],
-    [
-      'past due',
-      sub({ status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) }),
-      true,
-      { plan: 'pastDue', notice: 'pastDue', offer: null },
-    ],
-    [
-      'past its grace period',
-      sub({ status: 'past_due', paidThrough: iso(Date.now() - 30 * DAY_MS) }),
-      true,
-      { plan: 'pastDue', notice: 'featuresOff', offer: null },
-    ],
-    [
-      'canceled, its trial used',
-      sub({ status: 'canceled' }),
-      false,
-      { plan: 'lapsed', notice: 'lapsed', offer: 'paid' },
-    ],
-    ['with none yet', null, true, { plan: 'none', notice: null, offer: 'trial' }],
-    [
-      'on a pilot plan',
-      sub({ source: 'comp', paidThrough: iso(Date.now() + 30 * DAY_MS) }),
-      true,
-      { plan: 'comp', notice: null, offer: null },
-    ],
-    [
-      'past its pilot plan',
-      sub({ source: 'comp', status: 'canceled' }),
-      true,
-      { plan: 'lapsed', notice: 'lapsed', offer: 'trial' },
-    ],
-  ] as const)('a club %s', (_, subscription, trial, shape) => {
+/** Each kind of club: its subscription, whether a trial is offered, and the shape kept. */
+const CLUBS = [
+  ['paid', sub({ status: 'active' }), true, PAID],
+  [
+    'on its trial',
+    sub({ status: 'trialing', paidThrough: iso(Date.now() + 10 * DAY_MS) }),
+    true,
+    { plan: 'trial', notice: null, offer: null },
+  ],
+  [
+    'ending its trial',
+    sub({ status: 'trialing', paidThrough: iso(Date.now() + 2 * DAY_MS) }),
+    true,
+    { plan: 'trial', notice: 'trialEnding', offer: null },
+  ],
+  [
+    'set not to renew',
+    sub({ cancelAtPeriodEnd: true }),
+    true,
+    { plan: 'paid', notice: 'renewalOff', offer: null },
+  ],
+  [
+    'past due',
+    sub({ status: 'past_due', paidThrough: iso(Date.now() - 2 * DAY_MS) }),
+    true,
+    { plan: 'pastDue', notice: 'pastDue', offer: null },
+  ],
+  [
+    'past its grace period',
+    sub({ status: 'past_due', paidThrough: iso(Date.now() - 30 * DAY_MS) }),
+    true,
+    { plan: 'pastDue', notice: 'featuresOff', offer: null },
+  ],
+  [
+    'canceled, its trial used',
+    sub({ status: 'canceled' }),
+    false,
+    { plan: 'lapsed', notice: 'lapsed', offer: 'paid' },
+  ],
+  ['with none yet', null, true, { plan: 'none', notice: null, offer: 'trial' }],
+  [
+    'on a pilot plan',
+    sub({ source: 'comp', paidThrough: iso(Date.now() + 30 * DAY_MS) }),
+    true,
+    { plan: 'comp', notice: null, offer: null },
+  ],
+  [
+    'past its pilot plan',
+    sub({ source: 'comp', status: 'canceled' }),
+    true,
+    { plan: 'lapsed', notice: 'lapsed', offer: 'trial' },
+  ],
+] as const;
+
+describe("Billing's shape: by subscription", () => {
+  it.each(CLUBS)('a club %s', (_, subscription, trial, shape) => {
     expect(billingShapeOf(subscription, trial)).toEqual(shape);
   });
+});
 
+describe("Billing's shape", () => {
   it('sums a pilot plan up as Complimentary while it runs, then by its status', () => {
     expect(subscriptionLabel(sub({ source: 'comp' }))).toBe(COMP_PLAN.label);
     expect(subscriptionLabel(sub({ source: 'comp', status: 'canceled' }))).toBe('Canceled');

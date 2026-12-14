@@ -31,7 +31,7 @@ import { globalCss, textStyleCss, tokenVariables } from '../theme/css';
 import { readThemePreference } from '../theme/preference';
 import { listRow } from '../shell/listRow';
 
-describe('web theme from @huntclub/design', () => {
+describe('web theme from @huntclub/design: tokens, targets and text', () => {
   it('exposes every color token as a CSS variable with the same value', () => {
     const vars = tokenVariables();
     expect(vars['--color-surface']).toBe(colors.surface);
@@ -71,7 +71,9 @@ describe('web theme from @huntclub/design', () => {
     expect(textStyleCss(textScale.sheetTitle)).toContain('font-stretch: 88%');
     expect(fontSize.body).toBeGreaterThanOrEqual(16);
   });
+});
 
+describe('web theme from @huntclub/design: inputs, layers and type', () => {
   it('outlines inputs at 3:1 or better in both themes, and focuses them in the focus colour', () => {
     expect(fieldClasses).toContain('border-input');
     expect(fieldClasses).toContain('focus-visible:ring-ring');
@@ -108,7 +110,9 @@ describe('web theme from @huntclub/design', () => {
     // spaced by its own text style (text-zone-label), never the legacy layer.
     expect(mapChrome.labels.zone.letterSpacing).toBeGreaterThan(0);
   });
+});
 
+describe('web theme from @huntclub/design: contrast', () => {
   it('only pairs text and backgrounds at 4.5:1 or better', () => {
     const palette = { ...colors, ...mapPlanColors };
     const pairs: [keyof typeof palette, keyof typeof palette][] = [
