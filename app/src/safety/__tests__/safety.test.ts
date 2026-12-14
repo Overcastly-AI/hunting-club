@@ -200,9 +200,9 @@ describe('alert store', () => {
   });
 });
 
-describe('connectSafetyAlerts', () => {
-  const setup = connectedSafetyRadio;
+const setup = connectedSafetyRadio;
 
+describe('connectSafetyAlerts', () => {
   it('alerts on another hunter’s help request with their latest location', () => {
     const { client, store } = setup();
     client.hear({
@@ -243,7 +243,9 @@ describe('connectSafetyAlerts', () => {
     client.hear({ ...request, time: t + 40, pin: NEAR, pinAge: 900 }, { repeat: true });
     expect(store.getSnapshot()).toEqual([expect.objectContaining({ pin: HERE, seen: true })]);
   });
+});
 
+describe('connectSafetyAlerts', () => {
   it('shows one brought back after a relaunch as it first arrived; put away, it stays open until removed', () => {
     const { store, helpInbox, checkIn } = setup();
     const asked = NOW - 30 * MINUTE_MS;
@@ -272,7 +274,9 @@ describe('connectSafetyAlerts', () => {
     expect(helpInbox.state.closed).toEqual([{ sender: DALE, id: 5 }]);
     expect(store.getSnapshot()).toEqual([]);
   });
+});
 
+describe('connectSafetyAlerts', () => {
   it('after the alert is answered, the answer can be changed while they ask; their end takes the pin off', () => {
     const { client, store, helpInbox } = setup();
     client.hear({ type: AppMessageType.HelpRequest, id: 5, sender: DALE, time: 0, pin: NEAR });
@@ -305,7 +309,9 @@ describe('connectSafetyAlerts', () => {
     client.hear({ type: AppMessageType.CheckOut, id: 7, sender: DALE, time: 0, checkInId: 9 });
     expect(store.getSnapshot()).toEqual([]);
   });
+});
 
+describe('connectSafetyAlerts', () => {
   describe('an overdue alert shows the hunter as the map does (privacy audit)', () => {
     /**
      * Dale overdue, checked in half an hour ago, with a position of his in our radio's node list
@@ -378,7 +384,9 @@ describe('connectSafetyAlerts', () => {
       expect(alert().place).toEqual({ kind: 'stand', name: 'Creek Stand' });
     });
   });
+});
 
+describe('connectSafetyAlerts', () => {
   it('alerts when someone else is overdue, not when we are, and stops cleanly', () => {
     const { overdue, store, stop } = setup();
     overdue.fire('overdue', {
@@ -409,7 +417,9 @@ describe('connectSafetyAlerts', () => {
     });
     expect(store.getSnapshot()).toHaveLength(1);
   });
+});
 
+describe('connectSafetyAlerts', () => {
   it('takes an overdue alert off when that hunter checks out, never for an older check-out', () => {
     const { client, overdue, store } = setup();
     const daleOverdue = (checkInId: number) =>

@@ -226,6 +226,13 @@ it('with no club on the phone, the radio has no club and nothing hidden', async 
   expect(await screen.findByText('radio:none key:no hidden:0 paid:no')).toBeTruthy();
 });
 
+/** Renders the join screen for the Club QR code with the name typed in. */
+async function typeNameOnJoin(wrap: (node: React.ReactElement) => React.ReactElement) {
+  await render(wrap(<JoinClubScreen url={clubJoinUrl()} onDone={jest.fn()} />));
+  await fireEvent.changeText(screen.getByLabelText(nameCopy.nameLabel), 'Max');
+  await fireEvent.changeText(screen.getByLabelText(nameCopy.initialsLabel), 'mx');
+}
+
 describe('a second phone joining (owner bug 2026-12-05: no error text, could not join)', () => {
   it('says on the Club tab why the club refused the invite and what to do, not "could not reach"', async () => {
     const { wrap } = await joined({
@@ -265,7 +272,9 @@ describe('a second phone joining (owner bug 2026-12-05: no error text, could not
       expect(clubCopy.section.inviteRefused(reason)).toMatch(/radio already works/);
     }
   });
+});
 
+describe('a second phone joining (owner bug 2026-12-05: no error text, could not join)', () => {
   it('signed in, the join screen says at once why the club refused the code', async () => {
     const { wrap } = await setup({
       session: fakeSession(true),
@@ -303,13 +312,6 @@ describe('a second phone joining (owner bug 2026-12-05: no error text, could not
     expect(await screen.findByText(clubCopy.join.saveFailed)).toBeTruthy();
     expect(screen.queryByText(clubCopy.join.joined)).toBeNull();
   });
-
-  /** Renders the join screen for the Club QR code with the name typed in. */
-  async function typeNameOnJoin(wrap: (node: React.ReactElement) => React.ReactElement) {
-    await render(wrap(<JoinClubScreen url={clubJoinUrl()} onDone={jest.fn()} />));
-    await fireEvent.changeText(screen.getByLabelText(nameCopy.nameLabel), 'Max');
-    await fireEvent.changeText(screen.getByLabelText(nameCopy.initialsLabel), 'mx');
-  }
 });
 
 it('joins from a Club QR code with a name and initials', async () => {
@@ -534,20 +536,20 @@ describe('two clubs with the same name (audit R8)', () => {
   });
 });
 
-describe('Location sharing (Milestone 17)', () => {
-  const PAID = '2027-02-01T00:00:00.000Z';
-  async function open(api: ReturnType<typeof fakeClubApi>, secrets = memorySecureStorage()) {
-    const view = await setup({
-      session: fakeSession(true),
-      api,
-      secrets,
-      random: seededRandom(11),
-    });
-    await render(view.wrap(<ClubSection now={() => NOW} />));
-    await screen.findByRole('header', { name: 'Oak Ridge' });
-    return view;
-  }
+const PAID = '2027-02-01T00:00:00.000Z';
+async function open(api: ReturnType<typeof fakeClubApi>, secrets = memorySecureStorage()) {
+  const view = await setup({
+    session: fakeSession(true),
+    api,
+    secrets,
+    random: seededRandom(11),
+  });
+  await render(view.wrap(<ClubSection now={() => NOW} />));
+  await screen.findByRole('header', { name: 'Oak Ridge' });
+  return view;
+}
 
+describe('Location sharing (Milestone 17)', () => {
   it('a member reads the policy their admin set, and cannot change it', async () => {
     await open(fakeClubApi({ onRoster: true, featuresUntil: PAID }));
     expect(screen.getByText(LOCATION_POLICY_LABELS.exact)).toBeTruthy();
@@ -594,7 +596,9 @@ describe('Location sharing (Milestone 17)', () => {
       expect((await loadAdminClubKeys(secrets))[CLUB_ID]).toBe(request.channelKey),
     );
   });
+});
 
+describe('Location sharing (Milestone 17)', () => {
   it("says why the club won't take Zone only yet (members' apps), in the club's words", async () => {
     const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID, zoneOnlyWaits: 2 });
     await open(api);

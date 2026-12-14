@@ -156,11 +156,11 @@ describe('screenshot mode', () => {
   });
 });
 
-describe('the sample club', () => {
-  const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
-  const inside = (p: { lat: number; lon: number }) =>
-    p.lon >= west && p.lon <= east && p.lat >= south && p.lat <= north;
+const [west, south, east, north] = polygonBounds(SAMPLE_PROPERTY.boundary);
+const inside = (p: { lat: number; lon: number }) =>
+  p.lon >= west && p.lon <= east && p.lat >= south && p.lat <= north;
 
+describe('the sample club', () => {
   it('puts three radios on the map, each hunter and the open stand on the property', () => {
     const data = screenshotMapData(SCREENSHOT_NOW);
     expect(data.mesh).toMatchObject({ radioConnected: true, radioCount: 3 });
@@ -208,7 +208,9 @@ describe('the sample club', () => {
     // The offline sync left the synced club as it was.
     expect((await loadClubs(db)).map((c) => c.role)).toEqual(['admin']);
   });
+});
 
+describe('the sample club', () => {
   it("gives the board's radio the map's three hunters, checked in where the map puts them, and its open stands", () => {
     const board = screenshotBoard(SCREENSHOT_NOW);
     const fromRadio = buildMapData(
@@ -252,7 +254,9 @@ describe('the sample club', () => {
       }),
     ]);
   });
+});
 
+describe('the sample club', () => {
   it('under Zone only lists Dale by his zone, never as a dot, and shades his zone as occupied', () => {
     const data = screenshotZoneOnlyMapData(SCREENSHOT_NOW);
     expect(data.hunters.map((h) => h.displayName)).toEqual(['Ruth K.', 'Sam L.']);
@@ -288,11 +292,16 @@ describe('the sample club', () => {
   });
 });
 
-describe('the stand-in radio', () => {
+/** The hooks every 'the stand-in radio' group runs. */
+function standInRadioHooks() {
   beforeEach(() => {
     answerPermissionAlerts();
     placePhone(SCREENSHOT_HERE);
   });
+}
+
+describe('the stand-in radio', () => {
+  standInRadioHooks();
 
   it('fills Check In with the club stands, the open one Available', async () => {
     await render(
@@ -339,6 +348,10 @@ describe('the stand-in radio', () => {
       restore();
     }
   });
+});
+
+describe('the stand-in radio', () => {
+  standInRadioHooks();
 
   it("opens Layers on Saved on this phone with the club's map pack, for the map-pack shot", async () => {
     const db = createTestDatabase();
@@ -377,6 +390,10 @@ describe('the stand-in radio', () => {
     expect(screen.queryByText(/shooting|first light|last light/i)).toBeNull();
     expect(screen.queryByText(radioCopy.needsRadio.chat)).toBeNull();
   });
+});
+
+describe('the stand-in radio', () => {
+  standInRadioHooks();
 
   it("opens Dale's direct thread for the chat shots: his shared line, and the Share on map menu", async () => {
     for (const item of screenshotChat(SCREENSHOT_NOW)) chatStore.add(item);
@@ -391,9 +408,9 @@ describe('the stand-in radio', () => {
   });
 });
 
-describe('the shots', () => {
-  const dpOf = (px: number, density: number) => (px * 160) / density;
+const dpOf = (px: number, density: number) => (px * 160) / density;
 
+describe('the shots', () => {
   it('are the map states (Log a harvest among them), Chat, Check In, the Club tab, sign-in and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
     expect(dpOf(SCREENSHOT_FRAME.widthPx, SCREENSHOT_FRAME.density)).toBe(390);
     expect(dpOf(SCREENSHOT_FRAME.heightPx, SCREENSHOT_FRAME.density)).toBe(844);
@@ -446,7 +463,9 @@ describe('the shots', () => {
       `${editor}editor-search`,
     ]);
   });
+});
 
+describe('the shots', () => {
   it('takes the red light pass with the app’s Theme set to Red light by each link, and the others on System', () => {
     const red = SCREENSHOT_PASSES.find((pass) => pass.theme === 'red')!;
     expect(red.frame).toBe(SCREENSHOT_FRAME);
@@ -493,7 +512,9 @@ describe('the shots', () => {
     expect(await screen.findByText(system)).toBeTruthy();
     links.mockRestore();
   });
+});
 
+describe('the shots', () => {
   it("takes the clubhouse board on a 1280x800 dp landscape tablet, its AVD's own display, in both themes", () => {
     const { widthPx, heightPx, density, widthDp, rotation } = SCREENSHOT_TABLET_FRAME;
     expect([dpOf(widthPx, density), dpOf(heightPx, density), widthDp]).toEqual([1280, 800, 1280]);
@@ -529,7 +550,9 @@ describe('the shots', () => {
     expect(densityFor({ widthPx: 2532, heightPx: 1170 }, { width: 852, height: 393 })).toBe(476);
     expect(densityFor({ widthPx: 1170, heightPx: 2532 }, { width: 390, height: 844 })).toBe(480);
   });
+});
 
+describe('the shots', () => {
   it('holds the map at rest, at peek and every editor to the budget, and reports the raised sheet', () => {
     const coverage = Object.fromEntries(
       SCREENSHOT_PASSES[0]!.shots.map((shot) => [
@@ -578,7 +601,9 @@ describe('the shots', () => {
     expect(editorShotOpening(undefined)).toBeUndefined();
     expect(Object.keys(EDITOR_SHOTS)).toHaveLength(5);
   });
+});
 
+describe('the shots', () => {
   it('checks the stand-in radio in at the open stand for the checked-in shot only', () => {
     const radio = standInCheckIn();
     const changed = jest.fn();
@@ -598,7 +623,9 @@ describe('the shots', () => {
     expect(mapShotState('map')?.checkedIn).toBeUndefined();
     expect(mapShotState('chat')).toBeUndefined();
   });
+});
 
+describe('the shots', () => {
   it('checks the stand-in radio in sharing exact location unless the shot puts the club under Zone only', () => {
     const radio = standInCheckIn();
     const sharing = radio.sharing!;
@@ -632,7 +659,9 @@ describe('the shots', () => {
     expect(sharing.privacy.policy).toBe('exact');
     expect(sharing.share).toBeNull();
   });
+});
 
+describe('the shots', () => {
   it('prepares each map shot under its policy, and swaps the map data only for the zone-only shot', () => {
     const store = createMapDataStore();
     const mapData = standInMapData(SCREENSHOT_NOW, store);
@@ -679,7 +708,9 @@ describe('the shots', () => {
     const shape = screenshotChat(SCREENSHOT_NOW).find((item) => item.kind === 'shape');
     expect(shape?.conversation).toBe(directConversation(SCREENSHOT_DM.node));
   });
+});
 
+describe('the shots', () => {
   it('offers the Log a harvest shot the club to share with, over the stand-in chat radio', () => {
     const chat = standInChat(SCREENSHOT_NOW);
     const harvest = standInHarvest(chat);
@@ -722,7 +753,9 @@ describe('the shots', () => {
       zoneOccupiedLabel(SCREENSHOT_ZONE_ONLY.hunter.zone, [SCREENSHOT_ZONE_ONLY.hunter.name]),
     );
   });
+});
 
+describe('the shots', () => {
   it('takes the zone-only shot just before another map shot, which puts the club back on Exact', () => {
     for (const { shots } of SCREENSHOT_PASSES) {
       const at = shots.findIndex((shot) => shot.name === 'zone-only');
@@ -741,14 +774,14 @@ describe('the shots', () => {
   });
 });
 
-describe('a shot caption with its chrome coverage', () => {
-  // A 1170 x 2532 px screen: the map under the status bar, the chrome over it.
-  const node = (id: string, [x0, y0, x1, y1]: number[]) =>
-    `<node index="0" text="" resource-id="${id}" class="android.view.ViewGroup" bounds="[${x0},${y0}][${x1},${y1}]" />`;
-  const dump = (...nodes: string[]) =>
-    `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${nodes.join('')}</hierarchy>`;
-  const map = node(MAP_TEST_ID, [0, 100, 1000, 2100]);
+// A 1170 x 2532 px screen: the map under the status bar, the chrome over it.
+const node = (id: string, [x0, y0, x1, y1]: number[]) =>
+  `<node index="0" text="" resource-id="${id}" class="android.view.ViewGroup" bounds="[${x0},${y0}][${x1},${y1}]" />`;
+const dump = (...nodes: string[]) =>
+  `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${nodes.join('')}</hierarchy>`;
+const map = node(MAP_TEST_ID, [0, 100, 1000, 2100]);
 
+describe('a shot caption with its chrome coverage', () => {
   it('reads each testID box from the uiautomator dump', () => {
     expect(dumpRects(dump(map, node('map-chrome-pill', [10, 120, 610, 270])))).toEqual(
       new Map([
@@ -796,7 +829,9 @@ describe('a shot caption with its chrome coverage', () => {
     expect(coverageProblem('panel', null)).toBeNull();
     expect(coverageProblem(undefined, null)).toBeNull();
   });
+});
 
+describe('a shot caption with its chrome coverage', () => {
   it("finds a shot's words in the dump only as a whole text", () => {
     const xml = dump(
       `<node text="Club map" resource-id="" bounds="[0,0][10,10]" />`,

@@ -72,8 +72,13 @@ describe('RadioStatus battery', () => {
   });
 });
 
-describe('RadioStatus radio setup', () => {
+/** The hooks every 'RadioStatus radio setup' group runs. */
+function radioSetupHooks() {
   afterEach(() => jest.restoreAllMocks());
+}
+
+describe('RadioStatus radio setup', () => {
+  radioSetupHooks();
 
   it('says when the radio setup did not finish, and Try again finishes it', async () => {
     jest.useFakeTimers();

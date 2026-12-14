@@ -318,19 +318,19 @@ describe('Check In under Zone only (Location privacy)', () => {
   });
 });
 
+const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
+// Sam shares zone only in Creek Bottom (Creek Stand, Oak Ridge and where the phone is).
+const samZoneOnly = { node: SAM, share: 'zone' as const, zoneId: CREEK_BOTTOM };
+
+async function showZoned(checkIns: readonly HeardCheckIn[] = [samZoneOnly]) {
+  const { radio, hear } = zonedRadio(checkIns);
+  const onMessage = jest.fn();
+  await renderCheckIn(radio, { onMessage });
+  await screen.findByText(WHERE_ARE_YOU_HUNTING);
+  return { radio, hear, onMessage };
+}
+
 describe('an occupied zone under Zone only (owner rule 2026-12-08): taken, as a stand is', () => {
-  const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
-  // Sam shares zone only in Creek Bottom (Creek Stand, Oak Ridge and where the phone is).
-  const samZoneOnly = { node: SAM, share: 'zone' as const, zoneId: CREEK_BOTTOM };
-
-  async function showZoned(checkIns: readonly HeardCheckIn[] = [samZoneOnly]) {
-    const { radio, hear } = zonedRadio(checkIns);
-    const onMessage = jest.fn();
-    await renderCheckIn(radio, { onMessage });
-    await screen.findByText(WHERE_ARE_YOU_HUNTING);
-    return { radio, hear, onMessage };
-  }
-
   it("takes the zone's stands with no name on them; the stand picker lists them last", async () => {
     await showZoned();
     await fireEvent.press(screen.getByRole('radio', { name: /^At a stand/ }));
@@ -371,7 +371,9 @@ describe('an occupied zone under Zone only (owner rule 2026-12-08): taken, as a 
     expect(onMessage).toHaveBeenCalledWith(SAM);
     expect(radio.checkIns.checkIn).not.toHaveBeenCalled();
   });
+});
 
+describe('an occupied zone under Zone only (owner rule 2026-12-08): taken, as a stand is', () => {
   it('frees the zone when its hunter checks out, and On the move is never refused', async () => {
     const { radio, hear } = await showZoned();
     await fireEvent.press(screen.getByRole('radio', { name: /^Right here/ }));

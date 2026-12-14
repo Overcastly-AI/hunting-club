@@ -178,17 +178,17 @@ describe('Ask for a Hand and overdue alerts as notifications', () => {
   });
 });
 
-describe('an Ask for a Hand answered or ended takes its notification back', () => {
-  /** Dale's request posted in the background, with the notice taken back when it stops. */
-  async function posted() {
-    const phone = safetySetup(true);
-    const stopEnded = connectHelpNoticeWithdrawal(phone.helpInbox);
-    phone.client.hear(help());
-    await settle();
-    expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:5`]);
-    return { ...phone, stopEnded };
-  }
+/** Dale's request posted in the background, with the notice taken back when it stops. */
+async function posted() {
+  const phone = safetySetup(true);
+  const stopEnded = connectHelpNoticeWithdrawal(phone.helpInbox);
+  phone.client.hear(help());
+  await settle();
+  expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:5`]);
+  return { ...phone, stopEnded };
+}
 
+describe('an Ask for a Hand answered or ended takes its notification back', () => {
   it('when the asker ends it', async () => {
     const { client } = await posted();
     client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 });
@@ -225,7 +225,9 @@ describe('an Ask for a Hand answered or ended takes its notification back', () =
     await settle();
     expect(fakeNotifications.shown().map((n) => n.identifier)).toEqual([`help:${DALE}:7`]);
   });
+});
 
+describe('an Ask for a Hand answered or ended takes its notification back', () => {
   it('one posted before a relaunch, brought back and then ended', async () => {
     const first = await posted();
     first.stop();
@@ -245,18 +247,18 @@ describe('an Ask for a Hand answered or ended takes its notification back', () =
   });
 });
 
-describe('our own "Still out?" as a notification', () => {
-  const prompt: SelfPromptEvent = {
-    overdueAt: NOW + 60 * MINUTE_MS,
-    alertAt: NOW + 70 * MINUTE_MS,
-  };
-  const setup = (away: boolean) => {
-    const { overdue } = connectedSafetyRadio();
-    const state = fakeAway(away);
-    connectStillOutNotices(overdue, 'party', { away: state });
-    return { overdue, state };
-  };
+const prompt: SelfPromptEvent = {
+  overdueAt: NOW + 60 * MINUTE_MS,
+  alertAt: NOW + 70 * MINUTE_MS,
+};
+const setup = (away: boolean) => {
+  const { overdue } = connectedSafetyRadio();
+  const state = fakeAway(away);
+  connectStillOutNotices(overdue, 'party', { away: state });
+  return { overdue, state };
+};
 
+describe('our own "Still out?" as a notification', () => {
   it('posts the prompt raised in the background, not in the foreground', async () => {
     const inFront = setup(false);
     inFront.overdue.fire('selfPrompt', prompt);
@@ -290,7 +292,9 @@ describe('our own "Still out?" as a notification', () => {
     await settle();
     expect(fakeNotifications.ahead()).toEqual([]);
   });
+});
 
+describe('our own "Still out?" as a notification', () => {
   it('shows once when the system showed it and the app then raised it too, and goes when answered', async () => {
     const { overdue, state } = setup(false);
     overdue.upcomingSelfPrompt = prompt;
@@ -516,11 +520,17 @@ describe('notifications refused', () => {
   });
 });
 
-describe('notification channels', () => {
-  const os = Platform.OS;
+const os = Platform.OS;
+
+/** The hooks every 'notification channels' group runs. */
+function notificationChannelHooks() {
   afterEach(() => {
     Platform.OS = os;
   });
+}
+
+describe('notification channels', () => {
+  notificationChannelHooks();
 
   it('one table for both platforms: an iOS banner is an Android heads-up, calm and never critical', () => {
     for (const channel of Object.values(NOTIFICATION_CHANNELS)) {
@@ -566,6 +576,10 @@ describe('notification channels', () => {
       importance: AndroidImportance.HIGH,
     });
   });
+});
+
+describe('notification channels', () => {
+  notificationChannelHooks();
 
   it('iOS has no channels: each notice carries its row’s interruption level', async () => {
     Platform.OS = 'ios';

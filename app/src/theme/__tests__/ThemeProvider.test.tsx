@@ -137,39 +137,39 @@ describe('red light', () => {
   });
 });
 
-describe('Text size', () => {
-  const textSizes: ((size: TextSizePreference) => Promise<void>)[] = [];
-  const useStyles = makeUiStyles((ui) => ({
-    body: { ...uiText('body'), color: ui.colors.foreground },
-    box: { minHeight: ui.control.listRow },
-  }));
-  function Sized() {
-    const styles = useStyles();
-    const { scale, maxMultiplier } = useTextScale();
-    const ui = useUiTheme();
-    textSizes.push(useTextSizePreference().setTextSize);
-    return (
-      <Text>
-        {[
-          styles.body.fontSize,
-          styles.body.lineHeight,
-          styles.box.minHeight,
-          ui.text.body.size,
-          scale,
-          maxMultiplier,
-        ].join(' ')}
-      </Text>
-    );
-  }
-  const body = uiThemes.dark.text.body;
-  const row = uiThemes.dark.control.listRow;
-  /** What Sized shows at a choice, at the test phone's own text size. */
-  const shown = (size: TextSizePreference) => {
-    const { factor, scale, maxMultiplier } = textScaleFor(size, Dimensions.get('window').fontScale);
-    const type = body.size * factor;
-    return `${type} ${body.lineHeight * factor} ${row} ${type} ${scale} ${maxMultiplier}`;
-  };
+const textSizes: ((size: TextSizePreference) => Promise<void>)[] = [];
+const useStyles = makeUiStyles((ui) => ({
+  body: { ...uiText('body'), color: ui.colors.foreground },
+  box: { minHeight: ui.control.listRow },
+}));
+function Sized() {
+  const styles = useStyles();
+  const { scale, maxMultiplier } = useTextScale();
+  const ui = useUiTheme();
+  textSizes.push(useTextSizePreference().setTextSize);
+  return (
+    <Text>
+      {[
+        styles.body.fontSize,
+        styles.body.lineHeight,
+        styles.box.minHeight,
+        ui.text.body.size,
+        scale,
+        maxMultiplier,
+      ].join(' ')}
+    </Text>
+  );
+}
+const body = uiThemes.dark.text.body;
+const row = uiThemes.dark.control.listRow;
+/** What Sized shows at a choice, at the test phone's own text size. */
+const shown = (size: TextSizePreference) => {
+  const { factor, scale, maxMultiplier } = textScaleFor(size, Dimensions.get('window').fontScale);
+  const type = body.size * factor;
+  return `${type} ${body.lineHeight * factor} ${row} ${type} ${scale} ${maxMultiplier}`;
+};
 
+describe('Text size', () => {
   it('follows the phone until the hunter picks a size, then draws every style at it', async () => {
     const db = await migratedDb();
     await render(

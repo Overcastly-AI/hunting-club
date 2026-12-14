@@ -95,15 +95,16 @@ describe.each([
   });
 });
 
-describe('Send a new code', () => {
-  const challenge = { kind: 'signIn', email: 'dale@example.com', session: 's' } as const;
-  const announced = () =>
-    jest
-      .mocked(AccessibilityInfo.announceForAccessibility)
-      .mock.calls.map(([message]) => message)
-      .filter((m) => m.startsWith(signInCopy.resend));
-  const tick = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
+const challenge = { kind: 'signIn', email: 'dale@example.com', session: 's' } as const;
+const announced = () =>
+  jest
+    .mocked(AccessibilityInfo.announceForAccessibility)
+    .mock.calls.map(([message]) => message)
+    .filter((m) => m.startsWith(signInCopy.resend));
+const tick = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
 
+/** The hooks every 'Send a new code' group runs. */
+function resendCodeHooks() {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
@@ -112,6 +113,10 @@ describe('Send a new code', () => {
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
+}
+
+describe('Send a new code', () => {
+  resendCodeHooks();
 
   it('waits the shared cooldown, counting down on a ghost button with a 48 px hit area', async () => {
     expect(RESEND_CODE_COOLDOWN_SECONDS).toBe(30);

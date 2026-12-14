@@ -8,6 +8,16 @@ const ALLOWED_DIRS = [join(SRC, 'theme')];
 const UI = join(SRC, 'ui');
 const COLOR_PATTERN = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/;
 
+/**
+ * The pre-redesign tokens and helpers (UI Director review 2026-12-03, MF4): the old type scale,
+ * radii, button heights, `theme.colors` and makeStyles(). Every colour, radius and type style
+ * comes from useUiTheme() / makeUiStyles / uiText (ui.ts via theme.ts) instead.
+ */
+const OLD_TOKEN: [string, RegExp] = [
+  'an old token',
+  /\b(?:textStyles|radii|BUTTON_HEIGHT|primaryButtonM(?:in|ax)Height|theme\.colors)\b|\bmakeStyles\(/,
+];
+
 describe('theme usage', () => {
   it('has no hard-coded colors outside src/theme', () => {
     const offenders = sourceFiles(SRC, /\.tsx?$/, ALLOWED_DIRS).filter((file) =>
@@ -38,17 +48,9 @@ describe('theme usage', () => {
     expect(ui.length).toBeGreaterThanOrEqual(15);
     for (const file of ui) expect(scanned).toContain(file);
   });
+});
 
-  /**
-   * The pre-redesign tokens and helpers (UI Director review 2026-12-03, MF4): the old type scale,
-   * radii, button heights, `theme.colors` and makeStyles(). Every colour, radius and type style
-   * comes from useUiTheme() / makeUiStyles / uiText (ui.ts via theme.ts) instead.
-   */
-  const OLD_TOKEN: [string, RegExp] = [
-    'an old token',
-    /\b(?:textStyles|radii|BUTTON_HEIGHT|primaryButtonM(?:in|ax)Height|theme\.colors)\b|\bmakeStyles\(/,
-  ];
-
+describe('theme usage', () => {
   it('draws src/ui from the ui tokens only: no literal colour, size, radius, type or old token', () => {
     // Every colour, radius, control size and type style comes from useUiTheme() / makeUiStyles
     // (ui.ts via theme.ts) and every spacing from the 4 px scale.
@@ -92,7 +94,9 @@ describe('theme usage', () => {
       OLD_TOKEN[1].test('const useStyles = makeUiStyles((ui) => ({ a: ui.colors.card }))'),
     ).toBe(false);
   });
+});
 
+describe('theme usage', () => {
   it('never fades a disabled control (faded text drops under 4.5:1 in the light theme)', () => {
     const offenders = sourceFiles(SRC, /\.tsx$/)
       .filter((file) => /disabled\)?\s*&&\s*\{\s*opacity/.test(readFileSync(file, 'utf8')))

@@ -476,14 +476,14 @@ describe('a property', () => {
   });
 });
 
-describe('several properties', () => {
-  const HOME_LINE = propertyLinePolygon(SQUARE);
-  /** A second square of the same size, its west side the first one's east side. */
-  const east = (shift: number): LonLat[] => {
-    const width = Math.max(...SQUARE.map(([lon]) => lon)) - Math.min(...SQUARE.map(([lon]) => lon));
-    return SQUARE.map(([lon, lat]) => [lon + width * shift, lat]);
-  };
+const HOME_LINE = propertyLinePolygon(SQUARE);
+/** A second square of the same size, its west side the first one's east side. */
+const east = (shift: number): LonLat[] => {
+  const width = Math.max(...SQUARE.map(([lon]) => lon)) - Math.min(...SQUARE.map(([lon]) => lon));
+  return SQUARE.map(([lon, lat]) => [lon + width * shift, lat]);
+};
 
+describe('several properties', () => {
   it('adds a second named property touching the first, and refuses one that overlaps it', async () => {
     const { cloud } = await openEditor('admin', { boundary: HOME_LINE });
     // Overlapping the first: the shared rule says so before anything is sent.
@@ -519,7 +519,9 @@ describe('several properties', () => {
       await screen.findByText('Pine Lease · 1,200 acres', { includeHiddenElements: true }),
     ).toBeTruthy();
   });
+});
 
+describe('several properties', () => {
   it('opens a property from its name on the map, renames it and deletes it after a confirm', async () => {
     const { cloud } = await openEditor('admin', { boundary: HOME_LINE });
     await mapReady();
@@ -714,31 +716,31 @@ describe('stands', () => {
   });
 });
 
-describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
-  const CREEK = stand(1, 'Creek Stand');
-  const RIDGE = stand(2, 'Ridge Ladder');
-  const creekMarker = () => screen.getByLabelText(editCopy.standMarker(CREEK.name));
-  /** Holds Creek Stand until it is picked up. */
-  const hold = async () => {
-    await mapReady();
-    await fireEvent(await screen.findByLabelText(editCopy.standMarker(CREEK.name)), 'longPress');
-  };
-  /** Drags the stand in hand by (dx, dy) and lets go, as a finger does after the hold. */
-  const dragBy = (dx: number, dy: number) =>
-    dragSlide(creekMarker().parent!, dx, { dy, direct: true });
-  const landing = (dx: number, dy: number) => draggedTo(CREEK, dx, dy, { view: VIEW, size: SIZE });
-  const expectSentAt = (
-    cloud: ReturnType<typeof fakeClubApi>,
-    call: number,
-    at: { lat: number; lon: number },
-  ) => {
-    const [clubId, id, sent] = cloud.updateStand.mock.calls[call]!;
-    expect([clubId, id]).toEqual([CLUB_ID, CREEK.id]);
-    expect(sent).toMatchObject({ name: CREEK.name, type: CREEK.type });
-    expect(sent.lat).toBeCloseTo(at.lat, 9);
-    expect(sent.lon).toBeCloseTo(at.lon, 9);
-  };
+const CREEK = stand(1, 'Creek Stand');
+const RIDGE = stand(2, 'Ridge Ladder');
+const creekMarker = () => screen.getByLabelText(editCopy.standMarker(CREEK.name));
+/** Holds Creek Stand until it is picked up. */
+const hold = async () => {
+  await mapReady();
+  await fireEvent(await screen.findByLabelText(editCopy.standMarker(CREEK.name)), 'longPress');
+};
+/** Drags the stand in hand by (dx, dy) and lets go, as a finger does after the hold. */
+const dragBy = (dx: number, dy: number) =>
+  dragSlide(creekMarker().parent!, dx, { dy, direct: true });
+const landing = (dx: number, dy: number) => draggedTo(CREEK, dx, dy, { view: VIEW, size: SIZE });
+const expectSentAt = (
+  cloud: ReturnType<typeof fakeClubApi>,
+  call: number,
+  at: { lat: number; lon: number },
+) => {
+  const [clubId, id, sent] = cloud.updateStand.mock.calls[call]!;
+  expect([clubId, id]).toEqual([CLUB_ID, CREEK.id]);
+  expect(sent).toMatchObject({ name: CREEK.name, type: CREEK.type });
+  expect(sent.lat).toBeCloseTo(at.lat, 9);
+  expect(sent.lon).toBeCloseTo(at.lon, 9);
+};
 
+describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
   it('draws a held stand lifted, drops it where it is let go, and Undo puts it back', async () => {
     const { cloud } = await openEditor('admin');
     await hold();
@@ -777,7 +779,9 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     expect(sent.lat).toBeCloseTo(landing(0, 80).lat, 9);
     expect(await loadOutbox(db, ['stand'])).toEqual([]);
   });
+});
 
+describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
   it('opens its menu when let go without moving: Move, Edit and Delete', async () => {
     const { cloud } = await openEditor('admin');
     await hold();
@@ -807,7 +811,9 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     await fireEvent.press(screen.getAllByLabelText(DELETE_CONFIRM.action('stand'))[0]!);
     await waitFor(() => expect(cloud.deleteStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id));
   });
+});
 
+describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
   it("moves it from the menu's Move: Put at the cross, a tap on the map, or Cancel", async () => {
     const { cloud } = await openEditor('admin');
     // A screen reader's hold action opens the same menu.
@@ -854,7 +860,9 @@ describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
     );
     expect(screen.getByText(standEditTitle({ ...newStand(), id: CREEK.id }))).toBeTruthy();
   });
+});
 
+describe('picking a stand up (hold to move, owner request 2026-12-05)', () => {
   it('keeps a quick tap opening the stand, and picks nothing up while another edit is open', async () => {
     await openEditor('admin');
     await mapReady();
@@ -894,25 +902,25 @@ describe('Delete in the raised sheet (WP report)', () => {
   });
 });
 
+/** A saved area on the square in the middle of the editor's view. */
+const PLOT = zone(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
+const PLOT_ROW = EDIT_MENU.edit(PLOT.name);
+/** The club's property, around the editor's view: every zone here must lie in it. */
+const HOME: LonLat[] = [
+  [-90.01, 39.99],
+  [-89.99, 39.99],
+  [-89.99, 40.01],
+  [-90.01, 40.01],
+];
+const ON_HOME = { boundary: propertyLinePolygon(HOME) };
+
+/** Opens a saved area from its row in the resting sheet. */
+async function openFromRow(name: string) {
+  await fireEvent.press(await screen.findByLabelText(EDIT_MENU.open.name));
+  await fireEvent.press(screen.getByLabelText(EDIT_MENU.edit(name)));
+}
+
 describe('zones', () => {
-  /** A saved area on the square in the middle of the editor's view. */
-  const PLOT = zone(101, { name: 'Food Plot', boundary: propertyLinePolygon(SQUARE) });
-  const PLOT_ROW = EDIT_MENU.edit(PLOT.name);
-  /** The club's property, around the editor's view: every zone here must lie in it. */
-  const HOME: LonLat[] = [
-    [-90.01, 39.99],
-    [-89.99, 39.99],
-    [-89.99, 40.01],
-    [-90.01, 40.01],
-  ];
-  const ON_HOME = { boundary: propertyLinePolygon(HOME) };
-
-  /** Opens a saved area from its row in the resting sheet. */
-  async function openFromRow(name: string) {
-    await fireEvent.press(await screen.findByLabelText(EDIT_MENU.open.name));
-    await fireEvent.press(screen.getByLabelText(EDIT_MENU.edit(name)));
-  }
-
   it('draws a new zone with the corner tools, names it and saves it through the club API', async () => {
     const { cloud } = await openEditor('admin', ON_HOME);
     await fromMenu(editCopy.addZone);
@@ -959,7 +967,9 @@ describe('zones', () => {
     expect(await screen.findByText(/A zone needs at least 3 corners/)).toBeTruthy();
     expect(cloud.createZone).not.toHaveBeenCalled();
   });
+});
 
+describe('zones', () => {
   it('opens a saved area fitted to the open map, renames it and moves a corner', async () => {
     const { cloud } = await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
     await mapReady();
@@ -992,7 +1002,9 @@ describe('zones', () => {
     // While editing, names are names only.
     expect(screen.queryByTestId('zone-button')).toBeNull();
   });
+});
 
+describe('zones', () => {
   it('deletes a saved area after a confirm step, and Keep it keeps it', async () => {
     const { cloud } = await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
     await openFromRow(PLOT.name);
@@ -1009,7 +1021,9 @@ describe('zones', () => {
     expect(await screen.findByText(editCopy.deleted('zone'))).toBeTruthy();
     expect(screen.queryByLabelText(PLOT_ROW, { includeHiddenElements: true })).toBeNull();
   });
+});
 
+describe('zones', () => {
   it('moves the whole zone to the cross, far from where it was, keeping its acres (UAT 2026-12-05)', async () => {
     // A property that reaches where it goes: a zone must stay on one.
     const wide: LonLat[] = [
@@ -1049,7 +1063,9 @@ describe('zones', () => {
     expect(Math.abs(movedLon - lon)).toBeGreaterThan(1);
     expect(shapeAcres(sent)).toBeCloseTo(shapeAcres(PLOT.boundary), 2);
   });
+});
 
+describe('zones', () => {
   it('starts the zone over to draw it again, and Undo brings it back', async () => {
     await openEditor('admin', { ...ON_HOME, zones: [PLOT] });
     await openFromRow(PLOT.name);
@@ -1084,7 +1100,9 @@ describe('zones', () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText(PLOT_ROW, { includeHiddenElements: true })).toBeNull();
   });
+});
 
+describe('zones', () => {
   it('refuses a zone off the property in the rule’s own words, and never sends it', async () => {
     const { cloud } = await openEditor('admin', { boundary: propertyLinePolygon(SQUARE) });
     await fromMenu(editCopy.addZone);
@@ -1124,7 +1142,9 @@ describe('zones', () => {
     const sent = cloud.createZone.mock.calls[0]![1].boundary;
     expect(polygonRings(sent)[0]![0]).toEqual([east, north]);
   });
+});
 
+describe('zones', () => {
   it('flags a zone saved before the rule with Fix this zone, and keeps it', async () => {
     const OVER = zone(102, { name: 'Over', boundary: propertyLinePolygon(SQUARE) });
     await openEditor('admin', { ...ON_HOME, zones: [PLOT, OVER] });
@@ -1206,24 +1226,32 @@ describe('opening on an editor (the screenshot mode shots)', () => {
   });
 });
 
-describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land on this?")', () => {
-  const LINE = propertyLinePolygon(SQUARE);
-  /** The view the editor's camera first rendered with. */
-  const opened = () =>
-    fakeCamera.rendered.mock.calls.find((call) => call[0].initialViewState)![0]
-      .initialViewState as { bounds?: unknown; center?: unknown; zoom?: unknown };
-  const mapStyle = () =>
-    screen.getByTestId('map').props.mapStyle as {
-      sources: Record<string, unknown>;
-      layers: { id: string }[];
-    };
-  const realFetch = global.fetch;
-  /** The public search services, answering as `answers` says; their requests are recorded. */
-  function services(answers: PlaceSearchAnswers) {
-    const stand = placeSearchFetch(answers);
-    global.fetch = jest.fn(stand.fetch) as unknown as typeof fetch;
-    return stand.calls;
-  }
+const LINE = propertyLinePolygon(SQUARE);
+/** The view the editor's camera first rendered with. */
+const opened = () =>
+  fakeCamera.rendered.mock.calls.find((call) => call[0].initialViewState)![0].initialViewState as {
+    bounds?: unknown;
+    center?: unknown;
+    zoom?: unknown;
+  };
+const mapStyle = () =>
+  screen.getByTestId('map').props.mapStyle as {
+    sources: Record<string, unknown>;
+    layers: { id: string }[];
+  };
+const realFetch = global.fetch;
+/** The public search services, answering as `answers` says; their requests are recorded. */
+function services(answers: PlaceSearchAnswers) {
+  const stand = placeSearchFetch(answers);
+  global.fetch = jest.fn(stand.fetch) as unknown as typeof fetch;
+  return stand.calls;
+}
+
+/**
+ * The hooks every 'finding the land (UAT 2026-12-05: "How am I supposed to find my land on
+ * this?")' group runs.
+ */
+function findingLandHooks() {
   beforeEach(() => {
     fakeCamera.rendered.mockClear();
     fakeCamera.fitBounds.mockClear();
@@ -1232,6 +1260,10 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
   afterEach(() => {
     global.fetch = realFetch;
   });
+}
+
+describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land on this?")', () => {
+  findingLandHooks();
 
   it("opens on the club's ground with no fix: its property line", async () => {
     await openEditor('admin', { boundary: LINE });
@@ -1265,6 +1297,10 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     expect(screen.getByLabelText(yourAccessibilityLabel(false))).toBeTruthy();
     expect(screen.getByTestId('layer:your-accuracy-fill')).toBeTruthy();
   });
+});
+
+describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land on this?")', () => {
+  findingLandHooks();
 
   it('asks to find the land with no ground and no fix, never the whole US in silence', async () => {
     await openEditor('admin', { stands: [] });
@@ -1298,6 +1334,10 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
       screen.getByText(PLACE_SEARCH_WORDS.label, { includeHiddenElements: true }),
     ).toBeTruthy();
   });
+});
+
+describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land on this?")', () => {
+  findingLandHooks();
 
   it('searches public services from the phone, lists what it found and flies to a pick', async () => {
     const calls = services({
@@ -1339,6 +1379,10 @@ describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land o
     await fireEvent.press(screen.getByLabelText(PLACE_SEARCH_WORDS.submit));
     expect(await screen.findByText(PLACE_SEARCH_WORDS.none('Macon'))).toBeTruthy();
   });
+});
+
+describe('finding the land (UAT 2026-12-05: "How am I supposed to find my land on this?")', () => {
+  findingLandHooks();
 
   it('opens on Hybrid with place names, and offers the shared layer picker', async () => {
     await openEditor('admin', { boundary: LINE });

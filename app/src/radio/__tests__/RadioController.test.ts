@@ -185,26 +185,26 @@ describe('RadioController with the mesh FakeRadio', () => {
   });
 });
 
-describe('RadioController and the Bluetooth permission', () => {
-  /** A phone with a remembered radio whose Bluetooth permission the test sets. */
-  function permissionPhone(access: BluetoothAccess, askBluetooth = async () => true) {
-    const radio = new FakeRadio(RADIO_A);
-    const background = backgroundSpy();
-    const away = fakeAway(false);
-    const permission = { access };
-    const createTransport = jest.fn(() => radio);
-    const controller = new RadioController({
-      store: memoryStore(REMEMBERED_RADIO),
-      background,
-      createTransport,
-      clientOptions: { random: seededRandom(4), pacingMs: 0 },
-      bluetoothAccess: async () => permission.access,
-      askBluetooth,
-      away,
-    });
-    return { radio, background, away, permission, createTransport, controller };
-  }
+/** A phone with a remembered radio whose Bluetooth permission the test sets. */
+function permissionPhone(access: BluetoothAccess, askBluetooth = async () => true) {
+  const radio = new FakeRadio(RADIO_A);
+  const background = backgroundSpy();
+  const away = fakeAway(false);
+  const permission = { access };
+  const createTransport = jest.fn(() => radio);
+  const controller = new RadioController({
+    store: memoryStore(REMEMBERED_RADIO),
+    background,
+    createTransport,
+    clientOptions: { random: seededRandom(4), pacingMs: 0 },
+    bluetoothAccess: async () => permission.access,
+    askBluetooth,
+    away,
+  });
+  return { radio, background, away, permission, createTransport, controller };
+}
 
+describe('RadioController and the Bluetooth permission', () => {
   it('refused: shows permissionDenied on launch, never links or starts the background link', async () => {
     const { controller, createTransport, background } = permissionPhone('denied');
     await controller.init();
@@ -247,7 +247,9 @@ describe('RadioController and the Bluetooth permission', () => {
     expect(createTransport).not.toHaveBeenCalled();
     await controller.dispose();
   });
+});
 
+describe('RadioController and the Bluetooth permission', () => {
   it('a link that starts retrying after Bluetooth is taken back stops and shows why', async () => {
     const { controller, radio, permission, background } = permissionPhone('granted');
     let reconnecting = () => {};

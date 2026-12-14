@@ -62,9 +62,9 @@ it('keeps only the latest of two edits', async () => {
   expect(api.updateMemberProfile).toHaveBeenCalledWith(CLUB_ID, USER_ID, JAKE);
 });
 
-describe('a club that refuses the name', () => {
-  const TITLE = 'Name “Jake Smith” not saved';
+const TITLE = 'Name “Jake Smith” not saved';
 
+describe('a club that refuses the name', () => {
   it.each([
     [
       'a membership no longer active',
@@ -110,7 +110,9 @@ describe('a club that refuses the name', () => {
     expect(await sendQueuedName(db, api, USER_ID, NOW + 6)).toEqual({ failed: 0 });
     expect(api.updateMemberProfile).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('a club that refuses the name', () => {
   it('keeps the name queued with no note on no signal or a server hiccup', async () => {
     const db = await memberPhone();
     await queueNameSync(db, JAKE, USER_ID, NOW);

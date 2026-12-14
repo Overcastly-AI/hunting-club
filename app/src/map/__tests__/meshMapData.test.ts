@@ -225,12 +225,12 @@ describe('buildMapData', () => {
   });
 });
 
-describe('buildMapData open stands', () => {
-  // CLUB_STANDS: Oak Ridge (1) and Pond Box (2) free; Creek Stand (3) taken in the club's list.
-  const [pondBox, , oakRidge] = CLUB_STANDS as [ClubStand, ClubStand, ClubStand];
-  const openOf = (over: Partial<MeshSnapshot>) =>
-    buildMapData(snapshot({ stands: CLUB_STANDS, ...over }), {}, NOW).openStands;
+// CLUB_STANDS: Oak Ridge (1) and Pond Box (2) free; Creek Stand (3) taken in the club's list.
+const [pondBox, , oakRidge] = CLUB_STANDS as [ClubStand, ClubStand, ClubStand];
+const openOf = (over: Partial<MeshSnapshot>) =>
+  buildMapData(snapshot({ stands: CLUB_STANDS, ...over }), {}, NOW).openStands;
 
+describe('buildMapData open stands', () => {
   it("shows the club's stands nobody is in, by name, as the map draws them", () => {
     expect(openOf({ checkIns: [] })).toEqual([oakRidge, pondBox].map(openStandOnMap));
   });
@@ -267,7 +267,9 @@ describe('buildMapData open stands', () => {
     expect(data.hunters.map((h) => h.displayName)).toEqual(['Dale']);
     expect(buildMapData(snapshot({ stands: [] }), {}, NOW).openStands).toEqual([]);
   });
+});
 
+describe('buildMapData open stands', () => {
   it('under Zone only, closes every stand in an occupied zone, but never for our own', () => {
     const inCreek = (n: number, share: 'zone' | 'exact') =>
       checkIn(n, CheckInMode.Spot, { share, zoneId: CREEK_BOTTOM });
@@ -422,9 +424,14 @@ function countDraws(store: MapDataStore) {
   return draws;
 }
 
-describe('connectMapData pacing (the map only)', () => {
+/** The hooks every 'connectMapData pacing (the map only)' group runs. */
+function pacingHooks() {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
+}
+
+describe('connectMapData pacing (the map only)', () => {
+  pacingHooks();
 
   it('draws the first change at once and the rest of that second as one, at its end', () => {
     const client = new FakeClient();
@@ -457,6 +464,10 @@ describe('connectMapData pacing (the map only)', () => {
     client.fire('nodeinfo', undefined as never);
     expect(draws.count).toBe(0);
   });
+});
+
+describe('connectMapData pacing (the map only)', () => {
+  pacingHooks();
 
   it('pauses while the app is away and catches up when it is back; an Ask for a Hand is handled at once all the same', () => {
     const away = fakeAway(true);
@@ -488,15 +499,15 @@ describe('connectMapData pacing (the map only)', () => {
   });
 });
 
-describe('zone only (Location privacy)', () => {
-  const names = {
-    zone: (id: number) => (id === 3 ? 'Zone 3' : undefined),
-    property: (id: number) => (id === 1 ? 'North Farm' : undefined),
-    propertyCount: 2,
-  };
-  const zoneOnly = (extra: Partial<MemberCheckIn> = {}) =>
-    checkIn(DALE, CheckInMode.Moving, { share: 'zone', zoneHeardAt: NOW - MINUTE_MS, ...extra });
+const names = {
+  zone: (id: number) => (id === 3 ? 'Zone 3' : undefined),
+  property: (id: number) => (id === 1 ? 'North Farm' : undefined),
+  propertyCount: 2,
+};
+const zoneOnly = (extra: Partial<MemberCheckIn> = {}) =>
+  checkIn(DALE, CheckInMode.Moving, { share: 'zone', zoneHeardAt: NOW - MINUTE_MS, ...extra });
 
+describe('zone only (Location privacy)', () => {
   it('never draws a dot for a hunter sharing zone only: they are listed by zone instead', () => {
     const data = buildMapData(
       snapshot({ checkIns: [zoneOnly({ propertyId: 1, zoneId: 3 })] }),
@@ -540,7 +551,9 @@ describe('zone only (Location privacy)', () => {
     expect(data.hunters.map((h) => h.position)).toEqual([{ lat: 40.79, lon: -77.86 }]);
     expect(data.zoneOnly).toBeUndefined();
   });
+});
 
+describe('zone only (Location privacy)', () => {
   it('back to exact: a position heard while they shared zone only is not drawn', () => {
     const backAt = NOW - 10_000; // Dale's position was heard 90 s ago, before it
     const data = buildMapData(

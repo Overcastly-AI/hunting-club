@@ -169,7 +169,8 @@ describe('a fix good enough to pin a spot (PIN_FIX_LIMITS)', () => {
   });
 });
 
-describe('ensureLocationPermission for a check-in pin', () => {
+/** The hooks every 'ensureLocationPermission for a check-in pin' group runs. */
+function checkInPinHooks() {
   beforeEach(() => {
     alerts.mockRestore();
     alerts = answerAlerts((title) =>
@@ -178,6 +179,10 @@ describe('ensureLocationPermission for a check-in pin', () => {
         : PERMISSION_BUTTONS.notNow,
     );
   });
+}
+
+describe('ensureLocationPermission for a check-in pin', () => {
+  checkInPinHooks();
 
   it('never pins an old cached fix: waits for a fresh one', async () => {
     placePhone(HERE, { ageMs: 60 * 60_000 });
@@ -224,6 +229,10 @@ describe('ensureLocationPermission for a check-in pin', () => {
     expect(titles(alerts)).toEqual([PERMISSION_FIXES.precise.askTitle]);
     expect(requestFullAccuracy).toHaveBeenCalledWith(PRECISE_LOCATION_PURPOSE_KEY);
   });
+});
+
+describe('ensureLocationPermission for a check-in pin', () => {
+  checkInPinHooks();
 
   it('iOS precise refused: offers Settings and pins nothing', async () => {
     asPhone('ios');

@@ -86,9 +86,9 @@ describe('club details (Edit club, UI Director 2026-12-11)', () => {
   });
 });
 
-describe('properties', () => {
-  const HOME = { name: 'Home Farm', boundary: LINE };
+const HOME = { name: 'Home Farm', boundary: LINE };
 
+describe('properties', () => {
   it('adds a property offline with its own id, then the cloud creates it once', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
@@ -123,7 +123,9 @@ describe('properties', () => {
       expect.objectContaining({ id: NEW_ID, ...HOME, acreage: 320, synced: true }),
     ]);
   });
+});
 
+describe('properties', () => {
   it("renames and redraws a saved one, a blank acreage going back to the line's", async () => {
     const api = fakeClubApi({ admin: true, boundary: LINE });
     const db = await adminPhone(api);
@@ -160,7 +162,9 @@ describe('properties', () => {
     });
     expect(await isQueued(db, key)).toBe(false);
   });
+});
 
+describe('properties', () => {
   it('still sends a line an app from before properties queued, to the first property', async () => {
     const api = fakeClubApi({ admin: true, boundary: LINE });
     const db = await adminPhone(api);
@@ -404,15 +408,15 @@ describe('stands', () => {
   });
 });
 
-describe('zones', () => {
-  /** An admin's phone whose club has North 40, synced through `api`. */
-  const zonePhone = async (api = fakeClubApi({ admin: true, zones: [NORTH] })) => ({
-    api,
-    db: await adminPhone(api),
-  });
-  const planZones = async (db: Awaited<ReturnType<typeof adminPhone>>) =>
-    (await loadClubPlan(db, CLUB_ID)).zones;
+/** An admin's phone whose club has North 40, synced through `api`. */
+const zonePhone = async (api = fakeClubApi({ admin: true, zones: [NORTH] })) => ({
+  api,
+  db: await adminPhone(api),
+});
+const planZones = async (db: Awaited<ReturnType<typeof adminPhone>>) =>
+  (await loadClubPlan(db, CLUB_ID)).zones;
 
+describe('zones', () => {
   it('keeps the club zones on the phone from the sync, for offline use', async () => {
     const { db } = await zonePhone();
     expect(await planZones(db)).toEqual([
@@ -429,7 +433,9 @@ describe('zones', () => {
       { meshId: 101, name: 'North 40', boundary: NORTH.boundary },
     ]);
   });
+});
 
+describe('zones', () => {
   it('adds a zone offline with its own id, then the cloud creates it once', async () => {
     const { api, db } = await zonePhone();
     const { zoneId, key } = await queueZone(db, CLUB_ID, { fields: PLOT }, NOW, newId);
@@ -472,7 +478,9 @@ describe('zones', () => {
       expect.objectContaining({ id: NEW_ID, synced: true }),
     ]);
   });
+});
 
+describe('zones', () => {
   it('renames and redraws a zone created offline before it reaches the cloud: one create', async () => {
     const { api, db } = await zonePhone();
     const { zoneId } = await queueZone(db, CLUB_ID, { fields: PLOT }, NOW, newId);
@@ -519,7 +527,9 @@ describe('zones', () => {
     expect(api.deleteZone).toHaveBeenCalledWith(CLUB_ID, NORTH.id);
     expect(await isQueued(db, key)).toBe(false);
   });
+});
 
+describe('zones', () => {
   it("keeps a zone's property on the phone, and lets the club place it by where it lies", async () => {
     const { api, db } = await zonePhone();
     const propertyId = 'property-made-offline';
@@ -552,7 +562,9 @@ describe('zones', () => {
     expect(api.deleteZone).not.toHaveBeenCalled();
     expect(await isQueued(db, key)).toBe(false);
   });
+});
 
+describe('zones', () => {
   it('deletes the new zone in the cloud when it was deleted while its create was on the way', async () => {
     const { api, db } = await zonePhone();
     await queueZone(db, CLUB_ID, { fields: PLOT }, NOW, newId);
@@ -585,11 +597,11 @@ describe('zones', () => {
   });
 });
 
-describe('mesh ids for places made offline (the shared rule, @huntclub/shared meshIds.ts)', () => {
-  const OTHER_PHONE = { ...FIELD_BLIND, name: 'Other Phone', meshId: derivedMeshId(NEW_ID) };
-  const meshIdOf = async (db: Awaited<ReturnType<typeof adminPhone>>, name: string) =>
-    (await loadClubStands(db, CLUB_ID)).find((s) => s.name === name)?.meshId;
+const OTHER_PHONE = { ...FIELD_BLIND, name: 'Other Phone', meshId: derivedMeshId(NEW_ID) };
+const meshIdOf = async (db: Awaited<ReturnType<typeof adminPhone>>, name: string) =>
+  (await loadClubStands(db, CLUB_ID)).find((s) => s.name === name)?.meshId;
 
+describe('mesh ids for places made offline (the shared rule, @huntclub/shared meshIds.ts)', () => {
   it('gives a new stand its derived id at once, for check-in over the mesh, and keeps it', async () => {
     const api = fakeClubApi({ admin: true });
     const db = await adminPhone(api);
@@ -636,7 +648,9 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
     });
     expect(renumberingOf('00000000-0000-4000-8000-0000000000aa', renumbered)).toBeUndefined();
   });
+});
 
+describe('mesh ids for places made offline (the shared rule, @huntclub/shared meshIds.ts)', () => {
   it('waits for the club to give one when a place here already has its id (never two)', async () => {
     const api = fakeClubApi({ admin: true });
     await api.createStand(CLUB_ID, OTHER_PHONE);
@@ -667,9 +681,9 @@ describe('mesh ids for places made offline (the shared rule, @huntclub/shared me
   });
 });
 
-describe('edits the club API refuses', () => {
-  const STAND_TITLE = 'Stand “Field Blind” not saved';
+const STAND_TITLE = 'Stand “Field Blind” not saved';
 
+describe('edits the club API refuses', () => {
   it.each([
     [
       'no longer an admin',
@@ -736,7 +750,9 @@ describe('edits the club API refuses', () => {
     });
     expect(api.createStand).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('edits the club API refuses', () => {
   it.each([
     ['no signal', new ClubApiRequestError('network', 0)],
     ['an expired sign-in', new ClubApiRequestError('not_authenticated', 401)],
@@ -764,7 +780,9 @@ describe('edits the club API refuses', () => {
     expect(await isQueued(db, key)).toBe(true);
     expect(await loadRefusedEdits(db)).toEqual([]);
   });
+});
 
+describe('edits the club API refuses', () => {
   it('keeps an edit the club map moved under waiting, with no note, and says so', async () => {
     const db = await adminPhone();
     const { key } = await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);
@@ -811,7 +829,9 @@ describe('edits the club API refuses', () => {
     await syncClub(db, member, CLUB_ID, NOW + 2);
     expect((await loadClubStands(db, CLUB_ID)).map((s) => s.name)).toContain('Creek Stand');
   });
+});
 
+describe('edits the club API refuses', () => {
   it('names a refused property, and a zone delete as not deleted', async () => {
     const db = await adminPhone(fakeClubApi({ admin: true, zones: [NORTH] }));
     await queueProperty(db, CLUB_ID, { fields: { name: 'Home Farm', boundary: LINE } }, NOW);
@@ -836,7 +856,9 @@ describe('edits the club API refuses', () => {
       },
     ]);
   });
+});
 
+describe('edits the club API refuses', () => {
   it('sends a newer edit made while the refused one was on the way, with no note', async () => {
     const db = await adminPhone();
     await queueStand(db, CLUB_ID, { fields: FIELD_BLIND }, NOW, newId);

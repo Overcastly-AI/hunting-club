@@ -131,23 +131,23 @@ it('redeems the invite once online, then stores club, stands with mesh ids and e
   expect(api.redeemInvite).toHaveBeenCalledTimes(1);
 });
 
+const UNTIL = '2027-09-01T00:00:00.000Z';
+const featuresUntil = async (d: Awaited<ReturnType<typeof db>>) =>
+  (await loadClubs(d))[0]!.featuresUntil;
+const token = async (d: Awaited<ReturnType<typeof db>>) =>
+  (await d.getFirstAsync<{ entitlement_token: string | null }>(
+    'SELECT entitlement_token FROM groups',
+  ))!.entitlement_token;
+
+async function synced() {
+  const d = await db();
+  const api = fakeClubApi({ onRoster: true, featuresUntil: UNTIL });
+  await syncClub(d, api, CLUB_ID, NOW);
+  expect(await featuresUntil(d)).toBe(Date.parse(UNTIL));
+  return { d, api };
+}
+
 describe('the entitlement token (club features open only from a token the club API signed)', () => {
-  const UNTIL = '2027-09-01T00:00:00.000Z';
-  const featuresUntil = async (d: Awaited<ReturnType<typeof db>>) =>
-    (await loadClubs(d))[0]!.featuresUntil;
-  const token = async (d: Awaited<ReturnType<typeof db>>) =>
-    (await d.getFirstAsync<{ entitlement_token: string | null }>(
-      'SELECT entitlement_token FROM groups',
-    ))!.entitlement_token;
-
-  async function synced() {
-    const d = await db();
-    const api = fakeClubApi({ onRoster: true, featuresUntil: UNTIL });
-    await syncClub(d, api, CLUB_ID, NOW);
-    expect(await featuresUntil(d)).toBe(Date.parse(UNTIL));
-    return { d, api };
-  }
-
   it("stays closed when the phone's stored data is edited", async () => {
     const { d } = await synced();
     // The old column, and a token whose date was rewritten: neither opens anything.
@@ -336,9 +336,9 @@ it('fetches map packs apart from the club sync, and a failed download never thro
   expect(files.download).toHaveBeenCalledTimes(1);
 });
 
-describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
-  const PAID = '2027-02-01T00:00:00.000Z';
+const PAID = '2027-02-01T00:00:00.000Z';
 
+describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
   it("brings the account's club with role and entitlement, and the admin's radio key", async () => {
     const d = await db();
     const api = fakeClubApi({ onRoster: true, admin: true, featuresUntil: PAID });
@@ -385,7 +385,9 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     expect(await loadClubs(d)).toEqual([]);
     expect(secrets.items.size).toBe(0);
   });
+});
 
+describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
   it('never brings back a club the account has left, nor asks the API for it', async () => {
     const d = await db();
     await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW);
@@ -413,7 +415,9 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       role: 'member',
     });
   });
+});
 
+describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
   // Owner bug 2026-12-06: a club that took the account off its roster still said "Member",
   // "Club features are on" and its old roster, and refused the hunter's name.
   it('drops the role, features and roster of a club that took this account off', async () => {
@@ -458,7 +462,9 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     expect(api.redeemInvite).toHaveBeenCalledTimes(1);
     expect((await loadClubs(d))[0]).toMatchObject({ role: 'member', pendingInvite: false });
   });
+});
 
+describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
   it("scanning the account's own club's code records nothing to redeem for the signed-in account's own club", async () => {
     const d = await db();
     await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW);
@@ -492,7 +498,9 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     expect(await radioKey()).toBeUndefined();
     expect(secrets.items.has(SECURE_KEYS.clubAdminKeys)).toBe(false);
   });
+});
 
+describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
   describe('Reset club key: a new Club QR code goes on the radio once the club confirms it', () => {
     const NEW_KEY = Buffer.from(seededRandom(9)(32)).toString('base64');
     const newCode = () => clubJoinUrl(CLUB_ID, INVITE_TOKEN, undefined, NEW_KEY);

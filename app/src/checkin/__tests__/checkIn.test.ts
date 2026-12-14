@@ -171,20 +171,20 @@ describe('withOccupancy', () => {
   });
 });
 
-describe('occupied zones under Zone only (owner rule 2026-12-08)', () => {
-  // CLUB_ZONES: Creek Bottom holds Creek Stand (taken in the club's list) and Oak Ridge; North 40
-  // holds Pond Box. A zone-only CheckIn names the zone, never a stand.
-  const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
-  const { nameOf } = heardOccupancy();
-  const club = { stands: CLUB_STANDS, zones: CLUB_ZONES };
-  const samZoneOnly = { node: SAM, share: 'zone' as const, zoneId: CREEK_BOTTOM };
-  const stands = (checkIns: Parameters<typeof withOccupancy>[1], me?: number) =>
-    withOccupancy(CLUB_STANDS, checkIns, nameOf, CLUB_ZONES, me).map((s) => [
-      s.name,
-      standTaken(s),
-      s.occupiedBy,
-    ]);
+// CLUB_ZONES: Creek Bottom holds Creek Stand (taken in the club's list) and Oak Ridge; North 40
+// holds Pond Box. A zone-only CheckIn names the zone, never a stand.
+const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
+const { nameOf } = heardOccupancy();
+const club = { stands: CLUB_STANDS, zones: CLUB_ZONES };
+const samZoneOnly = { node: SAM, share: 'zone' as const, zoneId: CREEK_BOTTOM };
+const stands = (checkIns: Parameters<typeof withOccupancy>[1], me?: number) =>
+  withOccupancy(CLUB_STANDS, checkIns, nameOf, CLUB_ZONES, me).map((s) => [
+    s.name,
+    standTaken(s),
+    s.occupiedBy,
+  ]);
 
+describe('occupied zones under Zone only (owner rule 2026-12-08)', () => {
   it("takes every stand in a zone-only hunter's zone, with no name on it", () => {
     expect(stands([samZoneOnly])).toEqual([
       ['Pond Box', false, undefined],
@@ -231,7 +231,9 @@ describe('occupied zones under Zone only (owner rule 2026-12-08)', () => {
     expect(refused({ mode: CheckInMode.Zone, zoneId: NORTH_40 })).toBeUndefined();
     expect(refused({ mode: CheckInMode.Moving, pin: CHECK_IN_HERE })).toBeUndefined();
   });
+});
 
+describe('occupied zones under Zone only (owner rule 2026-12-08)', () => {
   it('refuses nothing under Exact, where a hunter takes only their stand', () => {
     const exact = [{ node: SAM, share: 'exact' as const, zoneId: CREEK_BOTTOM }];
     for (const draft of [

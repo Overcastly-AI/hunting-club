@@ -112,32 +112,32 @@ describe('the app theme equals the web CSS variables', () => {
 // Each hand-ported component (app/src/ui), rendered and measured, against the web kit
 // (packages/ui/src/components): the web's class names the size, radius or type style, both are
 // generated from ui.ts, and the app's drawn value equals that token.
+const ui = uiThemes.dark;
+const KIT = join(__dirname, '..', '..', '..', '..', 'packages', 'ui', 'src', 'components');
+const web = (file: string) =>
+  readFileSync(join(KIT, file.includes('/') ? `${file}.ts` : `${file}.tsx`), 'utf8');
+const flat = (style: unknown) =>
+  (StyleSheet.flatten(style as never) ?? {}) as Record<string, number | string | undefined>;
+/** Tailwind's spacing step (4 px): `p-3` is 12. */
+const step = (n: number) => n * 4;
+/** A rendered node's own style. */
+const styleOf = (node: unknown) => flat((node as { props: { style: unknown } }).props.style);
+const textOf = styleOf;
+const typeOf = (name: keyof typeof ui.text) => ({
+  fontSize: ui.text[name].size,
+  lineHeight: ui.text[name].lineHeight,
+});
+
+/** One row of the parity table: what was measured, what the web says, and the token. */
+type Row = [label: string, measured: unknown, webClass: string, webFile: string, token: unknown];
+const check = (rows: Row[]) => {
+  for (const [label, measured, webClass, file, token] of rows) {
+    expect([label, web(file).includes(webClass)]).toEqual([label, true]);
+    expect([label, measured]).toEqual([label, token]);
+  }
+};
+
 describe('each app component measures as the web kit, per variant and size', () => {
-  const ui = uiThemes.dark;
-  const KIT = join(__dirname, '..', '..', '..', '..', 'packages', 'ui', 'src', 'components');
-  const web = (file: string) =>
-    readFileSync(join(KIT, file.includes('/') ? `${file}.ts` : `${file}.tsx`), 'utf8');
-  const flat = (style: unknown) =>
-    (StyleSheet.flatten(style as never) ?? {}) as Record<string, number | string | undefined>;
-  /** Tailwind's spacing step (4 px): `p-3` is 12. */
-  const step = (n: number) => n * 4;
-  /** A rendered node's own style. */
-  const styleOf = (node: unknown) => flat((node as { props: { style: unknown } }).props.style);
-  const textOf = styleOf;
-  const typeOf = (name: keyof typeof ui.text) => ({
-    fontSize: ui.text[name].size,
-    lineHeight: ui.text[name].lineHeight,
-  });
-
-  /** One row of the parity table: what was measured, what the web says, and the token. */
-  type Row = [label: string, measured: unknown, webClass: string, webFile: string, token: unknown];
-  const check = (rows: Row[]) => {
-    for (const [label, measured, webClass, file, token] of rows) {
-      expect([label, web(file).includes(webClass)]).toEqual([label, true]);
-      expect([label, measured]).toEqual([label, token]);
-    }
-  };
-
   it.each(BUTTON_SIZES)('Button size %s: height, padding, radius and label type', async (size) => {
     await render(<Button size={size} icon={Users} label="Go" onPress={jest.fn()} />);
     const box = flat(screen.getByRole('button', { name: 'Go' }).props.style);
@@ -180,7 +180,9 @@ describe('each app component measures as the web kit, per variant and size', () 
         ],
       ]);
   });
+});
 
+describe('each app component measures as the web kit, per variant and size', () => {
   it.each(BUTTON_VARIANTS)(
     'Button variant %s: the same height and type at every variant',
     async (variant) => {
@@ -227,7 +229,9 @@ describe('each app component measures as the web kit, per variant and size', () 
     ]);
     expect(web('badge')).toContain(`${variant}:`);
   });
+});
 
+describe('each app component measures as the web kit, per variant and size', () => {
   it('Badge count: 20 tall and at least 20 wide', async () => {
     await render(<Badge size="count" label="3" />);
     const box = flat(screen.getByLabelText('3').props.style);
@@ -265,7 +269,9 @@ describe('each app component measures as the web kit, per variant and size', () 
       ],
     ]);
   });
+});
 
+describe('each app component measures as the web kit, per variant and size', () => {
   it.each(ALERT_VARIANTS)(
     'Alert %s: radius lg, padding 12, body type, 20 icon',
     async (variant) => {
@@ -312,7 +318,9 @@ describe('each app component measures as the web kit, per variant and size', () 
       ['textarea height', area.minHeight, 'min-h-16', 'textarea', step(16)],
     ]);
   });
+});
 
+describe('each app component measures as the web kit, per variant and size', () => {
   // The field's caret and selection are the theme's accent, never the system's blue (iOS) or teal
   // (Android): a search typed over a Red light map stays in its reds (UI Director, 2026-12-11).
   it('Input: its caret and selection in the theme’s accent, Red light’s reds over its map', async () => {
@@ -359,7 +367,9 @@ describe('each app component measures as the web kit, per variant and size', () 
       ],
     ]);
   });
+});
 
+describe('each app component measures as the web kit, per variant and size', () => {
   it('Switch, Checkbox and radio: 40 x 24 with an 18 knob; 20 boxes', async () => {
     await render(
       <>
@@ -387,7 +397,9 @@ describe('each app component measures as the web kit, per variant and size', () 
       ['radio radius', ring.borderRadius, 'rounded-full', 'radio-group', ui.radius.full],
     ]);
   });
+});
 
+describe('each app component measures as the web kit, per variant and size', () => {
   it('Tabs: a 40 track (radius lg) of 34 triggers (radius md), label type', async () => {
     await render(
       <Tabs value="a" onValueChange={jest.fn()}>
@@ -435,7 +447,9 @@ describe('each app component measures as the web kit, per variant and size', () 
       ],
     ]);
   });
+});
 
+describe('each app component measures as the web kit, per variant and size', () => {
   it('Sheet: top radius xl, the 17/24 title, a ghost icon-sm close', async () => {
     await render(
       <Sheet visible title="Map layers" onClose={jest.fn()}>

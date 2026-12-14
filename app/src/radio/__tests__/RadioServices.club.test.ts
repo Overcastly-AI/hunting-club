@@ -140,30 +140,30 @@ it('stays a free party without a club', async () => {
   expect(await clubChannelOf(s)).toBe('already');
 });
 
-describe('after a user switch (the club channel follows the signed-in account)', () => {
-  const clubA = testClub({ clubId: '00000000-0000-4000-8000-0000000000a1' });
-  const clubB = testClub({
-    clubId: '00000000-0000-4000-8000-0000000000b1',
-    channelSet: generatePartyChannelSet({ random: seededRandom(7), name: 'Club' }),
-  });
-  const pskOf = (set: RadioClub['channelSet']) => set!.settings[0]!.psk;
-  /** A radio still on A's club channel, as account A left it. */
-  async function radioOnA(
-    options: Partial<RadioServicesOptions>,
-    channels = clubA.channelSet!.settings,
-  ) {
-    const { clients, radios } = await connectedMesh([{ nodeNum: 0x1234, channels }]);
-    const provision = jest.spyOn(clients[0], 'provision');
-    const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, ...options });
-    trackServices(s);
-    /** Every primary key the services wrote to the radio (a plan built at its turn: as built). */
-    const written = () =>
-      provision.mock.calls.map(
-        ([plan]) => (typeof plan === 'function' ? plan() : plan)?.channels[0]?.psk,
-      );
-    return { s, radio: radios[0], written };
-  }
+const clubA = testClub({ clubId: '00000000-0000-4000-8000-0000000000a1' });
+const clubB = testClub({
+  clubId: '00000000-0000-4000-8000-0000000000b1',
+  channelSet: generatePartyChannelSet({ random: seededRandom(7), name: 'Club' }),
+});
+const pskOf = (set: RadioClub['channelSet']) => set!.settings[0]!.psk;
+/** A radio still on A's club channel, as account A left it. */
+async function radioOnA(
+  options: Partial<RadioServicesOptions>,
+  channels = clubA.channelSet!.settings,
+) {
+  const { clients, radios } = await connectedMesh([{ nodeNum: 0x1234, channels }]);
+  const provision = jest.spyOn(clients[0], 'provision');
+  const s = new RadioServices(clients[0], { ...DEFAULT_SERVICES_OPTIONS, ...options });
+  trackServices(s);
+  /** Every primary key the services wrote to the radio (a plan built at its turn: as built). */
+  const written = () =>
+    provision.mock.calls.map(
+      ([plan]) => (typeof plan === 'function' ? plan() : plan)?.channels[0]?.psk,
+    );
+  return { s, radio: radios[0], written };
+}
 
+describe('after a user switch (the club channel follows the signed-in account)', () => {
   it("A to B: B's club replaces A's on the radio, and A's key is never written", async () => {
     const { s, radio, written } = await radioOnA({
       club: clubB,
@@ -190,7 +190,9 @@ describe('after a user switch (the club channel follows the signed-in account)',
     expect(written()).toEqual([]);
     expect(s.checkInRadio.audience).toBe('club');
   });
+});
 
+describe('after a user switch (the club channel follows the signed-in account)', () => {
   describe("a party made inside A (its channel on slot 1, next to A's)", () => {
     const partySet = generatePartyChannelSet({ random: seededRandom(11), name: 'Party' });
     const onA = [clubA.channelSet!.settings[0]!, ...partySet.settings];
@@ -244,7 +246,9 @@ describe('after a user switch (the club channel follows the signed-in account)',
       expect(written()).toEqual([]);
     });
   });
+});
 
+describe('after a user switch (the club channel follows the signed-in account)', () => {
   it('no club, radio on its party channel: the party channel is left alone', async () => {
     const { phones } = await party({ size: 2 });
     const client = phones[0]!.client;
@@ -262,23 +266,23 @@ describe('after a user switch (the club channel follows the signed-in account)',
   });
 });
 
+const DERIVED = 0x8000_0abc;
+const offline = testClub({
+  stands: [{ meshId: DERIVED, name: 'Field Blind', position: { lat: 40, lon: -90 } }],
+});
+/** A sync that changed nothing: the same club, read again into new objects. */
+const reread = (info: RadioClub): RadioClub => ({ ...info, stands: [...info.stands] });
+
+async function reloaded(checkIn: Placement, renumbered: RadioClub['renumbered']) {
+  const { s, air } = await testServices(offline);
+  s.checkIns.checkIn(checkIn);
+  const changed = s.setClub({ club: testClub({ ...(renumbered ? { renumbered } : {}) }) });
+  await tick(1000);
+  return { s, changed, sent: onAir(air, AppMessageType.CheckIn) };
+}
+const atBlind = { mode: CheckInMode.Stand, standId: DERIVED } as const;
+
 describe('the club reloads on the same radio link (setClub: the services live on)', () => {
-  const DERIVED = 0x8000_0abc;
-  const offline = testClub({
-    stands: [{ meshId: DERIVED, name: 'Field Blind', position: { lat: 40, lon: -90 } }],
-  });
-  /** A sync that changed nothing: the same club, read again into new objects. */
-  const reread = (info: RadioClub): RadioClub => ({ ...info, stands: [...info.stands] });
-
-  async function reloaded(checkIn: Placement, renumbered: RadioClub['renumbered']) {
-    const { s, air } = await testServices(offline);
-    s.checkIns.checkIn(checkIn);
-    const changed = s.setClub({ club: testClub({ ...(renumbered ? { renumbered } : {}) }) });
-    await tick(1000);
-    return { s, changed, sent: onAir(air, AppMessageType.CheckIn) };
-  }
-  const atBlind = { mode: CheckInMode.Stand, standId: DERIVED } as const;
-
   it('announces our check-in again, once, under the id the club gave the stand', async () => {
     const { s, sent } = await reloaded(atBlind, { stands: new Map([[DERIVED, 3]]) });
     expect(sent.map((m) => m.standId)).toEqual([DERIVED, 3]);
@@ -298,7 +302,9 @@ describe('the club reloads on the same radio link (setClub: the services live on
     expect(sent).toHaveLength(1);
     expect(s.checkIns.current?.placement).toEqual(elsewhere);
   });
+});
 
+describe('the club reloads on the same radio link (setClub: the services live on)', () => {
   it('keeps every service, an Ask for a Hand and what the board heard; new views say so', async () => {
     const { phones } = await party({ size: 2, clubModes: true });
     const [me, other] = phones;
@@ -348,7 +354,9 @@ describe('the club reloads on the same radio link (setClub: the services live on
     expect(s.setClub({ club: moved })).toBe(false);
     expect(changes).toHaveLength(1);
   });
+});
 
+describe('the club reloads on the same radio link (setClub: the services live on)', () => {
   it('keeps a "Still out?" prompt waiting, and its alert, through a reload', async () => {
     jest.setSystemTime(T0);
     const { phones, air } = await party({ size: 2 });
@@ -392,7 +400,9 @@ describe('the club reloads on the same radio link (setClub: the services live on
     await clubChannelOf(s);
     expect(provision).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('the club reloads on the same radio link (setClub: the services live on)', () => {
   it.each([
     ['another club', testClub({ clubId: '00000000-0000-4000-8000-0000000000b1' })],
     ['no club', undefined],
@@ -412,33 +422,33 @@ describe('the club reloads on the same radio link (setClub: the services live on
   });
 });
 
+const RIDGE = { lat: 40.01, lon: -90 };
+// The club's channels are already on both radios (none to put on): the two phones hear each other.
+const ours = testClub({
+  channelSet: undefined,
+  stands: [
+    { meshId: 1, name: 'Creek Stand', position: { lat: 40, lon: -90 } },
+    { meshId: 2, name: 'Ridge Ladder', position: RIDGE },
+  ],
+});
+
+async function heardCheckIn() {
+  const { phones, air } = await party({ size: 2, clubModes: true });
+  const [me, other] = phones;
+  const s = new RadioServices(me!.client, { ...DEFAULT_SERVICES_OPTIONS, club: ours });
+  trackServices(s);
+  for (const p of phones) p.receipts.stop();
+  const chat = createChatStore();
+  const stopChat = connectChat(s.chatRadio, chat);
+  const dale = other!.client.myNodeNum;
+  const daleName = nodeDisplayName(me!.client.nodes.get(dale), dale);
+  other!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 2, pin: RIDGE });
+  await tick(1000);
+  stopChat();
+  return { s, air, other: other!, dale, daleName, chat };
+}
+
 describe("club names and who is in which stand, on every mesh view (another member's check-in)", () => {
-  const RIDGE = { lat: 40.01, lon: -90 };
-  // The club's channels are already on both radios (none to put on): the two phones hear each other.
-  const ours = testClub({
-    channelSet: undefined,
-    stands: [
-      { meshId: 1, name: 'Creek Stand', position: { lat: 40, lon: -90 } },
-      { meshId: 2, name: 'Ridge Ladder', position: RIDGE },
-    ],
-  });
-
-  async function heardCheckIn() {
-    const { phones, air } = await party({ size: 2, clubModes: true });
-    const [me, other] = phones;
-    const s = new RadioServices(me!.client, { ...DEFAULT_SERVICES_OPTIONS, club: ours });
-    trackServices(s);
-    for (const p of phones) p.receipts.stop();
-    const chat = createChatStore();
-    const stopChat = connectChat(s.chatRadio, chat);
-    const dale = other!.client.myNodeNum;
-    const daleName = nodeDisplayName(me!.client.nodes.get(dale), dale);
-    other!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 2, pin: RIDGE });
-    await tick(1000);
-    stopChat();
-    return { s, air, other: other!, dale, daleName, chat };
-  }
-
   it("names the stand on the map, the board, chat cards and safety alerts, not 'Club stand'", async () => {
     const { s, dale, daleName, chat } = await heardCheckIn();
     const map = createMapDataStore();
@@ -481,7 +491,9 @@ describe("club names and who is in which stand, on every mesh view (another memb
     ]);
     expect(openClubStands(view!.stands, s.board.all).map((st) => st.name)).toEqual(['Creek Stand']);
   });
+});
 
+describe("club names and who is in which stand, on every mesh view (another member's check-in)", () => {
   it('follows a renamed stand at once, and never sends our check-in again for it', async () => {
     const { s, air, other, dale } = await heardCheckIn();
     s.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 1 });
@@ -511,42 +523,48 @@ describe("club names and who is in which stand, on every mesh view (another memb
   });
 });
 
-describe('Zone only (Location privacy)', () => {
-  /** A square around `c`, `d` degrees each way. */
-  const square = (c: { lat: number; lon: number }, d: number): Polygon => ({
-    type: 'Polygon',
-    coordinates: [
-      [
-        [c.lon - d, c.lat - d],
-        [c.lon + d, c.lat - d],
-        [c.lon + d, c.lat + d],
-        [c.lon - d, c.lat + d],
-        [c.lon - d, c.lat - d],
-      ],
+/** A square around `c`, `d` degrees each way. */
+const square = (c: { lat: number; lon: number }, d: number): Polygon => ({
+  type: 'Polygon',
+  coordinates: [
+    [
+      [c.lon - d, c.lat - d],
+      [c.lon + d, c.lat - d],
+      [c.lon + d, c.lat + d],
+      [c.lon - d, c.lat + d],
+      [c.lon - d, c.lat - d],
     ],
+  ],
+});
+const EAST = { lat: HOME.lat, lon: HOME.lon + 0.02 };
+const zoneClub = (over: Partial<RadioClub> = {}) =>
+  testClub({
+    locationPolicy: 'zone',
+    properties: [{ meshId: 2, name: 'North Farm', boundary: square(HOME, 0.05) }],
+    zones: [
+      { meshId: 7, name: 'Creek Bottom', boundary: square(HOME, 0.005) },
+      { meshId: 8, name: 'Ridge', boundary: square(EAST, 0.005) },
+    ],
+    ...over,
   });
-  const EAST = { lat: HOME.lat, lon: HOME.lon + 0.02 };
-  const zoneClub = (over: Partial<RadioClub> = {}) =>
-    testClub({
-      locationPolicy: 'zone',
-      properties: [{ meshId: 2, name: 'North Farm', boundary: square(HOME, 0.05) }],
-      zones: [
-        { meshId: 7, name: 'Creek Bottom', boundary: square(HOME, 0.005) },
-        { meshId: 8, name: 'Ridge', boundary: square(EAST, 0.005) },
-      ],
-      ...over,
-    });
-  let here: { lat: number; lon: number } = { ...HOME };
-  const phoneFix = async () => ({ ...here, time: Date.now() });
+let here: { lat: number; lon: number } = { ...HOME };
+const phoneFix = async () => ({ ...here, time: Date.now() });
+/** Walks to the Ridge and stays until the phone has said so. */
+async function walkToRidge(s: RadioServices) {
+  here = { ...EAST };
+  await tick(CORE_CONFIG.zonePresence.dwellMs + 3 * CORE_CONFIG.zonePresence.fixEveryMs);
+  expect(s.checkIns.current?.where).toEqual({ propertyId: 2, zoneId: 8 });
+}
+
+/** The hooks every 'Zone only (Location privacy)' group runs. */
+function zoneOnlyHooks() {
   beforeEach(() => {
     here = { ...HOME };
   });
-  /** Walks to the Ridge and stays until the phone has said so. */
-  async function walkToRidge(s: RadioServices) {
-    here = { ...EAST };
-    await tick(CORE_CONFIG.zonePresence.dwellMs + 3 * CORE_CONFIG.zonePresence.fixEveryMs);
-    expect(s.checkIns.current?.where).toEqual({ propertyId: 2, zoneId: 8 });
-  }
+}
+
+describe('Zone only (Location privacy)', () => {
+  zoneOnlyHooks();
 
   it('a check-in says the property and zone from where we are, never the point', async () => {
     const { s, air } = await testServices(zoneClub(), { phoneFix });
@@ -577,6 +595,10 @@ describe('Zone only (Location privacy)', () => {
       expect.objectContaining({ propertyId: 2, zoneId: 8 }),
     ]);
   });
+});
+
+describe('Zone only (Location privacy)', () => {
+  zoneOnlyHooks();
 
   describe('a harvest shared later from My harvests (its zone is kept when logged)', () => {
     const draft = { ...EMPTY_DRAFT, species: 'Deer', sex: 'male' as const };
@@ -665,6 +687,10 @@ describe('Zone only (Location privacy)', () => {
       for (const field of ['share', 'propertyId', 'zoneId']) expect(sent).not.toHaveProperty(field);
     });
   });
+});
+
+describe('Zone only (Location privacy)', () => {
+  zoneOnlyHooks();
 
   it('Ask for a Hand goes at once with the freshest pin we have and its age; later copies carry a fresh fix', async () => {
     const { s, radio, client, air } = await testServices(zoneClub(), { phoneFix });
@@ -695,6 +721,10 @@ describe('Zone only (Location privacy)', () => {
     expect(later?.pin?.lon).toBeCloseTo(EAST.lon, 5);
     expect(later?.pinAge ?? 0).toBeLessThan(60);
   });
+});
+
+describe('Zone only (Location privacy)', () => {
+  zoneOnlyHooks();
 
   it('Ask for a Hand from a radio with no fix: seen at once, then one more copy with the phone’s fix', async () => {
     const { phones, air } = await party({ size: 2, radio: { gpsPresent: false } });

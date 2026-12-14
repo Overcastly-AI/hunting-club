@@ -65,14 +65,14 @@ function input(checkIns: MemberCheckIn[], nodes: MapNode[] = []): BoardInput {
   };
 }
 
-describe('buildBoard', () => {
-  const dale = node(2, 'Dale', HOME);
-  const ann = node(3, 'Ann', HOME);
-  const both = [
-    checkIn(2, CheckInMode.Stand, { standId: 8, since: T0 }),
-    checkIn(3, CheckInMode.Moving, { since: T0 + HOUR_MS }),
-  ];
+const dale = node(2, 'Dale', HOME);
+const ann = node(3, 'Ann', HOME);
+const both = [
+  checkIn(2, CheckInMode.Stand, { standId: 8, since: T0 }),
+  checkIn(3, CheckInMode.Moving, { since: T0 + HOUR_MS }),
+];
 
+describe('buildBoard', () => {
   it('lists everyone out by check-in time with their place, and never the board itself', () => {
     const { out } = buildBoard(
       input([...both, checkIn(BOARD, CheckInMode.Spot)], [dale, ann]),

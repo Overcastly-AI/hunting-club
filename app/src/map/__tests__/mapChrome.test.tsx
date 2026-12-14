@@ -278,15 +278,15 @@ describe('markers (redesign spec 3)', () => {
   });
 });
 
-describe('the readout strip', () => {
-  const full = conditionsReadout({
-    place: { lat: 46, lon: -94 },
-    now: NOW,
-    windMph: 6,
-    windFromDeg: 315,
-    temperatureF: 34,
-  });
+const full = conditionsReadout({
+  place: { lat: 46, lon: -94 },
+  now: NOW,
+  windMph: 6,
+  windFromDeg: 315,
+  temperatureF: 34,
+});
 
+describe('the readout strip', () => {
   it('splits each readout into its number and a small unit', () => {
     expect(splitUnit('6:52 AM')).toEqual({ value: '6:52', unit: 'am' });
     expect(splitUnit('NW 6 mph')).toEqual({ value: 'NW 6', unit: 'mph' });
