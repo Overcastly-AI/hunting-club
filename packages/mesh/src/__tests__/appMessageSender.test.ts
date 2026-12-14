@@ -69,3 +69,26 @@ describe('app message sender', () => {
     expect(heard.map((e) => e.message)).toEqual([own]);
   });
 });
+
+describe('app message sender, our radio and relays', () => {
+  it("delivers our own radio's echo under our node number", async () => {
+    const { radio, heard } = await listening();
+    const own: AppMessage = { type: AppMessageType.CheckOut, id: 33, sender: ALICE };
+    radio.injectData(ALICE, HUNTCLUB_PORT, encodeAppMessage(own));
+    await tick();
+    expect(heard.map((e) => e.message)).toEqual([own]);
+  });
+
+  it('keeps the first sender of a relayed packet (relays never rewrite `from`)', async () => {
+    const { radio, heard } = await listening();
+    const relayed: AppMessage = { type: AppMessageType.CheckOut, id: 41, sender: CAROL };
+    radio.injectData(CAROL, HUNTCLUB_PORT, encodeAppMessage(relayed), { hopStart: 3, hopLimit: 1 });
+    // The relay itself can't speak for Carol: firmware sets `from` to the relay only on its own.
+    radio.injectData(BOB, HUNTCLUB_PORT, encodeAppMessage({ ...relayed, id: 42 }), {
+      hopStart: 3,
+      hopLimit: 2,
+    });
+    await tick();
+    expect(heard.map((e) => [e.from, e.message])).toEqual([[CAROL, relayed]]);
+  });
+});

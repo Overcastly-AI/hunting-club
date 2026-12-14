@@ -180,11 +180,11 @@ describe('huntclub://join wrapper', () => {
     });
   });
 
-  it('round-trips a club link with an invite token needing escaping', () => {
+  it("round-trips a club link with the club API's ids", () => {
     const target = {
       kind: 'club',
       clubId: '0b6f2c7e-1d2a-4c55-9f1e-6a7b8c9d0e1f',
-      inviteToken: 'a+b/c=d&e',
+      inviteToken: 'ab'.repeat(32),
     } as const;
     const url = encodeJoinUrl({ channelSet: cs, target });
     expect(decodeJoinUrl(url)).toEqual({ channelSet: cs, target });

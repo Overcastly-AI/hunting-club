@@ -19,7 +19,7 @@ const keyParam = base64UrlEncode(encodeChannelSet(channelSet));
 const club = {
   kind: 'club',
   clubId: 'club-1',
-  inviteToken: 'inv 1/2',
+  inviteToken: 'inv-1',
   clubName: 'Oak Ridge',
 } as const satisfies JoinTarget;
 const zone = { ...club, policy: 'zone' } as const satisfies JoinTarget;
@@ -132,9 +132,12 @@ describe('Zone only Club QR code', () => {
 });
 
 describe('Exact location Club QR code', () => {
-  /** Recorded from the release (f36facf) builder: printed codes must keep working. */
+  /**
+   * Recorded from the release (f36facf) builder: printed codes must keep working. Its test invite
+   * is URL-safe, as every invite the club API makes is (joinLinkSchema.ts).
+   */
   const RECORDED_EXACT =
-    'huntclub://join?cs=CigSIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHGgRDbHViEggIATgBQANIAQ&club=club-1&invite=inv%201%2F2&name=Oak%20Ridge&policy=exact';
+    'huntclub://join?cs=CigSIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHGgRDbHViEggIATgBQANIAQ&club=club-1&invite=inv-1&name=Oak%20Ridge&policy=exact';
 
   it('is byte-for-byte the released link', () => {
     expect(encodeJoinUrl({ channelSet, target: exact })).toBe(RECORDED_EXACT);

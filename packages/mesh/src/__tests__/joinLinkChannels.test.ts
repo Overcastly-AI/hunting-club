@@ -12,6 +12,7 @@ import {
   PARTY_PSK_BYTES,
   channelSetWithKey,
   decodeChannelSetUrl,
+  defaultLoRaConfig,
   encodeChannelSet,
   encodeChannelSetUrl,
   sameChannelSet,
@@ -21,7 +22,7 @@ import { decodeJoinUrl, encodeJoinUrl } from '../codec/joinUrl';
 import { classifyJoinFragment, joinClubName } from '../codec/joinKind';
 
 const withChannel = (name: string, psk: Uint8Array): ChannelSet =>
-  create(AppOnly.ChannelSetSchema, { settings: [{ name, psk }] });
+  create(AppOnly.ChannelSetSchema, { settings: [{ name, psk }], loraConfig: defaultLoRaConfig() });
 const partyLink = (cs: ChannelSet) =>
   `huntclub://join?cs=${base64UrlEncode(encodeChannelSet(cs))}&party=p-1`;
 

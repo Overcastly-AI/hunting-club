@@ -14,38 +14,19 @@ import {
   type LocationPolicy,
   base64UrlEncode,
 } from '@huntclub/shared';
-import {
-  assertHuntChannel,
-  type ChannelSet,
-  decodeChannelSetParam,
-  encodeChannelSet,
-} from './channelUrl';
+import { type ChannelSet, decodeChannelSetParam, encodeChannelSet } from './channelUrl';
 import { ChannelUrlError } from './channelUrlError';
+import { assertJoinLink, type JoinTarget } from './joinLinkSchema';
 import {
   cleanClubName,
   JOIN_PARAMS,
   JOIN_URL_PREFIX,
   joinChannelData,
-  type JoinKind,
   joinKindOf,
   parseJoinParams,
 } from './joinKind';
 
-/** What a Hunt Club join QR code carries besides the channels. */
-export type JoinTarget =
-  | { kind: Extract<JoinKind, 'party'>; partyId: string }
-  | {
-      kind: Extract<JoinKind, 'club'>;
-      clubId: string;
-      inviteToken: string;
-      /** Shown on the invite page ("Join Oak Ridge"). Optional: older links have none. */
-      clubName?: string;
-      /**
-       * The club's location policy when the code was made. Optional: older links have none.
-       * Zone only puts the channel set under `zcs`, which older builds cannot join with.
-       */
-      policy?: LocationPolicy;
-    };
+export type { JoinTarget };
 
 export interface JoinLink {
   channelSet: ChannelSet;
@@ -80,6 +61,8 @@ export function encodeJoinUrl(
   link: JoinLink,
   opts: { form?: JoinLinkForm; host?: string } = {},
 ): string {
+  // Never a link the parser would refuse (joinLinkSchema.ts).
+  assertJoinLink(link);
   // Zone only: the channels go under `zcs`, so a build from before Zone only (which ignores
   // `policy`) refuses the code instead of sharing exact positions. Other links are unchanged.
   const zoneOnly = link.target.kind === 'club' && link.target.policy === 'zone';
@@ -90,11 +73,8 @@ export function encodeJoinUrl(
     ],
   ];
   if (link.target.kind === 'party') {
-    if (!link.target.partyId) throw new ChannelUrlError('Party id is required');
     params.push([JOIN_PARAMS.party, link.target.partyId]);
   } else {
-    if (!link.target.clubId || !link.target.inviteToken)
-      throw new ChannelUrlError('Club id and invite are required');
     params.push(
       [JOIN_PARAMS.club, link.target.clubId],
       [JOIN_PARAMS.invite, link.target.inviteToken],
@@ -134,25 +114,30 @@ export function decodeJoinUrl(url: string): JoinLink {
   const data = joinChannelData(params);
   if (!data) throw new ChannelUrlError('Join link has no channel data');
   const channelSet = decodeChannelSetParam(data.channelSet);
-  channelSet.settings.forEach(assertHuntChannel);
+  const target = joinTargetOf(params, data.zoneOnly);
+  const link = { channelSet, target };
+  assertJoinLink(link);
+  return link;
+}
+
+/** The party or club a join link's parameters name (not checked yet: assertJoinLink). */
+function joinTargetOf(params: ReadonlyMap<string, string>, zoneOnly: boolean): JoinTarget {
   const kind = joinKindOf(params);
-  if (kind === 'party')
-    return { channelSet, target: { kind, partyId: params.get(JOIN_PARAMS.party)! } };
+  if (kind === 'party') return { kind, partyId: params.get(JOIN_PARAMS.party)! };
   if (kind === 'club') {
     const clubName = cleanClubName(params.get(JOIN_PARAMS.clubName));
     // `zcs` means Zone only. An unknown policy (a newer app's) is left out: the club sync or
     // the mesh brings it.
-    const policy: LocationPolicy | undefined = data.zoneOnly
+    const policy: LocationPolicy | undefined = zoneOnly
       ? 'zone'
       : LocationPolicySchema.safeParse(params.get(JOIN_PARAMS.policy)).data;
-    const target = {
+    return {
       kind,
       clubId: params.get(JOIN_PARAMS.club)!,
       inviteToken: params.get(JOIN_PARAMS.invite)!,
       ...(clubName ? { clubName } : {}),
       ...(policy ? { policy } : {}),
     };
-    return { channelSet, target };
   }
   throw new ChannelUrlError('Join link has no party or club');
 }
