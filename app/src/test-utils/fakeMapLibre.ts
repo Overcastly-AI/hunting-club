@@ -191,6 +191,9 @@ export const fakeMapLibreModule = {
 };
 
 /** Gives the phone a last fix at `place` (or none yet, with null), as old and rough as `quality`. */
+/** Where the tests' phone is, in the north woods. */
+export const HERE: LatLon = { lat: 46.73, lon: -94.69 };
+
 export function placePhone(place: LatLon | null, quality?: FixQuality): void {
   fakeLocationManager.getCurrentPosition.mockImplementation(
     async () => place && positionAt(place, quality),
