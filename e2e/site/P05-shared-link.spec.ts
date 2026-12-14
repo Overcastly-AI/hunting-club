@@ -81,7 +81,10 @@ test.describe(jobTitle('P05'), () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect.poll(() => views).toEqual([{ path: PAGE_PATHS.pricing }]);
   });
+});
 
+// An invite link: the one generic card, a bare count, and its link on to the site tagged.
+test.describe(jobTitle('P05'), () => {
   for (const [kind, ref] of [
     ['party', 'party'],
     ['club', 'invite'],
