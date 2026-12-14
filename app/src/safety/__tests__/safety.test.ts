@@ -8,7 +8,7 @@ import type {
 import { MINUTE_MS } from '@huntclub/core';
 import { HelpAnswer, type MeshClient } from '@huntclub/mesh';
 import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { NOW } from '../../test-utils/mapFixtures';
 import { DALE, HERE, ME, NEAR } from '../../test-utils/safetyRadioFakes';
@@ -157,7 +157,9 @@ describe('safety wording', () => {
 
 describe('nothing looks like a 911 call', () => {
   it('mentions 911, SOS or emergency only in the settings note', () => {
-    const offenders = sourceFiles(SRC, /\.tsx?$/).flatMap((file) =>
+    // What ships: test helpers (the words the notices are checked against among them) are left
+    // out, as __tests__ folders are.
+    const offenders = sourceFiles(SRC, /\.tsx?$/, [join(SRC, 'test-utils')]).flatMap((file) =>
       readFileSync(file, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .split('\n')
