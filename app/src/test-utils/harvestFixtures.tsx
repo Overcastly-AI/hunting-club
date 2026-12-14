@@ -26,6 +26,19 @@ export const clubPlan = (on: boolean): ClubEntitlement => ({
 
 export type HarvestSetup = ReturnType<typeof harvestSetup>;
 
+/** A radio client that records what it sends; with `failed` it sends nothing out. */
+function recordingClient(sendStatus: 'sent' | 'failed') {
+  const sent: AppMessage[] = [];
+  const client = {
+    myNodeNum: 0x1234,
+    sendAppMessage: (message: AppMessage) => {
+      if (sendStatus === 'sent') sent.push(message);
+      return { id: 1, result: Promise.resolve({ status: sendStatus }) };
+    },
+  } as unknown as MeshClient;
+  return { client, sent };
+}
+
 /**
  * Checked in at Creek Stand (a club, or a free party), with the real sharer over a radio that
  * records sends (`sendStatus` 'failed' sends nothing out). By default in a club whose plan is
@@ -47,14 +60,7 @@ export function harvestSetup({
   sendStatus?: 'sent' | 'failed';
 } = {}) {
   const privacy = new LocationPrivacy({ policy, showExact });
-  const sent: AppMessage[] = [];
-  const client = {
-    myNodeNum: 0x1234,
-    sendAppMessage: (message: AppMessage) => {
-      if (sendStatus === 'sent') sent.push(message);
-      return { id: 1, result: Promise.resolve({ status: sendStatus }) };
-    },
-  } as unknown as MeshClient;
+  const { client, sent } = recordingClient(sendStatus);
   const base = checkedInRadio(audience, {
     mode: CheckInMode.Stand,
     standId: CREEK_STAND,

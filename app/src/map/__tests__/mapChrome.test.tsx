@@ -213,18 +213,19 @@ describe('markers (redesign spec 3)', () => {
   });
 });
 
+/** Dale asked for a hand two minutes ago, near the map's centre. */
+const asked: IncomingAlert = {
+  kind: 'help',
+  key: 'help:1:2',
+  node: 1,
+  name: 'Dale',
+  heardAt: NOW - 2 * 60_000,
+  pin: NEAR,
+  seen: false,
+};
+
 describe('markers (redesign spec 3)', () => {
   describe('someone who asked for a hand (HelpMarker)', () => {
-    const asked: IncomingAlert = {
-      kind: 'help',
-      key: 'help:1:2',
-      node: 1,
-      name: 'Dale',
-      heardAt: NOW - 2 * 60_000,
-      pin: NEAR,
-      seen: false,
-    };
-
     it.each(THEMES)(
       "is a hunter's 32 px circle in a 48 px box, gold with a hand, never red (%s)",
       async (name, theme) => {

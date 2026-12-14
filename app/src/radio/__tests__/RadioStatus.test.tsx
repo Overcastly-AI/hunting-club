@@ -110,6 +110,10 @@ describe('RadioStatus radio setup', () => {
       jest.useRealTimers();
     }
   });
+});
+
+describe('RadioStatus radio setup', () => {
+  radioSetupHooks();
 
   it('sends a radio with no region to Advanced radio settings, never guessing one', async () => {
     const provision = jest.spyOn(MeshClient.prototype, 'provision');

@@ -253,32 +253,41 @@ describe('migration 15: area edits in the club outbox', () => {
   });
 });
 
+/**
+ * Before migration 25: a club with a saved line (and its map pack and edit waiting), and one with
+ * none. Returns the line.
+ */
+function seedClubLine(db: ReturnType<typeof createTestDatabase>): string {
+  const line = '{"type":"Polygon","coordinates":[[[-90,40],[-89.99,40],[-90,40.01],[-90,40]]]}';
+  db.raw
+    .prepare(
+      `INSERT INTO groups (id, kind, name, boundary, updated_at) VALUES ('c', 'club', 'Oak', ?, 3)`,
+    )
+    .run(line);
+  db.raw
+    .prepare(`INSERT INTO groups (id, kind, name, updated_at) VALUES ('d', 'club', 'Bare', 3)`)
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO club_map_packs (club_id, source, pack_id, bounds, min_zoom, max_zoom,
+         size_bytes, built_at, local_uri, downloaded_at)
+       VALUES ('c', 'usgs-topo', 'p', '[0,0,1,1]', 8, 15, 10, 'b', 'file:///p', 4)`,
+    )
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
+       VALUES ('line:c', 'propertyLine', 'c', '{}', 5)`,
+    )
+    .run();
+  return line;
+}
+
 describe('migration 25: club properties', () => {
   it('makes a club’s saved line its property, keeps its packs and edits, and takes property edits', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations.slice(0, 24));
-    const line = '{"type":"Polygon","coordinates":[[[-90,40],[-89.99,40],[-90,40.01],[-90,40]]]}';
-    db.raw
-      .prepare(
-        `INSERT INTO groups (id, kind, name, boundary, updated_at) VALUES ('c', 'club', 'Oak', ?, 3)`,
-      )
-      .run(line);
-    db.raw
-      .prepare(`INSERT INTO groups (id, kind, name, updated_at) VALUES ('d', 'club', 'Bare', 3)`)
-      .run();
-    db.raw
-      .prepare(
-        `INSERT INTO club_map_packs (club_id, source, pack_id, bounds, min_zoom, max_zoom,
-           size_bytes, built_at, local_uri, downloaded_at)
-         VALUES ('c', 'usgs-topo', 'p', '[0,0,1,1]', 8, 15, 10, 'b', 'file:///p', 4)`,
-      )
-      .run();
-    db.raw
-      .prepare(
-        `INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)
-         VALUES ('line:c', 'propertyLine', 'c', '{}', 5)`,
-      )
-      .run();
+    const line = seedClubLine(db);
 
     await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
 
@@ -308,33 +317,38 @@ describe('migration 25: club properties', () => {
   });
 });
 
+/** Before migration 26: a club's area, an area edit and a stand edit waiting, and a refused area edit. */
+function seedClubAreas(db: ReturnType<typeof createTestDatabase>): void {
+  db.raw
+    .prepare(`INSERT INTO groups (id, kind, name, updated_at) VALUES ('c', 'club', 'Oak', 3)`)
+    .run();
+  const box = '{"type":"Polygon","coordinates":[[[-90,40],[-89.99,40],[-90,40.01],[-90,40]]]}';
+  db.raw
+    .prepare(
+      `INSERT INTO areas (id, club_id, mesh_id, name, boundary, active, updated_at)
+       VALUES ('a', 'c', 4, 'North 40', ?, 1, 3)`,
+    )
+    .run(box);
+  db.raw
+    .prepare(
+      `INSERT INTO pending_club_sync (key, kind, club_id, payload, revision, queued_at)
+       VALUES ('area:c:a', 'area', 'c', '{"areaId":"a"}', 2, 5),
+              ('stand:c:s', 'stand', 'c', '{}', 1, 6)`,
+    )
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO refused_club_edits (key, kind, club_id, name, code, message, refused_at)
+       VALUES ('area:c:b', 'area', 'c', 'Creek', 'invalid', 'no', 7)`,
+    )
+    .run();
+}
+
 describe('migration 26: club zones', () => {
   it('makes areas zones of no property yet, keeps every edit waiting as a zone edit, and renames the columns', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations.slice(0, 25));
-    db.raw
-      .prepare(`INSERT INTO groups (id, kind, name, updated_at) VALUES ('c', 'club', 'Oak', 3)`)
-      .run();
-    const box = '{"type":"Polygon","coordinates":[[[-90,40],[-89.99,40],[-90,40.01],[-90,40]]]}';
-    db.raw
-      .prepare(
-        `INSERT INTO areas (id, club_id, mesh_id, name, boundary, active, updated_at)
-         VALUES ('a', 'c', 4, 'North 40', ?, 1, 3)`,
-      )
-      .run(box);
-    db.raw
-      .prepare(
-        `INSERT INTO pending_club_sync (key, kind, club_id, payload, revision, queued_at)
-         VALUES ('area:c:a', 'area', 'c', '{"areaId":"a"}', 2, 5),
-                ('stand:c:s', 'stand', 'c', '{}', 1, 6)`,
-      )
-      .run();
-    db.raw
-      .prepare(
-        `INSERT INTO refused_club_edits (key, kind, club_id, name, code, message, refused_at)
-         VALUES ('area:c:b', 'area', 'c', 'Creek', 'invalid', 'no', 7)`,
-      )
-      .run();
+    seedClubAreas(db);
 
     await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
 

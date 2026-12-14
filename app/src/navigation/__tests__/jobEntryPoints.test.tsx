@@ -13,6 +13,7 @@ import {
   CREATE_CLUB,
   RESET_CLUB_KEY,
   ASK_FOR_A_HAND,
+  APP_LABELS,
 } from '@huntclub/shared';
 import { jobById, readJobs } from '@huntclub/shared/jobs';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
@@ -41,7 +42,6 @@ import { fakeNotifications } from '../../test-utils/fakeNotifications';
 import { FAKE_SCAN_LABEL } from '../../test-utils/fakeQrScanner';
 import { renderSampleApp, routeStandIn, withNoClubYet } from '../../test-utils/sampleApp';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
-import { APP_LABELS } from '@huntclub/shared';
 import { TABS, type TabName } from '../tabs';
 
 jest.mock(

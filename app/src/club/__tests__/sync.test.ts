@@ -500,13 +500,16 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   });
 });
 
+/** The club's key after Reset club key, and its new Club QR code. */
+const NEW_KEY = Buffer.from(seededRandom(9)(32)).toString('base64');
+const newCode = () => clubJoinUrl(CLUB_ID, INVITE_TOKEN, undefined, NEW_KEY);
+
+/** The club channel this phone's radio would carry now. */
+const clubChannelSetOn = async (d: Awaited<ReturnType<typeof db>>) =>
+  (await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet;
+
 describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
   describe('Reset club key: a new Club QR code goes on the radio once the club confirms it', () => {
-    const NEW_KEY = Buffer.from(seededRandom(9)(32)).toString('base64');
-    const newCode = () => clubJoinUrl(CLUB_ID, INVITE_TOKEN, undefined, NEW_KEY);
-    const radioKey = async (d: Awaited<ReturnType<typeof db>>) =>
-      (await loadClubRadio(d, secrets, await loadClubs(d))).club!.channelSet;
-
     it('after a demotion, the new code goes on the radio at the next sync, and stays', async () => {
       const d = await db();
       const sync = (api: ReturnType<typeof fakeClubApi>, at: number) =>
@@ -514,12 +517,12 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       await sync(fakeClubApi({ onRoster: true, admin: true }), NOW);
       await sync(fakeClubApi({ onRoster: true }), NOW + 1);
       await joinClubFromLink(d, secrets, newCode(), profile, NOW + 2, USER_ID);
-      expect(await radioKey(d)).toEqual(clubChannelSet(CLUB_CHANNEL_KEY)); // held until confirmed
+      expect(await clubChannelSetOn(d)).toEqual(clubChannelSet(CLUB_CHANNEL_KEY)); // held until confirmed
       await sync(fakeClubApi({ onRoster: true }), NOW + 3);
-      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+      expect(await clubChannelSetOn(d)).toEqual(clubChannelSet(NEW_KEY));
       expect(await loadClubKeyChanges(secrets)).toEqual({});
       await sync(fakeClubApi({ onRoster: true }), NOW + 4);
-      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+      expect(await clubChannelSetOn(d)).toEqual(clubChannelSet(NEW_KEY));
     });
 
     it('an admin scanning the new code keeps the saved key; the sync brings the club’s key', async () => {
@@ -531,9 +534,13 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       expect(await loadAdminClubKeys(secrets)).toEqual({ [CLUB_ID]: CLUB_CHANNEL_KEY });
       await syncAllClubs(d, api, secrets, NOW + 2, USER_ID);
       expect((await loadAdminClubKeys(secrets))[CLUB_ID]).toBe(NEW_KEY);
-      expect(await radioKey(d)).toEqual(clubChannelSet(NEW_KEY));
+      expect(await clubChannelSetOn(d)).toEqual(clubChannelSet(NEW_KEY));
     });
+  });
+});
 
+describe('signed in on a phone without the club (e.g. its admin set it up on the web)', () => {
+  describe('Reset club key: a new Club QR code goes on the radio once the club confirms it', () => {
     it('a code scanned while a sync waits on the network waits for the next one', async () => {
       const d = await db();
       await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW, USER_ID);
@@ -552,7 +559,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       fail();
       await sync;
       expect(await loadAdminClubKeys(secrets)).toEqual({ [CLUB_ID]: CLUB_CHANNEL_KEY });
-      expect(await radioKey(d)).toEqual(clubChannelSet(CLUB_CHANNEL_KEY));
+      expect(await clubChannelSetOn(d)).toEqual(clubChannelSet(CLUB_CHANNEL_KEY));
       expect(Object.keys(await loadClubKeyChanges(secrets))).toEqual([CLUB_ID]);
     });
 

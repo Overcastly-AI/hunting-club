@@ -410,6 +410,26 @@ describe('the stand-in radio', () => {
 
 const dpOf = (px: number, density: number) => (px * 160) / density;
 
+/** Shots every run must save: each theme, frame and device among them. */
+const SOME_SHOT_FILES = [
+  'phone-zone-only-390-dark.png',
+  'phone-zone-only-390-daylight.png',
+  'phone-public-land-390-dark.png',
+  'phone-chat-share-menu-390-daylight.png',
+  'phone-layers-390-daylight.png',
+  'phone-map-pack-390-dark.png',
+  'phone-map-pack-390-daylight.png',
+  'tablet-board-1280-dark.png',
+  'tablet-board-1280-daylight.png',
+  'phone-checked-in-390-dark.png',
+  'phone-editor-stand-390-daylight.png',
+  'phone-map-852-dark.png',
+  'phone-sheet-half-852-dark.png',
+  'phone-map-390-red.png',
+  'phone-club-390-red.png',
+  'phone-advanced-390-red.png',
+];
+
 describe('the shots', () => {
   it('are the map states (Log a harvest among them), Chat, Check In, the Club tab, sign-in and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
     expect(dpOf(SCREENSHOT_FRAME.widthPx, SCREENSHOT_FRAME.density)).toBe(390);
@@ -419,22 +439,7 @@ describe('the shots', () => {
     );
     expect(new Set(files).size).toBe(files.length);
     expect(files).toHaveLength(24 * 2 + 2 + 6 + 2);
-    expect(files).toContain('phone-zone-only-390-dark.png');
-    expect(files).toContain('phone-zone-only-390-daylight.png');
-    expect(files).toContain('phone-public-land-390-dark.png');
-    expect(files).toContain('phone-chat-share-menu-390-daylight.png');
-    expect(files).toContain('phone-layers-390-daylight.png');
-    expect(files).toContain('phone-map-pack-390-dark.png');
-    expect(files).toContain('phone-map-pack-390-daylight.png');
-    expect(files).toContain('tablet-board-1280-dark.png');
-    expect(files).toContain('tablet-board-1280-daylight.png');
-    expect(files).toContain('phone-checked-in-390-dark.png');
-    expect(files).toContain('phone-editor-stand-390-daylight.png');
-    expect(files).toContain('phone-map-852-dark.png');
-    expect(files).toContain('phone-sheet-half-852-dark.png');
-    expect(files).toContain('phone-map-390-red.png');
-    expect(files).toContain('phone-club-390-red.png');
-    expect(files).toContain('phone-advanced-390-red.png');
+    for (const file of SOME_SHOT_FILES) expect(files).toContain(file);
     const editor = `${URL_SCHEME}:///club-map?clubId=${SAMPLE_CLUB_ID}&shot=`;
     expect(SCREENSHOT_PASSES[0]!.shots.map(shotUrl)).toEqual([
       `${URL_SCHEME}:///?shot=map`,

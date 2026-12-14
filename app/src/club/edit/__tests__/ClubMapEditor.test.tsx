@@ -122,28 +122,23 @@ const SQUARE: LonLat[] = TEST_SQUARE;
 const SIZE = { width: 390, height: 844 };
 const VIEW = { center: { lon: -90.002, lat: 40.002 }, zoom: 16, bearing: 0 };
 
+type EditorSetup = {
+  offline?: boolean;
+  zones?: Zone[];
+  opening?: EditorOpening;
+  demoted?: boolean;
+  /** The club's stands (fakeClubApi's two by default; none for a club not set up yet). */
+  stands?: Stand[];
+  boundary?: Polygon;
+};
+
 /**
  * A phone that synced CLUB_ID (with `zones`) as `role`, then opens the editor with the club API
  * (signed in): online unless `offline`; `demoted`: the club has made the admin a member since.
  */
 async function openEditor(
   role: 'admin' | 'member',
-  {
-    offline = false,
-    zones = [],
-    opening,
-    demoted = false,
-    stands,
-    boundary,
-  }: {
-    offline?: boolean;
-    zones?: Zone[];
-    opening?: EditorOpening;
-    demoted?: boolean;
-    /** The club's stands (fakeClubApi's two by default; none for a club not set up yet). */
-    stands?: Stand[];
-    boundary?: Polygon;
-  } = {},
+  { offline = false, zones = [], opening, demoted = false, stands, boundary }: EditorSetup = {},
 ) {
   const admin = role === 'admin';
   const ground = { ...(stands ? { stands } : {}), ...(boundary ? { boundary } : {}) };
@@ -639,23 +634,25 @@ describe('stands', () => {
   });
 });
 
+const CREEK = stand(1, 'Creek Stand');
+const RIDGE = stand(2, 'Ridge Ladder');
+
+const DELETE = DELETE_CONFIRM.action('stand');
+const QUESTION = DELETE_CONFIRM.question('stand', CREEK.name);
+/** Opens Creek Stand from its marker and raises the sheet to half, where Delete is. */
+const openCreek = async () => {
+  await fireEvent.press(await screen.findByLabelText(editCopy.standMarker(CREEK.name)));
+  await raiseSheet();
+};
+const confirmDelete = async () => {
+  await fireEvent.press(screen.getByLabelText(DELETE));
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  // The confirm step's own Delete stand (filled), first; Keep it after.
+  await fireEvent.press(screen.getAllByLabelText(DELETE)[0]!);
+};
+
 describe('stands', () => {
   describe('deleting a saved stand', () => {
-    const CREEK = stand(1, 'Creek Stand');
-    const DELETE = DELETE_CONFIRM.action('stand');
-    const QUESTION = DELETE_CONFIRM.question('stand', CREEK.name);
-    /** Opens Creek Stand from its marker and raises the sheet to half, where Delete is. */
-    const openCreek = async () => {
-      await fireEvent.press(await screen.findByLabelText(editCopy.standMarker(CREEK.name)));
-      await raiseSheet();
-    };
-    const confirmDelete = async () => {
-      await fireEvent.press(screen.getByLabelText(DELETE));
-      expect(screen.getByText(QUESTION)).toBeTruthy();
-      // The confirm step's own Delete stand (filled), first; Keep it after.
-      await fireEvent.press(screen.getAllByLabelText(DELETE)[0]!);
-    };
-
     it('offers no delete for a new stand', async () => {
       await openEditor('admin');
       await fromMenu(editCopy.addStand);
@@ -676,7 +673,11 @@ describe('stands', () => {
       await waitFor(() => expect(cloud.deleteStand).toHaveBeenCalledWith(CLUB_ID, CREEK.id));
       expect(await screen.findByText(editCopy.deleted('stand'))).toBeTruthy();
     });
+  });
+});
 
+describe('stands', () => {
+  describe('deleting a saved stand', () => {
     it('is gone from the map and from check-in at once', async () => {
       await openEditor('admin', { offline: true });
       await waitFor(() => expect(radioStands()).toBe('Creek Stand, Ridge Ladder'));
@@ -716,8 +717,6 @@ describe('stands', () => {
   });
 });
 
-const CREEK = stand(1, 'Creek Stand');
-const RIDGE = stand(2, 'Ridge Ladder');
 const creekMarker = () => screen.getByLabelText(editCopy.standMarker(CREEK.name));
 /** Holds Creek Stand until it is picked up. */
 const hold = async () => {

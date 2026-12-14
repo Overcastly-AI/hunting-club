@@ -192,13 +192,14 @@ describe('after a user switch (the club channel follows the signed-in account)',
   });
 });
 
+/** A party made inside club A: its channel on slot 1, next to A's. */
+const partySet = generatePartyChannelSet({ random: seededRandom(11), name: 'Party' });
+const onA = [clubA.channelSet!.settings[0]!, ...partySet.settings];
+const madeInA = () =>
+  new MemoryPartyStore(savedParty(partySet, { channelIndex: CLUB_PARTY_CHANNEL }));
+
 describe('after a user switch (the club channel follows the signed-in account)', () => {
   describe("a party made inside A (its channel on slot 1, next to A's)", () => {
-    const partySet = generatePartyChannelSet({ random: seededRandom(11), name: 'Party' });
-    const onA = [clubA.channelSet!.settings[0]!, ...partySet.settings];
-    const madeInA = () =>
-      new MemoryPartyStore(savedParty(partySet, { channelIndex: CLUB_PARTY_CHANNEL }));
-
     it.each([
       ['still on A and the party', onA, 'removed'],
       ['already on the party alone', partySet.settings, 'already'],
@@ -218,7 +219,11 @@ describe('after a user switch (the club channel follows the signed-in account)',
         expect(written()).not.toContainEqual(pskOf(clubA.channelSet));
       },
     );
+  });
+});
 
+describe('after a user switch (the club channel follows the signed-in account)', () => {
+  describe("a party made inside A (its channel on slot 1, next to A's)", () => {
     it("A to B with B's own club: the radio holds B's club and the party, never A's key", async () => {
       const partyStore = madeInA();
       const { s, radio, written } = await radioOnA(
@@ -282,6 +287,21 @@ async function reloaded(checkIn: Placement, renumbered: RadioClub['renumbered'])
 }
 const atBlind = { mode: CheckInMode.Stand, standId: DERIVED } as const;
 
+/** The core services and the views that carry no club data: kept, the same objects, on a reload. */
+const KEPT_ON_RELOAD = [
+  'checkIns',
+  'board',
+  'help',
+  'overdue',
+  'receipts',
+  'delivery',
+  'sharer',
+  'party',
+  'safetyRadio',
+  'chatRadio',
+  'harvestRadio',
+] as const;
+
 describe('the club reloads on the same radio link (setClub: the services live on)', () => {
   it('announces our check-in again, once, under the id the club gave the stand', async () => {
     const { s, sent } = await reloaded(atBlind, { stands: new Map([[DERIVED, 3]]) });
@@ -327,19 +347,7 @@ describe('the club reloads on the same radio link (setClub: the services live on
     await tick(1000);
 
     // The core services and the views that don't carry club data are the same objects.
-    for (const key of [
-      'checkIns',
-      'board',
-      'help',
-      'overdue',
-      'receipts',
-      'delivery',
-      'sharer',
-      'party',
-      'safetyRadio',
-      'chatRadio',
-      'harvestRadio',
-    ] as const) {
+    for (const key of KEPT_ON_RELOAD) {
       expect(s[key]).toBe(before[key]);
     }
     expect(s.help.current).toMatchObject({ id: asked.id, status: 'sending' });
@@ -597,29 +605,27 @@ describe('Zone only (Location privacy)', () => {
   });
 });
 
+/** The harvest logged in these cases. */
+const draft = { ...EMPTY_DRAFT, species: 'Deer', sex: 'male' as const };
+/** Logs a harvest from the open check-in, as the Log a harvest sheet saves it. */
+async function logHarvest(s: RadioServices, keepWhere = true) {
+  const db = await createMigratedTestDatabase();
+  const now = Date.now();
+  const sharer = keepWhere ? s.harvestRadio.sharer : undefined;
+  await insertHarvest(db, harvestFromDraft(draft, s.checkIns.current, now, sharer), now);
+  return db;
+}
+/** Shares it from My harvests (nobody else is on the club channel here: we read the air). */
+async function shareFromMyHarvests(s: RadioServices, db: Awaited<ReturnType<typeof logHarvest>>) {
+  const [harvest] = await listHarvests(db);
+  void shareHarvest(s.harvestRadio, db, harvest!, 'club');
+  await tick(5_000);
+}
+
 describe('Zone only (Location privacy)', () => {
   zoneOnlyHooks();
 
   describe('a harvest shared later from My harvests (its zone is kept when logged)', () => {
-    const draft = { ...EMPTY_DRAFT, species: 'Deer', sex: 'male' as const };
-    /** Logs a harvest from the open check-in, as the Log a harvest sheet saves it. */
-    async function logHarvest(s: RadioServices, keepWhere = true) {
-      const db = await createMigratedTestDatabase();
-      const now = Date.now();
-      const sharer = keepWhere ? s.harvestRadio.sharer : undefined;
-      await insertHarvest(db, harvestFromDraft(draft, s.checkIns.current, now, sharer), now);
-      return db;
-    }
-    /** Shares it from My harvests (nobody else is on the club channel here: we read the air). */
-    async function shareFromMyHarvests(
-      s: RadioServices,
-      db: Awaited<ReturnType<typeof logHarvest>>,
-    ) {
-      const [harvest] = await listHarvests(db);
-      void shareHarvest(s.harvestRadio, db, harvest!, 'club');
-      await tick(5_000);
-    }
-
     it('logged on the move in Creek Bottom, shared from the Ridge: sends Creek Bottom', async () => {
       const { s, air } = await testServices(zoneClub(), { phoneFix });
       await clubChannelOf(s);
@@ -647,7 +653,13 @@ describe('Zone only (Location privacy)', () => {
       const db = await logHarvest(s);
       expect((await listHarvests(db))[0]).not.toHaveProperty('where');
     });
+  });
+});
 
+describe('Zone only (Location privacy)', () => {
+  zoneOnlyHooks();
+
+  describe('a harvest shared later from My harvests (its zone is kept when logged)', () => {
     it('logged at a stand: the stand’s zone, not where the phone is', async () => {
       const ridgeStand = { meshId: 5, name: 'Ridge Stand', position: EAST };
       const { s } = await testServices(zoneClub({ stands: [ridgeStand] }), { phoneFix });
