@@ -2,7 +2,13 @@
  * The Hunt Club app messages on Meshtastic private port 314 (appPort.ts): their types, fields and
  * the codec's errors. The wire format is in appSchema.ts; the encoder and decoder in appPort.ts.
  */
-import { CheckInMode, HelpAnswer, SharedShapeKind, type HarvestSex, type LocationShareCode } from '../domain';
+import {
+  CheckInMode,
+  HelpAnswer,
+  SharedShapeKind,
+  type HarvestSex,
+  type LocationShareCode,
+} from '../domain';
 
 export {
   CheckInMode,
@@ -189,11 +195,6 @@ export type AppMessage =
   | HelpReply
   | HelpEnded
   | ZonePresence;
-
-/** The keys of each member of a union, together. */
-type KeysOfEach<T> = T extends unknown ? keyof T : never;
-/** Every property any app message can carry (except `type`). */
-export type FieldName = Exclude<KeysOfEach<AppMessage>, 'type'>;
 
 export type AppCodecErrorCode =
   | 'too-short'

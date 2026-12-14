@@ -27,10 +27,22 @@ import {
   AppMessageType,
   MAX_APP_PAYLOAD_BYTES,
   type AppMessage,
-  type FieldName,
   type LatLon,
 } from './appMessages';
-import { APP_MESSAGE_SCHEMAS, COMMON_FIELDS, COMMON_REQUIRED, FIELDS, invalid, isLatLon, isUint32, packPoints, schemaFor, toE7, type FieldSpec } from './appSchema';
+import {
+  APP_MESSAGE_SCHEMAS,
+  COMMON_FIELDS,
+  COMMON_REQUIRED,
+  FIELDS,
+  invalid,
+  isLatLon,
+  isUint32,
+  packPoints,
+  schemaFor,
+  toE7,
+  type FieldName,
+  type FieldSpec,
+} from './appSchema';
 
 export * from './appMessages';
 export {

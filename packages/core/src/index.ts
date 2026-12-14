@@ -2,9 +2,26 @@ export * from './config';
 export * from './context';
 export * from './party';
 export * from './checkIn';
-export * from './placement';
+export {
+  CLUB_ONLY_MODES,
+  knownZoneWhere,
+  type MeshIdRenumbering,
+  type Placement,
+  placementProblem,
+  sameZoneWhere,
+  wirePlacement,
+  type ZoneOf,
+  type ZoneWhere,
+  zoneWhereFields,
+  zoneWhereOf,
+} from './placement';
 export * from './memberCheckIn';
-export * from './openCheckIn';
+export {
+  CheckInError,
+  type CheckInEvents,
+  type CheckInOptions,
+  type OpenCheckIn,
+} from './openCheckIn';
 export * from './checkInBoard';
 export * from './heardIn';
 export * from './position';
@@ -22,7 +39,13 @@ export {
 } from './overdueRules';
 export * from './retry';
 export * from './help';
-export * from './helpState';
+export {
+  type HelpEndReason,
+  type HelpOptions,
+  type HelpState,
+  type HelpStatus,
+  type SavedHelp,
+} from './helpState';
 export * from './helpInbox';
 export { helpHeard, type HeardHelp, type HelpInboxEvents, type HelpInboxState } from './heardHelp';
 export type { PendingHelpReply } from './helpReplies';

@@ -17,9 +17,14 @@ import {
   AppCodecError,
   AppMessageType,
   MAX_APP_PAYLOAD_BYTES,
-  type FieldName,
+  type AppMessage,
   type LatLon,
 } from './appMessages';
+
+/** The keys of each member of a union, together. */
+type KeysOfEach<T> = T extends unknown ? keyof T : never;
+/** Every property any app message can carry (except `type`). */
+export type FieldName = Exclude<KeysOfEach<AppMessage>, 'type'>;
 
 // ---- Field table ----
 

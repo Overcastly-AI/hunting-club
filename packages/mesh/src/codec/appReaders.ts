@@ -3,13 +3,14 @@
  * format tables (appSchema.ts).
  */
 import { BinaryReader, WireType } from '@bufbuild/protobuf/wire';
-import type { FieldName, LatLon } from './appMessages';
+import type { LatLon } from './appMessages';
 import {
   APP_MESSAGE_SCHEMAS,
   COMMON_FIELDS,
   FIELDS,
   unpackPoints,
   type AppMessageSchema,
+  type FieldName,
   type FieldSpec,
 } from './appSchema';
 
