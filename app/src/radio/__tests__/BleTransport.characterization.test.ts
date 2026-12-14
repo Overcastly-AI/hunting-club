@@ -3,9 +3,13 @@
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
 import { BleState } from 'react-native-ble-manager';
 
-import { BLE_RADIO_ID as ID, bleTransport, flushBle } from '../../test-utils/bleTransport';
-import { fakeBle, resetFakeBle } from '../../test-utils/fakeBleManager';
-import { resetBleStartedForTests } from '../bleManager';
+import {
+  BLE_RADIO_ID as ID,
+  bleTransport,
+  bleTransportHooks,
+  flushBle,
+} from '../../test-utils/bleTransport';
+import { fakeBle } from '../../test-utils/fakeBleManager';
 import { CONNECT_CANCELLED } from '../bleTransportOptions';
 
 jest.mock(
@@ -13,16 +17,7 @@ jest.mock(
   () => jest.requireActual('../../test-utils/fakeBleManager').fakeBleManagerModule,
 );
 
-beforeEach(() => {
-  jest.useFakeTimers();
-  resetFakeBle();
-  resetBleStartedForTests();
-});
-
-afterEach(() => {
-  jest.useRealTimers();
-  jest.restoreAllMocks();
-});
+bleTransportHooks();
 
 const connects = () => fakeBle.calls.filter((c) => c.startsWith('connect'));
 
