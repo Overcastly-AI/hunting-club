@@ -75,7 +75,8 @@ import {
   FOOTER_ROW,
   PILL_BOTTOM,
 } from '@huntclub/design';
-import { CheckInMode, type LatLon } from '@huntclub/mesh';
+import { CheckInMode } from '@huntclub/mesh';
+import { fakeYourLocation, fakeYourLocationHooks } from '../../test-utils/fakeYourLocation';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, Alert, StyleSheet, processColor } from 'react-native';
 import type { TestInstance } from 'test-renderer';
@@ -188,15 +189,13 @@ const SAVED: SavedPack = {
   source: BASEMAPS[baseOf(DEFAULT_LAYER_CHOICES.basemap)].source,
   status: 'complete',
 };
-const mockLocation = {
-  position: YOUR_FIX as LatLon | null,
-  locate: jest.fn(async (): Promise<LatLon | null> => null),
-};
-jest.mock('../useYourLocation', () => ({ useYourLocation: () => mockLocation }));
+jest.mock(
+  '../useYourLocation',
+  () => jest.requireActual('../../test-utils/fakeYourLocation').fakeYourLocationModule,
+);
+fakeYourLocationHooks(YOUR_FIX);
 beforeEach(() => {
   mockSaved.packs = [];
-  mockLocation.position = YOUR_FIX;
-  mockLocation.locate.mockReset().mockResolvedValue(null);
 });
 // The phone's cached forecast: wind and temperature, as the strip reads them.
 jest.mock('../../weather/useConditions', () => ({
@@ -1952,7 +1951,7 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
   sideSheetHooks();
 
   it('opens on the property, fitted to the open map beside the sheet', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     fakeCamera.fitBounds.mockClear();
     await showMap({ ground: GROUND, initialView: null });
@@ -2237,20 +2236,20 @@ describe('Reset the map', () => {
       zoom: CENTER_ON_ME_ZOOM,
       ...MAP_RESET_CAMERA,
     });
-    expect(mockLocation.locate).not.toHaveBeenCalled();
+    expect(fakeYourLocation.locate).not.toHaveBeenCalled();
   });
 
   it("frames the club's ground with no fix, then moves to you when one comes in", async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     const found = { lat: 40.799, lon: -77.861 };
-    mockLocation.locate.mockResolvedValue(found);
+    fakeYourLocation.locate.mockResolvedValue(found);
     await showMap({ ground: GROUND });
     clearCamera();
     await fireEvent.press(reset());
     const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
     expect(bounds).toEqual(polygonBounds(HOME_LINE));
     expect(options).toMatchObject(MAP_RESET_CAMERA);
-    expect(mockLocation.locate).toHaveBeenCalled();
+    expect(fakeYourLocation.locate).toHaveBeenCalled();
     expect(fakeCamera.flyTo).toHaveBeenCalledWith({
       center: [found.lon, found.lat],
       zoom: CENTER_ON_ME_ZOOM,
@@ -2266,7 +2265,7 @@ describe('Reset the map', () => {
 
 describe('Reset the map', () => {
   it('frames the map saved last with no fix and no ground (a free party)', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ radio: partyRadio() });
     clearCamera();
@@ -2278,7 +2277,7 @@ describe('Reset the map', () => {
   });
 
   it('turns north up and flat where it is with nothing to centre on', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     await showMap({ radio: partyRadio() });
     await fireEvent(map(), 'regionDidChange', region({ bearing: 120, center: [-77.85, 40.81] }));
     clearCamera();
@@ -2318,11 +2317,11 @@ describe('where the map opens (no view asked for)', () => {
       ...MAP_RESET_CAMERA,
     });
     expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
-    expect(mockLocation.locate).not.toHaveBeenCalled();
+    expect(fakeYourLocation.locate).not.toHaveBeenCalled();
   });
 
   it("on the club's ground with no fix", async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ ground: GROUND, initialView: null });
     expect(opened().bounds).toEqual(polygonBounds(HOME_LINE));
@@ -2331,7 +2330,7 @@ describe('where the map opens (no view asked for)', () => {
   });
 
   it('on the zone saved last for a free party with no fix (never the whole US)', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ radio: partyRadio(), initialView: null });
     expect(opened().bounds).toEqual(SAVED.bounds);
@@ -2345,13 +2344,13 @@ describe('where the map opens (no view asked for)', () => {
   beforeEach(clearOpening);
 
   it("on the phone's region with nothing known (never the whole US), and flies to the first fix", async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     await showMap({ radio: partyRadio(), initialView: null });
     expect(opened()).toEqual(REGION_START);
     expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
     expect(fakeCamera.flyTo).not.toHaveBeenCalled();
     // Location already allowed: the fix comes in with no tap.
-    mockLocation.position = YOUR_FIX;
+    fakeYourLocation.position = YOUR_FIX;
     await fireEvent(map(), 'regionDidChange', region({ userInteraction: false }));
     expect(fakeCamera.flyTo).toHaveBeenCalledWith({
       center: [YOUR_FIX.lon, YOUR_FIX.lat],
@@ -2361,10 +2360,10 @@ describe('where the map opens (no view asked for)', () => {
   });
 
   it('stays where the hunter moved it when a fix comes in later', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     await showMap({ radio: partyRadio(), initialView: null });
     await fireEvent(map(), 'regionWillChange', region());
-    mockLocation.position = YOUR_FIX;
+    fakeYourLocation.position = YOUR_FIX;
     await fireEvent(map(), 'regionDidChange', region());
     expect(fakeCamera.flyTo).not.toHaveBeenCalled();
   });
