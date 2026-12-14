@@ -1,6 +1,6 @@
 import { defaultTimers, type Timers } from '@huntclub/mesh';
 import { Platform } from 'react-native';
-import { BleState } from 'react-native-ble-manager';
+import { BleState, type ConnectOptions } from 'react-native-ble-manager';
 
 export type BleTransportOptions = {
   /** Android MAC address or iOS peripheral UUID. */
@@ -59,4 +59,19 @@ export function bleSettings(opts: BleTransportOptions): BleSettings {
     writeFailureThreshold: opts.writeFailureThreshold ?? DEFAULT_WRITE_FAILURE_THRESHOLD,
     retryFirstConnect: opts.retryFirstConnect ?? false,
   };
+}
+
+/**
+ * The options for a link attempt's connect. iOS: none; its connect has no timeout, so iOS
+ * completes it when the radio comes back in range. Android, after a drop: autoconnect, so
+ * Android's Bluetooth stack waits for the radio and links as soon as it is back in range, also
+ * with the screen off, where a direct connect gives up after about 30 s. The reconnect backoff
+ * stays the fallback for a connect that fails. The first connect stays direct, so pairing and
+ * launch fail fast.
+ */
+export function connectOptions(
+  platform: BleSettings['platform'],
+  afterDrop: boolean,
+): ConnectOptions | undefined {
+  return platform === 'android' && afterDrop ? { autoconnect: true } : undefined;
 }
