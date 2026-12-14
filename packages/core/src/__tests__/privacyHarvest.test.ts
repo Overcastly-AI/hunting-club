@@ -4,7 +4,7 @@ import { AppMessageType, CheckInMode, LOCATION_SHARE_CODES } from '@huntclub/mes
 import { tick } from '@huntclub/mesh/testing';
 import type { ZoneWhere } from '../placement';
 import { HarvestSharer, type HarvestToShare } from '../harvest';
-import { HOME, onAir } from '../testing/party';
+import { HOME, onAir, settle } from '../testing/party';
 
 import { fakeTimersFromT0 } from '../testing/clock';
 
@@ -16,7 +16,7 @@ import {
   club,
   zoneOf,
 } from '../testing/privacyFixtures';
-import { positionsFrom, settle } from '../testing/clubFixtures';
+import { positionsFrom } from '../testing/clubFixtures';
 
 fakeTimersFromT0();
 

@@ -19,8 +19,8 @@ import {
 import { LocationShare, LOCATION_SHARE_INTERVAL_MS } from '../locationShare';
 import { PartyService } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
-import { HOME, T0, party } from '../testing/party';
-import { CLUB, positionsFrom, settle } from '../testing/clubFixtures';
+import { HOME, T0, party, settle } from '../testing/party';
+import { CLUB, positionsFrom } from '../testing/clubFixtures';
 
 const { Channel, Config } = Protobufs;
 

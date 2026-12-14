@@ -7,8 +7,8 @@ import { LocationShare } from '../locationShare';
 import { PartyService } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
 import { LocationPrivacy } from '../privacy';
-import { HOME, T0, party } from './party';
-import { CLUB, settle } from './clubFixtures';
+import { HOME, T0, party, settle } from './party';
+import { CLUB } from './clubFixtures';
 
 /** Mesh ids of the test club's ground. */
 export const NORTH_FARM = 2;
