@@ -55,6 +55,9 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 - [ ] Android 14+: revoke Nearby devices in Settings, open the app: no crash and no notification; allow it again and return to the app: the notification appears.
 - [ ] Both: with a radio paired, turn Bluetooth (iPhone) or Nearby devices (Android) off for Hunt Club in Settings and open the app: the map's pill shows a warning mark, its card says "Bluetooth is off for Hunt Club" with Open Settings (never "Reconnecting…"). Allow it in Settings and come back: the radio links by itself.
 - [ ] Lock the phone for 10 minutes. Send a text from phone B. Unlock phone A: the text is there, and the link never dropped.
+- [ ] Screen off, timers: check in, lock the phone and leave it in a pocket for 20 minutes. Phone B sees your position keep updating, and a direct message to phone B sent with phone B out of range just before locking shows "Delivered" on unlock once phone B is back in range (the send queue, retries and location sharing kept running with the screen off).
+- [ ] Screen off, overdue: in the field test's overdue run (docs/testing/field-test-plan.md, section 5), the overdue hunter's phone stays locked from sunset: "Still out?" arrives at sunset plus 30 minutes, and the others' overdue alert about 10 minutes later.
+- [ ] Screen off, out of range: with the link up, lock the phone, walk the radio out of range (or turn it off) for 5 minutes, bring it back (or turn it on) and leave the phone locked: within a minute phone B's text arrives as a notification, without unlocking.
 - [ ] Swipe the app away from recent apps: note whether the notification and the link stay up.
 - [ ] **Forget this radio** removes the notification.
 - [ ] Repeat with battery saver on.
@@ -65,6 +68,8 @@ For the owner, with two phones (ideally one iPhone and one Android) and two Mesh
 
 - [ ] Lock the phone for 10 minutes. Send a text from phone B. Unlock: the text is there.
 - [ ] Put the app in the background (home screen), walk out of range and back: note whether it reconnected while in the background.
+- [ ] Screen off, timers: check in, lock the phone and leave it in a pocket for 20 minutes. Phone B sees your position keep updating, and a direct message to phone B sent with phone B out of range just before locking shows "Delivered" on unlock once phone B is back in range.
+- [ ] Screen off, out of range: with the link up, lock the phone, walk the radio out of range (or turn it off) for 5 minutes, bring it back (or turn it on) and leave the phone locked: within a minute phone B's text arrives as a notification, without unlocking.
 - [ ] Force-quit the app (swipe up): expected to lose the link until reopened (iOS rule). Confirm it reconnects on reopening.
 
 **Both: alerts off**
