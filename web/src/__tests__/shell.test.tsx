@@ -1,18 +1,11 @@
-import {
-  THEME_ATTRIBUTE,
-  THEME_LABEL,
-  THEME_PREFERENCE_LABELS,
-  THEME_PREFERENCES,
-  THEME_STORAGE_KEY,
-} from '@huntclub/design';
+// The signed-in shell: its navigation (sidebar, tab bar, More sheet), the club switcher, the
+// layouts, signing out, dialogs and every page's accessibility. The account menu:
+// accountMenu.test.tsx.
 import {
   ADMIN_PATH,
   CLUB_SWITCHER,
   ClubApiRequestError,
   CREATE_CLUB,
-  emailStandInName,
-  LEGAL_DOCS,
-  LEGAL_PATHS,
   signInCopy,
 } from '@huntclub/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -21,26 +14,16 @@ import { BILLING_ALERT_LABELS } from '../billingStatus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { invalidateQueries, QUERIES } from '../components/queryCache';
 import { STATUSES } from '../components/StatusBadge';
-import { ACCOUNT_LABEL, accountIdentity } from '../shell/Account';
 import { CLUB_LABEL } from '../shell/ClubSwitcher';
 import { SHELL_VIEW_HEIGHT } from '../shell/layout';
-import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
 import { isOperatorPage, PAGES, pageHref } from '../shell/routes';
 import { slot } from '../map/slots';
 import { go, renderSignedIn, settled } from '../testing/app';
-import { fakeClubClient, sampleData, SIGNED_IN } from '../testing/fakeClubApi';
-import {
-  accountButton,
-  openAccountMenu,
-  pressMenuTrigger,
-  signOutFromMenu,
-} from '../testing/shell';
+import { sampleData } from '../testing/fakeClubApi';
+import { nav, pressMenuTrigger, signOutFromMenu, tabs } from '../testing/shell';
 
-const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
-const tabs = () => screen.getByRole('navigation', { name: TAB_BAR_LABEL });
-
-describe('navigation', () => {
+describe('navigation: the sidebar and the tab bar', () => {
   it('lists every page in the sidebar in order, in its Club and Club plan groups, and marks the current one', async () => {
     await renderSignedIn(sampleData(), '#/harvests');
     const links = within(nav()).getAllByRole('link');
@@ -72,7 +55,9 @@ describe('navigation', () => {
     // The phone's fifth tab: it opens a sheet with the pages that do not fit and the account.
     expect(within(tabs()).getByRole('button', { name: MORE_LABEL })).toBeTruthy();
   });
+});
 
+describe('navigation: the More sheet', () => {
   it('opens the More sheet with Map packs, Billing, the club and the account, and names a page inside it', async () => {
     await renderSignedIn(sampleData(), '#/maps');
     const more = within(tabs()).getByRole('button', {
@@ -102,7 +87,9 @@ describe('navigation', () => {
       within(tabs()).getByRole('button', { name: MORE_LABEL }).getAttribute('aria-expanded'),
     ).toBe('false');
   });
+});
 
+describe('navigation: the Billing warning', () => {
   it('puts a status Badge on Billing (a dot on More) with its reason when payment is past due', async () => {
     const data = sampleData();
     await renderSignedIn({ ...data, subscription: { ...data.subscription!, status: 'past_due' } });
@@ -134,7 +121,9 @@ describe('navigation', () => {
     await settled();
     expect(within(nav()).getByRole('link', { name: pastDue })).toBeTruthy();
   });
+});
 
+describe('navigation: the topbar and the sidebar toggle', () => {
   it('puts the topbar (sidebar toggle and breadcrumb) over every page, My club included', async () => {
     await renderSignedIn(sampleData(), '#/roster');
     const crumbs = () => screen.getByRole('navigation', { name: 'Breadcrumb' });
@@ -162,108 +151,6 @@ describe('navigation', () => {
     expect(sidebar().getAttribute('data-state')).toBe(open);
     expect(localStorage.getItem('hcm-sidebar')).toBe(open === 'expanded' ? 'open' : 'collapsed');
     localStorage.removeItem('hcm-sidebar');
-  });
-});
-
-describe('the account menu', () => {
-  it('holds the account row in its shape while the club loads, then fills it', async () => {
-    const data = sampleData();
-    const client = fakeClubClient(data);
-    const getClub = client.getClub.bind(client);
-    const waiting: (() => void)[] = [];
-    vi.spyOn(client, 'getClub').mockImplementation(
-      (id) => new Promise((resolve) => waiting.push(() => resolve(getClub(id)))),
-    );
-    const shown = renderSignedIn(data, '', client);
-    await screen.findByRole('navigation', { name: ADMIN_NAV_LABEL });
-    // The account row in its own shape, no guess at a role or name (the club's row holds its
-    // shape too, until the account's list of clubs names it).
-    expect(document.querySelector('[data-shape="identity"]')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: new RegExp(`^${ACCOUNT_LABEL}`) })).toBeNull();
-    vi.mocked(client.getClub).mockImplementation(getClub);
-    waiting.forEach((answer) => answer());
-    await shown;
-    await accountButton();
-    expect(document.querySelector('[data-shape="identity"]')).toBeNull();
-  });
-
-  it("shows the member's saved name and initials, with the email in the menu", async () => {
-    const data = sampleData();
-    const me = data.members.find((m) => m.userId === SIGNED_IN.userId)!;
-    me.initials = 'DX'; // saved initials win over ones from the name
-    await renderSignedIn(data);
-    const button = await accountButton();
-    await waitFor(() => expect(within(button).getByText(me.displayName)).toBeTruthy());
-    expect(button.querySelector('[data-slot="avatar-fallback"]')?.textContent).toBe('DX');
-    const menu = await openAccountMenu();
-    expect(within(menu).getByText(me.displayName)).toBeTruthy();
-    expect(within(menu).getByText(SIGNED_IN.email)).toBeTruthy();
-  });
-
-  it('with no club, writes only the email, with initials from its shared stand-in', () => {
-    const user = (email?: string) => ({ userId: SIGNED_IN.userId, ...(email ? { email } : {}) });
-    expect(accountIdentity({ user: user('jane_doe@example.com'), me: null })).toEqual({
-      name: undefined,
-      avatar: { name: emailStandInName('jane_doe@example.com') },
-    });
-    expect(accountIdentity({ user: user(), me: null }).avatar.name).toBe('');
-    expect(accountIdentity({ user: undefined, me: null }).avatar.name).toBe('');
-  });
-
-  it('is the only place with Sign out, and holds who is signed in, Theme, Privacy and Terms', async () => {
-    await renderSignedIn();
-    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
-    const button = await accountButton();
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    const menu = await openAccountMenu();
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(within(menu).getByText(SIGNED_IN.email)).toBeTruthy();
-    expect(within(menu).getByRole('group', { name: THEME_LABEL })).toBeTruthy();
-    for (const [id, doc] of Object.entries(LEGAL_DOCS)) {
-      expect(within(menu).getByRole('menuitem', { name: doc.title }).getAttribute('href')).toBe(
-        LEGAL_PATHS[id as keyof typeof LEGAL_PATHS],
-      );
-    }
-    expect(screen.getAllByRole('menuitem', { name: 'Sign out' })).toHaveLength(1);
-    // Esc closes it and puts focus back on the button.
-    fireEvent.keyDown(menu, { key: 'Escape' });
-    await waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('false'));
-    await waitFor(() => expect(document.activeElement).toBe(button));
-    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
-  });
-
-  it('switches the theme at once and keeps the choice in this browser', async () => {
-    await renderSignedIn();
-    const pick = async (name: string) =>
-      fireEvent.click(within(await openAccountMenu()).getByRole('menuitemradio', { name }));
-    await pick('Light');
-    expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('light');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    await pick('Dark');
-    expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('dark');
-    // System: the device decides, so the attribute goes.
-    await pick('System');
-    expect(document.documentElement.hasAttribute(THEME_ATTRIBUTE)).toBe(false);
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
-    localStorage.removeItem(THEME_STORAGE_KEY);
-  });
-
-  it('offers the same Theme choice, with the same words, in the sidebar menu and the phone More sheet', async () => {
-    await renderSignedIn();
-    const expected = THEME_PREFERENCES.map((p) => THEME_PREFERENCE_LABELS[p]);
-    const menu = await openAccountMenu();
-    const inMenu = within(within(menu).getByRole('group', { name: THEME_LABEL }))
-      .getAllByRole('menuitemradio')
-      .map((r) => r.textContent);
-    expect(inMenu).toEqual(expected);
-    fireEvent.keyDown(menu, { key: 'Escape' });
-    fireEvent.click(within(tabs()).getByRole('button', { name: MORE_LABEL }));
-    const sheet = await screen.findByRole('dialog', { name: MORE_LABEL });
-    const inSheet = within(within(sheet).getByRole('radiogroup', { name: THEME_LABEL }))
-      .getAllByRole('radio')
-      .map((r) => r.closest('div')!.textContent);
-    expect(inSheet).toEqual(expected);
   });
 });
 

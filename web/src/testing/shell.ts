@@ -2,7 +2,7 @@
 import { signInCopy, type CodeChallenge } from '@huntclub/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { ACCOUNT_LABEL } from '../shell/Account';
-import { ADMIN_NAV_LABEL } from '../shell/shellNav';
+import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
 import { testCode } from './fakeClubApi';
 
 /** Asks for a sign-in code on the sign-in screen; resolves to the code field. */
@@ -42,3 +42,9 @@ export async function openAccountMenu() {
 export async function signOutFromMenu() {
   fireEvent.click(within(await openAccountMenu()).getByRole('menuitem', { name: 'Sign out' }));
 }
+
+/** The admin's sidebar navigation. */
+export const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
+
+/** The phone's tab bar. */
+export const tabs = () => screen.getByRole('navigation', { name: TAB_BAR_LABEL });

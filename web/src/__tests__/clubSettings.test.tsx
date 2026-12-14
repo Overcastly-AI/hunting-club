@@ -10,16 +10,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { slot } from '../map/slots';
 import { CLUB_ROW_LABEL } from '../shell/ClubRows';
 import { CLUB_LABEL, SWITCHER_MENU } from '../shell/ClubSwitcher';
-import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
+import { TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
 import { CREATE_INVITE, INVITE_TITLE } from '../components/inviteCopy';
 import { renderSignedIn } from '../testing/app';
 import { SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
-import { pressMenuTrigger } from '../testing/shell';
+import { nav, pressMenuTrigger } from '../testing/shell';
 import { fakeClipboard } from '../testing/clipboard';
 import { SETTINGS, type, words } from '../testing/clubSettings';
-
-const nav = () => screen.getByRole('navigation', { name: ADMIN_NAV_LABEL });
 
 /** My club's map, with the editor it has open (data-editing). */
 const clubView = () => document.querySelector(slot('clubView'));
