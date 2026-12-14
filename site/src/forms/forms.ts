@@ -10,6 +10,7 @@ import { BETA_ANCHOR } from '@huntclub/shared/app';
 import {
   fieldProblems,
   SITE_FORM_COPY,
+  SITE_FORM_ERRORS,
   SITE_FORM_PATHS,
   SITE_FORM_PROBLEMS,
   SITE_FORM_SCHEMAS,
@@ -59,9 +60,13 @@ export function formValues(form: HTMLFormElement): Record<string, unknown> {
   return values;
 }
 
-/** Shows each field's problem under it (or clears it), with aria-invalid in step. */
-function showProblems(form: HTMLFormElement, problems: Record<string, string>) {
-  for (const line of Array.from(form.querySelectorAll<HTMLElement>(`[${FORM_ERROR_ATTR}]`))) {
+/**
+ * Shows each field's problem under it (or clears it), with aria-invalid in step. Returns whether
+ * every problem had a line on the form to show it.
+ */
+function showProblems(form: HTMLFormElement, problems: Record<string, string>): boolean {
+  const lines = Array.from(form.querySelectorAll<HTMLElement>(`[${FORM_ERROR_ATTR}]`));
+  for (const line of lines) {
     const name = line.getAttribute(FORM_ERROR_ATTR)!;
     const problem = problems[name];
     line.textContent = problem ?? '';
@@ -74,6 +79,9 @@ function showProblems(form: HTMLFormElement, problems: Record<string, string>) {
   // Focus the first field with a problem, so the person lands on it.
   const first = form.querySelector<HTMLElement>('[aria-invalid="true"]');
   first?.focus();
+  // Compared, never put into a selector: the names are whatever the server answered.
+  const shown = new Set(lines.map((line) => line.getAttribute(FORM_ERROR_ATTR)));
+  return Object.keys(problems).every((name) => shown.has(name));
 }
 
 /** The form's own words for a problem (SITE_FORM_PROBLEMS). */
@@ -104,7 +112,9 @@ function showDone(form: HTMLFormElement) {
 
 /**
  * Shows the Lambda's answer: the thank-you, "too many tries", the fields it refused (in the
- * form's own words), or that the send failed. Throws when the answer is not JSON.
+ * form's own words; a field with no line on the form gets the general "not accepted" line), that
+ * the forms are not set up yet (503 not_configured, by status and code: never by the body's
+ * words), or that the send failed. Throws when the answer is not JSON.
  */
 async function showAnswer(
   form: HTMLFormElement,
@@ -115,12 +125,15 @@ async function showAnswer(
     say('');
     return showDone(form);
   }
-  if (res.status === 429) return say(SITE_FORM_COPY.rateLimited);
+  if (res.status === SITE_FORM_ERRORS.rate_limited) return say(SITE_FORM_COPY.rateLimited);
   const answer = JSON.parse(await res.text()) as SiteFormResponse;
-  const problems = 'error' in answer ? answer.error.fields : undefined;
-  if (res.status === 400 && problems) {
-    showProblems(form, ownWords(problems));
-    return say('');
+  const error = 'error' in answer ? answer.error : undefined;
+  if (res.status === SITE_FORM_ERRORS.not_configured && error?.code === 'not_configured') {
+    return say(SITE_FORM_COPY.notOpen);
+  }
+  if (res.status === SITE_FORM_ERRORS.invalid && error?.fields) {
+    const allShown = showProblems(form, ownWords(error.fields));
+    return say(allShown ? '' : SITE_FORM_COPY.fieldRefused);
   }
   say(SITE_FORM_COPY.failed);
 }

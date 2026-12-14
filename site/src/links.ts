@@ -1,6 +1,6 @@
 // The site's links: header navigation, the footer, the support address and the two calls to
 // action. Every href comes from the route registry (routes.ts) or @huntclub/shared/app.
-import { LEGAL_DOCS } from '@huntclub/shared';
+import { CLUB_BILLING, CLUB_PRICING, LEGAL_DOCS } from '@huntclub/shared';
 import type { WaitlistRole } from '@huntclub/shared/siteForms';
 import {
   ADMIN_PATH,
@@ -33,6 +33,9 @@ export const NAV_LINKS: readonly SiteLink[] = [
 
 export const SIGN_IN: SiteLink = { label: 'Sign in', href: ADMIN_PATH };
 
+/** "Contact us": where a visitor with a question goes (the FAQ's end, a broken invite on /join). */
+export const CONTACT_US: SiteLink = { label: 'Contact us', href: PAGE_PATHS.contact };
+
 /**
  * The beta list form on the download page, with "I am a" answered when `role` is given (the
  * forms script reads it from the query and focuses the email field).
@@ -44,14 +47,16 @@ export const betaSignupPath = (role?: WaitlistRole) =>
 
 /**
  * The site's two calls to action (launch order S1), the one source of their words and where they
- * go; layout.tsx `Cta` draws them. The app is in beta, so the hunter's is the beta list. Club
- * billing is in Stripe test mode, so nobody can buy a club plan yet and "Start your free trial"
+ * go; layout.tsx `Cta` draws them. The app is in beta, so the hunter's is the beta list. Until
+ * club billing opens (CLUB_BILLING.open) nobody can buy a club plan and "Start your free trial"
  * would be untrue: the club's is early access, the beta list with "Club admin or president"
- * chosen. It goes back to CLUB_PRICING.cta (to the admin) when live billing opens.
+ * chosen. Once it opens, it is CLUB_PRICING.cta, to the admin.
  */
 export const CTAS = {
   beta: { label: JOIN_BETA_LABEL, href: betaSignupPath() },
-  club: { label: 'Get club early access', href: betaSignupPath('club_admin') },
+  club: CLUB_BILLING.open
+    ? { label: CLUB_PRICING.cta, href: ADMIN_PATH }
+    : { label: 'Get club early access', href: betaSignupPath('club_admin') },
 } as const satisfies Record<string, SiteLink>;
 
 export type CtaKind = keyof typeof CTAS;

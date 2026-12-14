@@ -6,6 +6,7 @@ import {
   CLUB_PRICING,
   FREE_PARTY_MAX_MEMBERS,
   formatUsd,
+  whileClubBillingOpen,
 } from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Card } from '@huntclub/ui/components/card';
@@ -129,7 +130,9 @@ export function PricingPlans(props: { id: string; heading: ReactNode; primary?: 
               {intervals[period].badge ? (
                 <Badge className="w-fit">{intervals[period].badge}</Badge>
               ) : null}
-              <p className="text-small text-muted-foreground">{intervals[period].trial}</p>
+              <p className="text-small text-muted-foreground">
+                {whileClubBillingOpen(intervals[period].trial)}
+              </p>
             </div>
           ))}
           <Ticks items={CLUB_TICKS} />

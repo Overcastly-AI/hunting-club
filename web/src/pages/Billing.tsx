@@ -4,6 +4,7 @@ import {
   entitlementFor,
   inDays,
   isEntitledStatus,
+  RADIO_IS_FREE,
   SUBSCRIPTION_STATUS_LABELS,
   type Plan,
   type Subscription,
@@ -43,10 +44,6 @@ import {
   RENEWS_ON,
 } from './billingCards';
 import { AttentionNotice } from './billingNotices';
-
-/** Billing never touches the mesh: said on every state of the page. */
-export const MESH_STAYS_FREE =
-  'The radio, chat and Ask for a Hand keep working whatever the billing status.';
 
 /** The plan's facts' name (Status, Plan and the next date). */
 export const SUBSCRIPTION_STRIP = 'Subscription';
@@ -98,7 +95,8 @@ export function Billing(props: { api: ClubApi }) {
       </Loadable>
       <p className="mt-6 flex items-center gap-2 text-small text-muted-foreground">
         <Radio className="size-4 shrink-0" aria-hidden />
-        {MESH_STAYS_FREE}
+        {/* Billing never touches the mesh: said on every state of the page. */}
+        {RADIO_IS_FREE}
       </p>
       <RefundTerms />
     </Page>

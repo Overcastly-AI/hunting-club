@@ -25,6 +25,18 @@ export interface FeatureGroup {
 
 const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
 
+/** What a hunter needs besides the app: the one list for /download, /pricing and the FAQ. */
+export const WHAT_YOU_NEED = {
+  phone: { title: 'A phone', text: 'An iPhone.' },
+  radio: {
+    title: 'A radio for each hunter',
+    text: 'Each hunter needs a Meshtastic radio with GPS, running stock Meshtastic firmware. Radios are sold separately.',
+  },
+} as const;
+
+/** WHAT_YOU_NEED as rows, phone first. */
+export const WHAT_YOU_NEED_ROWS = [WHAT_YOU_NEED.phone, WHAT_YOU_NEED.radio] as const;
+
 /**
  * The conditions line. Wind comes from a forecast cached at the last sync (docs/SPEC.md
  * "Sun and wind"), so the site only ever says "last known wind".

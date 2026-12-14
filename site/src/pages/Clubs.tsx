@@ -3,11 +3,14 @@
 // stands, roster and harvests, the club's early access form halfway down and again at the end,
 // and the one price. Only what the app does today (docs/SPEC.md "Free vs Club").
 import {
+  CLUB_BILLING,
   CLUB_GROUND,
+  CLUB_LAPSE,
   CLUB_PRICING,
   LOCATION_POLICY_HINTS,
   LOCATION_POLICY_LABELS,
   LOCATION_SHARING_TITLE,
+  whileClubBillingOpen,
 } from '@huntclub/shared';
 import { WAITLIST_ROLES } from '@huntclub/shared/siteForms';
 import { cn } from '@huntclub/ui/lib/utils';
@@ -31,7 +34,7 @@ import {
 import { PAGE_PATHS } from '../routes';
 
 const { exact: EXACT, zone: ZONE_ONLY } = LOCATION_POLICY_LABELS;
-const { intervals, trialDays } = CLUB_PRICING;
+const { intervals, trialDays, terms } = CLUB_PRICING;
 
 const SEE_PRICING = { label: 'See club pricing', href: PAGE_PATHS.pricing };
 
@@ -147,7 +150,7 @@ export const FEATURES = [
   },
   {
     title: 'Safety is never behind the plan',
-    text: 'If the club stops paying, the radio map, chat, Ask for a Hand and overdue alerts keep working. Only the shared setup, the board and the admin tools pause until the club renews.',
+    text: CLUB_LAPSE,
   },
 ];
 
@@ -178,7 +181,7 @@ function ClubSignUp(props: { place: string; label: string; lede: ReactNode }) {
 }
 
 /** Early access, in plain words: club billing is not open yet. */
-const EARLY_ACCESS = `Club billing is not open yet. Leave your email, with "${WAITLIST_ROLES.club_admin}" chosen, and we'll tell you when your club can start its ${trialDays}-day free trial.`;
+const EARLY_ACCESS = `${CLUB_BILLING.notOpen} Leave your email, with "${WAITLIST_ROLES.club_admin}" chosen, and we'll tell you when your club can start its ${trialDays}-day free trial.`;
 
 export function Clubs() {
   return (
@@ -253,7 +256,7 @@ export function Clubs() {
             Or pay monthly: {intervals.month.price}. Every member, guest and admin is covered by the
             club’s plan, and hunters outside a club use the app free.
           </p>
-          <p className="text-small text-muted-foreground">{CLUB_PRICING.terms}</p>
+          <p className="text-small text-muted-foreground">{whileClubBillingOpen(terms)}</p>
           <Actions>
             <Cta to="club" variant="solid" />
             <LinkButton link={SEE_PRICING} variant="outline" />

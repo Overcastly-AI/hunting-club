@@ -2,6 +2,8 @@
 // (jsdom for DOMParser and axe: the pages are still rendered as static HTML strings.)
 import { join } from 'node:path';
 import {
+  CLUB_BILLING,
+  CLUB_LAPSE,
   CLUB_PRICING,
   CLUBS_PER_USER_MAX,
   FRESHNESS_THRESHOLDS_MS,
@@ -9,7 +11,9 @@ import {
   effectiveLine,
   REFUND_POLICY,
   MINUTE_MS,
+  RADIO_IS_FREE,
   SAFETY_NOTE,
+  whileClubBillingOpen,
 } from '@huntclub/shared';
 import {
   ADMIN_PATH,
@@ -30,7 +34,7 @@ import { FORM_ENDPOINT_ATTR, FORM_KIND_ATTR } from '../forms/forms';
 import { SITE_FORMS_URL } from '../endpoints';
 import { CLUB_FAQ, FAQ, FAQ_PREVIEW } from '../faq';
 import { BEFORE_AFTER, ONE_PRICE_LINE } from '../pages/Clubs';
-import { CONDITIONS, FEATURE_GROUPS } from '../features';
+import { CONDITIONS, FEATURE_GROUPS, WHAT_YOU_NEED, WHAT_YOU_NEED_ROWS } from '../features';
 import { HERO_AERIAL, SHOTS } from '../images';
 import { BETA_POINTS, IPHONE_ONLY_LINE } from '../pages/Download';
 import { JOIN_BETA_LINK } from '../pages/Join';
@@ -57,7 +61,6 @@ import {
 } from './fixtures';
 import {
   canonicalUrl,
-  CLUB_PRICE_LINE,
   HASH_FORWARD_SCRIPT,
   HOME_SECTIONS,
   JOIN_PAGE,
@@ -451,19 +454,18 @@ describe('page content', () => {
   });
 
   it('shows the club price, trial and terms from CLUB_PRICING on Pricing and Clubs', () => {
-    expect(CLUB_PRICE_LINE).toBe('$10/month or $100/year (save $20)');
     const pricing = textOf(page(PAGE_PATHS.pricing));
     for (const period of PERIODS) {
       const { amount, unit } = clubPrice(period);
       expect(pricing).toContain(`${amount} ${unit}`);
-      expect(pricing).toContain(CLUB_PRICING.intervals[period].trial);
+      expect(pricing).toContain(whileClubBillingOpen(CLUB_PRICING.intervals[period].trial));
     }
     expect(clubPrice('year')).toEqual({ amount: '$100', unit: 'per year, per club' });
     expect(pricing).toContain(CTAS.club.label);
     expect(pricing).toContain('$0');
     const clubs = textOf(page(PAGE_PATHS.clubs));
     expect(clubs).toContain(ONE_PRICE_LINE);
-    expect(clubs).toContain(CLUB_PRICING.terms);
+    expect(clubs).toContain(whileClubBillingOpen(CLUB_PRICING.terms));
     // The club's button is orange on Pricing and at the head of Clubs.
     for (const path of [PAGE_PATHS.pricing, PAGE_PATHS.clubs]) {
       const main = domOf(page(path)).querySelector('main')!;
@@ -658,6 +660,50 @@ describe('page content', () => {
     expect(forms.length).toBeGreaterThan(0);
     for (const form of forms) expect(form.getAttribute(FORM_ENDPOINT_ATTR)).toBe(SITE_FORMS_URL);
   });
+
+  it('promises no trial while club billing is not open: one "not open yet" line instead', () => {
+    expect(CLUB_BILLING.open).toBe(false);
+    const promises = [CLUB_PRICING.terms, ...PERIODS.map((p) => CLUB_PRICING.intervals[p].trial)];
+    for (const { name, html } of allPages) {
+      for (const promise of promises) expect(textOf(html), name).not.toContain(promise);
+    }
+    for (const path of ['/', PAGE_PATHS.clubs, PAGE_PATHS.pricing]) {
+      expect(bodyText(page(path))).toContain(CLUB_BILLING.notOpen);
+    }
+    const tile = TILES.find((t) => t.shot === SHOTS.admin)!;
+    expect(tile.text).toBe(
+      `Properties, zones, stands, the roster and invites. ${CLUB_BILLING.notOpen}`,
+    );
+  });
+
+  it('says what a lapse keeps and freezes in the one shared words, on Clubs and Pricing', () => {
+    for (const path of [PAGE_PATHS.clubs, PAGE_PATHS.pricing]) {
+      expect(bodyText(page(path))).toContain(CLUB_LAPSE);
+    }
+  });
+
+  it('says everything over the radio is free in the one shared line', () => {
+    for (const path of [PAGE_PATHS.features, PAGE_PATHS.pricing, PAGE_PATHS.faq]) {
+      expect(bodyText(page(path))).toContain(RADIO_IS_FREE);
+    }
+  });
+
+  it('lists what you need from the one list on Download and Pricing, and the FAQ says the same', () => {
+    for (const path of [PAGE_PATHS.download, PAGE_PATHS.pricing]) {
+      const main = domOf(page(path)).querySelector('main')!;
+      const section = [...main.querySelectorAll('h2')].find(
+        (h) => h.textContent === 'What you need',
+      )!.parentElement!.parentElement!;
+      const rows = [...section.querySelectorAll('li')].map((li) => [
+        li.querySelector('h3')!.textContent,
+        li.querySelector('p')!.textContent,
+      ]);
+      expect(rows, path).toEqual(WHAT_YOU_NEED_ROWS.map((r) => [r.title, r.text]));
+    }
+    const radioAnswers = FAQ.filter((i) => i.a.includes(WHAT_YOU_NEED.radio.text));
+    expect(radioAnswers.map((i) => i.q)).toEqual(['Do I need a radio?']);
+    expect(textOf(page(PAGE_PATHS.pricing))).toContain(`No. ${WHAT_YOU_NEED.radio.text}`);
+  });
 });
 
 describe('clubs page (launch order S4)', () => {
@@ -769,6 +815,16 @@ describe('features and FAQ', () => {
         expect(band.querySelector('source')!.getAttribute('srcset')).toBe(group.shot.daylight);
       }
     }
+  });
+
+  it('makes each /faq question a heading over its answer, never a heading inside a dt', () => {
+    const main = domOf(page(PAGE_PATHS.faq)).querySelector('main')!;
+    expect(main.querySelectorAll('dl, dt, dd')).toHaveLength(0);
+    const items = [...main.querySelectorAll('section > h2')].map((h) => [
+      h.textContent,
+      h.nextElementSibling!.textContent,
+    ]);
+    expect(items).toEqual(FAQ.map((i) => [i.q, i.a]));
   });
 
   it('answers every question on /faq, the emergency one with the safety note word for word', () => {

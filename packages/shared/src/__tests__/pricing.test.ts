@@ -1,4 +1,11 @@
-import { BILLING_INTERVALS, CLUB_PRICING, formatUsd } from '../pricing';
+import {
+  BILLING_INTERVALS,
+  CLUB_BILLING,
+  CLUB_LAPSE,
+  CLUB_PRICING,
+  formatUsd,
+  whileClubBillingOpen,
+} from '../pricing';
 import { CheckoutRequestSchema, StripePricesSchema } from '../api';
 
 describe('club pricing (owner decision)', () => {
@@ -28,6 +35,19 @@ describe('club pricing (owner decision)', () => {
     expect(CLUB_PRICING.cta).toBe('Start your 14-day free trial');
     expect(CLUB_PRICING.terms).toBe(
       "Then $100/year or $10/month. Cancel anytime before day 14 and you won't be charged.",
+    );
+  });
+
+  it('promises the trial only while club billing is open, else says it is not open yet', () => {
+    expect(CLUB_BILLING.open).toBe(false);
+    expect(whileClubBillingOpen(CLUB_PRICING.terms)).toBe('Club billing is not open yet.');
+    expect(whileClubBillingOpen(CLUB_PRICING.terms, true)).toBe(CLUB_PRICING.terms);
+    expect(whileClubBillingOpen(CLUB_PRICING.terms, false)).toBe(CLUB_BILLING.notOpen);
+  });
+
+  it("says what a lapse keeps and freezes in docs/SPEC.md's words", () => {
+    expect(CLUB_LAPSE).toBe(
+      'The mesh, chat, Ask for a Hand and overdue alerts keep working. Club features freeze until the club renews: no property, zone or stand edits, no new invites, no board and no new map packs.',
     );
   });
 
