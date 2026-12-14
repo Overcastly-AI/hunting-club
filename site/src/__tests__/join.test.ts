@@ -15,7 +15,7 @@ import { JOIN_BETA_LINK, JOIN_GENERIC_HEADING, JOIN_INVALID_NEXT_STEP } from '..
 import { shareRefOf, withShareRef } from '@huntclub/shared/shareLinks';
 import { CLUB_NAME_MAX } from '@huntclub/shared/limits';
 import { JOIN_PAGE } from '../routes';
-import { CTAS } from '../links';
+import { CONTACT_US, CTAS } from '../links';
 
 const SCRIPT = '/assets/join-test.js';
 const html = renderJoin(assets, SCRIPT);
@@ -112,21 +112,26 @@ describe('the /join script', () => {
     ['an incomplete invite', 'https://example.com/join#cs=AAAA'],
     ['no invite at all', 'https://example.com/join'],
     ['a fragment that is not an invite', 'https://example.com/join#hello'],
-  ])('says %s is missing or invalid, with one next step and no app link or QR', (_what, href) => {
-    const page = open(href);
-    expect(page.state).toBe('invalid');
-    expect(page.heading).toBe(JOIN_INVALID_HEADING);
-    expect(page.text).toContain(JOIN_INVALID_NEXT_STEP);
-    expect(page.text).not.toMatch(/You're invited|Install the app/);
-    expect(document.querySelector('[role="alert"]')?.closest(UNSEEN)).toBeNull();
-    expect(page.open).toBeNull();
-    expect(page.qr).toBeNull();
-    // One next step: no buttons or links in the visible content besides the shell's own.
-    const visibleLinks = [...document.querySelectorAll('.join a, .join button')].filter(
-      (el) => !el.closest(UNSEEN),
-    );
-    expect(visibleLinks).toEqual([]);
-  });
+  ])(
+    'says %s is missing or invalid, with one next step, a contact link and no app link or QR',
+    (_what, href) => {
+      const page = open(href);
+      expect(page.state).toBe('invalid');
+      expect(page.heading).toBe(JOIN_INVALID_HEADING);
+      expect(page.text).toContain(JOIN_INVALID_NEXT_STEP);
+      expect(page.text).not.toMatch(/You're invited|Install the app/);
+      expect(document.querySelector('[role="alert"]')?.closest(UNSEEN)).toBeNull();
+      expect(page.open).toBeNull();
+      expect(page.qr).toBeNull();
+      // One next step, and the contact link (docs/SITE_BRIEF.md §4C): no other link or button.
+      const visibleLinks = [...document.querySelectorAll('main a, main button')].filter(
+        (el) => !el.closest(UNSEEN),
+      );
+      expect(visibleLinks.map((el) => [el.textContent, el.getAttribute('href')])).toEqual([
+        [CONTACT_US.label, CONTACT_US.href],
+      ]);
+    },
+  );
 });
 
 describe('the links from /join on to the site (B3)', () => {

@@ -3,6 +3,7 @@ import {
   FREE_PARTY_MAX_MEMBERS,
   FRESHNESS_THRESHOLDS_MS,
   MINUTE_MS,
+  whileClubBillingOpen,
 } from '@huntclub/shared';
 import { Card } from '@huntclub/ui/components/card';
 import { cn } from '@huntclub/ui/lib/utils';
@@ -67,7 +68,7 @@ export const TILES: readonly {
   {
     shot: SHOTS.admin,
     title: 'Run the club from a browser',
-    text: `Properties, zones, stands, the roster and invites, with a ${CLUB_PRICING.trialDays}-day free trial.`,
+    text: `Properties, zones, stands, the roster and invites. ${whileClubBillingOpen(`Start with a ${CLUB_PRICING.trialDays}-day free trial.`)}`,
     wide: true,
     focus: 'object-left-top',
   },

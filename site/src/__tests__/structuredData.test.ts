@@ -1,4 +1,4 @@
-import { APP_DESCRIPTION, APP_NAME } from '@huntclub/shared';
+import { APP_DESCRIPTION, APP_NAME, CLUB_PRICING } from '@huntclub/shared';
 import { FAQ } from '../faq';
 import { renderJoin, renderNotFound, renderPage } from '../render';
 import { PAGE_PATHS, ROUTES, SITE_LOGO, SITE_ORIGIN } from '../routes';
@@ -37,6 +37,8 @@ describe('structured data (JSON-LD)', () => {
       // Launch order S3: the publisher is Overcastly, the same organization.
       publisher: { '@type': 'Organization', name: org!.name, url: SITE_ORIGIN },
     });
+    // The currency is the one clubs pay in (CLUB_PRICING), never retyped.
+    expect(app!.offers).toMatchObject({ priceCurrency: CLUB_PRICING.currency.toUpperCase() });
     expect([org!.name, site!.name, app!.name]).toEqual([APP_NAME, APP_NAME, APP_NAME]);
     expect(APP_NAME).toBe('Overcastly');
     for (const data of Object.values(STRUCTURED_DATA).flat()) {

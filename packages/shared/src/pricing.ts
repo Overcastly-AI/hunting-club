@@ -4,6 +4,7 @@
  * Amounts are USD cents; display strings are derived, never retyped.
  */
 import { ADMIN_PAGES, SUPPORT_EMAIL } from './app';
+import { ASK_FOR_A_HAND } from './appWords';
 
 /**
  * Maximum people in a free hunting party, including the person who started it (docs/SPEC.md
@@ -102,6 +103,33 @@ export const CLUB_PRICING: {
     terms: `This club's free trial has been used (one per club and per account that creates clubs), so billing starts today: ${formatUsd(YEAR_CENTS)}/year or ${formatUsd(MONTH_CENTS)}/month.`,
   },
 };
+
+/**
+ * Whether a club can buy a plan yet: false while Stripe is in test mode. The one switch for every
+ * place that offers or promises the trial ahead of the admin's Billing page (the marketing site's
+ * club call to action, trial and terms lines); Billing itself goes by the plans the club API has.
+ */
+export const CLUB_BILLING: { open: boolean; notOpen: string } = {
+  open: false,
+  /** Said in place of a trial or its terms while billing is not open. */
+  notOpen: 'Club billing is not open yet.',
+};
+
+/** A trial promise or its terms while club billing is open, else the one "not open yet" line. */
+export const whileClubBillingOpen = (promise: string, isOpen = CLUB_BILLING.open) =>
+  isOpen ? promise : CLUB_BILLING.notOpen;
+
+/**
+ * Everything over the radio is free, whatever a club pays (CLAUDE.md: never paywall mesh or
+ * safety features): the one line for the site and the web Billing page.
+ */
+export const RADIO_IS_FREE = 'Everything that works over the radio is free, always.';
+
+/**
+ * What happens when a club stops paying, in docs/SPEC.md's words ("When a subscription lapses"):
+ * the site's Clubs and Pricing pages.
+ */
+export const CLUB_LAPSE = `The mesh, chat, ${ASK_FOR_A_HAND} and overdue alerts keep working. Club features freeze until the club renews: no property, zone or stand edits, no new invites, no board and no new map packs.`;
 
 /** Days after an annual charge in which it is refunded in full (owner decision, 2026-12-12). */
 const REFUND_DAYS = 14;
