@@ -86,6 +86,12 @@ export interface ThemeColors {
   readonly tooltip: string;
   /** A tooltip's words. */
   readonly onTooltip: string;
+  /**
+   * The plate a QR code is shown on: light in dark and daylight alike (the field ink, the light
+   * qrSvg fills the code's own quiet zone with), since a phone camera reads a QR code dark on
+   * light only. Red light: its brightest red, never white.
+   */
+  readonly qrPlate: string;
 }
 
 /**
@@ -159,6 +165,9 @@ const FIELD = {
   onRed: '#1A0503',
 } as const;
 
+/** A QR code's plate in dark and daylight: the field ink, qrSvg's own quiet zone colour. */
+const QR_PLATE = FIELD.ink;
+
 /** Field (dark): a loden-tinted charcoal ladder (redesign spec 1.2). The default. */
 export const darkTheme = {
   colorScheme: 'dark',
@@ -198,6 +207,7 @@ export const darkTheme = {
     mapCasing: MAP_CASING,
     tooltip: FIELD.raised,
     onTooltip: FIELD.ink,
+    qrPlate: QR_PLATE,
   },
   effects: {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.4)',
@@ -261,6 +271,7 @@ export const lightTheme = {
     mapCasing: MAP_CASING,
     tooltip: DAYLIGHT.ink,
     onTooltip: DAYLIGHT.canvas,
+    qrPlate: QR_PLATE,
   },
   effects: {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.05)',
@@ -318,6 +329,8 @@ export const redTheme = {
     mapCasing: RED.canvas,
     tooltip: RED.raised,
     onTooltip: RED.ink,
+    // Nothing white before dawn: its brightest red, still light behind the code's dark modules.
+    qrPlate: RED.ink,
   },
   effects: {
     shadowXs: '0 1px 2px rgba(0, 0, 0, 0.5)',

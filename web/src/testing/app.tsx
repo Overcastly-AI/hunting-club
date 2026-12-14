@@ -6,10 +6,11 @@ import { App } from '../App';
 import { fakeClubClient, fakeCognitoAuth, fakeTokens, sampleData } from './fakeClubApi';
 import { ADMIN_NAV_LABEL } from '../shell/shellNav';
 
-/** Follows a hash link, as the browser does. */
+/** Follows a hash link, as the browser does (its event says where from and to). */
 export function go(hash: string) {
+  const oldURL = window.location.href;
   window.location.hash = hash;
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: window.location.href }));
 }
 
 /**

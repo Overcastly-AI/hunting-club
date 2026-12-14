@@ -70,7 +70,7 @@ export interface PlanPrice {
 /**
  * The plan as Billing shows it: its name (the plan record) and its price and cycle (CLUB_PRICING)
  * under the name (the free trial is said under Status). A subscription synced
- * before the interval was recorded (#129) has none: it shows both prices, the default first, so
+ * before the interval was recorded (PR 129) has none: it shows both prices, the default first, so
  * the card never goes without a price.
  */
 export function planLabel(

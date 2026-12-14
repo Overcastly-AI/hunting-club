@@ -24,6 +24,7 @@ export const ERROR_STATUS: Record<ClubApiError, number> = {
   app_update_required: 409,
   member_removed: 403,
   club_limit: 409,
+  checkout_open: 409,
   not_configured: 503,
   upstream: 502,
   rate_limited: 429,

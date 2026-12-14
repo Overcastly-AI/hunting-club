@@ -112,9 +112,15 @@ describe('errors', () => {
 
   it("is final for the client exactly when it is the caller's 4xx, but a sign-in or a re-read", () => {
     // Sent again later these can pass: a refreshed sign-in, the club map, roster or harvest as it
-    // is now, or the next rate window. Every other 409 (a seat limit, Zone only waiting for apps, mesh ids used up, a
+    // is now, the next rate window, or a Checkout once the club's open one closes. Every other 409 (a seat limit, Zone only waiting for apps, mesh ids used up, a
     // duplicate) is the same answer however often it is sent.
-    const retryable = new Set(['not_authenticated', 'map_changed', 'changed', 'rate_limited']);
+    const retryable = new Set([
+      'not_authenticated',
+      'map_changed',
+      'changed',
+      'rate_limited',
+      'checkout_open',
+    ]);
     for (const code of CLUB_API_ERRORS) {
       const status = ERROR_STATUS[code];
       expect([code, isFinalClubApiError(code)]).toEqual([

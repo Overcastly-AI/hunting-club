@@ -1,8 +1,10 @@
 /**
  * The one in-memory stand-in for the club table in unit tests (no DynamoDB Local): GetItem,
- * PutItem and DeleteItem with club-data's existence conditions, TransactWriteItems of puts, and a
- * Query of one partition (of the table or of GSI1, with a sort-key condition, order and Limit). Anything else fails the test, so a module that
- * starts using more is noticed. Counts the calls by kind.
+ * PutItem and DeleteItem with club-data's existence conditions, UpdateItem of `SET #a = :v` or
+ * `REMOVE #a` under a condition of attribute tests and comparisons joined by AND and OR,
+ * TransactWriteItems of puts, and a Query of one partition (of the table or of GSI1, with a
+ * sort-key condition, order and Limit). Anything else fails the test, so a module that starts
+ * using more is noticed. Counts the calls by kind.
  */
 import {
   ConditionalCheckFailedException,
@@ -15,6 +17,7 @@ import {
   PutCommand,
   QueryCommand,
   TransactWriteCommand,
+  UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { NOT_EXISTS, EXISTS } from '../db';
 import { ATTR, GSI1 } from '../items';
@@ -26,21 +29,119 @@ const idOf = (key: Item) => `${String(key[ATTR.PK])}|${String(key[ATTR.SK])}`;
 export interface MemoryTable {
   readonly client: DynamoDBDocumentClient;
   readonly items: Map<string, Item>;
-  readonly calls: { get: number; put: number; delete: number; query: number; transact: number };
+  readonly calls: {
+    get: number;
+    put: number;
+    delete: number;
+    update: number;
+    query: number;
+    transact: number;
+  };
   /** Writes an item straight to the table (a record stored before the test). */
   store(item: Item): void;
-  /** Makes the next `count` commands fail with `error` (a throttled or unreachable table). */
-  failNext(error: Error, count?: number): void;
+  /**
+   * Makes the next `count` commands (of `kind` only, if given) fail with `error` (a throttled or
+   * unreachable table).
+   */
+  failNext(error: Error, count?: number, kind?: CommandKind): void;
 }
 
 type Items = Map<string, Item>;
+type CommandKind = keyof MemoryTable['calls'];
+
+const KINDS: [new (...args: never[]) => unknown, CommandKind][] = [
+  [GetCommand, 'get'],
+  [PutCommand, 'put'],
+  [DeleteCommand, 'delete'],
+  [UpdateCommand, 'update'],
+  [QueryCommand, 'query'],
+  [TransactWriteCommand, 'transact'],
+];
+/** Which of the table's calls `command` is. */
+const kindOf = (command: unknown) => KINDS.find(([type]) => command instanceof type)?.[1];
+
+/** `left op right` for one of DynamoDB's comparisons (=, <, <=, >, >=). */
+function compares(op: string, left: string | number, right: string | number): boolean {
+  const results: Record<string, boolean> = {
+    '=': left === right,
+    '<': left < right,
+    '<=': left <= right,
+    '>': left > right,
+    '>=': left >= right,
+  };
+  return results[op] ?? false;
+}
+
+/** A condition's names and values (`#a`, `:v`). */
+interface Expr {
+  names: Record<string, string>;
+  values: Record<string, unknown>;
+}
+const NO_EXPR: Expr = { names: {}, values: {} };
+
+/** `text` split at each top-level ` AND ` or ` OR ` (`sep`), never inside parentheses. */
+function splitTop(text: string, sep: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    depth += text[i] === '(' ? 1 : text[i] === ')' ? -1 : 0;
+    if (depth === 0 && text.startsWith(sep, i)) {
+      parts.push(text.slice(from, i));
+      from = i + sep.length;
+    }
+  }
+  return [...parts, text.slice(from)];
+}
+
+/** One test of a condition on `item` (none: no item): existence, or a comparison with a value. */
+function atomHolds(part: string, item: Item | undefined, expr: Expr): boolean {
+  if (part === EXISTS || part === NOT_EXISTS) return (item !== undefined) === (part === EXISTS);
+  const exists = /^attribute_(not_)?exists\((#\w+)\)$/.exec(part);
+  if (exists) return (item?.[expr.names[exists[2]!]!] === undefined) === Boolean(exists[1]);
+  const compare = /^(#\w+) (=|<|<=|>|>=) (:\w+)$/.exec(part);
+  if (!compare) throw new Error(`memoryTable: unsupported condition ${part}`);
+  const [, name, op, value] = compare;
+  const left = item?.[expr.names[name!]!] as string | number | undefined;
+  return left !== undefined && compares(op!, left, expr.values[value!] as string | number);
+}
+
+/** Whether a condition (tests joined by AND and OR, parenthesised) holds for `item`. */
+function conditionHolds(text: string, item: Item | undefined, expr: Expr): boolean {
+  const any = splitTop(text.trim(), ' OR ');
+  if (any.length > 1) return any.some((part) => conditionHolds(part, item, expr));
+  const all = splitTop(text.trim(), ' AND ');
+  if (all.length > 1) return all.every((part) => conditionHolds(part, item, expr));
+  const atom = text.trim();
+  return atom.startsWith('(') && atom.endsWith(')')
+    ? conditionHolds(atom.slice(1, -1), item, expr)
+    : atomHolds(atom, item, expr);
+}
 
 /** Whether a write's condition holds for the item now at `id`. */
-function holds(items: Items, condition: string | undefined, id: string) {
-  if (condition === undefined) return true;
-  if (condition === NOT_EXISTS) return !items.has(id);
-  if (condition === EXISTS) return items.has(id);
-  throw new Error(`memoryTable: unsupported condition ${condition}`);
+function holds(items: Items, condition: string | undefined, id: string, expr = NO_EXPR) {
+  return condition === undefined || conditionHolds(condition, items.get(id), expr);
+}
+
+/** An UpdateItem of `SET #a = :v, …` or `REMOVE #a, …` under its condition; returns ALL_NEW. */
+function updateOne(items: Items, input: UpdateCommand['input']) {
+  const id = idOf(input.Key!);
+  const expr = {
+    names: input.ExpressionAttributeNames ?? {},
+    values: input.ExpressionAttributeValues ?? {},
+  };
+  if (!holds(items, input.ConditionExpression, id, expr)) throw conditionFailed();
+  const clause = /^(SET|REMOVE) (.+)$/.exec(input.UpdateExpression ?? '');
+  if (!clause) throw new Error(`memoryTable: unsupported update ${input.UpdateExpression}`);
+  const next: Item = { ...(items.get(id) ?? input.Key!) };
+  for (const part of clause[2]!.split(', ')) {
+    const [name, value] = part.split(' = ');
+    const attribute = expr.names[name!]!;
+    if (clause[1] === 'SET') next[attribute] = expr.values[value!];
+    else delete next[attribute];
+  }
+  items.set(id, next);
+  return { Attributes: next };
 }
 
 const conditionFailed = () =>
@@ -55,10 +156,7 @@ function sortKeyHolds(sort: string, part: string, values: Record<string, unknown
   if (between) return sort >= value(between[1]!) && sort <= value(between[2]!);
   const compare = /^\S+ (=|<|<=|>|>=) (:\w+)$/.exec(part);
   if (!compare) throw new Error(`memoryTable: unsupported key condition ${part}`);
-  const v = value(compare[2]!);
-  return { '=': sort === v, '<': sort < v, '<=': sort <= v, '>': sort > v, '>=': sort >= v }[
-    compare[1] as '=' | '<' | '<=' | '>' | '>='
-  ];
+  return compares(compare[1]!, sort, value(compare[2]!));
 }
 
 /** DynamoDB's sort-key order (code units, never the locale's). */
@@ -113,36 +211,28 @@ function writeOne(items: Items, id: string, condition: string | undefined, item?
 }
 
 function run(items: Items, calls: MemoryTable['calls'], command: unknown): unknown {
-  if (command instanceof GetCommand) {
-    calls.get += 1;
-    return { Item: items.get(idOf(command.input.Key!)) };
-  }
+  const kind = kindOf(command);
+  if (!kind) throw new Error('memoryTable: unexpected command');
+  calls[kind] += 1;
+  if (command instanceof GetCommand) return { Item: items.get(idOf(command.input.Key!)) };
   if (command instanceof PutCommand) {
-    calls.put += 1;
     const item = command.input.Item!;
     return writeOne(items, idOf(item), command.input.ConditionExpression, item);
   }
   if (command instanceof DeleteCommand) {
-    calls.delete += 1;
     return writeOne(items, idOf(command.input.Key!), command.input.ConditionExpression);
   }
-  if (command instanceof QueryCommand) {
-    calls.query += 1;
-    return query(items, command.input);
-  }
-  if (command instanceof TransactWriteCommand) {
-    calls.transact += 1;
-    return transact(items, command.input);
-  }
-  throw new Error('memoryTable: unexpected command');
+  if (command instanceof UpdateCommand) return updateOne(items, command.input);
+  if (command instanceof QueryCommand) return query(items, command.input);
+  return transact(items, (command as TransactWriteCommand).input);
 }
 
 export function memoryTable(): MemoryTable {
   const items: Items = new Map();
-  const calls = { get: 0, put: 0, delete: 0, query: 0, transact: 0 };
-  let failing: { error: Error; left: number } | undefined;
+  const calls = { get: 0, put: 0, delete: 0, update: 0, query: 0, transact: 0 };
+  let failing: { error: Error; left: number; kind?: CommandKind } | undefined;
   const send = async (command: unknown): Promise<unknown> => {
-    if (failing && failing.left > 0) {
+    if (failing && failing.left > 0 && (!failing.kind || failing.kind === kindOf(command))) {
       failing.left -= 1;
       throw failing.error;
     }
@@ -155,8 +245,8 @@ export function memoryTable(): MemoryTable {
     store(item) {
       items.set(idOf(item), item);
     },
-    failNext(error, count = 1) {
-      failing = { error, left: count };
+    failNext(error, count = 1, kind) {
+      failing = { error, left: count, kind };
     },
   };
 }

@@ -13,7 +13,8 @@ import { onEditIntent, peekEditIntent, takeEditIntent } from '../map/editIntent'
 import { useStandMoves } from '../map/StandMove';
 import { type ClubDetails, deletedPlace, savedPlace, type useClubDetails } from './clubDetails';
 import { clubEditSaves } from './clubEditSaves';
-import { type Edit, type EditOf, editStarts } from './clubEdit';
+import { useUnsavedChanges } from '../components/unsavedChanges';
+import { type Edit, editChanged, type EditOf, editStarts } from './clubEdit';
 import { type ClubPlaces } from './clubPlaces';
 
 type EditStarts = ReturnType<typeof editStarts>;
@@ -86,12 +87,27 @@ const drawDispatch =
   };
 
 /**
+ * The editor open (Edit, or null) and how it opened: a change since (editChanged) asks before
+ * the admin leaves (useUnsavedChanges). `open` opens one.
+ */
+function useEditState() {
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [opened, setOpened] = useState<Edit | null>(null);
+  useUnsavedChanges(edit !== null && opened !== null && editChanged(opened, edit));
+  const open = (next: Edit) => {
+    setEdit(next);
+    setOpened(next);
+  };
+  return { edit, setEdit, open };
+}
+
+/**
  * What an admin is changing on the club's map (Edit), how each editor opens and closes, a
  * drawing's steps, a stand picked up and put down, and what Save and Delete send.
  */
 export function useClubEditor(props: ClubEditorProps) {
   const { api, details, places, setDetent } = props;
-  const [edit, setEdit] = useState<Edit | null>(null);
+  const { edit, setEdit, open } = useEditState();
   // A hold on a stand picks it up to move it, or opens its menu (map/StandMove.tsx).
   const moves = useStandMoves({
     api,
@@ -101,7 +117,7 @@ export function useClubEditor(props: ClubEditorProps) {
   const begin = (next: Edit) => {
     props.onBegin();
     moves.closeMenu();
-    setEdit(next);
+    open(next);
     // Every editor opens with the sheet down, so the cross keeps the map (docs/DESIGN.md "Map
     // chrome" 7): placing comes first, with what to do and Put at the cross in the peek; a
     // stand's name and type are a Show more away, and Done raises them if one is missing.

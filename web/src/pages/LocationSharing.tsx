@@ -36,6 +36,8 @@ interface LocationSharingProps {
   club: Club;
   members: readonly Member[];
   admin: boolean;
+  /** The club as the policy's save left it: shown at once (and the club loads again). */
+  onSaved: (club: Club) => void;
 }
 
 /**
@@ -53,9 +55,13 @@ function zoneOnlyWait(members: readonly Member[], myUserId: string | undefined):
   );
 }
 
-/** The club's policy as saved, and the admin's choice of it (Zone only waits for members' apps). */
+/**
+ * The club's policy as saved, and the admin's choice of it (Zone only waits for members' apps).
+ * Read from the club each render, never kept apart from it: what another admin set shows once the
+ * club loads again, and a save shows through the club it returns (onSaved).
+ */
 function useLocationPolicy(props: LocationSharingProps) {
-  const [policy, setPolicy] = useState(() => clubLocationPolicy(props.club));
+  const policy = clubLocationPolicy(props.club);
   const myUserId = useSignedInUser()?.userId;
   const { busy, failed, setFailed, run } = useBusyAction();
   // Zone only waits for members' apps: not a failure, so said as information, never in red (UI
@@ -75,8 +81,9 @@ function useLocationPolicy(props: LocationSharingProps) {
     }
     await run(
       async () => {
-        const saved = clubLocationPolicy(await props.api.updateClub({ locationPolicy: next }));
-        setPolicy(saved);
+        const club = await props.api.updateClub({ locationPolicy: next });
+        props.onSaved(club);
+        const saved = clubLocationPolicy(club);
         const title = CLUB_SETTINGS.locationSharing.saved(LOCATION_POLICY_LABELS[saved]);
         toast({ tone: 'success', title });
         if (saved === 'zone') setAskReset(true);

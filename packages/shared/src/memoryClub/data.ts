@@ -36,6 +36,8 @@ export interface MemoryClubData {
   mapPacks: MapPack[];
   /** False until the owner sets up Stripe prices: Checkout answers 503 not_configured. */
   paymentsConfigured?: boolean;
+  /** When the club's last Checkout started (startCheckout): another waits while it is open. */
+  checkoutStartedAt?: string;
   /** The street addresses the geocode route knows (the Census's words); none when left out. */
   addresses?: GeocodeResult[];
   /** The club's radio key (base64): a fresh random one, kept here, when left out. */

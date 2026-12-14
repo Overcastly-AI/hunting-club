@@ -22,6 +22,8 @@ export const CLUB_SWITCHER = {
   createAnother: CLUB_SETTINGS.createAnother,
   /** In place of Create another club once the account made CLUBS_PER_USER_MAX of its clubs. */
   limitReached: CLUB_LIMIT_REACHED,
+  /** A switch that did not go through (the club shown stays): a danger toast. */
+  failed: errorText('Could not switch clubs.'),
 } as const;
 
 /** The create form's words (the web's My club form, the app's Create another club sheet). */

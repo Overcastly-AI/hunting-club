@@ -183,6 +183,8 @@ function billingAndOperatorCalls(client: ClubApiClient, choice: ClubChoice) {
     // An API from before the field always gave the trial.
     getTrialAvailable: async () =>
       (await choice.adminRead((id) => client.getSubscription(id))).trialAvailable ?? true,
+    getCheckoutStartedAt: async () =>
+      (await choice.adminRead((id) => client.getSubscription(id))).checkoutStartedAt,
     openBillingPortal: async () =>
       (await choice.changeClub((id) => client.openBillingPortal(id))).url,
     isOperator: async () => (await client.getOperatorStatus()).operator,

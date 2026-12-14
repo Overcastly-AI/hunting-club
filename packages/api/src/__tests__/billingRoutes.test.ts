@@ -11,6 +11,7 @@ import {
 import {
   API_PATHS,
   apiPath,
+  CHECKOUT_OPEN_MINUTES,
   CLUB_PRICING,
   type Entitlement,
   type StripePrices,
@@ -54,6 +55,9 @@ let data: {
   trialAvailable: jest.Mock;
   getEntitlement: jest.Mock<Promise<Entitlement>>;
   recordCheckoutStarted: jest.Mock;
+  claimCheckout: jest.Mock<Promise<string>>;
+  releaseCheckout: jest.Mock;
+  checkoutStartedAt: jest.Mock<Promise<string | undefined>>;
 };
 let stripe: ReturnType<typeof fakeStripeApi>;
 let stripeKeyRead: jest.Mock;
@@ -68,6 +72,9 @@ beforeEach(() => {
     trialAvailable: jest.fn(async () => true),
     getEntitlement: jest.fn(async () => ({ clubId: CLUB })),
     recordCheckoutStarted: jest.fn(async () => undefined),
+    claimCheckout: jest.fn(async () => NOW.toISOString()),
+    releaseCheckout: jest.fn(async () => undefined),
+    checkoutStartedAt: jest.fn(async () => undefined),
   };
   stripe = fakeStripeApi();
   stripeKeyRead = jest.fn(async () => stripe);
@@ -110,6 +117,7 @@ describe('POST checkout', () => {
         { checkout: { ...TEST_CHECKOUT_CONFIG, prices: yearOnly } },
       );
       expect(res).toMatchObject({ status, body: { error: { code } } });
+      expect(data.claimCheckout).not.toHaveBeenCalled();
       expect(data.claimTrial).not.toHaveBeenCalled();
       expect(stripeKeyRead).not.toHaveBeenCalled();
     },
@@ -137,6 +145,29 @@ describe('POST checkout', () => {
   });
 });
 
+describe('POST checkout: one open per club, so none is paid twice', () => {
+  it('refuses while another Checkout for the club is open, before the trial or the Stripe key', async () => {
+    data.claimCheckout.mockRejectedValue(new ClubDataError('checkout_open'));
+    const res = await checkout({ planId: CLUB_STANDARD_PLAN_ID, interval: 'year' });
+    expect(res).toMatchObject({ status: 409, body: { error: { code: 'checkout_open' } } });
+    expect(data.claimCheckout).toHaveBeenCalledWith(userActor(UNIT_USER), CLUB);
+    expect(data.claimTrial).not.toHaveBeenCalled();
+    expect(stripeKeyRead).not.toHaveBeenCalled();
+  });
+
+  it('takes its claim back when Stripe makes no Checkout, so the admin can try again at once', async () => {
+    stripe.createCheckoutSession.mockRejectedValue(new Error('stripe down'));
+    const res = await checkout({ planId: CLUB_STANDARD_PLAN_ID });
+    expect(res.status).toBe(500);
+    expect(data.releaseCheckout).toHaveBeenCalledWith(
+      userActor(UNIT_USER),
+      CLUB,
+      NOW.toISOString(),
+    );
+    expect(data.recordCheckoutStarted).not.toHaveBeenCalled();
+  });
+});
+
 describe('POST checkout: where it was started from (product order item 3)', () => {
   it.each([
     ['pricing_cta', 'pricing_cta'],
@@ -154,6 +185,19 @@ describe('POST checkout: where it was started from (product order item 3)', () =
       interval: 'month',
       livemode: false,
     });
+  });
+});
+
+describe('GET subscription: a Checkout still open', () => {
+  const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const body = async () => (await call('GET', path(API_PATHS.subscription))).body;
+
+  it('says when it started while it is open, and nothing of one that closed', async () => {
+    const started = at(1);
+    data.checkoutStartedAt.mockResolvedValue(started);
+    expect(await body()).toMatchObject({ checkoutStartedAt: started });
+    data.checkoutStartedAt.mockResolvedValue(at(CHECKOUT_OPEN_MINUTES + 1));
+    expect(await body()).not.toHaveProperty('checkoutStartedAt');
   });
 });
 

@@ -8,6 +8,13 @@ import { DATE_PROBLEMS, GUEST_PASS_DAYS_MAX, isGuestPassEndInReach } from './dat
 import { MEMBER_ROLE_LABELS, type MemberRole } from './enums';
 import { errorText, NO_CONNECTION } from './errorCopy';
 import { localDay } from './harvestReport';
+import { refusalWords } from './standDraft';
+
+/** The club API's `club_full`: the plan's seats are all taken (an invite, a role that needs one). */
+export const CLUB_FULL = 'The club has no room for another member on its plan.';
+
+/** What a member action changes, as the shared refusal words name it. */
+const ROSTER = 'roster';
 
 /** A role in a sentence: "an admin", "a member", "a guest". */
 const ROLE_IN_A_SENTENCE: Record<MemberRole, string> = {
@@ -88,11 +95,35 @@ export function lastAdminBlock(
     : `${name} is the club's only admin. Make someone else an admin first, so the club keeps one.`;
 }
 
-/** What to say when a member action failed: no signal, the last-admin rule, or try again. */
+/**
+ * Whether the club API refused a member action because the roster shown is out of date: it
+ * changed under the write (`changed`), or the member is no longer on it (`not_found`). The
+ * roster loads again, so the next try is made on the club as it is.
+ */
+export const rosterOutOfDate = (error: unknown): boolean =>
+  error instanceof ClubApiRequestError && (error.code === 'changed' || error.code === 'not_found');
+
+/**
+ * What to say when a member action failed: no signal, the last-admin rule, the club's other
+ * refusals in the shared refusal words (a full plan, a paused club, a roster out of date), or
+ * try again.
+ */
 export function memberActionProblem(error: unknown): string {
-  if (error instanceof ClubApiRequestError) {
-    if (error.code === 'network') return MEMBER_ACTIONS.offline;
-    if (error.code === 'last_admin') return MEMBER_ACTIONS.lastAdminRefused;
+  if (!(error instanceof ClubApiRequestError)) return MEMBER_ACTIONS.failed;
+  switch (error.code) {
+    case 'network':
+      return MEMBER_ACTIONS.offline;
+    case 'last_admin':
+      return MEMBER_ACTIONS.lastAdminRefused;
+    case 'club_full':
+      return CLUB_FULL;
+    case 'club_inactive':
+    case 'conflict':
+      return refusalWords(error, ROSTER);
+    case 'changed':
+    case 'not_found':
+      // The member gone or the roster changed: either way it changed meanwhile (rosterOutOfDate).
+      return refusalWords({ code: 'changed' }, ROSTER);
   }
   return MEMBER_ACTIONS.failed;
 }
