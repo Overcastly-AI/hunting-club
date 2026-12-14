@@ -154,6 +154,17 @@ describe('tile host', () => {
     });
   });
 
+  it('tells browsers to use HTTPS only (HSTS, a year), like the web', () => {
+    t.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: Match.objectLike({
+        SecurityHeadersConfig: Match.objectLike({
+          ContentTypeOptions: { Override: true },
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, Override: true },
+        }),
+      }),
+    });
+  });
+
   it('refreshes the TileJSON copy every hour, allowed to write only that key', () => {
     t.hasResourceProperties('AWS::Events::Rule', { ScheduleExpression: 'rate(1 hour)' });
     t.hasResourceProperties('AWS::IAM::Policy', {

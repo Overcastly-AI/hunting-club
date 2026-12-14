@@ -5,7 +5,10 @@ import { Admin, Mesh, Portnums } from '../protobufs';
 export const BROADCAST_ADDR = 0xffffffff;
 /** Bytes in a Meshtastic public key (Curve25519), as NodeInfo `user.public_key` carries it. */
 export const PUBLIC_KEY_BYTES = 32;
-/** Meshtastic default; spec says keep it. */
+/**
+ * Meshtastic's default hop limit: only the fallback. The phone sends the radio's configured hop
+ * limit (usableHopLimit), and this only when the radio has none it can use.
+ */
 export const DEFAULT_HOP_LIMIT = 3;
 /** `hop` when firmware takes it (1 to FIRMWARE_MAX_HOP_LIMIT), else DEFAULT_HOP_LIMIT. */
 export const usableHopLimit = (hop: number | undefined): number =>

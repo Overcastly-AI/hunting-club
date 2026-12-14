@@ -1,5 +1,6 @@
 // Lambda Function URL plumbing (payload format 2.0), shared by both handlers.
 // No AWS types dependency: only the fields we read.
+import { log } from './log';
 
 export interface FunctionUrlEvent {
   readonly rawPath?: string;
@@ -37,6 +38,24 @@ export function jsonResponse(
 /** Names of required environment variables that are unset or empty. */
 export function missingEnv(names: readonly string[]): string[] {
   return names.filter((name) => !process.env[name]);
+}
+
+/** What a Function URL says while it is not configured: nothing about its deployment. */
+export const NOT_CONFIGURED_MESSAGE = 'not configured';
+
+/**
+ * A public Function URL's answer while required environment variables are unset or empty, or
+ * undefined when every one is set. Their names go to the server's log only; `respond` builds the
+ * route's own error body from NOT_CONFIGURED_MESSAGE.
+ */
+export function notConfiguredResponse(
+  names: readonly string[],
+  respond: (message: string) => FunctionUrlResult,
+): FunctionUrlResult | undefined {
+  const missing = missingEnv(names);
+  if (missing.length === 0) return undefined;
+  log.error('not configured', { missing });
+  return respond(NOT_CONFIGURED_MESSAGE);
 }
 
 /** The exact request bytes (Stripe signs these; never re-serialize). */

@@ -5,7 +5,7 @@ import {
   createSiteForms,
   type FunctionUrlEvent,
   lazyHandler,
-  missingEnv,
+  notConfiguredResponse,
   pageViewStoreForTable,
   siteFormFailure,
   siteFormStoreForTable,
@@ -25,9 +25,8 @@ const run = lazyHandler(() =>
 );
 
 export const handler = async (event: FunctionUrlEvent) => {
-  const missing = missingEnv(REQUIRED_ENV);
-  if (missing.length > 0) {
-    return siteFormFailure('not_configured', `missing ${missing.join(', ')}`);
-  }
-  return run(event);
+  const misconfigured = notConfiguredResponse(REQUIRED_ENV, (message) =>
+    siteFormFailure('not_configured', message),
+  );
+  return misconfigured ?? run(event);
 };

@@ -148,9 +148,10 @@ describe('whether a hosted archive is up', () => {
   it('reads one byte by range: a 404 is missing, the archive is present, anything else unknown', async () => {
     const missing = host(() => 404);
     expect(await hostedArchivePresence(CONTOUR_ARCHIVE, missing, HOST)).toBe('missing');
-    expect(missing).toHaveBeenCalledWith(hostedArchiveUrl(CONTOUR_ARCHIVE, HOST), {
-      headers: { range: 'bytes=0-0' },
-    });
+    expect(missing).toHaveBeenCalledWith(
+      hostedArchiveUrl(CONTOUR_ARCHIVE, HOST),
+      expect.objectContaining({ headers: { range: 'bytes=0-0' } }),
+    );
     expect(
       await hostedArchivePresence(
         CONTOUR_ARCHIVE,
