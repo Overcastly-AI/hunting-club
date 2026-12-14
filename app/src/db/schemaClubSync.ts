@@ -54,7 +54,7 @@ DROP TABLE pending_name_sync;
  * The outbox takes a new kind of edit (club areas in version 15, properties in 25, the club's own
  * details in 30: club/edits.ts).
  * SQLite cannot change a CHECK, so the table is rebuilt with the app's current kinds, keeping every
- * waiting edit as it was.
+ * waiting edit as it was. Only before version 33: a rebuild after it must keep `owner_user_id` too.
  */
 const outboxRebuild = (kinds?: readonly string[]) => `
 ${outboxTable('pending_club_sync_next', kinds)}
@@ -178,4 +178,23 @@ UPDATE refused_club_edits SET key = ${zoneKey}, kind = ${zoneKind} WHERE kind = 
 export const harvestUploads = `
 ${outboxRebuild(OUTBOX_KINDS)}
 ALTER TABLE harvests ADD COLUMN club_upload TEXT CHECK (club_upload IN (${sqlList(CLUB_UPLOADS)}));
+`;
+
+/**
+ * Each waiting club change belongs to the account that made it (club/outbox.ts), and only that
+ * account's are sent (the sync audit, 2026-12-14): one queued before a sign-out is never sent with
+ * the next account's token. Changes already waiting get the account their club was synced as on
+ * this phone (whose role allowed them), and the name the phone's one club account, if it has just
+ * one. One with no account known is kept but never sent (a newer edit of it takes the account that
+ * makes it).
+ */
+export const clubOutboxOwner = `
+ALTER TABLE pending_club_sync ADD COLUMN owner_user_id TEXT;
+UPDATE pending_club_sync
+  SET owner_user_id = (SELECT my_user_id FROM groups WHERE groups.id = pending_club_sync.club_id)
+  WHERE club_id IS NOT NULL;
+UPDATE pending_club_sync
+  SET owner_user_id = (SELECT MIN(my_user_id) FROM groups WHERE my_user_id IS NOT NULL)
+  WHERE club_id IS NULL
+    AND (SELECT COUNT(DISTINCT my_user_id) FROM groups WHERE my_user_id IS NOT NULL) = 1;
 `;

@@ -1,5 +1,20 @@
 import type { Migration, SqlDatabase } from './types';
 
+/**
+ * The database was written by a newer app than this one (an update rolled back, a backup from a
+ * newer build): this app cannot read it, and changes nothing in it. The app asks for an update
+ * (crash/ErrorBoundary.tsx DatabaseGate) rather than failing to start.
+ */
+export class DatabaseNewerThanAppError extends Error {
+  constructor(
+    readonly found: number,
+    readonly supported: number,
+  ) {
+    super(`Database schema version ${found} is newer than this app supports (${supported}).`);
+    this.name = 'DatabaseNewerThanAppError';
+  }
+}
+
 /** Checks that migrations are numbered 1, 2, 3, … with no gaps or repeats. */
 export function assertMigrationsOrdered(list: readonly Migration[]): void {
   list.forEach((migration, index) => {
@@ -24,11 +39,7 @@ export async function migrate(db: SqlDatabase, list: readonly Migration[]): Prom
   assertMigrationsOrdered(list);
   const current = await getSchemaVersion(db);
   const latest = list.length;
-  if (current > latest) {
-    throw new Error(
-      `Database schema version ${current} is newer than this app supports (${latest}).`,
-    );
-  }
+  if (current > latest) throw new DatabaseNewerThanAppError(current, latest);
 
   for (const migration of list.slice(current)) {
     await db.withTransactionAsync(async (tx) => {

@@ -4,41 +4,35 @@ import { ClubApiRequestError } from '@huntclub/shared';
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import { saveProfile } from '../../db/appState';
+import { syncedClubPhone } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
+  OTHER_USER_ID,
   USER_ID,
   clubJoinUrl,
   fakeClubApi,
   memorySecureStorage,
+  PHONE_PROFILE,
 } from '../../test-utils/fakeClubApi';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { loadQueuedName, queueNameSync, sendQueuedName } from '../nameSync';
 import { loadOutbox } from '../outbox';
 import { loadRefusedEdits, refusalNotice } from '../refusals';
-import { joinClubFromLink, syncClub } from '../sync';
+import { joinClubFromLink } from '../sync';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 const JAKE = { displayName: 'Jake Smith', initials: 'JS' };
 
 /** A phone whose hunter joined CLUB_ID and synced it as USER_ID. */
 async function memberPhone() {
-  const db = createTestDatabase();
-  await migrate(db, migrations);
-  await saveProfile(db, { displayName: 'Max', initials: 'MX' });
-  await joinClubFromLink(
-    db,
-    memorySecureStorage(),
-    clubJoinUrl(),
-    { displayName: 'Max', initials: 'MX' },
-    NOW,
-  );
-  await syncClub(db, fakeClubApi(), CLUB_ID, NOW);
+  const db = await syncedClubPhone(fakeClubApi(), NOW);
+  await saveProfile(db, PHONE_PROFILE);
   return db;
 }
 
 it('sends the queued name to the club and clears the queue', async () => {
   const db = await memberPhone();
-  await queueNameSync(db, JAKE, NOW);
+  await queueNameSync(db, JAKE, USER_ID, NOW);
   const api = fakeClubApi();
   expect(await sendQueuedName(db, api, USER_ID)).toEqual({ failed: 0 });
   expect(api.updateMemberProfile).toHaveBeenCalledWith(CLUB_ID, USER_ID, JAKE);
@@ -47,7 +41,7 @@ it('sends the queued name to the club and clears the queue', async () => {
 
 it('keeps the name queued while offline, then sends it when signal returns', async () => {
   const db = await memberPhone();
-  await queueNameSync(db, JAKE, NOW);
+  await queueNameSync(db, JAKE, USER_ID, NOW);
   expect(await sendQueuedName(db, fakeClubApi({ offline: true }), USER_ID)).toEqual({ failed: 1 });
   expect(await loadQueuedName(db)).toMatchObject(JAKE);
 
@@ -59,8 +53,8 @@ it('keeps the name queued while offline, then sends it when signal returns', asy
 
 it('keeps only the latest of two edits', async () => {
   const db = await memberPhone();
-  await queueNameSync(db, { displayName: 'Jake', initials: 'J' }, NOW);
-  await queueNameSync(db, JAKE, NOW + 1);
+  await queueNameSync(db, { displayName: 'Jake', initials: 'J' }, USER_ID, NOW);
+  await queueNameSync(db, JAKE, USER_ID, NOW + 1);
   expect(await loadOutbox(db, ['name'])).toHaveLength(1);
   const api = fakeClubApi();
   await sendQueuedName(db, api, USER_ID);
@@ -94,7 +88,7 @@ describe('a club that refuses the name', () => {
     ],
   ])('%s: notes what and why, and never sends it again', async (_kind, error, why) => {
     const db = await memberPhone();
-    await queueNameSync(db, JAKE, NOW);
+    await queueNameSync(db, JAKE, USER_ID, NOW);
     const api = fakeClubApi();
     api.updateMemberProfile.mockRejectedValueOnce(error);
     expect(await sendQueuedName(db, api, USER_ID, NOW + 5)).toEqual({ failed: 0 });
@@ -119,7 +113,7 @@ describe('a club that refuses the name', () => {
 
   it('keeps the name queued with no note on no signal or a server hiccup', async () => {
     const db = await memberPhone();
-    await queueNameSync(db, JAKE, NOW);
+    await queueNameSync(db, JAKE, USER_ID, NOW);
     const api = fakeClubApi();
     api.updateMemberProfile.mockRejectedValueOnce(new ClubApiRequestError('internal', 500));
     expect(await sendQueuedName(db, api, USER_ID, NOW)).toEqual({ failed: 1 });
@@ -131,15 +125,15 @@ describe('a club that refuses the name', () => {
     const db = await memberPhone();
     const refusing = fakeClubApi();
     refusing.updateMemberProfile.mockRejectedValue(new ClubApiRequestError('club_inactive', 403));
-    await queueNameSync(db, { displayName: 'Jake', initials: 'J' }, NOW);
+    await queueNameSync(db, { displayName: 'Jake', initials: 'J' }, USER_ID, NOW);
     await sendQueuedName(db, refusing, USER_ID, NOW);
-    await queueNameSync(db, JAKE, NOW + 1);
+    await queueNameSync(db, JAKE, USER_ID, NOW + 1);
     await sendQueuedName(db, refusing, USER_ID, NOW + 1);
     expect((await loadRefusedEdits(db)).map(refusalNotice)).toEqual([
       { title: TITLE, body: 'Club features are paused until the club renews.' },
     ]);
 
-    await queueNameSync(db, JAKE, NOW + 2);
+    await queueNameSync(db, JAKE, USER_ID, NOW + 2);
     await sendQueuedName(db, fakeClubApi(), USER_ID, NOW + 2);
     expect(await loadRefusedEdits(db)).toEqual([]);
   });
@@ -148,17 +142,27 @@ describe('a club that refuses the name', () => {
 it('calls no club another account synced', async () => {
   const db = await memberPhone();
   // Another account signed in on this phone: CLUB_ID is hidden from it, so it is never asked.
-  await queueNameSync(db, JAKE, NOW + 1);
+  await queueNameSync(db, JAKE, USER_ID, NOW + 1);
   const other = fakeClubApi();
-  await sendQueuedName(db, other, '00000000-0000-4000-8000-0000000000bb');
+  await sendQueuedName(db, other, OTHER_USER_ID);
   expect(other.updateMemberProfile).not.toHaveBeenCalled();
+});
+
+it('never sends a name another account queued: it waits for that account to sign in again', async () => {
+  const db = await memberPhone();
+  // Signed out, then another account renamed on this phone; this account signs back in.
+  await queueNameSync(db, JAKE, OTHER_USER_ID, NOW);
+  const api = fakeClubApi();
+  expect(await sendQueuedName(db, api, USER_ID)).toEqual({ failed: 0 });
+  expect(api.updateMemberProfile).not.toHaveBeenCalled();
+  expect(await loadQueuedName(db)).toMatchObject(JAKE);
 });
 
 it('waits for an invite still to be redeemed before clearing the queue', async () => {
   const db = createTestDatabase();
   await migrate(db, migrations);
   await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), JAKE, NOW);
-  await queueNameSync(db, JAKE, NOW);
+  await queueNameSync(db, JAKE, USER_ID, NOW);
   const api = fakeClubApi();
   expect(await sendQueuedName(db, api, USER_ID)).toEqual({ failed: 0 });
   expect(api.updateMemberProfile).not.toHaveBeenCalled();

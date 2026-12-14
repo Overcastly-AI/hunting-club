@@ -81,21 +81,24 @@ export async function cloudHarvestOf(
 }
 
 /**
- * Queues the harvest for the club (it shows as waiting for signal until sent). Local only; the
- * club sync sends it. Returns the outbox key.
+ * Queues the harvest for the club as `ownerUserId`'s, the signed-in account that shared it (it
+ * shows as waiting for signal until sent). Local only; the club sync sends it with that account's
+ * sign-in only. Returns the outbox key.
  */
 export async function queueHarvestUpload(
   db: SqlDatabase,
   clubId: string,
   harvest: LocalHarvest,
   place: SharedPlace,
+  ownerUserId: string,
   now: number,
 ): Promise<string> {
   const key = harvestUploadKey(clubId, harvest.id);
   const fields = await cloudHarvestOf(db, clubId, harvest, place);
   await db.withTransactionAsync(async (tx) => {
     const payload: HarvestUpload = { harvestId: harvest.id, fields };
-    await putInOutbox<HarvestUpload>(tx, { key, kind: 'harvest', clubId, payload }, now);
+    const upload = { key, kind: 'harvest', clubId, ownerUserId, payload } as const;
+    await putInOutbox<HarvestUpload>(tx, upload, now);
     await markClubUpload(tx, harvest.id, 'queued');
   });
   return key;
@@ -114,6 +117,20 @@ export async function sendHarvestUpload(
       await markClubUpload(tx, entry.payload.harvestId, 'uploaded');
     }
   });
+}
+
+/**
+ * Uploads dropped from the outbox, never to be sent (their club ended on this phone, or their
+ * account was deleted): each harvest is on this phone only again, no longer waiting for signal.
+ */
+export async function harvestUploadsDropped(
+  tx: SqlStatements,
+  dropped: readonly OutboxEntry[],
+): Promise<void> {
+  for (const entry of dropped) {
+    if (entry.kind === 'harvest')
+      await markClubUpload(tx, (entry.payload as HarvestUpload).harvestId, null);
+  }
 }
 
 /** The club refused the upload (the outbox's refusal path): the row says so. */

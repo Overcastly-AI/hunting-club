@@ -6,26 +6,17 @@ import { AppMessageType, CheckInMode, Protobufs, generatePartyChannelSet } from 
 const { Channel } = Protobufs;
 import { seededRandom, tick } from '@huntclub/mesh/testing';
 import { CheckInBoard } from '../checkIn';
-import { CORE_CONFIG } from '../config';
 import { NO_PARTY, heardInParty } from '../heardIn';
 import { CLUB_PARTY_CHANNEL, PartyService } from '../partyService';
 import { MemoryPartyStore } from '../partyStore';
 import { applyChannelSet } from '../radioChannels';
-import { T0, party } from '../testing/party';
+import { T0, party, settle } from '../testing/party';
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
 
 const CLUB = generatePartyChannelSet({ random: seededRandom(0xc1ab), name: 'Club' });
 const clubKey = CLUB.settings[0]!.psk;
-
-async function settle<T>(p: Promise<T>, ms = CORE_CONFIG.party.discoveryMs + 5_000): Promise<T> {
-  let done = false;
-  const out = p.finally(() => (done = true));
-  out.catch(() => {});
-  for (let t = 0; t < ms && !done; t += 1_000) await tick(1_000);
-  return out;
-}
 
 /** Four hunters whose radios already carry the club channel as primary. */
 async function clubMembers() {

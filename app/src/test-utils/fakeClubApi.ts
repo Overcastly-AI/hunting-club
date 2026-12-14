@@ -30,6 +30,8 @@ import { TEST_ENTITLEMENT } from './entitlementKeys';
 
 export const CLUB_ID = '00000000-0000-4000-8000-00000000c1ab';
 export const USER_ID = '00000000-0000-4000-8000-0000000000aa';
+/** Another account signed in on the same phone. */
+export const OTHER_USER_ID = '00000000-0000-4000-8000-0000000000bb';
 export const INVITE_TOKEN = 'ab'.repeat(32);
 const ISO = '2026-11-26T00:00:00.000Z';
 

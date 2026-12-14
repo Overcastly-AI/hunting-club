@@ -10,6 +10,7 @@ import type { ClubCallContext } from './clubCalls';
 import type { ClubServices, ClubState } from './clubState';
 import type { ClubEntitlement } from './entitlement';
 import { loadClubMembers } from './members';
+import { signedInUserId } from './signedIn';
 import { loadClubPlan } from './store';
 import { joinClubFromLink, type InviteRefusal } from './sync';
 import { useClubAdminCalls, useClubChoices, useClubEndCalls, useMemberCalls } from './useClubCalls';
@@ -32,8 +33,9 @@ function useClubLocal(
   const uploadHarvest = useCallback(
     async (harvest: LocalHarvest, place: SharedPlace) => {
       if (!api || !radioClubId || !hasClubFeatures(radioEntitlement, now())) return false;
-      if (!(await session.isSignedIn())) return false;
-      await queueHarvestUpload(db, radioClubId, harvest, place, now());
+      const userId = await signedInUserId(session);
+      if (!userId) return false;
+      await queueHarvestUpload(db, radioClubId, harvest, place, userId, now());
       harvestsChanged();
       void sync().catch(() => undefined);
       return true;
@@ -44,7 +46,7 @@ function useClubLocal(
   const loadMembers = useCallback((clubId: string) => loadClubMembers(db, clubId), [db]);
   const join = useCallback(
     async (url: string, profile: MemberJoin) => {
-      const userId = (await session.isSignedIn()) ? (await session.user())?.userId : undefined;
+      const userId = await signedInUserId(session);
       const clubId = await joinClubFromLink(db, secrets, url, profile, now(), userId);
       // A new code for a club whose invite was refused: nothing refused about this one yet.
       setInviteRefusals(({ [clubId]: _old, ...others }) => others);

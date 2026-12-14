@@ -31,7 +31,7 @@ export function createAppClubServices() {
     clientId: ENVIRONMENT.appClientId,
     fetch: appFetch,
   });
-  const session = new ClubSession(auth, secureTokenStore);
+  const session = new ClubSession(auth, secureTokenStore());
   const api = CLUB_API_URL
     ? createClubApiClient({
         baseUrl: CLUB_API_URL,

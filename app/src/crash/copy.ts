@@ -27,6 +27,11 @@ export const crashCopy = {
       title: 'The app stopped',
       body: 'Reopen to reconnect your radio. If you were checked in, check in again.',
     },
+    /** The phone's saved data is from a newer app (DatabaseGate): nothing to retry. */
+    update: {
+      title: `Update ${APP_NAME}`,
+      body: 'What is saved on this phone comes from a newer version of the app. Update the app to open it. Nothing was changed or lost.',
+    },
     retry: 'Reopen',
     /** Under the message: a short code to read out to us (./errorCode). */
     code: (code: string) => `Error code ${code}`,

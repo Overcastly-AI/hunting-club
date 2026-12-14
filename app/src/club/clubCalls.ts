@@ -14,6 +14,7 @@ import {
 
 import type { SqlDatabase } from '../db/types';
 import type { SecureStorage } from '../storage/secure';
+import { forgetAccountChanges } from './outboxEnd';
 import type {
   ClubCallOutcome,
   ClubEndOutcome,
@@ -100,6 +101,8 @@ export async function deleteAccountOnService({
     .filter((club) => userId !== undefined && club.memberUserId === userId)
     .map((club) => club.id);
   await endClubsHere(db, secrets, ended);
+  // What it was still waiting to send (its name) goes with it, never to whoever signs in next.
+  if (userId) await db.withTransactionAsync((tx) => forgetAccountChanges(tx, userId));
   await session.signOut();
   await reload();
   return { status: 'deleted' };

@@ -1,10 +1,12 @@
 /**
  * The hunter's name reaching their clubs. Renaming works offline: the latest name is queued
  * in the club outbox (outbox.ts: one row, each edit replaces it) and sent with the club sync, to
- * every club listed for the signed-in account (clubsForAccount), once signed in and online.
+ * every club listed for the signed-in account (clubsForAccount), once signed in and online. It is
+ * queued only while signed in, as that account's: another account signed in later never sends it
+ * (outbox.ts).
  * A club that refuses it gets a note for the hunter, as a refused map edit does (refusals.ts).
- * A free user with no account never gets here (the club sync needs a session). The name is
- * never logged.
+ * A free user with no account never gets here (nothing is queued without a sign-in, and the club
+ * sync needs one). The name is never logged.
  */
 import { clubsForAccount, type ClubApiClient, type MemberJoin } from '@huntclub/shared';
 
@@ -15,13 +17,17 @@ import { loadClubs } from './store';
 
 export type QueuedName = MemberJoin & { queuedAt: number };
 
-/** The name's one row in the club outbox: each edit replaces it. */
+/** The name's one row in the club outbox: each edit replaces it (and takes its account). */
 const NAME_KEY = 'name';
 
-/** Queues `profile` for the clubs, replacing any name still waiting. Local only. */
+/**
+ * Queues `profile` for the clubs of `ownerUserId` (the signed-in account), replacing any name still
+ * waiting. Local only.
+ */
 export async function queueNameSync(
   db: SqlDatabase,
   profile: MemberJoin,
+  ownerUserId: string,
   now: number,
 ): Promise<void> {
   await putInOutbox(
@@ -30,6 +36,7 @@ export async function queueNameSync(
       key: NAME_KEY,
       kind: 'name',
       clubId: null,
+      ownerUserId,
       payload: { displayName: profile.displayName, initials: profile.initials },
     },
     now,
@@ -42,7 +49,8 @@ export async function loadQueuedName(db: SqlDatabase): Promise<QueuedName | null
 }
 
 /**
- * Sends the queued name to each club listed for `userId`. A club that refuses it (its
+ * Sends the queued name to each club listed for `userId`, if that account queued it (another
+ * account's waits for it). A club that refuses it (its
  * membership no longer active, the club lapsed: refusals.ts isRefusal) is not asked again for
  * it, and a note says so until dismissed or the club takes a later name. The queue is cleared
  * only when every other club has the name and no invite is still waiting to be redeemed;
@@ -56,7 +64,7 @@ export async function sendQueuedName(
   now: number = Date.now(),
 ): Promise<{ failed: number }> {
   const queued = await loadOutboxEntry<MemberJoin>(db, NAME_KEY);
-  if (!queued) return { failed: 0 };
+  if (queued?.ownerUserId !== userId) return { failed: 0 };
   const clubs = clubsForAccount(await loadClubs(db), userId);
   let failed = 0;
   // An unredeemed invite has no roster entry to rename yet: keep the name for after it joins.

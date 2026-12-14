@@ -44,13 +44,16 @@ import { isRefusal, recordRefusal, type EditKind, type RefusedEdit } from './ref
  * of the same thing replaced it meanwhile; a place the cloud has just created keeps that newer
  * edit as an update of it (sendPlace). An edit the club API refuses is discarded, never sent
  * again (it would be refused again; the next download shows the club as it is), and noted for
- * the hunter (refusals.ts). No signal or a server hiccup keeps it waiting. Also returns the new
+ * the hunter (refusals.ts). No signal or a server hiccup keeps it waiting. Only the changes of
+ * `userId` (the signed-in account, whose token sends them) go; another account's wait for it
+ * (outbox.ts). Also returns the new
  * places the club gave another mesh id than the one used here (Renumbered), and the clubs whose
  * map an edit changed (`changed`: the radio says so to the club, core standList.ts).
  */
 export async function sendQueuedEdits(
   db: SqlDatabase,
   api: ClubApiClient,
+  userId: string,
   now: number = Date.now(),
 ): Promise<SentEdits> {
   let failed = 0;
@@ -59,7 +62,7 @@ export async function sendQueuedEdits(
   let harvests = 0;
   const renumbered: Renumbered[] = [];
   const changed = new Set<string>();
-  for (const entry of await loadOutbox(db, SENT_KINDS)) {
+  for (const entry of await loadOutbox(db, SENT_KINDS, userId)) {
     const clubId = entry.clubId;
     if (!clubId) continue;
     try {

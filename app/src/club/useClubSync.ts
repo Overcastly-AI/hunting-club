@@ -9,6 +9,7 @@ import { runClubSync } from './clubSyncRun';
 import type { ClubServices } from './clubState';
 import type { Renumbered, SentEdits } from './edits';
 import { sendQueuedName } from './nameSync';
+import { signedInUserId } from './signedIn';
 import { singleFlight } from './singleFlight';
 import type { InviteRefusal, SyncResult } from './sync';
 
@@ -36,7 +37,7 @@ function useMapSentAt(now: () => number) {
 /** Sends a renamed hunter's queued name to their clubs (signed in only; never for free users). */
 function useSendName({ db, services: { api, session }, now }: ClubSyncDeps) {
   return useCallback(async () => {
-    const userId = api && (await session.isSignedIn()) ? (await session.user())?.userId : undefined;
+    const userId = api && (await signedInUserId(session));
     return api && userId ? sendQueuedName(db, api, userId, now()) : { failed: 0 };
   }, [api, db, now, session]);
 }

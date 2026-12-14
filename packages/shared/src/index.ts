@@ -31,6 +31,7 @@ export * from './clubLeaving';
 export * from './cloud';
 export * from './cognito';
 export * from './http';
+export * from './json';
 export * from './qr';
 export * from './session';
 export * from './signInCopy';

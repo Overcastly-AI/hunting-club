@@ -12,9 +12,11 @@ import {
   fakeSession,
   memorySecureStorage,
   rosterMember,
+  USER_ID,
 } from '../../test-utils/fakeClubApi';
 import { ClubSection } from '../ClubSection';
 import { clubCopy } from '../copy';
+import { loadQueuedName, queueNameSync } from '../nameSync';
 import { loadAdminClubKeys, loadClubs } from '../store';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
@@ -83,6 +85,8 @@ it("deletes a member's account, ends the club on this phone and signs out", asyn
   const api = fakeClubApi({ onRoster: true, featuresUntil: PAID });
   const { db, signOut } = await open(api);
   await screen.findByText(clubCopy.section.role.member);
+  // A rename still waiting: it goes with the account, never to whoever signs in next.
+  await queueNameSync(db, { displayName: 'Jake Smith', initials: 'JS' }, USER_ID, NOW);
   await fireEvent.press(await confirm());
   await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
   expect(api.deleteMyAccount).toHaveBeenCalledTimes(1);
@@ -91,6 +95,7 @@ it("deletes a member's account, ends the club on this phone and signs out", asyn
   expect(screen.queryByText(ACCOUNT_DELETION.title)).toBeNull();
   expect(screen.queryByText(clubCopy.section.role.member)).toBeNull();
   expect((await loadClubs(db)).map((club) => club.role)).toEqual([null]);
+  expect(await loadQueuedName(db)).toBeNull();
 });
 
 it('forgets the radio key an admin had from the account once deleted', async () => {

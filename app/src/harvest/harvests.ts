@@ -151,7 +151,8 @@ export async function markShared(
 export async function markClubUpload(
   db: SqlStatements,
   id: string,
-  upload: ClubUpload,
+  /** null: never reaches the club (its upload was dropped); the harvest is on this phone only. */
+  upload: ClubUpload | null,
 ): Promise<void> {
   await db.runAsync('UPDATE harvests SET club_upload = ? WHERE id = ?', upload, id);
 }

@@ -16,7 +16,7 @@ import {
   isEncodable,
   type HelpReply,
 } from '@huntclub/mesh';
-import { LOCATION_POLICIES, promised } from '@huntclub/shared';
+import { isRecord, LOCATION_POLICIES, promised } from '@huntclub/shared';
 import {
   checkInHeard,
   placementProblem,
@@ -71,13 +71,10 @@ export interface SafetySnapshot {
 // every store, so a part that can't be read is left out (or an entry dropped, or a damaged
 // optional field dropped) and the rest still comes back. Nothing in it is ever logged.
 
-type Json = Record<string, unknown>;
 type Check = (value: unknown) => boolean;
 /** Each field's check. */
 type Fields = Readonly<Record<string, Check>>;
 
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 const isString = (value: unknown): value is string => typeof value === 'string';
