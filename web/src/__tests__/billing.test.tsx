@@ -4,6 +4,7 @@ import {
   DAY_MS,
   LEGAL_DOCS,
   LEGAL_PATHS,
+  RADIO_IS_FREE,
   REFUND_POLICY,
   renewalDisclosure,
   sentenceText,
@@ -20,7 +21,6 @@ import { continueLoadingRun, Loading } from '../components/Loading';
 import {
   FEATURES_OFF_LINE,
   GRACE_LINE,
-  MESH_STAYS_FREE,
   NO_INVOICES,
   SUBSCRIPTION_STRIP,
   TRIAL_LINE,
@@ -41,7 +41,7 @@ async function billing(change: Partial<Subscription> | null, data = sampleData()
   const subscription = change === null ? null : { ...data.subscription!, ...change };
   const view = await renderSignedIn({ ...data, subscription }, '#/billing');
   await screen.findByRole('heading', { level: 1, name: 'Billing' });
-  await screen.findByText(MESH_STAYS_FREE);
+  await screen.findByText(RADIO_IS_FREE);
   // The page has loaded once the subscription (or the offer) shows.
   await screen.findAllByText(/Status|No subscription yet\.|Payments are not open yet\./);
   return view;
@@ -202,7 +202,7 @@ describe('Billing states', () => {
   it('every state says the mesh keeps working', async () => {
     for (const change of [{}, { status: 'past_due' as const }, null]) {
       const view = await billing(change);
-      expect(screen.getByText(MESH_STAYS_FREE)).toBeTruthy();
+      expect(screen.getByText(RADIO_IS_FREE)).toBeTruthy();
       view.unmount();
     }
   });
@@ -405,7 +405,7 @@ describe('Billing on a pilot plan (complimentary)', () => {
     expect(cta()).toBeNull();
     expect(screen.queryByText(new RegExp(CLUB_PRICING.intervals.year.amount))).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText(MESH_STAYS_FREE)).toBeTruthy();
+    expect(screen.getByText(RADIO_IS_FREE)).toBeTruthy();
   });
 
   it('lapses like any plan once ended: club features need a subscription', async () => {

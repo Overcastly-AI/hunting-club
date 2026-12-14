@@ -33,8 +33,6 @@ export interface SiteRoute {
 }
 
 const { intervals, trialDays } = CLUB_PRICING;
-/** "$10/month or $100/year (save $20)", from the one pricing source. */
-export const CLUB_PRICE_LINE = `${intervals.month.price} or ${intervals.year.price} (${intervals.year.savings})`;
 
 /** Paths of the pages, for links (one list in @huntclub/shared). Each is registered in ROUTES below. */
 export const PAGE_PATHS = SITE_PAGE_PATHS;

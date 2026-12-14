@@ -12,7 +12,7 @@ import {
 } from '../join/states';
 import { Actions, Band, LinkButton, TextLink } from '../layout';
 import { PAGE_PATHS } from '../routes';
-import { CTAS } from '../links';
+import { CONTACT_US, CTAS } from '../links';
 
 /**
  * Content shown only in the given states (the page script picks one; see join/states.ts). `hold`:
@@ -173,6 +173,10 @@ export function Join() {
           <In states={['invalid']} hold>
             <p className="text-lede text-muted-foreground" role="alert">
               {JOIN_INVALID_NEXT_STEP}
+            </p>
+            {/* docs/SITE_BRIEF.md §4C: the error state keeps its words and adds the contact link. */}
+            <p className="mt-4">
+              Still stuck? <TextLink href={CONTACT_US.href}>{CONTACT_US.label}</TextLink>.
             </p>
           </In>
 

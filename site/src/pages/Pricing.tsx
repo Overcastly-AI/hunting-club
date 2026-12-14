@@ -1,8 +1,10 @@
 import {
+  CLUB_LAPSE,
   CLUB_PRICING,
   FREE_PARTY_MAX_MEMBERS,
   LEGAL_DOCS,
   PROPERTIES_PER_CLUB_MAX,
+  RADIO_IS_FREE,
   REFUND_POLICY,
   ASK_FOR_A_HAND,
 } from '@huntclub/shared';
@@ -15,16 +17,8 @@ import {
   TableRow,
 } from '@huntclub/ui/components/table';
 import { Check, Minus } from 'lucide-react';
-import { CONDITIONS } from '../features';
-import {
-  Band,
-  MARGIN,
-  PageHead,
-  type QuestionItem,
-  Questions,
-  SectionHead,
-  Ticks,
-} from '../layout';
+import { CONDITIONS, WHAT_YOU_NEED, WHAT_YOU_NEED_ROWS } from '../features';
+import { Band, MARGIN, PageHead, type QuestionItem, Questions, Rows, SectionHead } from '../layout';
 import { PricingPlans } from '../plans';
 import { PAGE_PATHS } from '../routes';
 
@@ -78,12 +72,6 @@ export const COMPARISON: readonly { group: string; rows: readonly ComparisonRow[
   },
 ];
 
-/** What a hunter needs besides the app. */
-export const NEEDS = [
-  'A phone: an iPhone.',
-  'A Meshtastic radio with GPS for each hunter, sold separately.',
-] as const;
-
 export const BILLING_FAQ: readonly QuestionItem[] = [
   {
     q: 'Who pays?',
@@ -104,7 +92,7 @@ export const BILLING_FAQ: readonly QuestionItem[] = [
   },
   {
     q: 'Is the radio included?',
-    a: 'No. Each hunter needs a Meshtastic radio with GPS, sold separately.',
+    a: `No. ${WHAT_YOU_NEED.radio.text}`,
   },
 ];
 
@@ -179,7 +167,7 @@ export function Pricing() {
     <>
       <PageHead
         title="Free in the field. One price for the whole club."
-        lede="Everything that travels over the radios is free, for good. A club pays for the shared setup and the admin tools, and its members pay nothing."
+        lede={`${RADIO_IS_FREE} A club pays for the shared setup and the admin tools, and its members pay nothing.`}
       />
 
       <Band id={PLANS_ID}>
@@ -195,13 +183,10 @@ export function Pricing() {
 
       <Band wrapClassName="grid items-start gap-12 lg:grid-cols-2">
         <div className="grid gap-6">
-          <SectionHead
-            title="If a club stops paying"
-            lede="The radios, the map, chat, Ask for a Hand and overdue alerts keep working. Only the club’s shared setup and admin tools pause until it renews."
-          />
+          <SectionHead title="If a club stops paying" lede={CLUB_LAPSE} />
           <div className="grid gap-3">
-            <h3 className="text-title">What you need</h3>
-            <Ticks items={NEEDS} />
+            <SectionHead title="What you need" />
+            <Rows rows={WHAT_YOU_NEED_ROWS} />
           </div>
         </div>
         <div>

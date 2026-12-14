@@ -8,11 +8,13 @@ import {
   DEFAULT_LOCATION_POLICY,
   FREE_PARTY_MAX_MEMBERS,
   LOCATION_POLICY_LABELS,
+  RADIO_IS_FREE,
   SAFETY_NOTE,
   SHOW_EXACT_LOCATION,
   TRIAL_ONCE,
   ZONE_ONLY_CHECK_IN_NOTE,
 } from '@huntclub/shared';
+import { WHAT_YOU_NEED } from './features';
 
 export interface FaqItem {
   readonly q: string;
@@ -29,7 +31,7 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'Do I need a radio?',
-    a: 'Yes. Each hunter needs a Meshtastic radio with GPS. The app pairs with it over Bluetooth and sets it up for you. Radios are sold separately.',
+    a: `Yes. ${WHAT_YOU_NEED.radio.text} The app pairs with the radio over Bluetooth and sets it up for you.`,
   },
   {
     q: 'Which radio?',
@@ -41,7 +43,7 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'Is it free?',
-    a: `Yes, for hunters and parties. Everything that works over the radio is free, always. Clubs pay ${intervals.year.price} or ${intervals.month.price} for the shared setup and admin tools.`,
+    a: `Yes, for hunters and parties. ${RADIO_IS_FREE} Clubs pay ${intervals.year.price} or ${intervals.month.price} for the shared setup and admin tools.`,
   },
   {
     q: 'How many people in a free party?',

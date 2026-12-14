@@ -1,3 +1,4 @@
+import { RADIO_IS_FREE } from '@huntclub/shared';
 import { cn } from '@huntclub/ui/lib/utils';
 import { FEATURE_GROUPS, type FeatureGroup } from '../features';
 import type { Shot } from '../images';
@@ -38,7 +39,7 @@ export function Features() {
     <>
       <PageHead
         title="Offline hunting app features"
-        lede="Everything that works over the radio is free, always. Clubs add the shared setup and admin tools."
+        lede={`${RADIO_IS_FREE} Clubs add the shared setup and admin tools.`}
       >
         <Cta to="beta" />
         <LinkButton

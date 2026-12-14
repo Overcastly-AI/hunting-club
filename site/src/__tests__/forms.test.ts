@@ -167,6 +167,41 @@ describe('the download page beta list form', () => {
     expect(f.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   });
 
+  it("says a refused field with no line on the form in the form's own words", async () => {
+    load(PAGE_PATHS.download);
+    const f = full();
+    fill(f, 'email', 'jo@example.com');
+    tick(f, 'consent');
+    const refused = fakeFetch(400, {
+      error: { code: 'invalid', message: 'x', fields: { nickname: SITE_FORM_PROBLEMS.name } },
+    });
+    await setUpForm(f, refused.fetch)();
+    expect(statusOf(f)).toBe(SITE_FORM_COPY.fieldRefused);
+    expect(doneOf(f).hidden).toBe(true);
+    // Every refused field with a line: the lines say it, and the status line says nothing more.
+    const shown = fakeFetch(400, {
+      error: { code: 'invalid', message: 'x', fields: { email: SITE_FORM_PROBLEMS.email } },
+    });
+    await setUpForm(f, shown.fetch)();
+    expect(statusOf(f)).toBe('');
+  });
+
+  it('says the form is not open yet when the Lambda is not configured (503 not_configured)', async () => {
+    load(PAGE_PATHS.download);
+    const f = full();
+    fill(f, 'email', 'jo@example.com');
+    tick(f, 'consent');
+    // By status and code, whatever the body's words.
+    const notConfigured = fakeFetch(503, {
+      error: { code: 'not_configured', message: 'anything at all' },
+    });
+    await setUpForm(f, notConfigured.fetch)();
+    expect(statusOf(f)).toBe(SITE_FORM_COPY.notOpen);
+    // Another 503 is a failed send.
+    await setUpForm(f, fakeFetch(503, { error: { code: 'internal', message: 'x' } }).fetch)();
+    expect(statusOf(f)).toBe(SITE_FORM_COPY.failed);
+  });
+
   it('says the form is not open yet when the Function URL is not deployed', async () => {
     load(PAGE_PATHS.download);
     const f = full();
