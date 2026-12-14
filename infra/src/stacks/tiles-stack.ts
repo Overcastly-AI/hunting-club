@@ -28,6 +28,7 @@ import { httpsOrigin } from '@huntclub/shared/app';
 import { API_ENV, tileBucketName, tileUploadRoleName, type EnvConfig } from '../../config';
 import { AccessLogBucket } from '../constructs/access-log-bucket';
 import { NodeLambda } from '../constructs/node-lambda';
+import { STRICT_TRANSPORT_SECURITY } from '../security-headers';
 
 export interface TilesStackProps extends StackProps {
   readonly config: EnvConfig;
@@ -118,7 +119,7 @@ export class TilesStack extends Stack {
     };
 
     const responseHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'TileHeaders', {
-      comment: `${this.hostName}: CORS for any origin, nosniff`,
+      comment: `${this.hostName}: CORS for any origin, nosniff, HSTS`,
       corsBehavior: {
         accessControlAllowCredentials: false,
         accessControlAllowHeaders: [...TILE_CORS.allowHeaders],
@@ -128,7 +129,10 @@ export class TilesStack extends Stack {
         accessControlMaxAge: Duration.days(1),
         originOverride: true,
       },
-      securityHeadersBehavior: { contentTypeOptions: { override: true } },
+      securityHeadersBehavior: {
+        contentTypeOptions: { override: true },
+        strictTransportSecurity: STRICT_TRANSPORT_SECURITY,
+      },
     });
 
     // Read only (s3:GetObject), never LIST: with s3:ListBucket a request for "/" is S3's

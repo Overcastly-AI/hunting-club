@@ -27,6 +27,7 @@ import {
   contentSecurityPolicy as webContentSecurityPolicy,
   PERMISSIONS_POLICY,
   REFERRER_POLICY,
+  STRICT_TRANSPORT_SECURITY,
 } from '../security-headers';
 import { wellKnownFiles } from '../well-known';
 
@@ -94,7 +95,7 @@ export class WebStack extends Stack {
           contentTypeOptions: { override: true },
           frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
           referrerPolicy: { referrerPolicy, override: true },
-          strictTransportSecurity: { accessControlMaxAge: Duration.days(365), override: true },
+          strictTransportSecurity: STRICT_TRANSPORT_SECURITY,
           xssProtection: { protection: true, modeBlock: true, override: true },
         },
         customHeadersBehavior: {

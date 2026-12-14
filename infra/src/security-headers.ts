@@ -1,6 +1,8 @@
 // The web's security headers: the one source for the CloudFront response headers policy
 // (stacks/web-stack.ts) and the smoke check. The public site and the club admin share one
-// origin and one policy; /join differs only in sending no referrer.
+// origin and one policy; /join differs only in sending no referrer. HSTS also covers the tile
+// host (stacks/tiles-stack.ts).
+import { Duration } from 'aws-cdk-lib';
 import { HeadersReferrerPolicy } from 'aws-cdk-lib/aws-cloudfront';
 import { cognitoEndpoint, MAP_TILE_ORIGINS, placeSearchOrigins } from '@huntclub/shared';
 import type { CloudEnvironment } from '@huntclub/shared/cloud';
@@ -62,6 +64,15 @@ export function contentSecurityPolicy(
 export const PERMISSIONS_POLICY = {
   header: 'Permissions-Policy',
   value: 'camera=(), geolocation=(self), microphone=()',
+} as const;
+
+/**
+ * Strict-Transport-Security for every host we serve (the web and the tile host): browsers use
+ * HTTPS only, for a year, whatever the origin sends.
+ */
+export const STRICT_TRANSPORT_SECURITY = {
+  accessControlMaxAge: Duration.days(365),
+  override: true,
 } as const;
 
 /** Referrer-Policy: the whole site, and /join (its URL holds an invite). */
