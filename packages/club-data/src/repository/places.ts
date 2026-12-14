@@ -35,7 +35,7 @@ import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from
 import { emitFirstInClub } from '../productEvents';
 import { authorizeOpenClub } from './openPlan';
 import { createOnce, writeNewPlace } from './newPlaces';
-import { readGround } from './properties';
+import { readGround } from './ground';
 
 const PLACES = {
   stand: { entity: StandSchema, create: StandCreateSchema, update: StandUpdateSchema },

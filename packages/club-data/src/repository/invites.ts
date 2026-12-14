@@ -26,17 +26,11 @@ import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys, notExpired, withExpiry } from '../items';
 import { actingUser, emitEvent } from '../productEvents';
 import { authorizeClub, fromItem, getMember, notFound, validate } from './common';
-import {
-  memberItem,
-  memberRemoved,
-  memberSlotFree,
-  notRemovedSince,
-  raisedAppLevel,
-  zoneOnlyAdmits,
-  zoneOnlyAfterFailure,
-} from './members';
+import { memberItem, memberSlotFree } from './members';
+import { memberRemoved, notRemovedSince } from './memberRemoval';
 import { authorizeOpenClub, openPlan, seatLimitOf, stillOpen } from './openPlan';
 import { seatChange } from './seats';
+import { raisedAppLevel, zoneOnlyAdmits, zoneOnlyAfterFailure } from './zoneOnlyAdmission';
 
 function inviteItem(invite: Invite): Item {
   return {

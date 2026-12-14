@@ -11,6 +11,7 @@
  */
 import type { LocationPolicy, MemberRole } from '@huntclub/shared';
 import { EXISTS, type TxItem } from '../db';
+import { ClubDataError } from '../errors';
 import { keys } from '../items';
 
 export const SEAT_ATTRS = { seats: 'seats', admins: 'admins' } as const;
@@ -73,4 +74,15 @@ export function seatChange(
     names,
     values,
   };
+}
+
+/** Seat-counter failures in a roster transaction become these errors. */
+export function rosterError(
+  seatFailed: boolean,
+  change: { removingAdmin: boolean; addingSeat: boolean },
+): ClubDataError {
+  if (seatFailed && change.removingAdmin)
+    return new ClubDataError('last_admin', 'a club must keep at least one admin');
+  if (seatFailed && change.addingSeat) return new ClubDataError('club_full');
+  return new ClubDataError('changed', 'the roster changed; retry');
 }

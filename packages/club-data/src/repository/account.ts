@@ -33,10 +33,10 @@ import { type Ctx, get, queryAll, removeIfExists } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, GSI1, gsi1Keys, keys } from '../items';
 import { deleteUserEvents } from '../accountEvents';
-import { deleteClubItems } from './clubs';
+import { deleteClubItems } from './clubDeletion';
 import { queryClubCollection, fromItem, getEntity, getMember } from './common';
 import { clubInviteItems } from './invites';
-import { takeOffRoster } from './members';
+import { takeOffRoster } from './memberRemoval';
 import { SEAT_ATTRS } from './seats';
 
 /** What the refusal says (the clients show the shared words, ACCOUNT_DELETION). */

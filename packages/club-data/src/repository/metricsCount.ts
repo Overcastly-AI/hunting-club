@@ -16,7 +16,7 @@ import {
   monthlyCents,
 } from '@huntclub/shared';
 import { isInternalEmail } from '@huntclub/shared/productEvents';
-import { type ClubBilling, isOpenCompPlan } from './billing';
+import { type ClubBilling, isOpenCompPlan } from './clubBilling';
 import {
   type ClubFacts,
   countsForUser,

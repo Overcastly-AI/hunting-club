@@ -9,16 +9,21 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { type ClubDataOptions, createCtx, type Ctx, DOCUMENT_CLIENT_OPTIONS } from './db';
 import * as account from './repository/account';
 import * as billing from './repository/billing';
+import * as checkout from './repository/checkout';
+import * as clubDeletion from './repository/clubDeletion';
 import * as clubs from './repository/clubs';
+import * as clubSecrets from './repository/clubSecrets';
 import * as compPlans from './repository/compPlans';
 import * as harvests from './repository/harvests';
 import * as invites from './repository/invites';
 import * as mapPacks from './repository/mapPacks';
+import * as memberRemoval from './repository/memberRemoval';
 import * as members from './repository/members';
 import * as metrics from './repository/metrics';
 import * as operator from './repository/operator';
 import * as places from './repository/places';
 import * as properties from './repository/properties';
+import * as stripeEvents from './repository/stripeEvents';
 import * as zones from './repository/zones';
 import { deleteAccountEvents, recordActivity } from './accountEvents';
 
@@ -30,15 +35,15 @@ const OPERATIONS = {
   authorizeAddressSearch: clubs.authorizeAddressSearch,
   listMyClubs: clubs.listMyClubs,
   updateClub: clubs.updateClub,
-  deleteClub: clubs.deleteClub,
-  getClubSecret: clubs.getClubSecret,
-  setClubSecret: clubs.setClubSecret,
+  deleteClub: clubDeletion.deleteClub,
+  getClubSecret: clubSecrets.getClubSecret,
+  setClubSecret: clubSecrets.setClubSecret,
 
   listMembers: members.listMembers,
   addMember: members.addMember,
   updateMemberProfile: members.updateMemberProfile,
   setMemberAccess: members.setMemberAccess,
-  removeMember: members.removeMember,
+  removeMember: memberRemoval.removeMember,
 
   createInvite: invites.createInvite,
   listInvites: invites.listInvites,
@@ -78,13 +83,13 @@ const OPERATIONS = {
   getBillableClub: billing.getBillableClub,
   trialAvailable: billing.trialAvailable,
   claimTrial: billing.claimTrial,
-  checkoutStartedAt: billing.checkoutStartedAt,
-  claimCheckout: billing.claimCheckout,
-  releaseCheckout: billing.releaseCheckout,
-  recordCheckoutStarted: billing.recordCheckoutStarted,
+  checkoutStartedAt: checkout.checkoutStartedAt,
+  claimCheckout: checkout.claimCheckout,
+  releaseCheckout: checkout.releaseCheckout,
+  recordCheckoutStarted: checkout.recordCheckoutStarted,
   getEntitlement: billing.getEntitlement,
-  applyStripeEvent: billing.applyStripeEvent,
-  getStripeEvent: billing.getStripeEvent,
+  applyStripeEvent: stripeEvents.applyStripeEvent,
+  getStripeEvent: stripeEvents.getStripeEvent,
 
   seedPlans: billing.seedPlans,
 
@@ -165,7 +170,7 @@ export * from './table';
 export { gsi1Keys } from './items';
 export { CLUB_STANDARD_PLAN_ID, PLACEHOLDER_PLANS } from './plans';
 export { ClubProvisionSchema, type ClubProvision } from './repository/clubs';
-export type { ApplyStripeEventResult } from './repository/billing';
+export type { ApplyStripeEventResult } from './repository/stripeEvents';
 export { SOLE_ADMIN_REFUSAL, type AccountDeleted } from './repository/account';
 export type { Place } from './repository/places';
 export { createTableInput } from './localTable';
