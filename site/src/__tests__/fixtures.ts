@@ -19,3 +19,8 @@ export const assets = {
 
 /** A prerendered page as a DOM (jsdom), for queries. */
 export const domOf = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+/** The site-forms Function URL the form and visit count tests send to. */
+export const ENDPOINT = 'https://forms.example.test';
+
+export const JOIN_SCRIPT = '/assets/join-test.js';
