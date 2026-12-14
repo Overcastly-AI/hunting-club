@@ -1,5 +1,6 @@
 import type { DeliveryState, MemberCheckIn } from '@huntclub/core';
 import {
+  CheckInMode,
   Emitter,
   SharedShapeKind,
   type AppMessage,
@@ -10,9 +11,12 @@ import {
 } from '@huntclub/mesh';
 
 import type { ChatRadio } from '../chat/ChatRadio';
+import { connectChat } from '../chat/chatReceive';
 import {
   chatItemId,
+  createChatStore,
   directConversation,
+  groupConversation,
   type ConversationKey,
   type ShapeItem,
   type TextItem,
@@ -135,4 +139,34 @@ export function incomingText(
     text: 'Seeing deer',
     at,
   };
+}
+
+/** The party's chat. */
+export const PARTY_CHAT = groupConversation('party');
+
+/** Dale's text in the party's chat, but for `over`. */
+export const chatText = (over: Partial<TextItem> = {}): TextItem => ({
+  kind: 'text',
+  id: 't1',
+  messageId: 1,
+  conversation: PARTY_CHAT,
+  from: CHAT_DALE,
+  fromName: 'Dale',
+  mine: false,
+  text: 'Seeing deer',
+  at: NOW,
+  ...over,
+});
+
+/** A received packet's metadata, as the radio client hands it with a message. */
+export const PACKET_META = { packetId: 7, to: 0, channel: 0, rxTime: 0, rxSnr: 0 };
+
+/** A chat store connected to a fake radio that hears Dale checked in at stand 7. */
+export function connectedChat() {
+  const radio = fakeChatRadio({
+    checkIn: { node: CHAT_DALE, mode: CheckInMode.Stand, standId: 7 },
+  });
+  const store = createChatStore();
+  const stop = connectChat(radio, store, () => NOW);
+  return { radio, client: radio.client, delivery: radio.delivery, store, stop };
 }

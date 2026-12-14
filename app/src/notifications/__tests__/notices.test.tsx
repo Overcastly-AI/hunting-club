@@ -18,7 +18,7 @@ import { CHAT_ROUTE, conversationParam } from '../../chat/routes';
 import { createUnreadStore } from '../../chat/unread';
 import { ensureNotificationPermission } from '../../permissions/notifications';
 import { answerAlerts } from '../../test-utils/alerts';
-import { CHAT_DALE, fakeChatRadio, incomingText } from '../../test-utils/chatFixtures';
+import { CHAT_DALE, fakeChatRadio, incomingText, PACKET_META } from '../../test-utils/chatFixtures';
 import { fakeAway } from '../../test-utils/fakeAway';
 import { fakeNotifications } from '../../test-utils/fakeNotifications';
 import { NOW } from '../../test-utils/mapFixtures';
@@ -313,7 +313,6 @@ describe('our own "Still out?" as a notification', () => {
 });
 
 /** A packet's details, as the radio hands them over. */
-const meta = { packetId: 7, to: 0, channel: 0, rxTime: 0, rxSnr: 0 };
 /** Chat on the radio, with its notices, the app in the background (`away`) or in front. */
 const chatNoticeSetup = (away: boolean) => {
   const radio = fakeChatRadio();
@@ -327,9 +326,15 @@ const chatNoticeSetup = (away: boolean) => {
 describe('party texts and direct messages as notifications', () => {
   it('posts party texts and direct messages in the background, each packet once', async () => {
     const { client } = chatNoticeSetup(true);
-    client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
-    client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
-    client.fire('text', { ...meta, packetId: 8, from: CHAT_DALE, text: 'Meet me', isDirect: true });
+    client.fire('text', { ...PACKET_META, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
+    client.fire('text', { ...PACKET_META, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
+    client.fire('text', {
+      ...PACKET_META,
+      packetId: 8,
+      from: CHAT_DALE,
+      text: 'Meet me',
+      isDirect: true,
+    });
     await settle();
     expect(
       fakeNotifications.posts().map((p) => [p.content.title, p.content.body, p.trigger]),
@@ -341,8 +346,14 @@ describe('party texts and direct messages as notifications', () => {
 
   it('leaving the party takes back its texts’ notices; direct messages keep theirs', async () => {
     const { client, store } = chatNoticeSetup(true);
-    client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
-    client.fire('text', { ...meta, packetId: 8, from: CHAT_DALE, text: 'Meet me', isDirect: true });
+    client.fire('text', { ...PACKET_META, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
+    client.fire('text', {
+      ...PACKET_META,
+      packetId: 8,
+      from: CHAT_DALE,
+      text: 'Meet me',
+      isDirect: true,
+    });
     await settle();
     expect(fakeNotifications.shown()).toHaveLength(2);
 
@@ -379,7 +390,12 @@ describe('party texts and direct messages as notifications', () => {
 describe('party texts and direct messages as notifications', () => {
   it('posts nothing in the foreground, nor for our own texts or the whole club', async () => {
     const inFront = chatNoticeSetup(false);
-    inFront.client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
+    inFront.client.fire('text', {
+      ...PACKET_META,
+      from: CHAT_DALE,
+      text: 'Seeing deer',
+      isDirect: false,
+    });
     const away = chatNoticeSetup(true);
     away.store.add({
       kind: 'text',
@@ -607,16 +623,16 @@ const unreadSetup = () => {
 describe('the Chat tab’s unread count', () => {
   it('counts two party texts, and clears when the Party conversation is shown', () => {
     const { client, unread } = unreadSetup();
-    client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
+    client.fire('text', { ...PACKET_META, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
     client.fire('text', {
-      ...meta,
+      ...PACKET_META,
       packetId: 8,
       from: CHAT_DALE,
       text: 'Big one',
       isDirect: false,
     });
     client.fire('text', {
-      ...meta,
+      ...PACKET_META,
       packetId: 8,
       from: CHAT_DALE,
       text: 'Big one',
@@ -631,11 +647,11 @@ describe('the Chat tab’s unread count', () => {
   it('does not count what arrives on screen, but does while the app is away', () => {
     const { client, unread, state } = unreadSetup();
     unread.view(groupConversation('party'));
-    client.fire('text', { ...meta, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
+    client.fire('text', { ...PACKET_META, from: CHAT_DALE, text: 'Seeing deer', isDirect: false });
     expect(unread.total()).toBe(0);
     state.set(true);
     client.fire('text', {
-      ...meta,
+      ...PACKET_META,
       packetId: 8,
       from: CHAT_DALE,
       text: 'Big one',
