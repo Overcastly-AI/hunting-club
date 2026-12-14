@@ -1,5 +1,5 @@
 import { focusOnArrival, watchInput } from '@huntclub/ui/lib/focus';
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { PageHeader, type DescriptionLines } from './PageHeader';
 
 /** True until the first page heading of this page load has mounted. */
@@ -15,7 +15,10 @@ let firstHeading = true;
 export function usePageHeadingFocus(): RefObject<HTMLHeadingElement | null> {
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef(false);
-  useEffect(() => {
+  // A layout effect: focus lands in the commit that shows the page. A passive effect can run
+  // after the page is already usable (a slow commit yields first), and would then take focus
+  // from a field someone just went to.
+  useLayoutEffect(() => {
     // Once per mount, also under StrictMode's second effect run.
     if (done.current) return;
     done.current = true;
