@@ -1,9 +1,10 @@
-import { Dimensions, PixelRatio, StyleSheet } from 'react-native';
+import { Dimensions, PixelRatio } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import { UI_MIN_TEXT } from '@huntclub/design';
 
 import { sizes } from '../theme';
+import { nodeStyle as styleOf } from './styles';
 
 /**
  * Rendered-screen accessibility checks (docs/SPEC.md, Accessibility), used by
@@ -34,9 +35,6 @@ export function setPhoneTextAt100(): void {
 }
 
 const TAPPABLE_ROLES = new Set(['button', 'link', 'radio', 'tab', 'checkbox', 'switch']);
-
-const styleOf = (node: TestInstance) =>
-  (StyleSheet.flatten(node.props.style) ?? {}) as Record<string, unknown>;
 
 /** Hidden from screen readers (decorative, or a second way to do something labelled elsewhere). */
 const hidden = (node: TestInstance) =>

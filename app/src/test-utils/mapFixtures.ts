@@ -1,4 +1,11 @@
-import { DEFAULT_LAYER_CHOICES, HOUR_MS, MINUTE_MS, untilSunset } from '@huntclub/shared';
+import {
+  DEFAULT_LAYER_CHOICES,
+  HOUR_MS,
+  MINUTE_MS,
+  propertyLinePolygon,
+  untilSunset,
+} from '@huntclub/shared';
+import type { ClubGround } from '../club/store';
 import type { MapBottomSheetProps } from '../map/components/MapBottomSheet';
 import type { MapPack } from '../map/mapPacks';
 import type { MapNode } from '../map/meshMapData';
@@ -94,3 +101,41 @@ export const mapPackFixture = (id: string, status: MapPack['status']): MapPack =
   createdAt: NOW,
   downloadedAt: status === 'complete' ? NOW : null,
 });
+
+/** Your position in the Map tab's screen tests (a fix, unless a test takes it away). */
+export const YOUR_FIX = { lat: 40.8, lon: -77.86 };
+
+/** Ridge Stand and Big Oak Ladder, a few metres apart. */
+export const STANDS: OpenStandOnMap[] = [
+  openStandFixture,
+  { ...openStandFixture, id: 'b', name: 'Big Oak Ladder', position: { lat: 40.8, lon: -77.8498 } },
+];
+
+/** The club's first property's line, around the Map tab's opening centre. */
+export const HOME_LINE = propertyLinePolygon([
+  [-77.866, 40.804],
+  [-77.854, 40.804],
+  [-77.854, 40.796],
+  [-77.866, 40.796],
+]);
+
+/**
+ * The club's property around the map's opening centre, and one zone inside it, as a member's
+ * phone has them saved (the Map tab reads them from ClubProvider).
+ */
+export const GROUND: ClubGround = {
+  properties: [{ id: 'home', name: 'Home Farm', boundary: HOME_LINE, synced: true }],
+  zones: [
+    {
+      id: 'north',
+      name: 'North 40',
+      boundary: propertyLinePolygon([
+        [-77.864, 40.803],
+        [-77.856, 40.803],
+        [-77.856, 40.801],
+        [-77.864, 40.801],
+      ]),
+      synced: true,
+    },
+  ],
+};
