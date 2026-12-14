@@ -26,6 +26,18 @@ export function disposeServices(): void {
   for (const s of created.splice(0)) s.dispose();
 }
 
+/**
+ * The hooks every RadioServices test file runs: simulated time (the radio writes' pacing, 200 ms
+ * each, passes instantly), and every services object disposed after each test.
+ */
+export function radioServicesHooks() {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    disposeServices();
+    jest.useRealTimers();
+  });
+}
+
 /** How putting the club channels on the radio ended, once its writes have had time. */
 export async function clubChannelOf(s: RadioServices) {
   const outcome = s.clubChannel;

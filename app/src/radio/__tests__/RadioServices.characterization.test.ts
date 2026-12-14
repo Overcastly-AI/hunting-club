@@ -10,7 +10,7 @@ import { propertyLinePolygon } from '@huntclub/shared';
 
 import {
   clubChannelOf,
-  disposeServices,
+  radioServicesHooks,
   testClub,
   testServices,
   trackServices,
@@ -19,11 +19,7 @@ import { RadioServices } from '../RadioServices';
 import { clubLinkKey } from '../radioServicesOptions';
 import type { RadioSetupStatus } from '../radioSetup';
 
-beforeEach(() => jest.useFakeTimers());
-afterEach(() => {
-  disposeServices();
-  jest.useRealTimers();
-});
+radioServicesHooks();
 
 const HOUR = 60 * 60_000;
 const HOME_FARM = propertyLinePolygon([
