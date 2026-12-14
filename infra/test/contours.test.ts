@@ -84,7 +84,9 @@ describe('the grid', () => {
     expect(() => blockOwns(blocks[0]!, BLOCK_ZOOM - 1, 0, 0)).toThrow('above the blocks');
     expect(() => parseBlock('7-1-2')).toThrow('not a block');
   });
+});
 
+describe('the grid', () => {
   it("builds a block's cells that touch it, so its edge tiles are whole", () => {
     const cells = regionCells(['alabama']);
     for (const block of blocksOf(cells)) {

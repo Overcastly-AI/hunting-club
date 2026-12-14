@@ -1,41 +1,13 @@
-// When a tooltip opens: hover from a mouse on a device that hovers, and focus that shows; never
-// after a touch (UAT 2026-12-06, iPhone 15 and SE in WebKit: the "Layers" tooltip opened by the
-// hover a tap leaves behind, and stayed).
+// When a tooltip opens on hover: from a mouse on a device that hovers; never after a touch (UAT
+// 2026-12-06, iPhone 15 and SE in WebKit: the "Layers" tooltip opened by the hover a tap leaves
+// behind, and stayed). Focus: tooltip-focus.test.tsx.
 import { HOVER_POINTER_MEDIA } from '@huntclub/design';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { Button } from '../components/button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/tooltip';
-import { focusQuietly, markQuiet } from '../lib/focus';
+import { fireEvent, screen } from '@testing-library/react';
 import { matchMediaOnly } from '../testing/media';
 import { stubPointerEvents } from '../testing/pointer';
+import { leave, move, renderLayers, tooltip } from '../testing/tooltip';
 
 stubPointerEvents();
-
-function renderLayers() {
-  render(
-    <TooltipProvider delayDuration={0}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button aria-label="Layers" />
-        </TooltipTrigger>
-        <TooltipContent>Layers</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>,
-  );
-  return screen.getByRole('button', { name: 'Layers' });
-}
-
-/** The tooltip, once a pending open (Radix opens on a timer, even at no delay) has had its turn. */
-async function tooltip() {
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  return screen.queryByRole('tooltip');
-}
-
-/** A pointer moving over `el`; a still one (0, 0) is the move WebKit makes on a layout change. */
-const move = (el: Element, pointerType: string, movement = 4) =>
-  fireEvent.pointerMove(el, { pointerType, movementX: movement, movementY: movement });
-
-const leave = (el: Element) => fireEvent.pointerLeave(el, { pointerType: 'mouse' });
 
 afterEach(() => vi.useRealTimers());
 
@@ -57,39 +29,6 @@ describe('Tooltip', () => {
     matchMediaOnly(); // an iPhone: (hover: none) and (pointer: coarse)
     move(button, 'mouse');
     expect(await tooltip()).toBeNull();
-  });
-
-  it('opens on focus that shows (the keyboard), not on focus given back quietly after a tap', async () => {
-    const button = renderLayers();
-    act(() => focusQuietly(button));
-    expect(await tooltip()).toBeNull();
-    act(() => button.blur());
-    act(() => button.focus());
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Layers');
-  });
-
-  it('opens on no focus while a finger was the last input, until a key is pressed', async () => {
-    const button = renderLayers();
-    // A tap closed a sheet; focus comes back to the button by script, not quietly.
-    fireEvent.touchStart(document.body);
-    act(() => button.focus());
-    expect(await tooltip()).toBeNull();
-    act(() => button.blur());
-    // Tab: the keyboard's focus opens it.
-    fireEvent.keyDown(document.body, { key: 'Tab' });
-    act(() => button.focus());
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Layers');
-  });
-
-  it('opens on no focus the closing <dialog> gives back itself, marked quiet before it closes', async () => {
-    const button = renderLayers();
-    const clear = markQuiet(button);
-    act(() => button.focus()); // WebKit's own focus return on dialog.close()
-    expect(await tooltip()).toBeNull();
-    // The mark lasts until it loses focus.
-    act(() => button.blur());
-    expect(button.hasAttribute('data-quiet-focus')).toBe(false);
-    clear();
   });
 
   it('never opens on the hover a touch leaves, until a real mouse moves', async () => {

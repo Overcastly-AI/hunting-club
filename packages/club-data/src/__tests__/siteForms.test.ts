@@ -82,7 +82,9 @@ describe('site form store', () => {
       createdAt: NOW.toISOString(),
     });
   });
+});
 
+describe('site form store', () => {
   it("counts and records sends per caller by its rate-limit key (the day's HMAC), never the address, expiring with the window", async () => {
     const SALT = Buffer.alloc(32, 7);
     const { store, sent } = fakeClient((c) =>

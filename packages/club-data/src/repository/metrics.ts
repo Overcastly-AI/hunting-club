@@ -36,7 +36,7 @@ import type { Actor } from '../actor';
 import { authorizeOperator } from '../authz';
 import { type Ctx, get, type Item, replace } from '../db';
 import { ATTR, keys } from '../items';
-import { type ClubBilling, readClubBilling } from './billing';
+import { type ClubBilling, readClubBilling } from './clubBilling';
 import { authorizeService, fromItem } from './common';
 import { activeUsers, type Bucket, countAtEnd, countInPeriod, type Counting } from './metricsCount';
 import {

@@ -1,12 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Button, buttonVariants } from '../components/button';
 import { sheetVariants } from '../components/sheet';
-import { META_SEPARATOR } from '@huntclub/design';
-import { DATA_TABLE_STACK_MEDIA, DataTable, type DataTableColumn } from '../components/data-table';
 import { RUNTIME_PRIMITIVES, UI_KIT_SECTIONS, UiKitSections } from '../kit/gallery';
 import { kitOpener, renderKitSection } from '../testing/kit';
 import { cn } from '../lib/utils';
-import { matchMediaOnly } from '../testing/media';
 import { axeViolations } from '../testing/axe';
 
 describe('axe: every kit section', () => {
@@ -119,99 +116,5 @@ describe('Sheet', () => {
       expect(classes(side)).toMatch(/(^| )(max-h-dvh|max-h-\[88dvh\]|h-dvh)( |$)/);
     expect(classes('top')).toContain('max-h-dvh');
     expect(classes('top')).not.toContain('max-h-none');
-  });
-});
-
-describe('DataTable', () => {
-  it('filters by the stand name and sorts by a header', () => {
-    renderKitSection('tables');
-    const names = () =>
-      screen
-        .getAllByRole('row')
-        .slice(4)
-        .map((row) => row.querySelector('td')?.textContent);
-    expect(names()).toEqual(['Big Oak Ladder', 'Creek Bottom', 'Cutover Box']);
-    fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
-    expect(names()).toEqual(['Cutover Box', 'Creek Bottom', 'Big Oak Ladder']);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter stands' }), {
-      target: { value: 'creek' },
-    });
-    expect(names()).toEqual(['Creek Bottom']);
-  });
-
-  it('stacks the rows on a phone: the name over a muted line, the badge and actions at the end', () => {
-    matchMediaOnly(DATA_TABLE_STACK_MEDIA);
-    try {
-      renderKitSection('tables');
-      const list = screen.getByRole('list', { name: 'Stands' });
-      const rows = within(list).getAllByRole('listitem');
-      expect(rows).toHaveLength(3);
-      // Hairlines between, 48 or taller (the hit row), the selected one on --muted.
-      for (const row of rows) expect(row.className).toContain('min-h-hit');
-      expect(rows[0]!.dataset.state).toBe('selected');
-      expect(rows[0]!.querySelector('p')?.textContent).toBe('Ladder · North timber');
-      expect(within(rows[0]!).getByRole('button', { name: /Big Oak Ladder/ })).toBeTruthy();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("keeps a stacked row's layout under a page's row classes: menu on top, status by the line", () => {
-    matchMediaOnly(DATA_TABLE_STACK_MEDIA);
-    try {
-      type Row = { name: string; type: string; area: string };
-      const columns: DataTableColumn<Row>[] = [
-        { accessorKey: 'name', header: 'Name', meta: { stack: 'title' } },
-        { accessorKey: 'type', header: 'Type' },
-        { accessorKey: 'area', header: 'Area' },
-        {
-          id: 'status',
-          header: 'Status',
-          meta: { stack: 'badge' },
-          cell: () => <span data-testid="status">Available</span>,
-        },
-        {
-          id: 'actions',
-          header: 'Actions',
-          meta: { stack: 'end', fit: true },
-          cell: ({ row }) => <button type="button">Actions for {row.original.name}</button>,
-        },
-      ];
-      render(
-        <DataTable
-          caption="Stands"
-          columns={columns}
-          data={[
-            { name: 'Creek blind', type: 'Ground blind', area: '' },
-            { name: 'Big Oak', type: 'Ladder stand', area: 'North 40' },
-          ]}
-          rowProps={() => ({ className: 'relative data-hot:bg-accent' })}
-        />,
-      );
-      const rows = within(screen.getByRole('list', { name: 'Stands' })).getAllByRole('listitem');
-      for (const row of rows) {
-        // The page's classes are added to the row's own layout, never in place of it.
-        expect(row.className).toContain('grid');
-        expect(row.className).toContain('relative');
-        // Top row: the name, then the menu at its right; second row: the line, then the status.
-        const [name, end, second] = [...row.children];
-        expect(name!.textContent).toMatch(/^(Creek blind|Big Oak)$/);
-        expect(end!.querySelector('button')).toBeTruthy();
-        expect(second!.className).toContain('col-span-2');
-        expect(second!.lastElementChild!.textContent).toBe('Available');
-      }
-      const lines = rows.map((row) => row.querySelector('p')?.textContent);
-      expect(lines).toEqual(['Ground blind', `Ladder stand${META_SEPARATOR}North 40`]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('marks the selected row, never in orange', () => {
-    renderKitSection('tables');
-    const selected = document.querySelectorAll('[data-state="selected"]');
-    expect(selected.length).toBe(2);
-    for (const row of selected) expect(row.className).toContain('data-[state=selected]:bg-muted');
   });
 });

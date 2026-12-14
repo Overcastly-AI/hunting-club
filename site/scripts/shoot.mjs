@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runnerImport } from 'vite';
+import { CSP_WATCH, loadAll, openPage, touchProblems } from './shootPage.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, webkit } = require('playwright');
@@ -70,26 +71,6 @@ mkdirSync(OUT, { recursive: true });
 
 const failures = [];
 const fail = (msg) => failures.push(msg);
-/** Records every CSP violation a page reports. */
-const CSP_WATCH = `window.__csp = []; document.addEventListener('securitypolicyviolation',
-  (e) => window.__csp.push(e.violatedDirective + ' ' + (e.blockedURI || 'inline')));`;
-
-async function open(page, path) {
-  await page.goto(origin + path, { waitUntil: 'networkidle' });
-  await page.evaluate(() => document.fonts.ready);
-}
-
-/** Loads the lazy pictures below the fold (for a whole-page shot), then back to the top. */
-async function loadAll(page) {
-  await page.evaluate(async () => {
-    for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) {
-      scrollTo(0, y);
-      await new Promise((ok) => setTimeout(ok, 50));
-    }
-    scrollTo(0, 0);
-  });
-  await page.waitForLoadState('networkidle');
-}
 
 const browser = await chromium.launch();
 
@@ -100,12 +81,12 @@ for (const [theme, scheme] of Object.entries(THEMES)) {
     await context.addInitScript(CSP_WATCH);
     const page = await context.newPage();
     for (const path of PAGES) {
-      await open(page, path);
+      await openPage(page, origin + path);
       const seen = await page.evaluate(() => window.__csp);
       if (seen.length) fail(`CSP ${path} ${viewport.width} ${theme}: ${seen.join(', ')}`);
     }
     for (const [name, path] of Object.entries(SHOTS)) {
-      await open(page, path);
+      await openPage(page, origin + path);
       const file = (suffix = '') => join(OUT, `${name}-${viewport.width}-${theme}${suffix}.jpg`);
       await page.screenshot({ path: file(), type: 'jpeg', quality: 80 });
       if (name === 'home' && theme === 'dark') {
@@ -124,7 +105,7 @@ for (const [theme, scheme] of Object.entries(THEMES)) {
   for (const width of CHECK_WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of PAGES) {
-      await open(page, path);
+      await openPage(page, origin + path);
       const m = await page.evaluate(() => ({
         scroll: document.documentElement.scrollWidth,
         inner: window.innerWidth,
@@ -142,7 +123,7 @@ for (const [theme, scheme] of Object.entries(THEMES)) {
     }
   }
   await page.setViewportSize(DESKTOP);
-  await open(page, '/');
+  await openPage(page, origin + '/');
   const hero = await page.evaluate(
     () => document.querySelector('main > section').getBoundingClientRect().height,
   );
@@ -160,40 +141,11 @@ for (const [theme, scheme] of Object.entries(THEMES)) {
   });
   const page = await context.newPage();
   for (const path of PAGES) {
-    await open(page, path);
-    const problems = await page.evaluate(
-      ([minTap, minText]) => {
-        const out = [];
-        const coarse = matchMedia('(pointer: coarse)').matches;
-        if (!coarse) out.push('no coarse pointer in the touch context');
-        for (const el of document.querySelectorAll('a, button, summary')) {
-          const r = el.getBoundingClientRect();
-          if (!r.width || !r.height || el.closest('p, dd') || el.closest('dialog:not([open])'))
-            continue;
-          if (getComputedStyle(el).position === 'absolute' && el.matches('.sr-only')) continue;
-          const after = getComputedStyle(el, '::after');
-          const hit = after.content !== 'none' && after.position === 'absolute';
-          const w = hit ? Math.max(r.width, parseFloat(after.width)) : r.width;
-          const h = hit ? Math.max(r.height, parseFloat(after.height)) : r.height;
-          if (w < minTap || h < minTap)
-            out.push(
-              `${el.textContent.trim() || el.getAttribute('aria-label')}: ${Math.round(w)} x ${Math.round(h)}`,
-            );
-        }
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          const parent = n.parentElement;
-          if (!n.textContent.trim() || !parent || !parent.getClientRects().length) continue;
-          const size = parseFloat(getComputedStyle(parent).fontSize);
-          if (size < minText) out.push(`text "${n.textContent.trim().slice(0, 30)}" at ${size} px`);
-        }
-        return out;
-      },
-      [sizes.minTapTarget, UI_MIN_TEXT],
-    );
+    await openPage(page, origin + path);
+    const problems = await page.evaluate(touchProblems, [sizes.minTapTarget, UI_MIN_TEXT]);
     for (const p of problems) fail(`touch ${path}: ${p}`);
   }
-  await open(page, '/');
+  await openPage(page, origin + '/');
   const fold = await page.evaluate(
     () => document.querySelector('main a[href]').getBoundingClientRect().bottom,
   );
@@ -231,7 +183,7 @@ for (const [theme, scheme] of Object.entries(THEMES)) {
     deviceScaleFactor: 1,
   });
   const page = await context.newPage();
-  await open(page, '/');
+  await openPage(page, origin + '/');
   await page.locator(`[${MENU_TOGGLE_ATTR}]`).click();
   await page.waitForTimeout(300);
   const menu = await page.evaluate((id) => {
@@ -264,7 +216,7 @@ for (const [theme, scheme] of Object.entries(THEMES)) {
     const context = await browser.newContext({ viewport, colorScheme: scheme, bypassCSP: true });
     const page = await context.newPage();
     for (const path of PAGES) {
-      await open(page, path);
+      await openPage(page, origin + path);
       await page.addScriptTag({ content: AXE });
       const violations = await page.evaluate(async () => {
         const result = await window.axe.run(document);
@@ -290,7 +242,7 @@ try {
   await context.addInitScript(CSP_WATCH);
   const page = await context.newPage();
   for (const path of PAGES) {
-    await open(page, path);
+    await openPage(page, origin + path);
     const seen = await page.evaluate(() => window.__csp);
     if (seen.length) fail(`CSP (WebKit) ${path}: ${seen.join(', ')}`);
   }

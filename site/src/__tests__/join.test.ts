@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { HERO_AERIAL } from '../images';
-import { assets } from './fixtures';
+import { assets, JOIN_SCRIPT as SCRIPT } from './fixtures';
 import { channelSetWithKey, decodeJoinUrl, encodeJoinUrl, type JoinTarget } from '@huntclub/mesh';
 import { renderJoin } from '../render';
 import { showInvite } from '../join/show';
@@ -17,7 +17,6 @@ import { CLUB_NAME_MAX } from '@huntclub/shared/limits';
 import { JOIN_PAGE } from '../routes';
 import { CONTACT_US, CTAS } from '../links';
 
-const SCRIPT = '/assets/join-test.js';
 const html = renderJoin(assets, SCRIPT);
 const channelSet = channelSetWithKey(new Uint8Array(32).fill(9));
 const TARGETS: JoinTarget[] = [

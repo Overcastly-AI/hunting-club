@@ -17,6 +17,7 @@ import {
   type ComponentProps,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
   type SyntheticEvent,
 } from 'react';
 import { focusChosenRadio, focusInitial, focusQuietly, markQuiet } from './focus';
@@ -127,23 +128,14 @@ export interface ModalContentProps extends Omit<ComponentProps<'dialog'>, 'open'
 }
 
 /**
- * The <dialog>. It stays in the page while closed (its children do not), so the opener's
- * aria-controls can point at it. The scrim is its ::backdrop.
+ * Opens the <dialog> as a modal while `open`, focusing its chosen control, and on close gives
+ * focus back to the control that opened it: with its ring after the keyboard, quietly otherwise.
  */
-export function ModalContent({
-  role = 'dialog',
-  onEscapeKeyDown,
-  children,
-  ...props
-}: ModalContentProps) {
-  const { open, setOpen, titleId, descriptionId } = useModal('Content');
-  const portalTheme = usePortalTheme();
-  const ref = useRef<HTMLDialogElement>(null);
-  const [container, setContainer] = useState<HTMLDialogElement | null>(null);
-  // How it was last used: closed from the keyboard (Esc, Enter on Close) the opener shows its
-  // focus ring again; closed by a tap or click it gets focus back quietly (no ring, no tooltip).
-  const keyboard = useRef(false);
-
+function useShowModal(
+  ref: RefObject<HTMLDialogElement | null>,
+  open: boolean,
+  keyboard: RefObject<boolean>,
+) {
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
@@ -171,7 +163,28 @@ export function ModalContent({
         focusQuietly(opener);
       }
     };
-  }, [open]);
+  }, [open, ref, keyboard]);
+}
+
+/**
+ * The <dialog>. It stays in the page while closed (its children do not), so the opener's
+ * aria-controls can point at it. The scrim is its ::backdrop.
+ */
+export function ModalContent({
+  role = 'dialog',
+  onEscapeKeyDown,
+  children,
+  ...props
+}: ModalContentProps) {
+  const { open, setOpen, titleId, descriptionId } = useModal('Content');
+  const portalTheme = usePortalTheme();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [container, setContainer] = useState<HTMLDialogElement | null>(null);
+  // How it was last used: closed from the keyboard (Esc, Enter on Close) the opener shows its
+  // focus ring again; closed by a tap or click it gets focus back quietly (no ring, no tooltip).
+  const keyboard = useRef(false);
+
+  useShowModal(ref, open, keyboard);
 
   return (
     <dialog

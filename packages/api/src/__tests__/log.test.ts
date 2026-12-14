@@ -90,7 +90,9 @@ describe('deny-list', () => {
       ok: true,
     });
   });
+});
 
+describe('deny-list', () => {
   it('logs an error by name and code only, at any depth', () => {
     const error = Object.assign(new Error(`no access for ${EMAIL}`), {
       name: 'AccessDenied',

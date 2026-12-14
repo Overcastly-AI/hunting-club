@@ -1,7 +1,4 @@
 import {
-  appBehindForZoneOnly,
-  ClubSchema,
-  clubLocationPolicy,
   type Member,
   type MemberAccessUpdate,
   type MemberAdd,
@@ -10,11 +7,6 @@ import {
   type MemberProfileUpdate,
   MemberProfileUpdateSchema,
   MemberSchema,
-  leaveClubBlock,
-  planKeepsClub,
-  SubscriptionSchema,
-  ZONE_ONLY_ADD_BY_INVITE,
-  ZONE_ONLY_UPDATE_TO_JOIN,
 } from '@huntclub/shared';
 import type { Actor } from '../actor';
 import { authorize, isActiveMembership } from '../authz';
@@ -28,24 +20,22 @@ import {
   setFields,
   transact,
   TransactionFailed,
-  type TxItem,
   update,
 } from '../db';
 import { ClubDataError } from '../errors';
 import { ATTR, gsi1Keys, keys, notExpired, withExpiry } from '../items';
-import { actingUser, emitEvent } from '../productEvents';
 import {
   accessTo,
   authorizeClub,
   queryClubCollection,
   fromItem,
-  getEntity,
   getMember,
   notFound,
   validate,
 } from './common';
 import { authorizeOpenClub, seatLimitOf, stillOpen } from './openPlan';
-import { seatChange } from './seats';
+import { rosterError, seatChange } from './seats';
+import { raisedAppLevel, zoneOnlyAdmits, zoneOnlyAfterFailure } from './zoneOnlyAdmission';
 
 /** Member → item: keyed in the club partition, indexed by user, TTL on guest passes. */
 export function memberItem(member: Member): Item {
@@ -60,69 +50,6 @@ export function memberItem(member: Member): Item {
 export function memberSlotFree(now: Date) {
   const active = notExpired(now);
   return { ...active, condition: `${NOT_EXISTS} OR NOT ${active.condition}` };
-}
-
-/**
- * How each way in is refused under Zone only to someone whose app has not said it knows the
- * policy: a joining app is told to update; an admin restoring someone (or the service adding
- * them), to invite them.
- */
-const ZONE_ONLY_REFUSAL = {
-  join: () => new ClubDataError('app_update_required', ZONE_ONLY_UPDATE_TO_JOIN),
-  add: () => new ClubDataError('conflict', ZONE_ONLY_ADD_BY_INVITE),
-};
-type WayIn = keyof typeof ZONE_ONLY_REFUSAL;
-
-async function underZoneOnly(ctx: Ctx, clubId: string): Promise<boolean> {
-  const item = await get(ctx, keys.club(clubId));
-  return item !== undefined && clubLocationPolicy(fromItem(ClubSchema, item)) === 'zone';
-}
-
-/**
- * Before admitting someone (a join, an admin's add, an expired guest pass restored) with this
- * app level: refused while the club is under Zone only if their app is behind. Returns whether
- * it is behind: the roster write must then carry seatChange's `admitsBehind` guard, and a failed
- * one goes to `zoneOnlyAfterFailure`.
- */
-export async function zoneOnlyAdmits(
-  ctx: Ctx,
-  clubId: string,
-  appLevel: number | undefined,
-  way: WayIn,
-): Promise<boolean> {
-  if (!appBehindForZoneOnly(appLevel)) return false;
-  if (await underZoneOnly(ctx, clubId)) throw ZONE_ONLY_REFUSAL[way]();
-  return true;
-}
-
-/** A behind admission's roster write failed: the club may have turned to Zone only meanwhile. */
-export async function zoneOnlyAfterFailure(
-  ctx: Ctx,
-  clubId: string,
-  behind: boolean,
-  way: WayIn,
-): Promise<void> {
-  if (behind && (await underZoneOnly(ctx, clubId))) throw ZONE_ONLY_REFUSAL[way]();
-}
-
-/** The higher of two reported app levels (levels only go up); undefined when neither is. */
-export function raisedAppLevel(
-  saved: number | undefined,
-  reported: number | undefined,
-): { appLevel?: number } {
-  if (saved === undefined && reported === undefined) return {};
-  return { appLevel: Math.max(saved ?? 0, reported ?? 0) };
-}
-
-/** Seat-counter failures in a roster transaction become these errors. */
-function rosterError(
-  seatFailed: boolean,
-  change: { removingAdmin: boolean; addingSeat: boolean },
-): ClubDataError {
-  if (seatFailed && change.removingAdmin)
-    return new ClubDataError('last_admin', 'a club must keep at least one admin');
-  if (seatFailed && change.addingSeat) return new ClubDataError('club_full');
-  return new ClubDataError('changed', 'the roster changed; retry');
 }
 
 /** Whether a role change takes one more of the plan's seats (guests never count). */
@@ -270,127 +197,4 @@ export async function setMemberAccess(
     throw rosterError(e.failed.has(1), change);
   }
   return updated;
-}
-
-/**
- * The removal record an admin's removal writes (keys.removal): invites made before `removedAt`
- * no longer let this user back in (redeemInvite). A later removal moves it on, never back.
- */
-export function removalItem(clubId: string, userId: string, removedAt: string): TxItem {
-  return {
-    put: { ...keys.removal(clubId, userId), clubId, userId, removedAt },
-    condition: `${NOT_EXISTS} OR removedAt <= :removedAt`,
-    values: { ':removedAt': removedAt },
-  };
-}
-
-/**
- * redeemInvite's guard: this user was not removed by an admin after the invite was made. A newer
- * invite passes.
- */
-export function notRemovedSince(clubId: string, userId: string, inviteCreatedAt: string): TxItem {
-  return {
-    check: keys.removal(clubId, userId),
-    condition: `${NOT_EXISTS} OR removedAt <= :inviteCreatedAt`,
-    values: { ':inviteCreatedAt': inviteCreatedAt },
-  };
-}
-
-/** The refusal of an invite made before an admin removed this user. */
-export const memberRemoved = () =>
-  new ClubDataError(
-    'member_removed',
-    'an admin removed you from this club after this invite was made',
-  );
-
-/**
- * Admin removes someone, or a member leaves. The last admin can't leave. An admin's removal also
- * writes the removal record, so an invite the person kept can't bring them back.
- */
-export async function removeMember(
-  ctx: Ctx,
-  actor: Actor,
-  clubId: string,
-  userId: string,
-): Promise<void> {
-  const access = await accessTo(ctx, actor, clubId);
-  authorize(access, 'removeMember', { userId });
-  const current = await getMember(ctx, clubId, userId);
-  if (!current) throw notFound();
-  // Leaving yourself is not a removal: your own invite still brings you back.
-  const byAdmin = !(actor.kind === 'user' && actor.userId === userId);
-  if (!byAdmin && current.role === 'admin') await refuseSoleAdminLeaving(ctx, clubId, userId);
-  await takeOffRoster(ctx, current, { removal: byAdmin });
-  const at = ctx.nowIso();
-  await emitEvent(ctx, {
-    event: 'member_removed',
-    userId: actingUser(actor),
-    clubId,
-    at,
-    scope: `${clubId}#${at}`,
-    extras: { by: byAdmin ? 'admin' : 'self' },
-  });
-}
-
-/** What Leave club's refusals say (the clients show the shared words, clubEndRefusalWords). */
-const SOLE_ADMIN_LEAVING =
-  'you are the only admin and others are on the roster: make one of them an admin first, or delete the club';
-
-/**
- * Leave club, for an admin: the shared rule (leaveClubBlock) on the club's roster as it is. The
- * only admin can't leave while others are on it (`sole_admin`, naming the club, as Delete account
- * does: make one of them an admin first), nor alone (`last_admin`: delete the club instead).
- * takeOffRoster's seat counters hold the same line against a roster that changes meanwhile.
- */
-async function refuseSoleAdminLeaving(ctx: Ctx, clubId: string, userId: string): Promise<void> {
-  const [clubItem, roster] = await Promise.all([
-    get(ctx, keys.club(clubId)),
-    queryClubCollection(ctx, clubId, 'member'),
-  ]);
-  const members = roster.map((i) => fromItem(MemberSchema, i));
-  const block = leaveClubBlock(members, userId, ctx.now());
-  if (block === 'alone')
-    throw new ClubDataError('last_admin', 'you are the only one in the club: delete it instead');
-  if (block === 'soleAdmin') {
-    const subscription = await getEntity(ctx, SubscriptionSchema, keys.subscription(clubId));
-    const club = {
-      id: clubId,
-      name: String(clubItem?.name),
-      livePlan: planKeepsClub(subscription),
-    };
-    throw new ClubDataError('sole_admin', SOLE_ADMIN_LEAVING, [club]);
-  }
-}
-
-/**
- * Deletes a membership and moves the seat counters with it, in one transaction: never the club's
- * last admin (last_admin). `removal`: an admin took them off, so invites made before now no longer
- * bring them back (removalItem). Leaving, and a deleted account (account.ts), are no removal.
- */
-export async function takeOffRoster(
-  ctx: Ctx,
-  current: Member,
-  options: { removal: boolean },
-): Promise<void> {
-  const { clubId, userId } = current;
-  const seats = seatChange(clubId, { from: current.role });
-  try {
-    await transact(ctx, [
-      {
-        delete: keys.inClub(clubId, 'member', userId),
-        condition: 'attribute_exists(#pk) AND #role = :role',
-        names: { '#pk': ATTR.PK, '#role': 'role' },
-        values: { ':role': current.role },
-      },
-      // The seat counters, when they move, are item 1.
-      ...(seats ? [seats] : []),
-      ...(options.removal ? [removalItem(clubId, userId, ctx.nowIso())] : []),
-    ]);
-  } catch (e) {
-    if (!(e instanceof TransactionFailed)) throw e;
-    throw rosterError(seats !== undefined && e.failed.has(1), {
-      removingAdmin: current.role === 'admin',
-      addingSeat: false,
-    });
-  }
 }

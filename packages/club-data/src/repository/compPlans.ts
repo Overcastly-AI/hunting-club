@@ -48,7 +48,7 @@ import {
   MAX_BILLING_ATTEMPTS,
   putClubBilling,
   readClubBilling,
-} from './billing';
+} from './clubBilling';
 import { authorizeService, fromItem, getEntity, notFound, validate } from './common';
 
 /** An open grant's end item: its club and its paidThrough. */

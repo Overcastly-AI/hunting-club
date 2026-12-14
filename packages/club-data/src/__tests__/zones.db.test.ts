@@ -86,7 +86,9 @@ describe('the zone rule, refused in its own words', () => {
       await refusal(w.data.updateZone(w.as('ada'), oak(), zone.id, { boundary: corner(1) })),
     ).toEqual({ code: 'invalid', message: ZONE_PROBLEMS.overlapsZone('Zone 2') });
   });
+});
 
+describe('the zone rule, refused in its own words', () => {
   it('refuses a property that is not the club’s', async () => {
     await expectCode(
       w.data.createZone(w.as('ada'), oak(), {

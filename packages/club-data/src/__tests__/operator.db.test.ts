@@ -83,7 +83,9 @@ describe('listContactMessages', () => {
     await expectCode(w.data.listContactMessages(owner, 'not base64!'), 'invalid');
     await expectCode(w.data.listContactMessages(owner, 'e30'), 'invalid'); // {}
   });
+});
 
+describe('listContactMessages', () => {
   it('is for operators only: club admins are forbidden, anonymous callers unauthenticated', async () => {
     await sendMessages(1);
     await expectCode(w.data.listContactMessages(w.as('alice')), 'forbidden');

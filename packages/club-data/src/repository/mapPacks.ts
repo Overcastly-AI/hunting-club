@@ -37,7 +37,8 @@ import { removePackFiles } from '../packFiles';
 import { emitEvent } from '../productEvents';
 import { TTL_ATTRIBUTE } from '../table';
 import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from './common';
-import { activeProperties, getProperty, readClubItem } from './properties';
+import { readClubItem } from './ground';
+import { activeProperties, getProperty } from './properties';
 
 /** A build holds both: one per club, and one account-wide (the builder runs one at a time). */
 const buildLocks = (clubId: string) =>

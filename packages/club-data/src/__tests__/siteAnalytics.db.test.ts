@@ -82,7 +82,9 @@ describe('page view store', () => {
       expect(Object.keys(item).sort()).toEqual(['PK', 'SK', TTL_ATTRIBUTE, 'views'].sort());
     }
   });
+});
 
+describe('page view store', () => {
   it('expires a day 400 days after it starts (DynamoDB TTL)', async () => {
     const store = w.pageViews();
     await store.countPageView({ day: '2026-12-11', path: '/' });
@@ -127,28 +129,34 @@ describe('page view store', () => {
   });
 });
 
+/** Views today (day0) and yesterday (day1), and one the day before, outside a 2-day span. */
+async function countTwoDaysOfViews(): Promise<{ day0: string; day1: string }> {
+  const store = w.pageViews();
+  const day0 = today();
+  const day1 = utcDay(new Date(w.clock.now().getTime() - DAY_MS));
+  await store.countPageView({ day: day0, path: '/', ref: 'www.google.com' });
+  await store.countPageView({ day: day0, path: '/pricing', ref: 'www.google.com' });
+  await store.countPageView({ day: day0, path: '/pricing', ref: 'forum.example.org' });
+  await store.countPageView({ day: day1, path: '/join' });
+  await store.countPageView({ day: day1, path: '/', share: 'share' });
+  await store.countPageView({ day: day0, path: '/download', share: 'party' });
+  await store.countPageView({ day: day0, path: '/', share: 'share' });
+  await store.countPageView({ day: day1, path: '/clubs', ref: 'forum.example.org' });
+  await store.countPageView({ day: day1, path: '/clubs', ref: 'forum.example.org' });
+  // Outside a 2-day span: not reported.
+  await store.countPageView({
+    day: utcDay(new Date(w.clock.now().getTime() - 2 * DAY_MS)),
+    path: '/',
+    ref: 'old.example.com',
+  });
+
+  return { day0, day1 };
+}
+
 describe('getSiteVisits', () => {
   it('reports every day of the span, views per page most first, and the top referrers', async () => {
     const owner = w.makeOperator('owner');
-    const store = w.pageViews();
-    const day0 = today();
-    const day1 = utcDay(new Date(w.clock.now().getTime() - DAY_MS));
-    await store.countPageView({ day: day0, path: '/', ref: 'www.google.com' });
-    await store.countPageView({ day: day0, path: '/pricing', ref: 'www.google.com' });
-    await store.countPageView({ day: day0, path: '/pricing', ref: 'forum.example.org' });
-    await store.countPageView({ day: day1, path: '/join' });
-    await store.countPageView({ day: day1, path: '/', share: 'share' });
-    await store.countPageView({ day: day0, path: '/download', share: 'party' });
-    await store.countPageView({ day: day0, path: '/', share: 'share' });
-    await store.countPageView({ day: day1, path: '/clubs', ref: 'forum.example.org' });
-    await store.countPageView({ day: day1, path: '/clubs', ref: 'forum.example.org' });
-    // Outside a 2-day span: not reported.
-    await store.countPageView({
-      day: utcDay(new Date(w.clock.now().getTime() - 2 * DAY_MS)),
-      path: '/',
-      ref: 'old.example.com',
-    });
-
+    const { day0, day1 } = await countTwoDaysOfViews();
     const report = await w.data.getSiteVisits(owner, '2');
     expect(report).toEqual({
       from: day1,
@@ -192,7 +200,9 @@ describe('getSiteVisits', () => {
     expect(report.referrers).toEqual([]);
     expect(report.shareLinks).toEqual(SHARE_REFS.map((share) => ({ share, views: 0 })));
   });
+});
 
+describe('getSiteVisits', () => {
   it('keeps only the top referrers', async () => {
     const store = w.pageViews();
     for (let n = 0; n < SITE_VISITS_REPORT.topReferrers + 3; n++) {

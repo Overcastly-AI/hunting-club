@@ -188,7 +188,7 @@
     }
   },
   "infra": {
-    "lines": 80,
+    "lines": 81,
     "branches": 52,
     "functions": 78,
     "statements": 79
@@ -220,10 +220,10 @@
     }
   },
   "packages/club-data": {
-    "lines": 50,
+    "lines": 51,
     "branches": 31,
     "functions": 36,
-    "statements": 48,
+    "statements": 49,
     "files": {
       "src/authz.ts": {
         "lines": 100,
@@ -265,8 +265,8 @@
   },
   "packages/ui": {
     "lines": 89,
-    "branches": 79,
-    "functions": 85,
+    "branches": 80,
+    "functions": 86,
     "statements": 88
   },
   "site": {

@@ -36,7 +36,7 @@ import { authorizeClub, fromItem, notFound, validate } from './common';
 import { authorizeOpenClub } from './openPlan';
 import { createOnce, writeNewPlace } from './newPlaces';
 import { clearReferences, type PlaceReferences } from './places';
-import { type Ground, GroundChanged, onGround, readGround, sameGround } from './properties';
+import { type Ground, GroundChanged, onGround, readGround, sameGround } from './ground';
 
 /** Harvests name the zone they were taken in (`areaId`, their stored name from before zones). */
 const ZONE_REFERENCES: PlaceReferences = { attr: 'areaId', collections: ['harvest'] };

@@ -207,33 +207,36 @@ it('never shows admins the details of an unexpected error', async () => {
   expect(JSON.stringify(failed)).not.toMatch(/AccessDenied|arn:/);
 });
 
-describe('a property deleted while its pack builds', () => {
-  /** A build of a new property (so the world's Home Farm stays) and the property's id. */
-  async function buildOfNewProperty(name: string, west: number) {
-    const property = await w.data.createProperty(SERVICE, oak(), {
-      name,
-      boundary: box(west, 41),
-    });
-    const job = await startBuild(
-      { basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 },
-      property.id,
-    );
-    return { job, propertyId: property.id };
-  }
-  /** The builder writes to the world's pack bucket, as it writes to S3. */
-  const upload = async (key: string) => void w.packFiles.keys.add(key);
-  const filesOf = (packId: string) =>
-    [...w.packFiles.keys].filter((k) => k.startsWith(mapPackFilesPrefix(oak(), packId)));
-  /** Deletes the property once, at the build's first tile: after the delete's file removal. */
-  const deleteOnFirstTile = (propertyId: string) => {
-    let deleting: Promise<void> | undefined;
-    return async () => {
-      deleting ??= w.data.deleteProperty(w.as('ada'), oak(), propertyId);
-      await deleting;
-      return Buffer.from('jpeg');
-    };
-  };
+/** A build of a new property (so the world's Home Farm stays) and the property's id. */
+async function buildOfNewProperty(name: string, west: number) {
+  const property = await w.data.createProperty(SERVICE, oak(), {
+    name,
+    boundary: box(west, 41),
+  });
+  const job = await startBuild(
+    { basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 },
+    property.id,
+  );
+  return { job, propertyId: property.id };
+}
 
+/** The builder writes to the world's pack bucket, as it writes to S3. */
+const upload = async (key: string) => void w.packFiles.keys.add(key);
+
+const filesOf = (packId: string) =>
+  [...w.packFiles.keys].filter((k) => k.startsWith(mapPackFilesPrefix(oak(), packId)));
+
+/** Deletes the property once, at the build's first tile: after the delete's file removal. */
+const deleteOnFirstTile = (propertyId: string) => {
+  let deleting: Promise<void> | undefined;
+  return async () => {
+    deleting ??= w.data.deleteProperty(w.as('ada'), oak(), propertyId);
+    await deleting;
+    return Buffer.from('jpeg');
+  };
+};
+
+describe('a property deleted while its pack builds', () => {
   it('leaves no files and no pack: the files it uploaded after the delete are removed', async () => {
     const { job, propertyId } = await buildOfNewProperty('Lease', -89);
     const warn = jest.fn();

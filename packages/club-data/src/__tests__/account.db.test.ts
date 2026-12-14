@@ -31,6 +31,20 @@ const refusedClubs = (promise: Promise<unknown>) =>
     (e: unknown) => (isClubDataError(e, 'sole_admin') ? e.clubs : undefined),
   );
 
+const soleAdminOf = async (
+  club: string,
+  admin: string,
+  plan: SubscriptionStatus | 'none',
+  members: string[] = [],
+) => {
+  const clubId =
+    plan === 'none'
+      ? await w.provisionClub(club, admin)
+      : await w.createClub(club, admin, { status: plan });
+  for (const m of members) await w.addMember(club, m);
+  return clubId;
+};
+
 describe('a member deletes their account', () => {
   let otherHarvest: string;
   beforeAll(async () => {
@@ -99,20 +113,6 @@ describe('an admin with another admin beside them', () => {
 });
 
 describe('the only admin of a club', () => {
-  const soleAdminOf = async (
-    club: string,
-    admin: string,
-    plan: SubscriptionStatus | 'none',
-    members: string[] = [],
-  ) => {
-    const clubId =
-      plan === 'none'
-        ? await w.provisionClub(club, admin)
-        : await w.createClub(club, admin, { status: plan });
-    for (const m of members) await w.addMember(club, m);
-    return clubId;
-  };
-
   it.each(['active', 'trialing', 'past_due'] as const)(
     'is refused while the plan is %s, naming the club; nothing is deleted',
     async (status) => {
@@ -161,7 +161,9 @@ describe('the only admin of a club', () => {
     expect([...w.packFiles.keys].filter((k) => k.includes(clubId))).toEqual([]);
     expect(await raw(keys.subscription(clubId))).toBeDefined();
   });
+});
 
+describe('the only admin of a club', () => {
   it('a guest whose pass is over does not hold the club: it goes with the admin', async () => {
     const clubId = await soleAdminOf('Guest Camp', 'gil', 'none');
     await w.addMember('Guest Camp', 'gwen', 'guest', w.clock.inDays(-1));

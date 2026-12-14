@@ -100,6 +100,7 @@ async function main() {
         STYLE_TILES.publicLand,
         PUBLIC_LAND.sourceLayer,
         option(args, 'at', CHECK_AT),
+        console.log,
       );
       return;
     }

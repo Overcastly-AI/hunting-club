@@ -6,7 +6,7 @@
   "scripts": {
     "synth": "cdk synth --quiet",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 18",
+    "lint": "eslint . --max-warnings 0",
     "test": "jest",
     "smoke": "node ../scripts/run-ts.mjs bin/smoke.ts",
     "lighthouse": "node ../scripts/run-ts.mjs bin/lighthouse.ts",

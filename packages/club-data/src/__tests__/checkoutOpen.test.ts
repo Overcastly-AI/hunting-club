@@ -4,7 +4,7 @@
 import { CHECKOUT_OPEN_MINUTES } from '@huntclub/shared';
 import { userActor } from '../actor';
 import { keys } from '../items';
-import { checkoutStartedAt, claimCheckout, releaseCheckout } from '../repository/billing';
+import { checkoutStartedAt, claimCheckout, releaseCheckout } from '../repository/checkout';
 import { expectCode } from '../testing/world';
 import { CLUB, OTHER, USER, setup, storeClub, storeMember } from './productEventsSetup';
 

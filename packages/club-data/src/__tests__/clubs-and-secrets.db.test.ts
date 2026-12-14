@@ -22,6 +22,9 @@ afterAll(() => w.destroy());
 const oak = () => w.club('Oak Ridge');
 const pine = () => w.club('Pine Hollow');
 
+const members = async () =>
+  (await w.data.listMembers(SERVICE, oak())).filter((m) => isActiveMembership(m, w.clock.now()));
+
 describe('clubs', () => {
   it('a member sees only their own club', async () => {
     const mine = await w.data.listMyClubs(w.as('max'));
@@ -68,7 +71,9 @@ describe('clubs', () => {
     const [first] = await w.data.listProperties(SERVICE, oak());
     expect(first).toMatchObject({ name: 'Home Farm', boundary: line });
   });
+});
 
+describe('clubs', () => {
   it('judges an old app’s line before anything else: a refused one leaves the name unchanged', async () => {
     // A good shape, but it would leave Home Farm's zone (North 40) outside its line.
     const elsewhere = propertyLinePolygon([
@@ -83,13 +88,10 @@ describe('clubs', () => {
     );
     expect((await w.data.getClub(SERVICE, oak())).name).toBe('Oak Ridge');
   });
+});
 
+describe('clubs', () => {
   describe('location policy (Milestone 17)', () => {
-    const members = async () =>
-      (await w.data.listMembers(SERVICE, oak())).filter((m) =>
-        isActiveMembership(m, w.clock.now()),
-      );
-
     it('a club starts at Exact location (owner rule: the default, and the lowest level)', async () => {
       const club = await w.data.getClub(w.as('max'), oak());
       expect(clubLocationPolicy(club)).toBe('exact');
@@ -136,7 +138,9 @@ describe('clubs', () => {
       expect((await w.data.getClub(SERVICE, oak())).locationPolicy).toBe('exact');
     });
   });
+});
 
+describe('clubs', () => {
   it('an admin cannot update another club', async () => {
     await expectCode(w.data.updateClub(w.as('ada'), pine(), { name: 'Mine' }), 'no_club_access');
   });
@@ -212,7 +216,9 @@ describe('club secret (radio key)', () => {
     await expectCode(w.data.setClubSecret(w.as('max'), oak(), keyOf('00')), 'forbidden');
     expect((await w.data.getClubSecret(SERVICE, oak())).channelKey).toEqual(keyOf('ef'));
   });
+});
 
+describe('club secret (radio key)', () => {
   it('a guest cannot read the club key', async () => {
     await expectCode(w.data.getClubSecret(w.as('gus'), oak()), 'forbidden');
   });
