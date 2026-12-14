@@ -10,14 +10,26 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.facebook.react.ReactApplication
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
 
 /**
  * Foreground service of type connectedDevice. It does no Bluetooth work itself:
  * it only keeps the app process alive (and visible to the user) while the app
  * holds a link to the radio, so the link survives the app going to the
  * background. All text comes from JavaScript.
+ *
+ * While it runs it also keeps one HeadlessJS task open (named by JavaScript): React Native stops
+ * JavaScript timers when the activity pauses unless a headless task is running, and the link's
+ * send pacing, retries and reconnect backoff all run on those timers.
  */
 class RadioLinkService : Service() {
+  /** The open HeadlessJS task, finished in onDestroy. */
+  private var keepAliveTaskId: Int? = null
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -66,6 +78,9 @@ class RadioLinkService : Service() {
       return refuse()
     }
     running = true
+    if (keepAliveTaskId == null) {
+      keepAliveTaskId = intent?.getStringExtra(EXTRA_TASK_KEY)?.let(::startKeepAliveTask)
+    }
     // Not START_STICKY: the service holds no link itself (the Bluetooth link lives in JavaScript).
     // If the system kills the process, a sticky restart would bring back only this service, with
     // a null intent and no JavaScript, so a notice saying the link is on while nothing listens to
@@ -75,7 +90,30 @@ class RadioLinkService : Service() {
 
   override fun onDestroy() {
     running = false
+    keepAliveTaskId?.let { taskId ->
+      reactContext()?.let { HeadlessJsTaskContext.getInstance(it).finishTask(taskId) }
+    }
+    keepAliveTaskId = null
     super.onDestroy()
+  }
+
+  /** The app's running React context: JavaScript started this service, so it is up. */
+  private fun reactContext(): ReactContext? =
+    (application as? ReactApplication)?.reactHost?.currentReactContext
+
+  /**
+   * Starts the task on the main thread (onStartCommand's). No timeout: it lasts as long as the
+   * service. Allowed in the foreground, since the service is started while the app is on screen.
+   */
+  private fun startKeepAliveTask(taskKey: String): Int? {
+    val context = reactContext() ?: return null
+    val config = HeadlessJsTaskConfig(
+      taskKey,
+      Arguments.createMap(),
+      timeout = 0,
+      isAllowedInForeground = true,
+    )
+    return HeadlessJsTaskContext.getInstance(context).startTask(config)
   }
 
   /**
@@ -100,5 +138,6 @@ class RadioLinkService : Service() {
     const val EXTRA_TITLE = "title"
     const val EXTRA_BODY = "body"
     const val EXTRA_CHANNEL_NAME = "channelName"
+    const val EXTRA_TASK_KEY = "taskKey"
   }
 }

@@ -7,7 +7,7 @@ import { requireOptionalNativeModule } from 'expo';
  * exists on Android and every call is a no-op elsewhere.
  */
 type RadioServiceNative = {
-  start(title: string, body: string, channelName: string): void;
+  start(title: string, body: string, channelName: string, taskKey: string): void;
   isRunning(): boolean;
   stop(): void;
 };
@@ -26,15 +26,16 @@ export type RadioServiceNotice = {
 export const hasRadioService = native !== null;
 
 /**
- * Starts the service, or updates its notification if it is already running.
+ * Starts the service, or updates its notification if it is already running. `taskKey` names the
+ * HeadlessJS task the service keeps open while it runs (src/radio/headlessKeepAlive.ts).
  * Returns false if Android refused (a start from the background on Android 12+, or
  * Android 14+ without Nearby devices); the link still works while the app is open,
  * and src/radio/backgroundLink.ts tries again when the app is back on screen.
  */
-export function startRadioService(notice: RadioServiceNotice): boolean {
+export function startRadioService(notice: RadioServiceNotice, taskKey: string): boolean {
   if (!native) return false;
   try {
-    native.start(notice.title, notice.body, notice.channelName);
+    native.start(notice.title, notice.body, notice.channelName, taskKey);
     return true;
   } catch {
     return false;
