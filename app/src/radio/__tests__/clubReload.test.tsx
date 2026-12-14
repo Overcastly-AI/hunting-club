@@ -18,6 +18,7 @@ import {
   PIN,
   clubLoad,
   phone,
+  type RadioPhone,
   twoHunters,
   wait,
 } from '../../test-utils/radioPhones';
@@ -28,7 +29,6 @@ beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
 
 type Hunters = Awaited<ReturnType<typeof twoHunters>>;
-type Phone = Hunters['me'];
 
 /**
  * Sam checks in at the Creek Stand (our board and map hear it) and texts the club; returns where
@@ -53,7 +53,7 @@ async function samChecksInAndTexts({ air, other }: Hunters) {
 }
 
 /** What our phone shows: the Ask for a Hand's words, the board's check-ins and the map's hunters. */
-const shownOn = (me: Phone) => ({
+const shownOn = (me: RadioPhone) => ({
   help: () =>
     helpProgress(me.contexts.safety!.help.current!, (n) => nameOf(me.contexts.chat!, n), 'club'),
   heard: () => me.contexts.board!.board.all.map((m) => [m.node, m.standId]),
@@ -61,7 +61,7 @@ const shownOn = (me: Phone) => ({
 });
 
 /** Three syncs: on open, the Sync button, an admin's edit (a new stand); returns the edited load. */
-async function threeReloads(me: Phone) {
+async function threeReloads(me: RadioPhone) {
   await me.reload();
   await me.reload();
   const edited = clubLoad({

@@ -25,7 +25,7 @@ import { incomingText } from '../../test-utils/chatFixtures';
 import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
-import { PIN, phone, wait } from '../../test-utils/radioPhones';
+import { PIN, phone, type RadioPhone, wait } from '../../test-utils/radioPhones';
 import { PartySection } from '../PartySection';
 
 let mockDb: Awaited<ReturnType<typeof createMigratedTestDatabase>>;
@@ -64,8 +64,6 @@ const savedConversations = () =>
       .all() as { conversation: string }[]
   ).map((row) => row.conversation);
 
-type Phone = Awaited<ReturnType<typeof phone>>;
-
 /** Our phone (keeping its safety state in SQLite) and Dale's, in a party we started. */
 async function ourPartyWithDale(safetyStore: ReturnType<typeof sqliteSafetyStore>) {
   const air = new FakeAir();
@@ -78,7 +76,7 @@ async function ourPartyWithDale(safetyStore: ReturnType<typeof sqliteSafetyStore
 }
 
 /** Both out; Dale asks for a hand and texts the party; he also sent us a direct message. */
-async function daleAsksAndTexts(me: Phone, dale: Phone) {
+async function daleAsksAndTexts(me: RadioPhone, dale: RadioPhone) {
   await act(async () => {
     me.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin: PIN });
     dale.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN });
@@ -94,10 +92,10 @@ async function daleAsksAndTexts(me: Phone, dale: Phone) {
 }
 
 /** The check-ins our board holds (the map and the clubhouse board read it). */
-const heardOn = (me: Phone) => me.contexts.board!.board.all;
+const heardOn = (me: RadioPhone) => me.contexts.board!.board.all;
 
 /** Dale starts another party and we join it: only what is heard there shows. */
-async function nextPartyStartsClean(me: Phone, dale: Phone, dm: TextItem) {
+async function nextPartyStartsClean(me: RadioPhone, dale: RadioPhone, dm: TextItem) {
   await change(() => dale.contexts.party!.leave());
   await change(() => dale.contexts.party!.create());
   await change(() => me.contexts.party!.join(dale.contexts.party!.qrLink()!));
