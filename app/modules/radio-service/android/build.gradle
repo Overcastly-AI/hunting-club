@@ -16,4 +16,6 @@ android {
 
 dependencies {
   implementation 'androidx.core:core:1.17.0'
+  // HeadlessJsTaskContext: the service keeps a JavaScript task open (version set by React Native).
+  implementation 'com.facebook.react:react-android'
 }

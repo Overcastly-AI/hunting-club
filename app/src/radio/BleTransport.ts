@@ -8,6 +8,7 @@ import {
   BLUETOOTH_OFF,
   CONNECT_CANCELLED,
   bleSettings,
+  connectOptions,
   type BleSettings,
   type BleTransportOptions,
 } from './bleTransportOptions';
@@ -164,8 +165,10 @@ export class BleTransport extends BleLinkEvents implements Transport {
         // A stale GATT cache is the usual cause of status 133.
         await BleManager.refreshCache(this.peripheralId).catch(() => undefined);
       }
-      // iOS: no timeout, so iOS completes it when the radio comes back in range.
-      await BleManager.connect(this.peripheralId);
+      await BleManager.connect(
+        this.peripheralId,
+        connectOptions(this.settings.platform, this.everConnected),
+      );
       linked = true;
       stillCurrent();
       this.negotiatedMtu = await meshtasticHandshake(this.peripheralId, this.settings.platform);

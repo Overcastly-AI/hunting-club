@@ -241,3 +241,53 @@ describe('BleTransport handshake failing after the connect', () => {
     expect(fakeBle.calls).not.toContain(`disconnect ${ID}`);
   });
 });
+
+describe('BleTransport reconnect: how it connects', () => {
+  const AUTOCONNECT = { autoconnect: true };
+
+  it('Android: the first connect is direct; after a drop Android waits for the radio', async () => {
+    const { transport, reconnects } = setup({ initialBackoffMs: 1000 });
+    await transport.connect();
+    const backInRange = fakeBle.hold('connect');
+    fakeBle.dropLink(ID); // Out of range.
+    await jest.advanceTimersByTimeAsync(1000);
+
+    // One pending autoconnect, no more retries: the radio comes back, with no JS timer due.
+    await jest.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fakeBle.connectOptions).toEqual([undefined, AUTOCONNECT]);
+    expect(reconnects).toEqual([1000]);
+    backInRange();
+    await flush();
+    expect(transport.linkStatus).toBe('connected');
+  });
+
+  it('Android: a failed autoconnect falls back to the backoff, still with autoconnect', async () => {
+    const { transport, reconnects } = setup({ initialBackoffMs: 1000 });
+    await transport.connect();
+    fakeBle.connectErrors = ['Connection error'];
+    fakeBle.dropLink(ID);
+    await jest.advanceTimersByTimeAsync(1000); // Fails.
+    await jest.advanceTimersByTimeAsync(2000); // Links.
+
+    expect(reconnects).toEqual([1000, 2000]);
+    expect(fakeBle.connectOptions).toEqual([undefined, AUTOCONNECT, AUTOCONNECT]);
+    expect(transport.linkStatus).toBe('connected');
+  });
+
+  it('Android: a remembered radio that never linked is retried directly', async () => {
+    fakeBle.connectErrors = ['Connection error'];
+    const { transport } = setup({ retryFirstConnect: true, initialBackoffMs: 500 });
+    await expect(transport.connect()).rejects.toBe('Connection error');
+    await jest.advanceTimersByTimeAsync(500);
+    expect(fakeBle.connectOptions).toEqual([undefined, undefined]);
+  });
+
+  it('iOS: unchanged, every connect without options (iOS connects never time out)', async () => {
+    const { transport } = setup({ platform: 'ios', initialBackoffMs: 1000 });
+    await transport.connect();
+    fakeBle.dropLink(ID);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(fakeBle.connectOptions).toEqual([undefined, undefined]);
+    expect(transport.linkStatus).toBe('connected');
+  });
+});

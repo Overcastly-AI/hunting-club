@@ -23,6 +23,7 @@ import { useProfile } from '../profile/ProfileProvider';
 import { keptBackgroundLink } from './backgroundLink';
 import { BleTransport } from './BleTransport';
 import { radioCopy } from './copy';
+import { withHeadlessKeepAlive } from './headlessKeepAlive';
 import { randomBytes } from './random';
 import type { BackgroundLink, CreateTransport, PairedRadioStore } from './radioLink';
 import { OwnerSync } from './OwnerSync';
@@ -32,14 +33,17 @@ import { useAppDatabase } from '../db/useAppDatabase';
 const createBleTransport: CreateTransport = (radio, { retryFirstConnect }) =>
   new BleTransport({ peripheralId: radio.peripheralId, retryFirstConnect });
 
-/** The Android foreground service, started while on screen and retried on return (Android only). */
+/**
+ * The Android foreground service, started while on screen and retried on return, with the
+ * HeadlessJS task that keeps JavaScript timers running while it runs (Android only).
+ */
 const androidForegroundService: BackgroundLink = hasRadioService
   ? keptBackgroundLink({
-      service: {
-        start: () => startRadioService(radioCopy.service),
+      service: withHeadlessKeepAlive({
+        start: (taskKey) => startRadioService(radioCopy.service, taskKey),
         isRunning: isRadioServiceRunning,
         stop: stopRadioService,
-      },
+      }),
       mayStart: mayStartRadioService,
       away: appAway,
     })

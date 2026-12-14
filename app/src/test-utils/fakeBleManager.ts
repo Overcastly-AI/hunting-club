@@ -15,6 +15,7 @@ import type {
   BleDisconnectPeripheralEvent,
   BleManagerDidUpdateStateEvent,
   BleManagerDidUpdateValueForCharacteristicEvent,
+  ConnectOptions,
   Peripheral,
   ScanOptions,
 } from 'react-native-ble-manager';
@@ -81,6 +82,8 @@ export class FakeBleManager {
   scanResults: Peripheral[] = [];
   connected = new Set<string>();
   calls: string[] = [];
+  /** The options of every connect() call, in order. */
+  connectOptions: (ConnectOptions | undefined)[] = [];
   readCount = 0;
 
   readonly discover = new ListenerSet<Peripheral>();
@@ -154,8 +157,9 @@ export class FakeBleManager {
     this.failIfAsked('checkState');
     return this.state;
   }
-  connect(peripheralId: string) {
+  connect(peripheralId: string, options?: ConnectOptions) {
     this.log(`connect ${peripheralId}`);
+    this.connectOptions.push(options);
     const error = this.connectErrors.shift();
     const held = this.held.get('connect');
     if (held) return held.then(() => this.answerConnect(peripheralId, error));
