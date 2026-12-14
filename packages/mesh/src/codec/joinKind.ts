@@ -38,6 +38,13 @@ export const JOIN_PARAMS = {
 
 export type JoinKind = 'club' | 'party';
 
+/**
+ * A join link's parameters (query or fragment). The channel data is base64, where a `+` is a
+ * letter: a link written in standard base64 keeps it (its other parameters read form encoding).
+ */
+export const parseJoinParams = (query: string): Map<string, string> =>
+  parseQuery(query, { literalPlus: [JOIN_PARAMS.channelSet, JOIN_PARAMS.zoneChannelSet] });
+
 /** The app's own join link (its URL scheme); the web link carries the same parameters. */
 export const JOIN_URL_PREFIX = 'huntclub://join';
 
@@ -88,7 +95,7 @@ export function cleanClubName(raw: string | undefined): string | null {
 export function joinClubName(hash: string): string | null {
   let params: Map<string, string>;
   try {
-    params = parseQuery(hash.replace(/^#/, ''));
+    params = parseJoinParams(hash.replace(/^#/, ''));
   } catch (error) {
     if (error instanceof ChannelUrlError) return null;
     throw error;
@@ -103,7 +110,7 @@ export function joinClubName(hash: string): string | null {
 export function classifyJoinFragment(hash: string): { kind: JoinKind } | null {
   let params: Map<string, string>;
   try {
-    params = parseQuery(hash.replace(/^#/, ''));
+    params = parseJoinParams(hash.replace(/^#/, ''));
   } catch (error) {
     if (error instanceof ChannelUrlError) return null;
     throw error;

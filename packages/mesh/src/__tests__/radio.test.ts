@@ -3,6 +3,8 @@ import { Mesh, Portnums } from '../protobufs';
 import {
   BROADCAST_ADDR,
   MAX_DATA_PAYLOAD_BYTES,
+  PKI_OVERHEAD_BYTES,
+  buildDataPacket,
   decodeFromRadio,
   decodeToRadio,
   encodeFromRadio,
@@ -13,7 +15,7 @@ import {
 } from '../codec/radio';
 import { MAX_TEXT_CHARS } from '../domain';
 import { encodeUtf8 } from '../runtime';
-import { PKI_OVERHEAD_BYTES, TEXT_MAX_BYTES, textRoom } from '../textLimit';
+import { TEXT_MAX_BYTES, textRoom } from '../textLimit';
 
 describe('ToRadio / FromRadio codec', () => {
   it('encodes want_config_id, heartbeat and disconnect', () => {
@@ -68,6 +70,19 @@ describe('ToRadio / FromRadio codec', () => {
     const big = new Uint8Array(MAX_DATA_PAYLOAD_BYTES + 1);
     expect(() => encodePacket({ id: 1, portnum: 1, payload: big })).toThrow(RangeError);
     expect(() => encodePacket({ id: 1, portnum: 1, payload: big.subarray(1) })).not.toThrow();
+  });
+
+  it('leaves room for the encryption overhead in a direct message to another node', () => {
+    const me = 0xa11ce001;
+    const fits = new Uint8Array(MAX_DATA_PAYLOAD_BYTES - PKI_OVERHEAD_BYTES);
+    const over = new Uint8Array(fits.length + 1);
+    const direct = { id: 1, portnum: 1, to: 0xb0b00002 };
+    expect(() => buildDataPacket({ ...direct, payload: fits }, me)).not.toThrow();
+    expect(() => buildDataPacket({ ...direct, payload: over }, me)).toThrow(RangeError);
+    // Our own radio (an admin request) and a broadcast are not encrypted to a key.
+    const full = new Uint8Array(MAX_DATA_PAYLOAD_BYTES);
+    expect(() => buildDataPacket({ ...direct, to: me, payload: full }, me)).not.toThrow();
+    expect(() => buildDataPacket({ id: 1, portnum: 1, payload: full }, me)).not.toThrow();
   });
 
   it("a text's byte limit always fits a packet, the direct one after its encryption", () => {

@@ -23,7 +23,7 @@ import {
   type LatLon,
   type SendHandle,
 } from '@huntclub/mesh';
-import { harvestShare, policyInForce, type LocationPolicy } from '@huntclub/shared';
+import { graphemes, harvestShare, policyInForce, type LocationPolicy } from '@huntclub/shared';
 import {
   knownZoneWhere,
   zoneWhereFields,
@@ -81,9 +81,9 @@ function asPlacement(p: HarvestPlace): Placement | undefined {
 }
 
 /**
- * Builds the message, trimming the note (by characters) until it fits the budget. With `zone`
- * (a zone-only share) it carries the mode, property and zone and `share = zone`: never a pin or a
- * stand.
+ * Builds the message, trimming the note (by characters as a person sees them) until it fits the
+ * budget. With `zone` (a zone-only share) it carries the mode, property and zone and
+ * `share = zone`: never a pin or a stand.
  */
 export function harvestShareMessage(
   harvest: HarvestToShare,
@@ -105,7 +105,8 @@ export function harvestShareMessage(
           ...(p.pin ? { pin: p.pin } : {}),
         }),
   };
-  let note = [...(harvest.note?.trim() ?? '')];
+  // Shortened by whole characters as a person sees them: never half an emoji or a bare accent.
+  let note = graphemes(harvest.note?.trim() ?? '');
   while (note.length > 0) {
     const candidate = { ...message, note: note.join('') };
     // Over the 200-byte cap the encoder throws: such a note is shortened too, never a failed share.

@@ -130,15 +130,24 @@ export function channelSetWithKey(
   opts: Omit<PartyChannelOptions, 'random'> = {},
 ): ChannelSet {
   const name = opts.name ?? PARTY_CHANNEL_NAME;
-  if (encodeUtf8(name).length > MAX_CHANNEL_NAME_BYTES) {
-    throw new ChannelUrlError(`Channel name must be at most ${MAX_CHANNEL_NAME_BYTES} bytes`);
-  }
-  if (psk.length !== PARTY_PSK_BYTES)
-    throw new ChannelUrlError(`Channel key must be ${PARTY_PSK_BYTES} bytes`);
+  assertHuntChannel({ name, psk });
   return create(AppOnly.ChannelSetSchema, {
     settings: [{ psk, name }],
     loraConfig: defaultLoRaConfig(opts.region, opts.modemPreset),
   });
+}
+
+/**
+ * Throws unless `settings` is a channel we put on a radio: a name firmware takes (under 12
+ * bytes) and a private AES-256 key. Never the public default key (the 1-byte shorthand) or no
+ * key at all, so a join link can never put a party or club on an open channel. Stock channel
+ * links (Advanced settings) are read with every length firmware accepts instead.
+ */
+export function assertHuntChannel(settings: Pick<ChannelSettings, 'name' | 'psk'>): void {
+  if (encodeUtf8(settings.name).length > MAX_CHANNEL_NAME_BYTES) {
+    throw new ChannelUrlError(`Channel name must be at most ${MAX_CHANNEL_NAME_BYTES} bytes`);
+  }
+  if (settings.psk.length !== PARTY_PSK_BYTES) throw new ChannelUrlError(BAD_KEY_LENGTH);
 }
 
 /**
