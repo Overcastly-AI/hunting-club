@@ -15,14 +15,13 @@ import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import {
   CLUB_CHANNEL_KEY,
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
-  partyJoinUrl,
   rosterMember,
   USER_ID,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import { clubCopy } from '../copy';
 import { JoinClubScreen } from '../JoinClubScreen';

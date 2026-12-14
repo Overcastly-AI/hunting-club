@@ -6,7 +6,8 @@ import { seededRandom } from '@huntclub/mesh/testing';
 import { migrate } from '../../db/migrate';
 import { migrations } from '../../db/migrations';
 import { SECURE_KEYS } from '../../storage/secure';
-import { clubJoinUrl, INVITE_TOKEN, memorySecureStorage } from '../../test-utils/fakeClubApi';
+import { INVITE_TOKEN, memorySecureStorage } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import {
   loadClubJoinLinks,

@@ -8,7 +8,8 @@ import { migrate } from '../db/migrate';
 import { migrations } from '../db/migrations';
 import type { SqlDatabase } from '../db/types';
 import { ProfileProvider } from '../profile/ProfileProvider';
-import { CLUB_ID, clubJoinUrl, memorySecureStorage, PHONE_PROFILE } from './fakeClubApi';
+import { CLUB_ID, memorySecureStorage, PHONE_PROFILE } from './fakeClubApi';
+import { clubJoinUrl } from './joinLinks';
 import { createMigratedTestDatabase, createTestDatabase } from './nodeSqlite';
 
 /**

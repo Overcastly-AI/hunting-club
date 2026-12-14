@@ -73,7 +73,6 @@ import { clubWrapper } from '../../../test-utils/clubFixture';
 import {
   zone,
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
@@ -81,6 +80,7 @@ import {
   stand,
   USER_ID,
 } from '../../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../../test-utils/joinLinks';
 import { ClubSection } from '../../ClubSection';
 import { useClub, usePropertySelection } from '../../ClubProvider';
 import { clubCopy } from '../../copy';

@@ -78,13 +78,8 @@ import { answerPermissionAlerts } from '../test-utils/alerts';
 import { clubWrapper } from '../test-utils/clubFixture';
 import { fakeBle } from '../test-utils/fakeBleManager';
 import { placePhone } from '../test-utils/fakeMapLibre';
-import {
-  clubJoinUrl,
-  fakeClubApi,
-  fakeSession,
-  memorySecureStorage,
-  partyJoinUrl,
-} from '../test-utils/fakeClubApi';
+import { fakeClubApi, fakeSession, memorySecureStorage } from '../test-utils/fakeClubApi';
+import { clubJoinUrl, partyJoinUrl } from '../test-utils/joinLinks';
 import {
   NOW,
   UNTIL_SUNSET_FIXTURE,

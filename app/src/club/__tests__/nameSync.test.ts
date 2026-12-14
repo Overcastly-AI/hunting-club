@@ -9,11 +9,11 @@ import {
   CLUB_ID,
   OTHER_USER_ID,
   USER_ID,
-  clubJoinUrl,
   fakeClubApi,
   memorySecureStorage,
   PHONE_PROFILE,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { loadQueuedName, queueNameSync, sendQueuedName } from '../nameSync';
 import { loadOutbox } from '../outbox';

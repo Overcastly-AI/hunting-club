@@ -8,11 +8,11 @@ import { migrations } from '../../db/migrations';
 import {
   CLUB_ID,
   USER_ID,
-  clubJoinUrl,
   fakeClubApi,
   memorySecureStorage,
   property,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { loadClubRadio, loadClubs, saveHeardClubPolicy, saveShowExact } from '../store';
 import { joinClubFromLink, syncClub } from '../sync';

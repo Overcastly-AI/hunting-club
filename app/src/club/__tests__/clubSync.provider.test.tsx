@@ -11,7 +11,6 @@ import {
   CLUB_ID,
   FIELD_BLIND,
   INVITE_TOKEN,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   mapPack,
@@ -19,6 +18,7 @@ import {
   OTHER_USER_ID,
   stand,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import type { SecureStorage } from '../../storage/secure';
 import { type ClubServices, type ClubState, useClub, useClubMapPacks } from '../ClubProvider';
 import type { LocalClubMapPack } from '../mapPacks';

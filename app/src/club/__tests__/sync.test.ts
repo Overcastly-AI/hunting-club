@@ -6,13 +6,12 @@ import {
   CLUB_ID,
   INVITE_TOKEN,
   USER_ID,
-  clubJoinUrl,
   fakeClubApi,
   mapPack,
   memorySecureStorage,
-  partyJoinUrl,
   rosterMember,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { loadClubMembers, saveClubMembers } from '../members';
 import { SECURE_KEYS } from '../../storage/secure';
 import { clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';

@@ -137,11 +137,11 @@ import { joinClubFromLink, syncClub } from '../../club/sync';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import type { MapData } from '../types';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { chatStore } from '../../chat/chatStore';

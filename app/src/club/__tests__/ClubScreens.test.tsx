@@ -21,14 +21,13 @@ import { saveProfile } from '../../db/appState';
 import { clubWrapper, joinedClubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
-  partyJoinUrl,
   OTHER_USER_ID,
   USER_ID,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { StyleSheet, Text } from 'react-native';
 import { uiThemes } from '@huntclub/design';
 import { router } from 'expo-router';

@@ -107,67 +107,76 @@ async function phone(air: FakeAir, fixture: typeof RADIO_A, profile: MyProfile, 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
 
-it('a party of three hunts a day: join, check in, ask for a hand, chat, overdue', async () => {
-  const air = new FakeAir();
-  const [a, b, c, d] = [
+type Phone = Awaited<ReturnType<typeof phone>>;
+/** Jake, Sam, Cody and Dave. */
+type Phones = readonly [Phone, Phone, Phone, Phone];
+const party = (p: Phone) => p.contexts.party!;
+const join = (p: Phone, link: string) => settle(() => party(p).join(link), DISCOVERY_MS + 1_000);
+const byId = (x: { id: number }, y: { id: number }) => x.id - y.id;
+
+/** Onboarding: every phone's radio stack is up and carries its hunter's name. */
+async function fourPhones(air: FakeAir) {
+  const all: Phones = [
     await phone(air, RADIO_A, NAMES.jake!, 1),
     await phone(air, RADIO_B, NAMES.sam!, 2),
     await phone(air, RADIO_C, NAMES.cody!, 3),
     await phone(air, RADIO_D, NAMES.dave!, 4),
   ];
   await wait(1_000);
-  const all = [a, b, c, d];
   for (const p of all) expect(p.contexts.party && p.contexts.chat).toBeTruthy();
-
-  // Onboarding: each radio now carries its hunter's name.
   expect(all.map((p) => p.radio.user.longName)).toEqual(
     ['jake', 'sam', 'cody', 'dave'].map((k) => NAMES[k]!.displayName),
   );
+  return all;
+}
 
-  // 1. Jake starts a party; Sam and Cody scan his Party QR code.
-  const party = (p: (typeof all)[number]) => p.contexts.party!;
-  const join = (p: (typeof all)[number], link: string) =>
-    settle(() => party(p).join(link), DISCOVERY_MS + 1_000);
+/** 1. Jake starts a party; Sam and Cody scan his Party QR code. 2. Dave is refused. */
+async function partyOfThree([a, b, c, d]: Phones) {
   await settle(() => party(a).create(), 1_000);
   const link = party(a).qrLink()!;
   await join(b, link);
   await join(c, party(a).qrLink()!);
   await wait(1_000);
-  for (const p of [a, b, c]) expect(party(p).current).toMatchObject({ size: 3, isFull: true });
+  for (const p of [a, b, c]) {
+    expect(party(p).current).toMatchObject({ size: 3, isFull: true });
+  }
   expect(party(a).qrLink()).toBeNull(); // the QR code is hidden once the party is full
 
-  // 2. Dave, with a screenshot of the code from earlier, is refused.
+  // Dave, with a screenshot of the code from earlier, is refused.
   await expect(join(d, link)).rejects.toThrow(PartyFullError);
   expect(party(d).current).toBeNull();
   // Nobody's roster lists him.
   for (const p of [a, b, c]) {
     expect(party(p).current!.members.map((m) => m.node)).not.toContain(RADIO_D.nodeNum);
   }
+}
 
-  // Safety alerts and chat, as the app's connectors wire them.
-  const stops = all.map((p) => connectSafetyAlerts(p.contexts.safety!, p.alerts));
-  const chatA = createChatStore();
-  stops.push(connectChat(a.contexts.chat!, chatA));
-
-  // 3. Jake checks in at a spot, Sam on the move; each sees the others on the map.
+/** 3. Jake checks in at a spot, Sam on the move; each sees the others on the map. */
+async function checkInsOnTheMap([a, b, c, d]: Phones) {
   await act(async () => {
-    a.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN_A, name: 'Oak ridge' });
+    a.contexts.checkIn!.checkIns.checkIn({
+      mode: CheckInMode.Spot,
+      pin: PIN_A,
+      name: 'Oak ridge',
+    });
     b.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin: PIN_B });
   });
   await wait(5_000);
-  const huntersOn = (p: (typeof all)[number]) =>
+  const huntersOn = (p: Phone) =>
     p.mapStore
       .getSnapshot()
       .hunters.map((h) => ({ id: Number(h.id), kind: h.place.kind }))
-      .sort((x, y) => x.id - y.id);
+      .sort(byId);
   const jake = { id: RADIO_A.nodeNum, kind: 'spot' };
   const sam = { id: RADIO_B.nodeNum, kind: 'moving' };
-  expect(huntersOn(c)).toEqual([jake, sam].sort((x, y) => x.id - y.id));
+  expect(huntersOn(c)).toEqual([jake, sam].sort(byId));
   expect(huntersOn(a)).toEqual([sam]);
   expect(huntersOn(b)).toEqual([jake]);
   expect(huntersOn(d)).toEqual([]); // not in the party: hears nothing
+}
 
-  // 4. Cody asks for a hand: Jake and Sam are alerted, and Cody sees "Seen by" both.
+/** 4. Cody asks for a hand: Jake and Sam are alerted, and Cody sees "Seen by" both. */
+async function askForAHand([a, b, c, d]: Phones) {
   await act(async () => {
     c.contexts.safety!.help.ask();
   });
@@ -186,17 +195,23 @@ it('a party of three hunts a day: join, check in, ask for a hand, chat, overdue'
   await act(async () => {
     c.contexts.safety!.help.cancel();
   });
+}
 
-  // 5. Jake texts the party: delivered to both others.
+/** 5. Jake texts the party: delivered to both others. */
+async function partyText(a: Phone, chatA: ReturnType<typeof createChatStore>) {
   await act(async () => {
     sendChat(a.contexts.chat!, chatA, groupConversation('party'), 'Buck heading your way');
   });
   await wait(10_000);
   const sent = chatA.getSnapshot().find((item) => item.kind === 'text' && item.mine);
   expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Delivered to 2 of 2');
+}
 
-  // 6. Sunset 23:00 + 30 min grace: Jake's own phone asks first ("Still out?"),
-  //    then, with no answer, his party is alerted. Sam (also checked in) too.
+/**
+ * 6. Sunset 23:00 + 30 min grace: Jake's own phone asks first ("Still out?"),
+ *    then, with no answer, his party is alerted. Sam (also checked in) too.
+ */
+async function overdueAfterSunset([a, b, c, d]: Phones, stops: (() => void)[]) {
   const prompts: number[] = [];
   stops.push(a.contexts.safety!.overdue.on('selfPrompt', (e) => prompts.push(e.overdueAt)));
   const deadline = Date.UTC(2026, 10, 26, 23, 30);
@@ -205,7 +220,7 @@ it('a party of three hunts a day: join, check in, ask for a hand, chat, overdue'
   expect(c.alerts.getSnapshot().filter((x) => x.kind === 'overdue')).toEqual([]);
 
   await wait(15 * 60_000); // past the self-prompt window and the others' wait
-  const overdueOn = (p: (typeof all)[number]) =>
+  const overdueOn = (p: Phone) =>
     p.alerts
       .getSnapshot()
       .filter((x) => x.kind === 'overdue')
@@ -215,6 +230,21 @@ it('a party of three hunts a day: join, check in, ask for a hand, chat, overdue'
   expect(overdueOn(a)).toEqual([RADIO_B.nodeNum]);
   expect(overdueOn(b)).toEqual([RADIO_A.nodeNum]);
   expect(overdueOn(d)).toEqual([]);
+}
+
+it('a party of three hunts a day: join, check in, ask for a hand, chat, overdue', async () => {
+  const all = await fourPhones(new FakeAir());
+  await partyOfThree(all);
+
+  // Safety alerts and chat, as the app's connectors wire them.
+  const stops = all.map((p) => connectSafetyAlerts(p.contexts.safety!, p.alerts));
+  const chatA = createChatStore();
+  stops.push(connectChat(all[0].contexts.chat!, chatA));
+
+  await checkInsOnTheMap(all);
+  await askForAHand(all);
+  await partyText(all[0], chatA);
+  await overdueAfterSunset(all, stops);
 
   stops.forEach((stop) => stop());
   for (const p of all) await p.view.unmount();

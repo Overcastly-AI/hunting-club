@@ -9,11 +9,11 @@ import type { SqlDatabase } from '../../db/types';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { HarvestProviders, harvestSetup } from '../../test-utils/harvestFixtures';
 import { insertHarvest, markClubUpload } from '../harvests';
 import { CLUB_UPLOAD_LABELS, HarvestList, sharedWithLabel } from '../HarvestList';

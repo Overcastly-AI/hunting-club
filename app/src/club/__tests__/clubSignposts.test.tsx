@@ -22,14 +22,14 @@ import { hitHeight } from '../../test-utils/a11yAudit';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
-  type FakeClubOptions,
   fakeSession,
   INVITE_TOKEN,
   memorySecureStorage,
   rosterMember,
 } from '../../test-utils/fakeClubApi';
+import { type FakeClubOptions } from '../../test-utils/fakeClubOptions';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { ClubSection } from '../ClubSection';
 import { clubCopy } from '../copy';
 import { JoinClubScreen } from '../JoinClubScreen';

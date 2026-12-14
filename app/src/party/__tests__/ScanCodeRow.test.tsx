@@ -5,7 +5,7 @@ import { scannedClubLink } from '../../club/openJoinClub';
 import { JOIN_ROUTE } from '../../club/routes';
 import { JOIN_CONFIRM_CANCEL } from '../../components/JoinConfirmation';
 import { ensureCameraPermission } from '../../permissions/camera';
-import { clubJoinUrl, partyJoinUrl } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { scanWith } from '../../test-utils/fakeQrScanner';
 import { inParty, renderParty } from '../../test-utils/partyFixtures';
 import { RADIO_B } from '../../test-utils/radioFixtures';
