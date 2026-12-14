@@ -17,7 +17,6 @@ import type { MemberCheckIn } from './memberCheckIn';
 import { wirePlacement, zoneWhereFields } from './placement';
 import { memberOuting, type Outing } from './position';
 import {
-  keyOf,
   nodeLocation,
   overdueAt,
   type OverdueEvent,
@@ -25,6 +24,7 @@ import {
   type OverdueOptions,
   type OverdueState,
 } from './overdueRules';
+import { keyOf } from './overdueKeys';
 
 export abstract class OverdueAlerts extends Emitter<OverdueEvents> {
   protected readonly ctx: ResolvedContext;

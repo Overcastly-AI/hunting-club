@@ -34,13 +34,8 @@ import { onReceipt } from './receipts';
 import { replyTo, responseOf, withLatestAnswer } from './helpAnswers';
 import { CORE_CONFIG, SECOND_MS } from './config';
 import { Retrier } from './retry';
-import {
-  helpCheckInFields,
-  type HelpEndReason,
-  type HelpOptions,
-  type HelpState,
-  type SavedHelp,
-} from './helpState';
+import { helpCheckInFields } from './helpCheckIn';
+import { type HelpEndReason, type HelpOptions, type HelpState, type SavedHelp } from './helpState';
 
 export class HelpRequester extends Emitter<{ change: HelpState }> {
   private readonly ctx: ResolvedContext;

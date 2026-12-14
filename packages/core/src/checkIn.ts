@@ -32,21 +32,19 @@ import { endedByCheckOut, type OwnCheckOut } from './memberCheckIn';
 import {
   CLUB_ONLY_MODES,
   placementProblem,
-  renumberedPlacement,
   zoneWhereFields,
   type MeshIdRenumbering,
   type Placement,
   type ZoneWhere,
 } from './placement';
+import { renumberedPlacement } from './placementRenumber';
 import {
   CheckInError,
-  checkInMessage,
-  sharedFields,
-  sharingFor,
   type CheckInEvents,
   type CheckInOptions,
   type OpenCheckIn,
 } from './openCheckIn';
+import { checkInMessage, sharedFields, sharingFor } from './checkInSharing';
 
 export class CheckInController extends Emitter<CheckInEvents> {
   private readonly ctx: ResolvedContext;

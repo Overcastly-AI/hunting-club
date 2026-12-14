@@ -1,14 +1,13 @@
 /**
  * The overdue rules (docs/SPEC.md "Safety"; OverdueMonitor, overdue.ts): when a check-in becomes
  * overdue (sunset plus the grace time, or the hunter's extension; never legal shooting hours), the
- * monitor's events, options and what it keeps, and the keys it remembers alerts by.
+ * monitor's events, options and what it keeps (the keys it remembers alerts by: overdueKeys.ts).
  */
 import type { LatLon, MeshClient } from '@huntclub/mesh';
 import type { SunApi } from '@huntclub/shared';
 import type { CheckInController } from './checkIn';
 import type { CheckInBoard } from './checkInBoard';
 import { DAY_MS, MINUTE_MS, type CoreConfig } from './config';
-import type { OpenCheckIn } from './openCheckIn';
 import { nodeFix, outingPosition, type Outing } from './position';
 
 /**
@@ -95,36 +94,6 @@ export interface OverdueOptions {
    */
   selfPlace?: () => LatLon | undefined;
 }
-
-export interface SelfPrompt {
-  /** Which deadline it is (selfKeyOf). */
-  key: string;
-  overdueAt: number;
-  alertAt: number;
-  /** Until alertAt; undefined once it passed (the alert waits for the radio). */
-  timer: unknown;
-}
-
-export const keyOf = (subject: number, deadline: number) => `${subject >>> 0}:${deadline}`;
-/** Whom a keyOf key is about. */
-export const subjectOfKey = (key: string) => Number(key.slice(0, key.indexOf(':')));
-
-/**
- * Which of our own deadlines this is, without the radio's node number: the check-in (its time,
- * kept across mode changes and new radio links) and its extension.
- */
-export const selfKeyOf = (mine: OpenCheckIn) => `self:${mine.checkedInAt}:${mine.until ?? 0}`;
-
-/** A key about our own deadline: selfKeyOf's, or an earlier version's keyOf(our node, …). */
-export const isSelfKey = (key: string, me: number) =>
-  key.startsWith('self:') || (me !== 0 && key.startsWith(`${me >>> 0}:`));
-
-/**
- * The prompt is still for this deadline: the same check-in and extension, moved by less than a
- * minute (a fix from elsewhere puts sunset seconds away; a grace change or extension moves more).
- */
-export const sameDeadline = (p: Pick<SelfPrompt, 'key' | 'overdueAt'>, key: string, due?: number) =>
-  p.key === key && due !== undefined && Math.abs(due - p.overdueAt) < MINUTE_MS;
 
 /**
  * Last known position of a node from the radio's node DB. With `outing`, only one heard on that

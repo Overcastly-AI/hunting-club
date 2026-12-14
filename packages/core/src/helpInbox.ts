@@ -39,11 +39,33 @@ import { endedByCheckOut } from './memberCheckIn';
 import type { CheckInBoard } from './checkInBoard';
 import { CORE_CONFIG, KEPT_SAFETY_RECORDS } from './config';
 import { jsonCopy, unixSeconds, type CoreContext } from './context';
-import { replyTo, responseOf, type HelpRef } from './helpAnswers';
+import { mergeAnswers, replyTo, responseOf, type HelpRef } from './helpAnswers';
 import type { HeardFilter, PartyOfPacket } from './heardIn';
 import type { HelpRetrySchedule } from './retry';
-import { helpHeard, merged, type HelpInboxState } from './heardHelp';
+import { helpHeard, type HeardHelp, type HelpInboxState } from './heardHelp';
 import { HelpBook } from './helpBook';
+
+/**
+ * A request kept on the phone (`saved`) that these services also hold (`live`: heard again or
+ * answered before the store answered): as it first arrived (the saved copy), with everyone's latest
+ * answer from both (ours from here included), ended if either side heard the asker end it (the
+ * first time it was heard), seen if the hunter saw it on either side, and the freshest pin either
+ * side heard.
+ */
+function merged(saved: HeardHelp, live: HeardHelp): HeardHelp {
+  const responses = mergeAnswers(saved.responses ?? [], live.responses ?? []);
+  const endedAt = saved.endedAt ?? live.endedAt;
+  // The freshest pin either heard.
+  const pinned = live.pin && (live.pinAt ?? 0) > (saved.pinAt ?? 0) ? live : undefined;
+  return {
+    ...live,
+    ...saved,
+    ...(pinned ? { pin: pinned.pin, pinAt: pinned.pinAt } : {}),
+    ...(saved.seen || live.seen ? { seen: true } : {}),
+    ...(responses.length ? { responses } : {}),
+    ...(endedAt !== undefined ? { endedAt } : {}),
+  };
+}
 
 export class HelpInbox extends HelpBook {
   private readonly off: Unsubscribe;

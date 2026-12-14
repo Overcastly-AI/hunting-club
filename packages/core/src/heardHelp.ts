@@ -1,11 +1,11 @@
 /**
  * Another hunter's Ask for a Hand as HelpInbox keeps it (helpInbox.ts), what the inbox keeps on
- * the phone, and how a kept request and one heard again are merged. Never log it: a note is
- * something the sender typed.
+ * the phone (a kept request and one heard again are merged in helpInbox.ts). Never log it: a note
+ * is something the sender typed.
  */
 import type { LatLon } from '@huntclub/mesh';
 import type { MemberCheckIn } from './memberCheckIn';
-import { mergeAnswers, type HelpRef, type HelpResponse } from './helpAnswers';
+import type { HelpRef, HelpResponse } from './helpAnswers';
 import type { Heard } from './heardIn';
 import type { PendingHelpReply } from './helpReplies';
 
@@ -63,26 +63,4 @@ export interface HelpInboxEvents {
   change: HeardHelp[];
   /** The hunter answered (or changed their answer to) this request here. */
   answered: HelpRef;
-}
-
-/**
- * A request kept on the phone (`saved`) that these services also hold (`live`: heard again or
- * answered before the store answered): as it first arrived (the saved copy), with everyone's latest
- * answer from both (ours from here included), ended if either side heard the asker end it (the
- * first time it was heard), seen if the hunter saw it on either side, and the freshest pin either
- * side heard.
- */
-export function merged(saved: HeardHelp, live: HeardHelp): HeardHelp {
-  const responses = mergeAnswers(saved.responses ?? [], live.responses ?? []);
-  const endedAt = saved.endedAt ?? live.endedAt;
-  // The freshest pin either heard.
-  const pinned = live.pin && (live.pinAt ?? 0) > (saved.pinAt ?? 0) ? live : undefined;
-  return {
-    ...live,
-    ...saved,
-    ...(pinned ? { pin: pinned.pin, pinAt: pinned.pinAt } : {}),
-    ...(saved.seen || live.seen ? { seen: true } : {}),
-    ...(responses.length ? { responses } : {}),
-    ...(endedAt !== undefined ? { endedAt } : {}),
-  };
 }

@@ -21,17 +21,15 @@ import { SUN } from '@huntclub/shared';
 import { KEPT_SAFETY_RECORDS, MINUTE_MS } from './config';
 import type { OpenCheckIn } from './openCheckIn';
 import { OverdueAlerts } from './overdueAlerts';
+import { overdueAt, type OverdueState, type SelfPromptEvent } from './overdueRules';
 import {
   isSelfKey,
   keyOf,
-  overdueAt,
   sameDeadline,
   selfKeyOf,
   subjectOfKey,
-  type OverdueState,
   type SelfPrompt,
-  type SelfPromptEvent,
-} from './overdueRules';
+} from './overdueKeys';
 
 export class OverdueMonitor extends OverdueAlerts {
   private prompt: SelfPrompt | null = null;
