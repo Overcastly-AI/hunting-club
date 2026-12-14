@@ -56,8 +56,6 @@ export async function club(
   return { alice, bob, air };
 }
 
-export type Air = Awaited<ReturnType<typeof club>>['air'];
-
 export const precisions = (radio: {
   channels: readonly (Protobufs.Channel.Channel | undefined)[];
 }) => radio.channels.map((c) => c?.settings?.moduleSettings?.positionPrecision ?? 0);
