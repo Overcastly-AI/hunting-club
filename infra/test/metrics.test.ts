@@ -14,7 +14,7 @@ import {
   METRICS_WAITLIST_ACTIONS,
   METRICS_WAITLIST_LEADING_KEYS,
   PRODUCT_EVENT_DAY_LEADING_KEYS,
-} from '../src/stacks/api-stack';
+} from '../src/stacks/api-permissions';
 import { synthTemplates } from './helpers';
 
 const t = synthTemplates().api;

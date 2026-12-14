@@ -10,7 +10,8 @@ import {
 } from '@huntclub/shared/tileHost';
 import { tileUploadRoleName, tileBucketName } from '../config';
 import { dev } from '../config/dev';
-import { TILE_CORS, TILEJSON_TIMEOUT } from '../src/stacks/tiles-stack';
+import { TILE_CORS } from '../src/stacks/tiles-distribution';
+import { TILEJSON_TIMEOUT } from '../src/stacks/tiles-jobs';
 import { synthTemplates } from './helpers';
 
 const t = synthTemplates().tiles;

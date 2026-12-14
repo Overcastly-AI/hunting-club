@@ -49,13 +49,14 @@ export function archiveReader(at: string): [RangeReader, () => void] {
 /**
  * Checks an archive (a file or a URL: `archiveReader`) the style and the pack builder can read:
  * vector tiles, the service's zooms, and a tile holding `sourceLayer` at `at` (lon,lat) at its
- * deepest zoom. Throws on any problem.
+ * deepest zoom. Reports a one-line summary (the CLI's console), then throws on any problem.
  */
 export async function verifyArchive(
   file: string,
   service: Pick<TileService, 'minTileZoom' | 'maxTileZoom'>,
   sourceLayer: string,
   at: string,
+  report: (line: string) => void,
 ): Promise<void> {
   const [lon, lat] = at.split(',').map(Number);
   const [read, close] = archiveReader(file);
@@ -71,7 +72,7 @@ export async function verifyArchive(
       !tile && `no tile at ${at}`,
       tile && !Buffer.from(tile).includes(sourceLayer) && `no ${sourceLayer} layer`,
     ].filter(Boolean);
-    console.log(
+    report(
       `${file.replace(/\?.*$/, '')}: zooms ${header.minZoom}-${header.maxZoom}, ${tile?.length ?? 0} bytes at ${at}`,
     );
     if (problems.length) throw new Error(`not a ${sourceLayer} archive: ${problems.join('; ')}`);

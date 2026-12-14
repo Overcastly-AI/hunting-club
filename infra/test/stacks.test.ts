@@ -51,7 +51,7 @@ import {
   SITE_ANALYTICS_TABLE_ACTIONS,
   SITE_FORM_LEADING_KEYS,
   SITE_FORMS_TABLE_ACTIONS,
-} from '../src/stacks/api-stack';
+} from '../src/stacks/api-permissions';
 import { buildApp } from '../src/app';
 import {
   ADMIN_PREFIX,

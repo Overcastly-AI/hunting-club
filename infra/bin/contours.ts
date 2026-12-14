@@ -151,115 +151,126 @@ const writeTo = (out: Writable) => (bytes: Uint8Array) =>
     out.write(bytes, (error) => (error ? reject(error) : resolve())),
   );
 
+/** `plan`: the cells, the largest block's cell count and the blocks, as JSON. */
+function plan(args: string[]): void {
+  const cells = cellsFor(args);
+  const blocks = blocksOf(cells);
+  const sizes = blocks.map((block) => blockCells(cells, block).length);
+  console.log(
+    JSON.stringify({
+      cells: cells.length,
+      largest: Math.max(...sizes),
+      blocks: blocks.map((block) => block.id),
+    }),
+  );
+}
+
+/**
+ * One cell, tiled on its own and its lines deleted, so the disk holds one cell's lines at a time
+ * (a steep cell's are about 400 MB). Returns its archive, or null when it has no lines.
+ */
+async function tileCell(cell: Cell, work: string): Promise<{ archive: string | null; n: number }> {
+  const bandFiles = CONTOUR_BANDS.map((b) => join(work, `${cell.id}-band-${b.from}.geojsonl`));
+  for (const f of bandFiles) rmSync(f, { force: true });
+  const n = await buildCell(cell, work, bandFiles);
+  const tiled = CONTOUR_BANDS.flatMap((band, b) => {
+    const lines = bandFiles[b]!;
+    if (!existsSync(lines) || statSync(lines).size === 0) return [];
+    const file = join(work, `${cell.id}-band-${band.from}.pmtiles`);
+    run('tippecanoe', tippecanoeArgs(lines, file, band));
+    rmSync(lines);
+    return [file];
+  });
+  const archive = join(work, `${cell.id}.pmtiles`);
+  const joined = joinArchives(tiled, archive);
+  for (const f of tiled) rmSync(f, { force: true });
+  return { archive: joined ? archive : null, n };
+}
+
+/**
+ * `build`: --block builds the cells that touch it; --cells keeps only these (a quick check of one
+ * place, e.g. CI's). The cells' archives are then joined.
+ */
+async function build(args: string[]): Promise<void> {
+  const block = args.includes('--block') ? parseBlock(option(args, 'block')) : null;
+  const only = args.includes('--cells') ? option(args, 'cells').split(',') : null;
+  const all = cellsFor(args);
+  const cells = (block ? blockCells(all, block) : all).filter(
+    (cell) => !only || only.includes(cell.id),
+  );
+  const work = option(args, 'work');
+  const out = option(args, 'out');
+  mkdirSync(work, { recursive: true });
+  const archives: string[] = [];
+  for (const [i, cell] of cells.entries()) {
+    const started = Date.now();
+    const { archive, n } = await tileCell(cell, work);
+    if (archive) archives.push(archive);
+    console.log(
+      `cell ${cell.id} (${i + 1}/${cells.length}): ${n} lines, ${Math.round((Date.now() - started) / 1000)} s`,
+    );
+  }
+  // A block of sea and coast only has no lines, and no archive (the join skips it).
+  if (!joinArchives(archives, out)) console.log('no contour lines in these cells: no archive');
+  for (const f of archives) rmSync(f, { force: true });
+}
+
+/**
+ * `join`: each block's own tiles, streamed: inputs by range (files or URLs), the output to a file
+ * or, with `--out -`, to stdout (a pipe to `aws s3 cp -`). Its size goes to --size-file.
+ */
+async function joinBlocks(args: string[]): Promise<void> {
+  const out = option(args, 'out');
+  const inputs = args.filter(
+    (a, i) => !a.startsWith('--') && !['--out', '--size-file'].includes(args[i - 1]!),
+  );
+  const readers = inputs.map(archiveReader);
+  const joinInputs = inputs.map((input, i) => {
+    const block = parseBlock(basename(input.replace(/\?.*$/, ''), '.pmtiles'));
+    return { read: readers[i]![0], owns: blockOwns.bind(null, block) };
+  });
+  const plan = await planJoin(joinInputs, { metadata: CONTOUR_ARCHIVE_NAME });
+  // Logs go to stderr: stdout may be the archive.
+  console.error(`${inputs.length} blocks, ${plan.tiles} tiles, ${plan.size} bytes`);
+  if (args.includes('--size-file')) writeFileSync(option(args, 'size-file'), String(plan.size));
+  const stream = out === '-' ? process.stdout : createWriteStream(out);
+  await writeJoin(plan, joinInputs, writeTo(stream));
+  if (stream !== process.stdout)
+    await new Promise<void>((resolve, reject) => {
+      stream.once('error', reject);
+      stream.end(() => resolve());
+    });
+  for (const [, close] of readers) close();
+}
+
+/** The commands, by name (see the file header). */
+const COMMANDS: Record<string, (args: string[]) => void | Promise<void>> = {
+  // For the workflow's $GITHUB_OUTPUT: build=true when the coverage's archive is not up.
+  status: async () => console.log(await archiveStatus(CONTOUR_ARCHIVE)),
+  plan,
+  build,
+  join: joinBlocks,
+  // An archive the style and the pack builder can read: vector, the zooms, a line at --at.
+  verify: (args) =>
+    verifyArchive(
+      option(args, 'file'),
+      STYLE_TILES.contours,
+      CONTOURS.sourceLayer,
+      option(args, 'at', CHECK_AT),
+      console.log,
+    ),
+  // For the workflow's $GITHUB_OUTPUT: where the build goes and who may put it there.
+  target: (args) => console.log(uploadTarget(CONTOUR_ARCHIVE, args[0])),
+};
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  switch (command) {
-    case 'status': {
-      // For the workflow's $GITHUB_OUTPUT: build=true when the coverage's archive is not up.
-      console.log(await archiveStatus(CONTOUR_ARCHIVE));
-      return;
-    }
-    case 'plan': {
-      const cells = cellsFor(args);
-      const blocks = blocksOf(cells);
-      const sizes = blocks.map((block) => blockCells(cells, block).length);
-      console.log(
-        JSON.stringify({
-          cells: cells.length,
-          largest: Math.max(...sizes),
-          blocks: blocks.map((block) => block.id),
-        }),
-      );
-      return;
-    }
-    case 'build': {
-      // --block builds the cells that touch it; --cells keeps only these (a quick check of one
-      // place, e.g. CI's).
-      const block = args.includes('--block') ? parseBlock(option(args, 'block')) : null;
-      const only = args.includes('--cells') ? option(args, 'cells').split(',') : null;
-      const all = cellsFor(args);
-      const cells = (block ? blockCells(all, block) : all).filter(
-        (cell) => !only || only.includes(cell.id),
-      );
-      const work = option(args, 'work');
-      const out = option(args, 'out');
-      mkdirSync(work, { recursive: true });
-      // Each cell is tiled on its own and its lines deleted, so the disk holds one cell's lines
-      // at a time (a steep cell's are about 400 MB) and the cells' archives; then they are joined.
-      const archives: string[] = [];
-      for (const [i, cell] of cells.entries()) {
-        const started = Date.now();
-        const bandFiles = CONTOUR_BANDS.map((b) =>
-          join(work, `${cell.id}-band-${b.from}.geojsonl`),
-        );
-        for (const f of bandFiles) rmSync(f, { force: true });
-        const n = await buildCell(cell, work, bandFiles);
-        const tiled = CONTOUR_BANDS.flatMap((band, b) => {
-          const lines = bandFiles[b]!;
-          if (!existsSync(lines) || statSync(lines).size === 0) return [];
-          const file = join(work, `${cell.id}-band-${band.from}.pmtiles`);
-          run('tippecanoe', tippecanoeArgs(lines, file, band));
-          rmSync(lines);
-          return [file];
-        });
-        const archive = join(work, `${cell.id}.pmtiles`);
-        if (joinArchives(tiled, archive)) archives.push(archive);
-        for (const f of tiled) rmSync(f, { force: true });
-        console.log(
-          `cell ${cell.id} (${i + 1}/${cells.length}): ${n} lines, ${Math.round((Date.now() - started) / 1000)} s`,
-        );
-      }
-      // A block of sea and coast only has no lines, and no archive (the join skips it).
-      if (!joinArchives(archives, out)) console.log('no contour lines in these cells: no archive');
-      for (const f of archives) rmSync(f, { force: true });
-      return;
-    }
-    case 'join': {
-      // Each block's own tiles, streamed: inputs by range (files or URLs), the output to a file
-      // or, with `--out -`, to stdout (a pipe to `aws s3 cp -`). Its size goes to --size-file.
-      const out = option(args, 'out');
-      const inputs = args.filter(
-        (a, i) => !a.startsWith('--') && !['--out', '--size-file'].includes(args[i - 1]!),
-      );
-      const readers = inputs.map(archiveReader);
-      const joinInputs = inputs.map((input, i) => {
-        const block = parseBlock(basename(input.replace(/\?.*$/, ''), '.pmtiles'));
-        return { read: readers[i]![0], owns: blockOwns.bind(null, block) };
-      });
-      const plan = await planJoin(joinInputs, { metadata: CONTOUR_ARCHIVE_NAME });
-      // Logs go to stderr: stdout may be the archive.
-      console.error(`${inputs.length} blocks, ${plan.tiles} tiles, ${plan.size} bytes`);
-      if (args.includes('--size-file')) writeFileSync(option(args, 'size-file'), String(plan.size));
-      const stream = out === '-' ? process.stdout : createWriteStream(out);
-      await writeJoin(plan, joinInputs, writeTo(stream));
-      if (stream !== process.stdout)
-        await new Promise<void>((resolve, reject) => {
-          stream.once('error', reject);
-          stream.end(() => resolve());
-        });
-      for (const [, close] of readers) close();
-      return;
-    }
-    case 'verify': {
-      // An archive the style and the pack builder can read: vector, the zooms, a line at --at.
-      await verifyArchive(
-        option(args, 'file'),
-        STYLE_TILES.contours,
-        CONTOURS.sourceLayer,
-        option(args, 'at', CHECK_AT),
-      );
-      return;
-    }
-    case 'target': {
-      // For the workflow's $GITHUB_OUTPUT: where the build goes and who may put it there.
-      console.log(uploadTarget(CONTOUR_ARCHIVE, args[0]));
-      return;
-    }
-    default:
-      throw new Error(
-        'usage: contours.ts status|plan|build|join|verify|target (see the file header)',
-      );
-  }
+  const handler = command !== undefined && Object.hasOwn(COMMANDS, command) && COMMANDS[command];
+  if (!handler)
+    throw new Error(
+      'usage: contours.ts status|plan|build|join|verify|target (see the file header)',
+    );
+  await handler(args);
 }
 
 main().catch((error: unknown) => {

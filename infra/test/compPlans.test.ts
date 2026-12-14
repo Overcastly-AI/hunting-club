@@ -16,7 +16,7 @@ import {
   COMP_PLANS_TABLE_ACTIONS,
   PRODUCT_EVENT_DAY_ACTIONS,
   PRODUCT_EVENT_DAY_LEADING_KEYS,
-} from '../src/stacks/api-stack';
+} from '../src/stacks/api-permissions';
 import { synthTemplates } from './helpers';
 
 const t = synthTemplates().api;
