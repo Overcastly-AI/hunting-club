@@ -37,6 +37,22 @@ beforeEach(async () => {
 });
 afterEach(() => w.destroy());
 
+/** A building pack of a new property, as the API starts one. */
+async function building() {
+  const lease = await addProperty('Lease', -89, 41);
+  const pack = await w.data.startMapPackBuild(w.as('ada'), oak(), {
+    propertyId: lease.id,
+    bounds: [-89, 41, -88.99, 41.01],
+    minZoom: 12,
+    maxZoom: 12,
+    source: 'usgs-topo',
+  });
+  return { lease, pack };
+}
+
+const settle = (packId: string) =>
+  w.data.finishMapPack(SERVICE, oak(), packId, { sizeBytes: 1, builtAt: w.clock.inDays(0) });
+
 describe('deleting a property', () => {
   it("removes its packs' files and no other property's, club's or the sample's", async () => {
     const { lease, leasePacks, homePack, pinePack } = await packsEverywhere();
@@ -65,7 +81,9 @@ describe('deleting a property', () => {
     expect(deleted()).toEqual([]);
     expect(await w.data.listProperties(w.as('ada'), oak())).toHaveLength(2);
   });
+});
 
+describe('deleting a property', () => {
   it('refused because the club map kept changing (409), it leaves its ready packs and files', async () => {
     const { lease, leasePacks } = await packsEverywhere();
     const before = stored();
@@ -132,21 +150,6 @@ describe('deleting a club', () => {
 });
 
 describe('a pack deleted while it builds (the builder settles after uploading its files)', () => {
-  /** A building pack of a new property, as the API starts one. */
-  async function building() {
-    const lease = await addProperty('Lease', -89, 41);
-    const pack = await w.data.startMapPackBuild(w.as('ada'), oak(), {
-      propertyId: lease.id,
-      bounds: [-89, 41, -88.99, 41.01],
-      minZoom: 12,
-      maxZoom: 12,
-      source: 'usgs-topo',
-    });
-    return { lease, pack };
-  }
-  const settle = (packId: string) =>
-    w.data.finishMapPack(SERVICE, oak(), packId, { sizeBytes: 1, builtAt: w.clock.inDays(0) });
-
   it('uploaded after the delete: the settle is refused and removes them, and frees the club', async () => {
     const { lease, pack } = await building();
     await w.data.deleteProperty(w.as('ada'), oak(), lease.id);

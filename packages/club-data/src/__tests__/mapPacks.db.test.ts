@@ -61,7 +61,9 @@ describe('map pack builds', () => {
     await expectCode(start(), 'conflict');
     expect(await statuses()).toMatchObject({ [next.id]: 'building' });
   });
+});
 
+describe('map pack builds', () => {
   it('runs one build at a time across all clubs', async () => {
     const pine = () =>
       w.data.startMapPackBuild(w.as('pat'), w.club('Pine Hollow'), {

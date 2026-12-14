@@ -202,3 +202,22 @@ export class World extends WorldTable {
     return world;
   }
 }
+
+/**
+ * This test file's world, seeded before its tests (`seed`, two clubs by default) and destroyed
+ * after them. Usable at module level: it stands in for the world its `beforeAll` makes.
+ */
+export function seededWorld(seed: () => Promise<World> = () => World.seedTwoClubs()): World {
+  let current: World | undefined;
+  beforeAll(async () => {
+    current = await seed();
+  });
+  afterAll(() => current?.destroy());
+  return new Proxy({} as World, {
+    get(_, name) {
+      if (!current) throw new Error('the world is seeded in beforeAll: use it in a test or hook');
+      const value: unknown = Reflect.get(current, name, current);
+      return typeof value === 'function' ? value.bind(current) : value;
+    },
+  });
+}

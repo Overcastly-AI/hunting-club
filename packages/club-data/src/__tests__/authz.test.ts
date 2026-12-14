@@ -92,6 +92,12 @@ const EXPECTED: Record<
   writeMetrics: SERVICE_ONLY,
 };
 
+const self = { userId: ME };
+
+const someoneElse = { userId: OTHER };
+
+const harvest = (owner: string, shared: boolean) => ({ userId: owner, shared });
+
 describe('club-wide policies', () => {
   it('covers every policy', () => {
     const resourcePolicies = [
@@ -119,9 +125,6 @@ describe('club-wide policies', () => {
 });
 
 describe('resource policies', () => {
-  const self = { userId: ME };
-  const someoneElse = { userId: OTHER };
-
   it.each([
     ['member', self, true],
     ['member', someoneElse, false],
@@ -160,9 +163,9 @@ describe('resource policies', () => {
       expect(can(CALLERS[caller]!, 'deleteAccount', target)).toBe(expected);
     },
   );
+});
 
-  const harvest = (owner: string, shared: boolean) => ({ userId: owner, shared });
-
+describe('resource policies', () => {
   it.each([
     ['member', harvest(ME, false), true],
     ['member', harvest(OTHER, true), true],

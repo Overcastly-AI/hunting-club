@@ -58,7 +58,9 @@ describe('structure', () => {
       expect(w.data).not.toHaveProperty(internal);
     }
   });
+});
 
+describe('structure', () => {
   it('membership rule: an active member or unexpired guest counts, an expired guest does not', () => {
     const now = w.clock.now();
     const member = (expiresAt?: string) => ({
@@ -107,7 +109,9 @@ describe('structure', () => {
   it('harvests live in their club partition (was: harvests indexed by club_id)', () => {
     expect(keys.inClub(oak(), 'harvest', 'h')[ATTR.PK]).toBe(keys.club(oak())[ATTR.PK]);
   });
+});
 
+describe('structure', () => {
   it('members live in their club partition and are indexed by user', async () => {
     const { Item } = await w.raw.send(
       new GetCommand({ TableName: w.tableName, Key: keys.inClub(oak(), 'member', w.user('max')) }),
@@ -163,7 +167,9 @@ describe('validation', () => {
       'invalid',
     );
   });
+});
 
+describe('validation', () => {
   it("a harvest's hunter must belong to the same club", async () => {
     await expectCode(
       w.data.createHarvest(w.as('max'), pine(), {
@@ -211,7 +217,9 @@ describe('validation', () => {
   it('invite tokens are 256 bits of hex', async () => {
     expect(await w.createInvite('Oak Ridge')).toMatch(/^[0-9a-f]{64}$/);
   });
+});
 
+describe('validation', () => {
   it('updatedAt is set on update', async () => {
     const [stand] = await w.data.listStands(SERVICE, oak());
     w.clock.advance(1000);

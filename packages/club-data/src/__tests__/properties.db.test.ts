@@ -25,6 +25,37 @@ beforeEach(async () => {
 });
 afterEach(() => w.destroy());
 
+/** A club stored before properties: its line and acreage on the club item, and a map pack. */
+async function oldClub(fields: Record<string, unknown>) {
+  const clubId = await w.createClub('Old Club', 'olive');
+  await w.storeClubFields(clubId, fields);
+  const packId = '00000000-0000-4000-8000-0000000000aa';
+  await w.raw.send(
+    new PutCommand({
+      TableName: w.tableName,
+      Item: {
+        ...keys.inClub(clubId, 'mapPack', packId),
+        id: packId,
+        clubId,
+        bounds: [-90, 40, -89.99, 40.01],
+        minZoom: 8,
+        maxZoom: 15,
+        source: 'usgs-topo',
+        s3Key: `packs/${clubId}/${packId}.pmtiles`,
+        status: 'ready',
+        sizeBytes: 10,
+        builtAt: w.clock.inDays(0),
+        createdAt: w.clock.inDays(0),
+        updatedAt: w.clock.inDays(0),
+      },
+    }),
+  );
+  return clubId;
+}
+
+const clubItem = async (clubId: string) =>
+  (await w.raw.send(new GetCommand({ TableName: w.tableName, Key: keys.club(clubId) }))).Item!;
+
 describe('who reads and writes properties', () => {
   it('members and guests read them; an expired guest, an outsider and a stranger do not', async () => {
     for (const reader of ['ada', 'max', 'gus']) {
@@ -150,36 +181,6 @@ describe('one outline per property line (stored ones read as they are)', () => {
 });
 
 describe('the move of a club’s line from before properties', () => {
-  /** A club stored before properties: its line and acreage on the club item, and a map pack. */
-  async function oldClub(fields: Record<string, unknown>) {
-    const clubId = await w.createClub('Old Club', 'olive');
-    await w.storeClubFields(clubId, fields);
-    const packId = '00000000-0000-4000-8000-0000000000aa';
-    await w.raw.send(
-      new PutCommand({
-        TableName: w.tableName,
-        Item: {
-          ...keys.inClub(clubId, 'mapPack', packId),
-          id: packId,
-          clubId,
-          bounds: [-90, 40, -89.99, 40.01],
-          minZoom: 8,
-          maxZoom: 15,
-          source: 'usgs-topo',
-          s3Key: `packs/${clubId}/${packId}.pmtiles`,
-          status: 'ready',
-          sizeBytes: 10,
-          builtAt: w.clock.inDays(0),
-          createdAt: w.clock.inDays(0),
-          updatedAt: w.clock.inDays(0),
-        },
-      }),
-    );
-    return clubId;
-  }
-  const clubItem = async (clubId: string) =>
-    (await w.raw.send(new GetCommand({ TableName: w.tableName, Key: keys.club(clubId) }))).Item!;
-
   it('runs once on the first reads, however many race, and the packs get the property', async () => {
     const clubId = await oldClub({ boundary: POLYGON, acreage: 80 });
     const olive = w.as('olive');
@@ -216,7 +217,9 @@ describe('the move of a club’s line from before properties', () => {
     expect(property).not.toHaveProperty('acreage');
     expect((await w.data.getClub(SERVICE, clubId)).acreage).toBeCloseTo(shapeAcres(POLYGON));
   });
+});
 
+describe('the move of a club’s line from before properties', () => {
   it('leaves a club with no line without a property until one is drawn', async () => {
     const clubId = await w.createClub('Bare Club', 'bea');
     expect(await w.data.listProperties(SERVICE, clubId)).toEqual([]);

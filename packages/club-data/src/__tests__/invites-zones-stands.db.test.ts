@@ -99,7 +99,9 @@ describe('zones', () => {
       'invalid',
     );
   });
+});
 
+describe('zones', () => {
   it('an expired guest sees no zones', async () => {
     await expectCode(w.data.listZones(w.as('eve'), oak()), 'no_club_access');
   });
@@ -152,7 +154,9 @@ describe('stands', () => {
       'not_found',
     );
   });
+});
 
+describe('stands', () => {
   it('an admin cannot add stands to another club', async () => {
     await expectCode(w.data.createStand(w.as('ada'), pine(), standAt('Planted')), 'no_club_access');
   });

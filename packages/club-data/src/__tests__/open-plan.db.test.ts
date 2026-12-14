@@ -106,7 +106,9 @@ describe('a club whose features are frozen (subscription canceled)', () => {
       'club_inactive',
     );
   });
+});
 
+describe('a club whose features are frozen (subscription canceled)', () => {
   it('refuses a line from an app before properties before renaming the club', async () => {
     await expectCode(
       w.data.updateClub(w.as('lou'), lapsed(), { name: 'Renamed Lodge', boundary: box(-89, 41) }),

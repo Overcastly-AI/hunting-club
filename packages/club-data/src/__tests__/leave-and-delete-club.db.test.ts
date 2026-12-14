@@ -51,9 +51,52 @@ const clubOf = async (
   return clubId;
 };
 
-describe('Leave club', () => {
-  const oak = () => w.club('Oak Ridge');
+/**
+ * Deer Camp holding every kind of item a club owns (club-data README, Item layout): seeded while
+ * its plan is on (places are made only then), then canceled.
+ */
+async function seedEveryClubItem(): Promise<{ clubId: string; inviteToken: string }> {
+  const clubId = await clubOf('Deer Camp', 'dee', 'active', ['dan', 'dot']);
+  await w.addMember('Deer Camp', 'dax', 'guest', w.clock.inDays(5));
+  await w.addMember('Deer Camp', 'dru', 'admin');
+  await w.data.removeMember(w.as('dee'), clubId, w.user('dru')); // its removal record
+  const property = await w.createProperty('Deer Camp', 'Deer Farm');
+  await w.readyPack('Deer Camp', property.id);
+  await w.createZone('Deer Camp', 'Back 40');
+  await w.createStand('Deer Camp', 'Oak Ladder');
+  await w.data.createStand(w.as('dee'), clubId, {
+    name: 'Made Offline',
+    type: 'ground_blind',
+    lat: 40.005,
+    lon: -89.995,
+    meshId: derivedMeshId('00000000-0000-4000-8000-00000000dee1'),
+  });
+  await w.createHarvest('Deer Camp', 'dan', true);
+  await w.createHarvest('Deer Camp', 'dot', false);
+  const inviteToken = await w.createInvite('Deer Camp');
+  await w.data.setClubSecret(SERVICE, clubId, new Uint8Array(32).fill(7));
+  await w.startPlan(clubId, { status: 'canceled' });
+  return { clubId, inviteToken };
+}
 
+const oak = () => w.club('Oak Ridge');
+
+/** Every kind of club item, as its sort key starts. */
+const CLUB_ITEM_KINDS = [
+  'AREA',
+  'CLUB',
+  'HARVEST',
+  'MAPPACK',
+  'MEMBER',
+  'MESHCLAIM',
+  'MESHID',
+  'PROPERTY',
+  'REMOVED',
+  'SECRET',
+  'STAND',
+];
+
+describe('Leave club', () => {
   it('a member leaves: off the roster and their club list, a seat freed, their harvests kept', async () => {
     const harvest = await w.createHarvest('Oak Ridge', 'max', true);
     const before = await seats(oak());
@@ -87,7 +130,9 @@ describe('Leave club', () => {
     expect(await onRoster(clubId, 'abe')).toBe(false);
     expect(await seats(clubId)).toMatchObject({ admins: 1 });
   });
+});
 
+describe('Leave club', () => {
   it.each([
     ['active', true],
     ['canceled', false],
@@ -136,55 +181,22 @@ describe('Delete club', () => {
       expect(await onRoster(clubId, `${admin}-hunter`)).toBe(true);
     },
   );
+});
 
+describe('Delete club', () => {
   describe('with the plan canceled', () => {
     let clubId: string;
     let inviteToken: string;
     const people = ['dee', 'dan', 'dot', 'dax'];
     beforeAll(async () => {
-      // Seeded while its plan is on (places are made only then), then canceled.
-      clubId = await clubOf('Deer Camp', 'dee', 'active', ['dan', 'dot']);
-      // Every kind of item a club owns (club-data README, Item layout).
-      await w.addMember('Deer Camp', 'dax', 'guest', w.clock.inDays(5));
-      await w.addMember('Deer Camp', 'dru', 'admin');
-      await w.data.removeMember(w.as('dee'), clubId, w.user('dru')); // its removal record
-      const property = await w.createProperty('Deer Camp', 'Deer Farm');
-      await w.readyPack('Deer Camp', property.id);
-      await w.createZone('Deer Camp', 'Back 40');
-      await w.createStand('Deer Camp', 'Oak Ladder');
-      await w.data.createStand(w.as('dee'), clubId, {
-        name: 'Made Offline',
-        type: 'ground_blind',
-        lat: 40.005,
-        lon: -89.995,
-        meshId: derivedMeshId('00000000-0000-4000-8000-00000000dee1'),
-      });
-      await w.createHarvest('Deer Camp', 'dan', true);
-      await w.createHarvest('Deer Camp', 'dot', false);
-      inviteToken = await w.createInvite('Deer Camp');
-      await w.data.setClubSecret(SERVICE, clubId, new Uint8Array(32).fill(7));
-      await w.startPlan(clubId, { status: 'canceled' });
+      ({ clubId, inviteToken } = await seedEveryClubItem());
     });
 
     it('an admin deletes it: nothing it owned is left but its billing records', async () => {
       const partition = keys.clubPartition(clubId)[ATTR.PK];
       const kinds = new Set((await query(partition)).map((i) => String(i[ATTR.SK]).split('#')[0]));
-      // The seed above really holds every kind of club item.
-      expect([...kinds].sort()).toEqual(
-        [
-          'AREA',
-          'CLUB',
-          'HARVEST',
-          'MAPPACK',
-          'MEMBER',
-          'MESHCLAIM',
-          'MESHID',
-          'PROPERTY',
-          'REMOVED',
-          'SECRET',
-          'STAND',
-        ].sort(),
-      );
+      // The seed really holds every kind of club item.
+      expect([...kinds].sort()).toEqual([...CLUB_ITEM_KINDS].sort());
       expect([...w.packFiles.keys].some((k) => k.includes(clubId))).toBe(true);
 
       await w.data.deleteClub(w.as('dee'), clubId);
@@ -220,7 +232,9 @@ describe('Delete club', () => {
     await w.data.deleteClub(w.as('hal'), clubId);
     expect(await raw(keys.inClub(clubId, 'member', w.user('hal')))).toBeUndefined();
   });
+});
 
+describe('Delete club', () => {
   it('leaves every other club as it was', async () => {
     expect(await w.data.listMembers(w.as('pat'), w.club('Pine Hollow'))).toHaveLength(1);
     expect(await w.data.listStands(w.as('pat'), w.club('Pine Hollow'))).toHaveLength(1);

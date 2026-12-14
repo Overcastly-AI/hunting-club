@@ -91,7 +91,9 @@ describe('free trial: once per club and per creating account', () => {
     await w.provisionClub('Otis Two', 'otis');
     expect(await trialFor('otis', 'Otis Two')).toBe(false);
   });
+});
 
+describe('free trial: once per club and per creating account', () => {
   it("two Checkouts at once for one creator's two clubs: one trial", async () => {
     const results = await Promise.all([claim('tom', 'Twin A'), claim('tom', 'Twin B')]);
     expect(results.filter(Boolean)).toHaveLength(1);

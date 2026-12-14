@@ -118,21 +118,23 @@ it('zone mesh ids are unique within a club, even when created concurrently', asy
   expect(new Set([1, ...ids]).size).toBe(5);
 });
 
-describe('a place made on a phone offline (derived mesh ids, @huntclub/shared meshIds.ts)', () => {
-  const pine = () => w.club('Pine Hollow');
-  const proposed = derivedMeshId('00000000-0000-4000-8000-0000000b1e55');
-  const counter = async (kind: 'STAND' | 'AREA') =>
-    (
-      await w.raw.send(
-        new QueryCommand({
-          TableName: w.tableName,
-          KeyConditionExpression: '#pk = :pk AND #sk = :sk',
-          ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
-          ExpressionAttributeValues: { ':pk': keys.club(pine())[ATTR.PK], ':sk': `MESHID#${kind}` },
-        }),
-      )
-    ).Items?.[0]?.lastValue as number | undefined;
+const pine = () => w.club('Pine Hollow');
 
+const proposed = derivedMeshId('00000000-0000-4000-8000-0000000b1e55');
+
+const counter = async (kind: 'STAND' | 'AREA') =>
+  (
+    await w.raw.send(
+      new QueryCommand({
+        TableName: w.tableName,
+        KeyConditionExpression: '#pk = :pk AND #sk = :sk',
+        ExpressionAttributeNames: { '#pk': ATTR.PK, '#sk': ATTR.SK },
+        ExpressionAttributeValues: { ':pk': keys.club(pine())[ATTR.PK], ':sk': `MESHID#${kind}` },
+      }),
+    )
+  ).Items?.[0]?.lastValue as number | undefined;
+
+describe('a place made on a phone offline (derived mesh ids, @huntclub/shared meshIds.ts)', () => {
   it('keeps the derived id the phone proposed (and already used on the radio)', async () => {
     const before = await counter('STAND');
     const made = await w.data.createStand(w.as('pat'), pine(), {
@@ -176,7 +178,9 @@ describe('a place made on a phone offline (derived mesh ids, @huntclub/shared me
     });
     expect(made.meshId).toBe(proposed);
   });
+});
 
+describe('a place made on a phone offline (derived mesh ids, @huntclub/shared meshIds.ts)', () => {
   it('lets one of two phones proposing the same id at once keep it', async () => {
     const both = derivedMeshId('00000000-0000-4000-8000-00000000d0b1');
     const made = await Promise.all(
