@@ -1,4 +1,3 @@
-
 /**
  * The Overcastly mark (Design-approved topo, 2026-12-11): topographic contours with your party's
  * positions. The contours of one elongated, tilted ridge bunch together on the upper right like a
