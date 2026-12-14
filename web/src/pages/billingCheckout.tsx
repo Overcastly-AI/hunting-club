@@ -88,14 +88,16 @@ export function ManageSubscription(props: { api: ClubApi }) {
 }
 
 /**
- * A Checkout still open for the club (the club API refused another: `checkout_open`): until
- * Stripe confirms it (the plan loads entitled) or it closes (isCheckoutOpen), Billing says the
- * payment is being confirmed with Pay off, and checks again on the polling schedule and when the
- * tab is back in focus. `onCheckoutOpen` marks one open from now.
+ * A Checkout still open for the club (the club's plan read says when it started, or the club API
+ * refused another: `checkout_open`): until Stripe confirms it (the plan loads entitled) or it
+ * closes (isCheckoutOpen), Billing says the payment is being confirmed with Pay off, and checks
+ * again on the polling schedule and when the tab is back in focus. `onCheckoutOpen` marks one open
+ * from now.
  */
-function useCheckoutConfirming(reload: () => void) {
+function useCheckoutConfirming(startedAt: string | undefined, reload: () => void) {
   const [openSince, setOpenSince] = useState<string | null>(null);
-  const confirming = isCheckoutOpen(openSince, Date.now());
+  const now = Date.now();
+  const confirming = isCheckoutOpen(startedAt, now) || isCheckoutOpen(openSince, now);
   usePollWhile(confirming, reload);
   useRefreshOnFocus(() => {
     if (confirming) reload();
@@ -118,6 +120,8 @@ interface SubscribeProps {
   api: ClubApi;
   plans: readonly Plan[];
   trial: boolean;
+  /** When the club's last Checkout started, while it is open (ClubApi.getCheckoutStartedAt). */
+  checkoutStartedAt?: string;
 }
 
 /**
@@ -126,7 +130,10 @@ interface SubscribeProps {
  * off. `reload` loads the club's plan again (it leaves once Stripe confirms the payment).
  */
 export function Subscribe(props: SubscribeProps & { reload: () => void }) {
-  const { confirming, onCheckoutOpen } = useCheckoutConfirming(props.reload);
+  const { confirming, onCheckoutOpen } = useCheckoutConfirming(
+    props.checkoutStartedAt,
+    props.reload,
+  );
   return (
     <>
       {confirming ? <CheckoutConfirming /> : null}

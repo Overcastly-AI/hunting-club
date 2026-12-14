@@ -203,6 +203,7 @@ describe('a member of the club shown (an admin of another)', () => {
     const subscription = vi.spyOn(client, 'getSubscription');
     const invites = vi.spyOn(client, 'listInvites');
     await expect(api.getSubscription()).rejects.toBeInstanceOf(AdminOnlyError);
+    await expect(api.getCheckoutStartedAt()).rejects.toBeInstanceOf(AdminOnlyError);
     await expect(api.listInvites()).rejects.toBeInstanceOf(AdminOnlyError);
     expect(subscription).not.toHaveBeenCalled();
     expect(invites).not.toHaveBeenCalled();

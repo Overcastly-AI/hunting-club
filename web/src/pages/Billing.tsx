@@ -61,17 +61,7 @@ export { NO_INVOICES, startPlanStep } from './billingCards';
  * (billingShape.ts), so the next cold load draws the notice and cards where they land.
  */
 export function Billing(props: { api: ClubApi }) {
-  const billing = useAsync(
-    () =>
-      Promise.all([
-        props.api.getSubscription(),
-        props.api.listPlans(),
-        props.api.getTrialAvailable(),
-        props.api.getMyMembership(),
-      ]),
-    [props.api],
-    { cache: QUERIES.billing, what: 'the club plan' },
-  );
+  const billing = useBilling(props.api);
   const loaded = billing.status === 'ready' ? billing.value : null;
   // Nothing kept for the club: its placeholder held no notice, so one's words ease in (EASE_IN).
   const [firstLoad] = useState(() => rememberedBillingShape() === null);
@@ -85,14 +75,20 @@ export function Billing(props: { api: ClubApi }) {
   return (
     <Page title="Billing" description="Your club's plan, payment and invoices.">
       <Loadable state={billing} noClub={<PlansBeforeClub />} skeleton="billing">
-        {([sub, plans, trial]) => (
+        {([sub, plans, trial, , checkoutStartedAt]) => (
           <BillingLayout
             notice={sub ? <Attention subscription={sub} easeIn={firstLoad} /> : null}
             plan={
               <>
                 <PlanCard api={props.api} subscription={sub} plans={plans} trial={trial} />
                 {sub && isEntitledStatus(sub.status) ? null : (
-                  <Subscribe api={props.api} plans={plans} trial={trial} reload={billing.reload} />
+                  <Subscribe
+                    api={props.api}
+                    plans={plans}
+                    trial={trial}
+                    checkoutStartedAt={checkoutStartedAt}
+                    reload={billing.reload}
+                  />
                 )}
               </>
             }
@@ -106,6 +102,22 @@ export function Billing(props: { api: ClubApi }) {
       </p>
       <RefundTerms />
     </Page>
+  );
+}
+
+/** What Billing shows: the plan, the plans on sale, the trial, the membership, an open Checkout. */
+function useBilling(api: ClubApi) {
+  return useAsync(
+    () =>
+      Promise.all([
+        api.getSubscription(),
+        api.listPlans(),
+        api.getTrialAvailable(),
+        api.getMyMembership(),
+        api.getCheckoutStartedAt(),
+      ]),
+    [api],
+    { cache: QUERIES.billing, what: 'the club plan' },
   );
 }
 

@@ -157,6 +157,11 @@ export interface ClubApi {
   getSubscription(): Promise<Subscription | null>;
   /** Admins: whether the club's next Checkout starts with the free trial (once per club and creator). */
   getTrialAvailable(): Promise<boolean>;
+  /**
+   * Admins: when the club's last Checkout started, while it is still open (isCheckoutOpen), so
+   * Billing says the payment is being confirmed instead of offering a second one.
+   */
+  getCheckoutStartedAt(): Promise<string | undefined>;
   /** Stripe's customer portal URL for the club's subscription (admins only). */
   openBillingPortal(): Promise<string>;
   /** Harvests in the club the admin may see (theirs, plus everyone's shared ones). */
