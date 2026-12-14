@@ -27,15 +27,17 @@ const { PortNum } = Protobufs.Portnums;
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
 afterEach(() => jest.useRealTimers());
 
-it('keeps an Ask for a Hand, what the board heard, chat and the services through reloads', async () => {
-  const { air, me, other } = await twoHunters();
-  const before = { ...me.contexts };
+type Hunters = Awaited<ReturnType<typeof twoHunters>>;
+type Phone = Hunters['me'];
 
-  // Sam checks in at the Creek Stand; our board and map hear it.
+/**
+ * Sam checks in at the Creek Stand (our board and map hear it) and texts the club; returns where
+ * his text is in the air's log.
+ */
+async function samChecksInAndTexts({ air, other }: Hunters) {
   await act(async () => {
     other.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Stand, standId: 1, pin: PIN });
   });
-  // Sam's text reaches our chat once.
   await act(async () => {
     sendChat(
       other.contexts.chat!,
@@ -45,27 +47,21 @@ it('keeps an Ask for a Hand, what the board heard, chat and the services through
     );
   });
   await wait(2_000);
-  const textOnAir = air.log.findIndex(
+  return air.log.findIndex(
     (p) => p.from === RADIO_B.nodeNum && p.data.portnum === PortNum.TEXT_MESSAGE_APP,
   );
-  const add = jest.spyOn(me.chat, 'add');
-  // We ask for a hand.
-  await act(async () => {
-    me.contexts.safety!.help.ask();
-  });
-  await wait(1_000);
-  const asked = me.contexts.safety!.help.current!;
-  expect(asked.status).toBe('sending');
-  const shown = () =>
-    helpProgress(me.contexts.safety!.help.current!, (n) => nameOf(me.contexts.chat!, n), 'club');
-  const shownBefore = shown();
-  expect(me.view.getByText(shownBefore.title)).toBeTruthy();
-  const heard = () => me.contexts.board!.board.all.map((m) => [m.node, m.standId]);
-  expect(heard()).toEqual([[RADIO_B.nodeNum, 1]]);
-  const onMap = () => me.mapStore.getSnapshot().hunters.map((h) => h.id);
-  expect(onMap()).toEqual([String(RADIO_B.nodeNum)]);
+}
 
-  // Three syncs: on open, the Sync button, an admin's edit (a new stand).
+/** What our phone shows: the Ask for a Hand's words, the board's check-ins and the map's hunters. */
+const shownOn = (me: Phone) => ({
+  help: () =>
+    helpProgress(me.contexts.safety!.help.current!, (n) => nameOf(me.contexts.chat!, n), 'club'),
+  heard: () => me.contexts.board!.board.all.map((m) => [m.node, m.standId]),
+  onMap: () => me.mapStore.getSnapshot().hunters.map((h) => h.id),
+});
+
+/** Three syncs: on open, the Sync button, an admin's edit (a new stand); returns the edited load. */
+async function threeReloads(me: Phone) {
   await me.reload();
   await me.reload();
   const edited = clubLoad({
@@ -76,6 +72,29 @@ it('keeps an Ask for a Hand, what the board heard, chat and the services through
   });
   await me.reload(edited);
   await wait(1_000);
+  return edited;
+}
+
+it('keeps an Ask for a Hand, what the board heard, chat and the services through reloads', async () => {
+  const hunters = await twoHunters();
+  const { air, me, other } = hunters;
+  const before = { ...me.contexts };
+  const textOnAir = await samChecksInAndTexts(hunters);
+  const add = jest.spyOn(me.chat, 'add');
+  // We ask for a hand.
+  await act(async () => {
+    me.contexts.safety!.help.ask();
+  });
+  await wait(1_000);
+  const asked = me.contexts.safety!.help.current!;
+  expect(asked.status).toBe('sending');
+  const shown = shownOn(me);
+  const shownBefore = shown.help();
+  expect(me.view.getByText(shownBefore.title)).toBeTruthy();
+  expect(shown.heard()).toEqual([[RADIO_B.nodeNum, 1]]);
+  expect(shown.onMap()).toEqual([String(RADIO_B.nodeNum)]);
+
+  const edited = await threeReloads(me);
 
   // The services are the ones from before; only the club's views are new.
   expect(me.contexts.safety).toBe(before.safety);
@@ -87,11 +106,11 @@ it('keeps an Ask for a Hand, what the board heard, chat and the services through
 
   // The Ask for a Hand carries on: same id, still sending, the same words on screen.
   expect(me.contexts.safety!.help.current).toMatchObject({ id: asked.id, status: 'sending' });
-  expect(shown()).toEqual(shownBefore);
+  expect(shown.help()).toEqual(shownBefore);
   expect(me.view.getByText(shownBefore.title)).toBeTruthy();
   // The board still has Sam, and so does the map.
-  expect(heard()).toEqual([[RADIO_B.nodeNum, 1]]);
-  expect(onMap()).toEqual([String(RADIO_B.nodeNum)]);
+  expect(shown.heard()).toEqual([[RADIO_B.nodeNum, 1]]);
+  expect(shown.onMap()).toEqual([String(RADIO_B.nodeNum)]);
   expect(me.mapStore.getSnapshot().mesh.radioConnected).toBe(true);
 
   // A relay repeats Sam's text after the reload: it is not shown twice.
