@@ -542,20 +542,8 @@ function Selecting({ children }: { children: ReactNode }) {
   );
 }
 
-async function showMap({
-  checkedIn = false,
-  mesh = heard(1),
-  stands = [openStandFixture],
-  hunters = [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
-  zoneOnly,
-  ground = null,
-  initialView = OPENING,
-  layers,
-  radio = clubRadio(checkedIn),
-  theme = 'dark',
-  shot = {},
-  onTabBarTheme,
-}: {
+/** What a test asks of the map (each default as the destructuring in showMap says). */
+type ShowMapOptions = {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
   stands?: MapData['openStands'];
@@ -575,7 +563,47 @@ async function showMap({
   shot?: Pick<MapScreenProps, 'detent' | 'frame'>;
   /** Hears the theme the map gives the tab bar under it (TabBarMapSurface). */
   onTabBarTheme?: (theme: ThemeName | null) => void;
-} = {}) {
+};
+
+/** What the map reads from the app around it: a paid club, its ground, the radio, the tab bar. */
+function MapProviders({
+  ground,
+  radio,
+  onTabBarTheme,
+  children,
+}: Required<Pick<ShowMapOptions, 'ground' | 'radio'>> &
+  Pick<ShowMapOptions, 'onTabBarTheme'> & { children: ReactNode }) {
+  return (
+    <ClubEntitlementContext.Provider
+      value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
+    >
+      <ClubGroundContext.Provider value={ground}>
+        <Selecting>
+          <CheckInRadioContext.Provider value={radio}>
+            <TabBarMapSurface.Provider value={onTabBarTheme ?? (() => undefined)}>
+              {children}
+            </TabBarMapSurface.Provider>
+          </CheckInRadioContext.Provider>
+        </Selecting>
+      </ClubGroundContext.Provider>
+    </ClubEntitlementContext.Provider>
+  );
+}
+
+async function showMap({
+  checkedIn = false,
+  mesh = heard(1),
+  stands = [openStandFixture],
+  hunters = [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
+  zoneOnly,
+  ground = null,
+  initialView = OPENING,
+  layers,
+  radio = clubRadio(checkedIn),
+  theme = 'dark',
+  shot = {},
+  onTabBarTheme,
+}: ShowMapOptions = {}) {
   const store = createMapDataStore({
     hunters,
     openStands: stands,
@@ -584,24 +612,14 @@ async function showMap({
   });
   const rendered = await render(
     await inTheme(
-      <ClubEntitlementContext.Provider
-        value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
-      >
-        <ClubGroundContext.Provider value={ground}>
-          <Selecting>
-            <CheckInRadioContext.Provider value={radio}>
-              <TabBarMapSurface.Provider value={onTabBarTheme ?? (() => undefined)}>
-                <MapScreen
-                  dataSource={store}
-                  {...(initialView ? { initialView } : {})}
-                  {...(layers ? { layers } : {})}
-                  {...shot}
-                />
-              </TabBarMapSurface.Provider>
-            </CheckInRadioContext.Provider>
-          </Selecting>
-        </ClubGroundContext.Provider>
-      </ClubEntitlementContext.Provider>,
+      <MapProviders ground={ground} radio={radio} onTabBarTheme={onTabBarTheme}>
+        <MapScreen
+          dataSource={store}
+          {...(initialView ? { initialView } : {})}
+          {...(layers ? { layers } : {})}
+          {...shot}
+        />
+      </MapProviders>,
       theme,
     ),
   );
@@ -1313,19 +1331,42 @@ describe('the Layers sheet', () => {
   });
 });
 
-describe('public land and its legend', () => {
-  const PUBLIC_LAND = OVERLAY_LAYERS.publicLand;
-  const legend = PUBLIC_LAND.legend!;
-  const openLayers = async () => {
-    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
-    await screen.findByText('Map layers');
-  };
-  const turnOnPublicLand = async () => {
-    await openLayers();
-    await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
-  };
-  const chip = () => screen.queryByTestId('map-chrome-legend', { includeHiddenElements: true });
+const PUBLIC_LAND = OVERLAY_LAYERS.publicLand;
+const legend = PUBLIC_LAND.legend!;
+const turnOnPublicLand = async () => {
+  await openLayers();
+  await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
+};
+const chip = () => screen.queryByTestId('map-chrome-legend', { includeHiddenElements: true });
 
+/** The chip's line (folded) or header (open): opens or folds it, and says so. */
+const toggle = (open: boolean) => {
+  const button = within(chip()!).getByTestId('legend-toggle', { includeHiddenElements: true });
+  expect(button.props.accessibilityState).toEqual({ expanded: open });
+  expect(button.props.accessibilityHint).toBe(
+    open ? LEGEND_WORDS.fold(PUBLIC_LAND.label) : LEGEND_WORDS.open(PUBLIC_LAND.label),
+  );
+  return button;
+};
+
+/**
+ * The legend sits bottom left, over the footer line: never on the scale bar or the credit. The
+ * footer wraps to two lines on a narrow map: the legend rises with it.
+ */
+async function expectLegendOverTheFooter() {
+  const at = flat(byId('map-chrome-legend'));
+  const footer = flat(byId('map-chrome-footer'));
+  expect(at.left).toBe(footer.left);
+  expect(num(at.bottom)).toBe(num(footer.bottom) + mapChrome.footer.height + mapChrome.legend.gap);
+  await fireEvent(byId('map-chrome-footer'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 2 * mapChrome.footer.height } },
+  });
+  expect(num(flat(byId('map-chrome-legend')).bottom)).toBe(
+    num(footer.bottom) + 2 * mapChrome.footer.height + mapChrome.legend.gap,
+  );
+}
+
+describe('public land and its legend', () => {
   it('draws PAD-US under the club, live only at Medium, and credits USGS PAD-US', async () => {
     await showMap({ ground: GROUND });
     await openLayers();
@@ -1366,17 +1407,9 @@ describe('public land and its legend', () => {
     expect(alert.mock.calls[0]![1]).toContain('USGS PAD-US');
     alert.mockRestore();
   });
+});
 
-  /** The chip's line (folded) or header (open): opens or folds it, and says so. */
-  const toggle = (open: boolean) => {
-    const button = within(chip()!).getByTestId('legend-toggle', { includeHiddenElements: true });
-    expect(button.props.accessibilityState).toEqual({ expanded: open });
-    expect(button.props.accessibilityHint).toBe(
-      open ? LEGEND_WORDS.fold(PUBLIC_LAND.label) : LEGEND_WORDS.open(PUBLIC_LAND.label),
-    );
-    return button;
-  };
-
+describe('public land and its legend', () => {
   // UAT 2026-12-11 (runs 209-215): on Hybrid with public land on, Legend beside the steps
   // squeezed them until "Medium" broke as "Mediu / m". The steps take the row's whole width, each
   // label on one line, and Legend sits on its own line under them, every target 48 px.
@@ -1417,7 +1450,9 @@ describe('public land and its legend', () => {
     const button = within(legend).getByRole('button', { name: LEGEND_WORDS.show });
     expect(hitHeight(button)).toBeGreaterThanOrEqual(sizes.minTapTarget);
   });
+});
 
+describe('public land and its legend', () => {
   it('shows the legend folded to one line: its colours, its name and not a right to hunt', async () => {
     await showMap();
     await turnOnPublicLand();
@@ -1454,22 +1489,11 @@ describe('public land and its legend', () => {
     const note = flat(within(line).getByText('Not a right to hunt'));
     expect(note).toMatchObject({ fontSize: 13, color: ui.colors[uiColorName(head.ink)] });
     expect(note.textShadowRadius).toBeUndefined();
-    // Bottom left, over the footer line: never on the scale bar or the credit.
-    const at = flat(byId('map-chrome-legend'));
-    const footer = flat(byId('map-chrome-footer'));
-    expect(at.left).toBe(footer.left);
-    expect(num(at.bottom)).toBe(
-      num(footer.bottom) + mapChrome.footer.height + mapChrome.legend.gap,
-    );
-    // The footer wraps to two lines on a narrow map: the legend rises with it.
-    await fireEvent(byId('map-chrome-footer'), 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 2 * mapChrome.footer.height } },
-    });
-    expect(num(flat(byId('map-chrome-legend')).bottom)).toBe(
-      num(footer.bottom) + 2 * mapChrome.footer.height + mapChrome.legend.gap,
-    );
+    await expectLegendOverTheFooter();
   });
+});
 
+describe('public land and its legend', () => {
   it('opens to every class in words beside its colour, and folds again', async () => {
     await showMap();
     await turnOnPublicLand();
@@ -1510,7 +1534,9 @@ describe('public land and its legend', () => {
     expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYERS.fill);
     expect(toggle(false)).toBeTruthy();
   });
+});
 
+describe('public land and its legend', () => {
   it('keeps the map within its budget with the folded chip; open, it is reported', async () => {
     await showMap();
     await turnOnPublicLand();
@@ -1886,6 +1912,10 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     expect(ASK_FOR_A_HAND.startsWith(ASK_FOR_A_HAND_SHORT)).toBe(true);
     expect((sheet.width * sheet.height) / (MAP.width * MAP.height)).toBeLessThan(0.15);
   });
+});
+
+describe('on its side (a short window): the sheet is a side sheet', () => {
+  sideSheetHooks();
 
   it("gives way to the sheet: no stand's or hunter's name on it, names above it", async () => {
     const view = { center: { lon: -77.86, lat: 40.8 }, zoom: 16, bearing: 0 };
@@ -2261,21 +2291,22 @@ describe('Reset the map', () => {
   });
 });
 
-describe('where the map opens (no view asked for)', () => {
-  const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
-  const clearCamera = () => {
-    fakeCamera.flyTo.mockClear();
-    fakeCamera.fitBounds.mockClear();
-    fakeCamera.rendered.mockClear();
+/** Forgets the camera's moves and the view it first rendered with. */
+const clearOpening = () => {
+  fakeCamera.flyTo.mockClear();
+  fakeCamera.fitBounds.mockClear();
+  fakeCamera.rendered.mockClear();
+};
+/** The view the map's camera first rendered with. */
+const opened = () =>
+  fakeCamera.rendered.mock.calls[0]![0].initialViewState as {
+    bounds?: unknown;
+    center?: unknown;
+    zoom?: unknown;
   };
-  /** The view the map's camera first rendered with. */
-  const opened = () =>
-    fakeCamera.rendered.mock.calls[0]![0].initialViewState as {
-      bounds?: unknown;
-      center?: unknown;
-      zoom?: unknown;
-    };
-  beforeEach(clearCamera);
+
+describe('where the map opens (no view asked for)', () => {
+  beforeEach(clearOpening);
 
   it('on you with a fix, over the club ground and saved areas, without asking', async () => {
     mockSaved.packs = [SAVED];
@@ -2308,6 +2339,10 @@ describe('where the map opens (no view asked for)', () => {
     expect(bounds).toEqual(SAVED.bounds);
     expect(options).toMatchObject({ duration: 0, ...MAP_RESET_CAMERA });
   });
+});
+
+describe('where the map opens (no view asked for)', () => {
+  beforeEach(clearOpening);
 
   it("on the phone's region with nothing known (never the whole US), and flies to the first fix", async () => {
     mockLocation.position = null;
