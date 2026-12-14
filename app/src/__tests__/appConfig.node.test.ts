@@ -56,6 +56,12 @@ describe('app.config.ts in plain Node', () => {
     expect(inPlainNode('m.default.name')).toBe(APP_NAME);
   }, 60_000);
 
+  it('keeps the phone database and keystore out of Google backup (chat, check-ins, roster)', () => {
+    // Expo leaves android:allowBackup on by default. iOS keeps the database off iCloud backup
+    // at startup instead (db/backup.ts): a file flag no config can set.
+    expect(inPlainNode('m.default.android.allowBackup')).toBe(false);
+  }, 60_000);
+
   it('claims the join links on both platforms, on every web domain (owner bug 2026-12-05)', () => {
     const out = inPlainNode(
       '{ ios: m.default.ios.associatedDomains, android: m.default.android.intentFilters }',
@@ -221,6 +227,7 @@ describe('upgrade safety: identifiers and stored-data keys unchanged by the rena
       clubJoinLinks: 'club.joinLinks',
       legacyClubJoinLink: 'club.joinLink',
       clubAdminKeys: 'club.adminKeys',
+      clubKeyChanges: 'club.keyChanges',
       webClubRefreshToken: 'huntclub.club.refreshToken',
     });
     expect(PRECISE_LOCATION_PURPOSE_KEY).toBe('PinYourSpot');

@@ -50,6 +50,22 @@ public final class PhoneSettingsModule: Module {
         self.accuracyManager = nil
       }
     }.runOnQueue(.main)
+
+    /**
+     * Keeps a file or folder (and, for a folder, all it holds) out of iCloud and computer backups:
+     * the app's database lives under Documents, which iOS backs up unless told otherwise.
+     */
+    Function("excludeFromBackup") { (path: String) -> Bool in
+      var url = URL(fileURLWithPath: path)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      do {
+        try url.setResourceValues(values)
+        return true
+      } catch {
+        return false
+      }
+    }
   }
 }
 

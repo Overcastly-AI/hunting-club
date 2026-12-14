@@ -2,7 +2,8 @@ import { requireOptionalNativeModule } from 'expo';
 
 /**
  * Phone settings the radio link, the radio search and the check-in pin depend on, read without
- * ever asking (no system prompt), plus the two standard requests to change one. An in-repo Expo
+ * ever asking (no system prompt), plus the two standard requests to change one, and keeping the
+ * database off iOS backups. An in-repo Expo
  * module like radio-service: no library reads these. Each call returns null where the module is
  * missing (Jest, a build without it) or where it does not apply to the platform, and the caller
  * falls back to what it did before.
@@ -16,6 +17,7 @@ type PhoneSettingsNative = {
   locationAuthorization?(): Promise<NativePermission>;
   locationAccuracy?(): Promise<LocationAccuracy>;
   requestFullAccuracy?(purposeKey: string): Promise<LocationAccuracy>;
+  excludeFromBackup?(path: string): boolean;
   // Android
   isIgnoringBatteryOptimizations?(): boolean;
   requestIgnoreBatteryOptimizations?(): void;
@@ -45,6 +47,14 @@ export async function locationAccuracy(): Promise<LocationAccuracy | null> {
  */
 export async function requestFullAccuracy(purposeKey: string): Promise<LocationAccuracy | null> {
   return (await native?.requestFullAccuracy?.(purposeKey)) ?? null;
+}
+
+/**
+ * iOS: keeps a file or folder out of iCloud and computer backups (isExcludedFromBackup). True once
+ * set; false when iOS refused (it is tried again at the next start).
+ */
+export function excludeFromBackup(path: string): boolean | null {
+  return native?.excludeFromBackup?.(path) ?? null;
 }
 
 /** Android: whether the app is left out of battery optimisation. */

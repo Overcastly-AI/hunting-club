@@ -92,7 +92,7 @@ describe('a join link that would move the radio somewhere else', () => {
     ['two channels', twoChannels],
     ['no radio settings', create(AppOnly.ChannelSetSchema, { settings: [{ psk: KEY }] })],
     ['a custom modem', withLora({ usePreset: false, bandwidth: 500, spreadFactor: 7 })],
-    ['an unknown preset', withLora({ modemPreset: 99 })],
+    ['an unknown preset', withLora({ modemPreset: 99 as Config.Config_LoRaConfig_ModemPreset })],
     ['its own frequency', withLora({ overrideFrequency: 915.5 })],
     ['another frequency slot', withLora({ channelNum: 7 })],
     ['an AES-128 key', withShortKey()],

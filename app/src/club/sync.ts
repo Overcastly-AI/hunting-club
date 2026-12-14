@@ -2,7 +2,8 @@
  * Joining a club and keeping its local copy fresh.
  *
  * Joining works offline: scanning a Club QR code saves the club and its radio key
- * right away (the mesh works at once). The invite is redeemed later, the first time the
+ * right away (the mesh works at once). A code for a club already here under another key is held
+ * instead, until the club redeems its invite (keyChanges.ts). The invite is redeemed later, the first time the
  * phone is online and signed in; then the club's name, properties, stands, zones, roster and entitlement
  * are downloaded and kept for offline use. Signing in also brings the account's clubs
  * that aren't on this phone yet (e.g. the admin who set the club up on the web), and a
@@ -11,14 +12,11 @@
 import { decodeJoinUrl } from '@huntclub/mesh';
 import {
   APP_FEATURE_LEVEL,
-  ClubApiRequestError,
   isMyClub,
-  REDEEM_INVITE_ERRORS,
   type ClubApiClient,
   type Member,
   type MemberJoin,
   type MyClub,
-  type RedeemInviteError,
 } from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
@@ -32,8 +30,14 @@ import {
   saveClubJoinLink,
   saveJoinedClub,
   saveRadioClubId,
+  UNSYNCED_CLUB_NAME,
 } from './store';
 import { saveClubSnapshot } from './clubSnapshot';
+import { holdClubKeyChange, isClubKeyChange } from './clubSecrets';
+import { type InviteRefusal, InviteRefusedError, redeemClubInvite } from './invites';
+import { redeemClubKeyChanges } from './keyChanges';
+
+export { inviteRefusalOf, type InviteRefusal } from './invites';
 
 export class NotAClubLinkError extends Error {
   constructor() {
@@ -43,30 +47,10 @@ export class NotAClubLinkError extends Error {
 }
 
 /**
- * Why the club would not add this phone's account with its invite. Retrying the same invite
- * cannot help (a new Club QR code, or the club's plan, is needed), so the app says so instead of
- * quietly trying again. Not signing in is not one: the session handles that.
- */
-export type InviteRefusal = Exclude<RedeemInviteError, 'not_authenticated'>;
-
-export class InviteRefusedError extends Error {
-  constructor(readonly reason: InviteRefusal) {
-    super(`invite refused: ${reason}`);
-    this.name = 'InviteRefusedError';
-  }
-}
-
-/** The club API's refusal of an invite, or null for anything else (offline, a server error). */
-export function inviteRefusalOf(error: unknown): InviteRefusal | null {
-  if (!(error instanceof ClubApiRequestError) || error.code === 'not_authenticated') return null;
-  return (REDEEM_INVITE_ERRORS as readonly string[]).includes(error.code)
-    ? (error.code as InviteRefusal)
-    : null;
-}
-
-/**
  * Saves the club from a Club QR code / invite link, next to any other club's, and makes it the
  * club the radio hunts with (the one joined last; by id, never by name). Returns the club id.
+ * A code for a club already here under another radio key changes nothing on the radio yet: it is
+ * held until the club redeems its invite (isClubKeyChange; the join screen asks first).
  */
 export async function joinClubFromLink(
   db: SqlDatabase,
@@ -80,6 +64,12 @@ export async function joinClubFromLink(
   const link = decodeJoinUrl(url);
   if (link.target.kind !== 'club') throw new NotAClubLinkError();
   // The link holds the club channel key: keystore only, never SQLite or logs.
+  if (await isClubKeyChange(secrets, link)) {
+    const { displayName, initials } = profile;
+    await holdClubKeyChange(secrets, link.target.clubId, { link: url, displayName, initials });
+    await saveRadioClubId(db, link.target.clubId);
+    return link.target.clubId;
+  }
   await saveClubJoinLink(secrets, link.target.clubId, url);
   await saveJoinedClub(db, {
     clubId: link.target.clubId,
@@ -95,6 +85,28 @@ export async function joinClubFromLink(
   return link.target.clubId;
 }
 
+/** What the join screen needs to know about a Club QR code before acting on it. */
+export type ClubCodeCheck = {
+  /** The club's name as saved on this phone, or null when it is new here (or never synced). */
+  savedName: string | null;
+  /** A club already here under another code: asked first, then held (isClubKeyChange). */
+  codeChanged: boolean;
+};
+
+/** Reads a Club QR code against the clubs saved here, changing nothing. */
+export async function checkClubCode(
+  db: SqlDatabase,
+  secrets: Pick<SecureStorage, 'get'>,
+  url: string,
+): Promise<ClubCodeCheck> {
+  const link = decodeJoinUrl(url);
+  if (link.target.kind !== 'club') throw new NotAClubLinkError();
+  const { clubId } = link.target;
+  const [clubs, codeChanged] = await Promise.all([loadClubs(db), isClubKeyChange(secrets, link)]);
+  const name = clubs.find((club) => club.id === clubId)?.name;
+  return { savedName: name && name !== UNSYNCED_CLUB_NAME ? name : null, codeChanged };
+}
+
 /**
  * Redeems a pending invite (if any), then downloads the club. Needs a signed-in
  * session and internet; throws the API's error otherwise (local data is untouched), and
@@ -107,20 +119,7 @@ export async function syncClub(
   now: number,
 ): Promise<void> {
   const pending = await loadPendingInvite(db, clubId);
-  const redeemed = pending
-    ? await api
-        .redeemInvite({
-          token: pending.token,
-          displayName: pending.displayName,
-          initials: pending.initials,
-          // A club under Zone only admits only an app that knows the policy.
-          appLevel: APP_FEATURE_LEVEL,
-        })
-        .catch((error: unknown) => {
-          const reason = inviteRefusalOf(error);
-          throw reason ? new InviteRefusedError(reason) : error;
-        })
-    : undefined;
+  const redeemed = pending ? await redeemClubInvite(api, clubId, pending) : undefined;
   const [mine, properties, stands, zones, members, entitlement] = await Promise.all([
     api.listMyClubs(),
     api.listProperties(clubId),
@@ -241,6 +240,9 @@ export async function syncAllClubs(
           : failed.push({ clubId, error }),
     );
   }
+  // Before the admin keys: a code the club confirms takes the saved key's place, and an admin's
+  // key then comes back from the club API (syncAdminClubKeys).
+  refused.push(...(await redeemClubKeyChanges(api, secrets)));
   await syncAdminClubKeys(api, secrets, mine, left);
   return { synced, failed, refused };
 }

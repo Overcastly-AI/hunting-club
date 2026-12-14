@@ -150,6 +150,18 @@ export const clubCopy = {
       'Sign in once with your email to finish joining. The club then adds you to its roster and sends its map, stands and zones.',
     signInToFinish: 'Sign in to finish joining',
     joining: 'Joining…',
+    /**
+     * A code for a club already on this phone that doesn't match the one saved (JoinConfirmation).
+     * Named by the club as saved here, never by the new code.
+     */
+    codeChanged: (clubName: string | null) =>
+      `This code doesn’t match the ${clubName ?? 'club'} code already on this phone.`,
+    codeChangedBody:
+      'Use it only if your club admin gave it to you, for example after they made a new Club QR code. Your radio keeps the code you have now until the club confirms this one, next time you have signal and are signed in.',
+    useCode: 'Use this code',
+    /** Joined with a changed code: nothing changes on the radio until the club confirms it. */
+    codeHeld:
+      'Code saved. Your radio switches to it once the club confirms it, next time you have signal and are signed in.',
     saveFailed: 'Could not save the club on this phone. Try again.',
     done: 'Done',
     notClub: `This QR code is for a hunting party. Scan it from ${partyCopy.entry.title} on the ${tabTitle('party')} tab to join the party.`,

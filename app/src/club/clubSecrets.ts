@@ -1,9 +1,18 @@
 /**
  * Club secrets in the phone's keystore (never in SQLite, never logged): each club's Club QR code
- * link, and the radio keys the club API gives a club admin.
+ * link, the radio keys the club API gives a club admin, and a scanned code for a club already
+ * here under another key, held until the club confirms it (clubKeyChanges).
  */
-import { type ChannelSet, clubChannelSet, decodeJoinUrl } from '@huntclub/mesh';
-import { takeTurns, type TakeTurns } from '@huntclub/shared';
+import {
+  type ChannelSet,
+  ChannelUrlError,
+  clubChannelSet,
+  decodeJoinUrl,
+  type JoinLink,
+  sameChannelSet,
+} from '@huntclub/mesh';
+import { MemberJoinSchema, takeTurns, type TakeTurns } from '@huntclub/shared';
+import { z } from 'zod';
 
 import { SECURE_KEYS, type SecureKey, type SecureStorage } from '../storage/secure';
 
@@ -69,9 +78,18 @@ export const updateAdminClubKeys = (
 ): Promise<void> =>
   updateClubSecrets(secrets, SECURE_KEYS.clubAdminKeys, loadAdminClubKeys, change);
 
-/** The Club QR code link of a club's channels, decoded; undefined for anything else. */
+/**
+ * The Club QR code link of a club's channels, decoded; undefined for anything else, a link this
+ * build no longer reads among them (never on the radio).
+ */
 function clubLinkOf(link: string): { clubId: string; channelSet: ChannelSet } | undefined {
-  const parsed = decodeJoinUrl(link);
+  let parsed: JoinLink;
+  try {
+    parsed = decodeJoinUrl(link);
+  } catch (error) {
+    if (error instanceof ChannelUrlError) return undefined;
+    throw error;
+  }
   return parsed.target.kind === 'club'
     ? { clubId: parsed.target.clubId, channelSet: parsed.channelSet }
     : undefined;
@@ -93,13 +111,9 @@ export async function loadClubJoinLinks(secrets: Pick<SecureStorage, 'get'>): Pr
 
 /**
  * Saves a club's Club QR code link next to the other clubs' (joining one club never drops
- * another's channels), and moves an older single link in with them.
- *
- * The scanned link is that club's newest key on this phone, so it replaces the club's saved
- * admin key (which would otherwise win in savedClubChannels): after a Reset club key, an account
- * no longer an admin (whose saved key no sync refreshes or deletes) or an admin scanning before
- * their next sync gets back on the club radio from the new code. The club never goes without
- * channels (the link takes the key's place), and an admin's next sync brings the club API's key.
+ * another's channels), and moves an older single link in with them. Only for a club with no
+ * channels here yet, or the same ones (isClubKeyChange): a code with another key is held until
+ * the club confirms it (holdClubKeyChange). A scan never deletes a saved admin key.
  */
 export async function saveClubJoinLink(
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
@@ -111,9 +125,86 @@ export async function saveClubJoinLink(
     links[clubId] = link;
   });
   await secrets.delete(SECURE_KEYS.legacyClubJoinLink);
+}
+
+/**
+ * True when the link is for a club already on this phone under other channels: anyone who has a
+ * club's id could print a code that moves its members onto their own key, so such a code is
+ * confirmed by the hunter and held until the club redeems its invite (holdClubKeyChange).
+ */
+export async function isClubKeyChange(
+  secrets: Pick<SecureStorage, 'get'>,
+  link: JoinLink,
+): Promise<boolean> {
+  if (link.target.kind !== 'club') return false;
+  const { clubId } = link.target;
+  const saved = (await savedClubChannels(secrets)).find((club) => club.clubId === clubId);
+  return saved !== undefined && !sameChannelSet(saved.channelSet, link.channelSet);
+}
+
+/** A Club QR code waiting for its club to confirm it: the link and the roster name it came with. */
+const ClubKeyChangeSchema = MemberJoinSchema.extend({ link: z.string().min(1) });
+export type ClubKeyChange = z.infer<typeof ClubKeyChangeSchema>;
+
+/** A held code as saved; anything unreadable is never redeemed. */
+function keyChangeOf(saved: string): ClubKeyChange | undefined {
+  try {
+    return ClubKeyChangeSchema.safeParse(JSON.parse(saved)).data;
+  } catch {
+    return undefined; // not JSON: written by nothing this app ships
+  }
+}
+
+const loadHeldKeyChanges = (secrets: Pick<SecureStorage, 'get'>) =>
+  loadClubSecrets(secrets, SECURE_KEYS.clubKeyChanges);
+
+/** Club id to the code held for it (isClubKeyChange). Holds the key: never log it. */
+export async function loadClubKeyChanges(
+  secrets: Pick<SecureStorage, 'get'>,
+): Promise<Record<string, ClubKeyChange>> {
+  const held = await loadHeldKeyChanges(secrets);
+  return Object.fromEntries(
+    Object.entries(held).flatMap(([clubId, saved]) => {
+      const change = keyChangeOf(saved);
+      return change ? [[clubId, change]] : [];
+    }),
+  );
+}
+
+/** Holds a code for a club already here under another key; the radio keeps the saved one. */
+export const holdClubKeyChange = (
+  secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
+  clubId: string,
+  change: ClubKeyChange,
+): Promise<void> =>
+  updateClubSecrets(secrets, SECURE_KEYS.clubKeyChanges, loadHeldKeyChanges, (held) => {
+    held[clubId] = JSON.stringify(change);
+  });
+
+/** Forgets the codes held for these clubs (refused, or the club ended here). */
+export const dropClubKeyChanges = (
+  secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
+  clubIds: readonly string[],
+): Promise<void> =>
+  updateClubSecrets(secrets, SECURE_KEYS.clubKeyChanges, loadHeldKeyChanges, (held) => {
+    for (const clubId of clubIds) delete held[clubId];
+  });
+
+/**
+ * The club redeemed the invite of the code held for it: the code becomes the club's link, in
+ * place of its saved admin key (after a Reset club key, an account no longer an admin follows the
+ * new code; a real admin's sync then brings the club API's key back, syncAdminClubKeys).
+ */
+export async function applyClubKeyChange(
+  secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
+  clubId: string,
+  change: ClubKeyChange,
+): Promise<void> {
+  await saveClubJoinLink(secrets, clubId, change.link);
   await updateAdminClubKeys(secrets, (keys) => {
     delete keys[clubId];
   });
+  await dropClubKeyChanges(secrets, [clubId]);
 }
 
 /**

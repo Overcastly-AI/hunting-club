@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
 
@@ -12,6 +12,7 @@ import { DatabaseGate, RootErrorBoundary, ScreensErrorBoundary } from '../crash/
 import { installErrorLog } from '../crash/globalHandler';
 import { startCrashReporting } from '../crash/sentry';
 import { DATABASE_NAME, initDatabase } from '../db';
+import { keepDatabaseOffBackup } from '../db/backup';
 import { loadLastKnownPlace, saveLastKnownPlace } from '../db/appState';
 import { persistLastKnownPlace } from '../map/lastKnownPlace';
 import { ProfileProvider } from '../profile/ProfileProvider';
@@ -38,6 +39,15 @@ const clubServices = screenshotMode?.clubServices ?? createAppClubServices();
 /** The signed-in club account, if any: a rename is queued for its clubs only then. */
 const clubAccount = () => signedInUserId(clubServices.session);
 
+/**
+ * Sets up the database once opened (its folder exists by then): off iOS backup, as Android's is
+ * off Google's (db/backup.ts), then migrations.
+ */
+const setUpDatabase = async (db: SQLiteDatabase): Promise<void> => {
+  keepDatabaseOffBackup(db.databasePath);
+  await (screenshotMode?.initDatabase ?? initDatabase)(db);
+};
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontSources);
   const ready = fontsLoaded || fontError !== null;
@@ -55,10 +65,7 @@ export default function RootLayout() {
   return (
     // A database from a newer app asks for an update instead of failing to start.
     <DatabaseGate>
-      <SQLiteProvider
-        databaseName={DATABASE_NAME}
-        onInit={screenshotMode?.initDatabase ?? initDatabase}
-      >
+      <SQLiteProvider databaseName={DATABASE_NAME} onInit={setUpDatabase}>
         <AppProviders>
           {/* A screen that fails to draw is replaced on its own: the database, radio and check-in
               above it keep running (without this React removes the whole app, as in the 0.1.0 (4)

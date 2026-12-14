@@ -67,9 +67,13 @@ describe('PartyStep', () => {
       return { onNext, onClubCode, radio };
     }
 
-    it('joins the party from a friend’s Party QR code', async () => {
+    it('joins the party from a friend’s Party QR code once the hunter says Join party', async () => {
       const { onNext, radio } = await scan(partyJoinUrl());
 
+      expect(radio.adminLog).toEqual([]); // asked first: nothing on the radio yet
+      await fireEvent.press(
+        await screen.findByRole('button', { name: partyCopy.scan.confirmJoin }),
+      );
       expect(await screen.findByText(partyCopy.scan.joined)).toBeTruthy();
       expect(radio.adminLog.length).toBeGreaterThan(0); // the radio got the party channel
       await fireEvent.press(screen.getByRole('button', { name: copy.continue }));

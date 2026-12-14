@@ -183,6 +183,10 @@ const config: ExpoConfig = {
   },
   android: {
     package: APP_ID,
+    // No Google backup: the phone's database holds chat, check-ins and the roster, and the
+    // keystore the party and club keys (Expo turns android:allowBackup on unless told). iOS keeps
+    // the database off iCloud backup at startup instead (src/db/backup.ts).
+    allowBackup: false,
     intentFilters: ANDROID_APP_LINKS,
     adaptiveIcon: {
       backgroundColor: colors.surface,

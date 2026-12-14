@@ -12,7 +12,7 @@ import type { ClubEntitlement } from './entitlement';
 import { loadClubMembers } from './members';
 import { signedInUserId } from './signedIn';
 import { loadClubPlan } from './store';
-import { joinClubFromLink, type InviteRefusal } from './sync';
+import { checkClubCode, joinClubFromLink, type InviteRefusal } from './sync';
 import { useClubAdminCalls, useClubChoices, useClubEndCalls, useMemberCalls } from './useClubCalls';
 import type { useClubData } from './useClubData';
 import { useClubEdits } from './useClubEdits';
@@ -29,7 +29,7 @@ function useClubLocal(
   radioClubId: string | undefined,
   radioEntitlement: ClubEntitlement | null,
   setInviteRefusals: Dispatch<SetStateAction<Record<string, InviteRefusal>>>,
-): Pick<ClubState, 'join' | 'uploadHarvest' | 'loadPlan' | 'loadMembers'> {
+): Pick<ClubState, 'join' | 'checkCode' | 'uploadHarvest' | 'loadPlan' | 'loadMembers'> {
   const uploadHarvest = useCallback(
     async (harvest: LocalHarvest, place: SharedPlace) => {
       if (!api || !radioClubId || !hasClubFeatures(radioEntitlement, now())) return false;
@@ -56,9 +56,10 @@ function useClubLocal(
     },
     [db, now, reload, secrets, session, setInviteRefusals, sync],
   );
+  const checkCode = useCallback((url: string) => checkClubCode(db, secrets, url), [db, secrets]);
   return useMemo(
-    () => ({ uploadHarvest, loadPlan, loadMembers, join }),
-    [uploadHarvest, loadPlan, loadMembers, join],
+    () => ({ uploadHarvest, loadPlan, loadMembers, join, checkCode }),
+    [uploadHarvest, loadPlan, loadMembers, join, checkCode],
   );
 }
 

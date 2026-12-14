@@ -11,6 +11,7 @@ export const fakePhoneSettingsModule = {
   locationAuthorization: jest.fn<ReturnType<typeof PhoneSettings.locationAuthorization>, []>(),
   locationAccuracy: jest.fn<ReturnType<typeof PhoneSettings.locationAccuracy>, []>(),
   requestFullAccuracy: jest.fn<ReturnType<typeof PhoneSettings.requestFullAccuracy>, [string]>(),
+  excludeFromBackup: jest.fn<ReturnType<typeof PhoneSettings.excludeFromBackup>, [string]>(),
   isIgnoringBatteryOptimizations: jest.fn<
     ReturnType<typeof PhoneSettings.isIgnoringBatteryOptimizations>,
     []
@@ -29,6 +30,7 @@ export function resetPhoneSettings(): void {
   m.locationAuthorization.mockReset().mockResolvedValue(null);
   m.locationAccuracy.mockReset().mockResolvedValue(null);
   m.requestFullAccuracy.mockReset().mockResolvedValue(null);
+  m.excludeFromBackup.mockReset().mockReturnValue(null);
   m.isIgnoringBatteryOptimizations.mockReset().mockReturnValue(null);
   m.requestIgnoreBatteryOptimizations.mockReset().mockReturnValue(false);
   m.isLocationEnabled.mockReset().mockReturnValue(null);

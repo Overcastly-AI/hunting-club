@@ -1,7 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
+import { scannedClubLink } from '../../club/openJoinClub';
 import { JOIN_ROUTE } from '../../club/routes';
+import { JOIN_CONFIRM_CANCEL } from '../../components/JoinConfirmation';
 import { ensureCameraPermission } from '../../permissions/camera';
 import { clubJoinUrl, partyJoinUrl } from '../../test-utils/fakeClubApi';
 import { scanWith } from '../../test-utils/fakeQrScanner';
@@ -33,13 +35,28 @@ const renderRow = (withRadio = true) =>
   renderParty(<ScanCodeRow />, withRadio ? {} : { radio: false });
 
 describe('ScanCodeRow (Club tab)', () => {
-  it('joins the party from a friend’s Party QR code', async () => {
+  it('asks before joining the party from a friend’s Party QR code, then joins', async () => {
     const { radio } = await renderRow();
+    const before = radio.adminLog.length;
     await scanWith(SCAN_ROW_LABEL, partyJoinUrl());
 
+    expect(await screen.findByText(copy.confirmTitle)).toBeTruthy();
+    expect(radio.adminLog).toHaveLength(before); // nothing on the radio until Join party
+    await fireEvent.press(screen.getByRole('button', { name: copy.confirmJoin }));
     expect(await screen.findByText(copy.joined)).toBeTruthy();
-    expect(radio.adminLog.length).toBeGreaterThan(0); // the radio got the party channel
+    expect(radio.adminLog.length).toBeGreaterThan(before); // the radio got the party channel
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('leaves the radio as it was when the hunter cancels', async () => {
+    const { radio } = await renderRow();
+    const before = radio.adminLog.length;
+    await scanWith(SCAN_ROW_LABEL, partyJoinUrl());
+    await fireEvent.press(await screen.findByRole('button', { name: JOIN_CONFIRM_CANCEL }));
+
+    expect(screen.queryByText(copy.confirmTitle)).toBeNull();
+    expect(radio.adminLog).toHaveLength(before);
+    expect(screen.queryByText(copy.joined)).toBeNull();
   });
 
   it('opens club join for a Club QR code, with no radio and no internet', async () => {
@@ -47,7 +64,11 @@ describe('ScanCodeRow (Club tab)', () => {
     const link = clubJoinUrl();
     await scanWith(SCAN_ROW_LABEL, link);
 
-    expect(router.push).toHaveBeenCalledWith({ pathname: JOIN_ROUTE, params: { link } });
+    // The route gets a handle, never the link (it holds the club's key).
+    const [[route]] = jest.mocked(router.push).mock.calls as unknown as [[{ params: object }]];
+    expect(route).toEqual({ pathname: JOIN_ROUTE, params: { code: expect.any(String) } });
+    expect(JSON.stringify(route)).not.toContain(link.split('cs=')[1]!.slice(0, 12));
+    expect(scannedClubLink((route.params as { code: string }).code)).toBe(link);
   });
 
   it('asks for a radio before joining a party', async () => {

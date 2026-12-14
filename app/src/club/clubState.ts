@@ -28,7 +28,7 @@ import type { MapPackSync } from './mapPacks';
 import type { LocalMember } from './members';
 import type { RefusedEdit } from './refusals';
 import type { ClubPlan, LocalClub } from './store';
-import type { InviteRefusal } from './sync';
+import type { ClubCodeCheck, InviteRefusal } from './sync';
 
 export type ClubServices = {
   session: ClubSession;
@@ -102,6 +102,8 @@ export type ClubState = {
    * syncs in the background if possible (a refused invite shows in inviteRefusals).
    */
   join: (url: string, profile: MemberJoin) => Promise<string>;
+  /** Reads a Club QR code against the clubs saved here before joining (checkClubCode). */
+  checkCode: (url: string) => Promise<ClubCodeCheck>;
   /**
    * Redeems pending invites, adds the account's clubs not on this phone yet and refreshes
    * every club. Needs sign-in and internet.
