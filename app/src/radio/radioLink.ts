@@ -60,7 +60,8 @@ export type BackgroundLink = { start(): void; stop(): void };
  * - `reconnecting`: link dropped; retrying with backoff.
  * - `disconnected`: not linked and not retrying.
  * - `permissionDenied`: Bluetooth is refused for the app (only Settings changes it); not retrying.
- * - `permissionNeeded`: iOS has not asked for Bluetooth on this phone yet; the app explains first.
+ * - `permissionNeeded`: Bluetooth not allowed yet and the phone may still ask (iOS not asked on this
+ *   phone; Android not allowed, BluetoothAccess `ask`); the app explains first.
  */
 export type RadioLinkState =
   | 'none'

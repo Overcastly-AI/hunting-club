@@ -125,8 +125,8 @@ function partyServices({ ctx, options, hooks }: Setup, { checkIns }: CheckInServ
   const restored = party.restore();
   const location = new LocationShare(ctx, {
     checkIns,
-    applyProfile: () => party.applyProfile(),
-    profileWrite: () => party.profileWrite(),
+    applyProfile: (opts) => party.applyProfile(opts),
+    profileWrite: (opts) => party.profileWrite(opts),
     // What the phone finds is kept as our last fix too (Ask for a Hand, our sunset).
     ...(phoneFix ? { phoneFix: () => hooks.fixes.phoneFix() } : {}),
   }).start();

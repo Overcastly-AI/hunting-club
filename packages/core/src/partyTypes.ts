@@ -119,5 +119,14 @@ export interface PartyServiceOptions {
   reportError?: (error: PartyRestoreError) => void;
 }
 
+/** PartyService.applyProfile's options. */
+export interface ApplyProfileOptions {
+  /**
+   * Whether the radio shares positions after this write, in place of what the check-in says
+   * (`sharingLocation`): false takes sharing off every channel (the radio is being forgotten).
+   */
+  sharingLocation?: boolean;
+}
+
 /** Radio channel of a party inside a club (index 0 is the club's). */
 export const CLUB_PARTY_CHANNEL = 1;

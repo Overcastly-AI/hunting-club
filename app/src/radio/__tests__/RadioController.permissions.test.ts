@@ -41,16 +41,17 @@ describe("RadioController with the app's own Bluetooth check (permissions/blueto
       .mockImplementation(async (permission) => allowed.includes(permission));
   const P = PermissionsAndroid.PERMISSIONS;
 
+  // Android not allowed may be never asked or reset: the app explains and asks, as iOS not asked.
   it.each([
     ['Android 14, Nearby devices allowed', 34, [P.BLUETOOTH_SCAN, P.BLUETOOTH_CONNECT], 'ready'],
-    ['Android 14, Nearby devices refused', 34, [P.BLUETOOTH_SCAN], 'permissionDenied'],
-    ['Android 12, Nearby devices refused', 31, [], 'permissionDenied'],
+    ['Android 14, Nearby devices not allowed', 34, [P.BLUETOOTH_SCAN], 'permissionNeeded'],
+    ['Android 12, Nearby devices not allowed', 31, [], 'permissionNeeded'],
     ['Android 11, location allowed', 30, [P.ACCESS_FINE_LOCATION], 'ready'],
     [
-      'Android 11, location refused (Nearby devices irrelevant)',
+      'Android 11, location not allowed (Nearby devices irrelevant)',
       30,
       [P.BLUETOOTH_CONNECT],
-      'permissionDenied',
+      'permissionNeeded',
     ],
   ] as const)('%s: %s', async (_name, api, allowed, link) => {
     asPhone('android', api);

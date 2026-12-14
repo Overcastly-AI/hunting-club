@@ -25,9 +25,12 @@ export const zoneOf = (p: Placement): ZoneWhere =>
     ? { propertyId: NORTH_FARM, zoneId: p.zoneId }
     : { propertyId: NORTH_FARM, zoneId: CREEK_BOTTOM };
 
-/** Alice and Bob in a Zone only club, radios on the club profile, Alice's phone with a fix. */
+/**
+ * Alice and Bob in a Zone only club, radios on the club profile, each phone with a fix taken
+ * `fixAgeMs` ago (default 0: just now).
+ */
 export async function club(
-  opts: { policy?: 'exact' | 'zone'; checkIn?: Partial<CheckInOptions> } = {},
+  opts: { policy?: 'exact' | 'zone'; checkIn?: Partial<CheckInOptions>; fixAgeMs?: number } = {},
 ) {
   const privacy = [0, 1].map(() => new LocationPrivacy({ policy: opts.policy ?? 'zone' }));
   const { phones, air } = await party({
@@ -45,9 +48,9 @@ export async function club(
     });
     const share = new LocationShare(p.ctx, {
       checkIns: p.checkIns,
-      applyProfile: () => partyService.applyProfile(),
-      profileWrite: () => partyService.profileWrite(),
-      phoneFix: async () => ({ ...fix, time: Date.now() }),
+      applyProfile: (opts) => partyService.applyProfile(opts),
+      profileWrite: (opts) => partyService.profileWrite(opts),
+      phoneFix: async () => ({ ...fix, time: Date.now() - (opts.fixAgeMs ?? 0) }),
     }).start();
     return { ...p, privacy: privacy[i]!, party: partyService, share };
   });

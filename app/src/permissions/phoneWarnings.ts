@@ -21,8 +21,9 @@ export const openAppSettings = () => void Linking.openSettings().catch(() => und
 
 /**
  * The radio link waiting on Bluetooth: refused (Open Settings; the link comes back by itself on
- * the app's return once it is allowed), or, on iOS, not asked yet on this phone (`allowBluetooth`:
- * the app explains, asks, then links). Null while the link isn't waiting on the permission.
+ * the app's return once it is allowed), or not allowed while the phone may still ask: iOS not
+ * asked yet, Android not allowed (`allowBluetooth`: the app explains, asks, then links; Android
+ * offers Settings only if it won't ask). Null while the link isn't waiting on the permission.
  */
 export function bluetoothWarning(
   link: RadioLinkState,

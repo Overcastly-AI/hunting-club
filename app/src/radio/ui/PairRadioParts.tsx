@@ -3,11 +3,8 @@ import { BluetoothSearching, MapPin, Radio, RadioOff, Settings, Unlink } from 'l
 import { Linking, Platform, Text, View } from 'react-native';
 
 import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
-import {
-  BLUETOOTH_PERMISSION_COPY,
-  openLocationSettings,
-  type BluetoothReadiness,
-} from '../../permissions/bluetooth';
+import { BLUETOOTH_PERMISSION_COPY, type BluetoothReadiness } from '../../permissions/bluetooth';
+import { openLocationSettings } from '../../permissions/locationSwitch';
 import { PERMISSION_FIXES } from '../../permissions/reasons';
 import { makeUiStyles, tabularNums, uiText } from '../../theme';
 import {

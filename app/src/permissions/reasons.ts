@@ -43,7 +43,10 @@ export const PERMISSION_FIXES = {
       ios: `To use your radio, turn on Bluetooth for ${APP_NAME} in your iPhone’s Settings.`,
       android: `To use your radio, allow Nearby devices (on older phones, Location) for ${APP_NAME} in your phone’s Settings.`,
     },
-    /** iOS has not asked yet on this phone (a restored backup): the app explains, then asks. */
+    /**
+     * Not allowed, and the phone may still ask: iOS not asked yet (a restored backup), or Android
+     * not asked, reset for an unused app, or refused once. The app explains, then asks.
+     */
     neededTitle: 'Allow Bluetooth for your radio',
     needed: `${APP_NAME} needs Bluetooth to reach your radio. Texts and alerts wait until you allow it.`,
     allow: 'Allow Bluetooth',
@@ -74,11 +77,18 @@ export const PERMISSION_FIXES = {
       deniedBody: `To pin your spot, turn on Use precise location for ${APP_NAME} in your phone’s Settings (Permissions, Location).`,
     },
   },
-  /** Android 11 and older only find Bluetooth radios with the phone's Location switch on. */
+  /**
+   * The phone's Location switch off (Android). Android 11 and older only find Bluetooth radios with
+   * it on (title, body); and with it off no app gets a GPS fix (forGps: the map, a check-in pin).
+   */
   locationSwitch: {
     title: 'Turn on Location to find radios',
     body: `On this Android version, your phone only finds Bluetooth radios with Location turned on. ${APP_NAME} doesn’t use it to track you.`,
     open: 'Open Location settings',
+    forGps: {
+      title: 'Location is off',
+      body: `Your phone’s Location is turned off, so ${APP_NAME} can’t find where you are. Turn it on, then try again.`,
+    },
   },
   /** No fix close and fresh enough to pin a spot within the wait (PIN_FIX_LIMITS). */
   pinFix: {

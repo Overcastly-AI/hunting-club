@@ -2,6 +2,7 @@ import { act } from '@testing-library/react-native';
 import { Linking, PermissionsAndroid } from 'react-native';
 
 import {
+  isLocationEnabled,
   locationAccuracy,
   locationAuthorization,
   requestFullAccuracy,
@@ -99,6 +100,35 @@ describe('ensureLocationPermission', () => {
     placePhone(HERE);
     await expect(ensureLocationPermission()).resolves.toEqual(HERE);
     expect(titles(alerts)).toHaveLength(2);
+  });
+});
+
+describe('ensureLocationPermission on Android with the Location switch off', () => {
+  const words = PERMISSION_FIXES.locationSwitch;
+  let sendIntent: jest.SpyInstance;
+  beforeEach(() => {
+    asPhone('android');
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true); // location allowed
+    jest.mocked(isLocationEnabled).mockReturnValue(false);
+    sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue(undefined);
+    alerts.mockRestore();
+    alerts = answerAlerts(words.open);
+  });
+
+  it('says Location is off at once, with Location settings, never "step out under open sky"', async () => {
+    placePhone(HERE, { ageMs: 60 * 60_000 }); // a fix cached from before the switch went off
+    await expect(ensureLocationPermission({ forPin: true })).resolves.toBeNull();
+    expect(titles(alerts)).toEqual([words.forGps.title]);
+    expect(titles(alerts)).not.toContain(LOCATION_NO_FIX_COPY.title);
+    expect(sendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+    expect(locationListenerCount()).toBe(0);
+  });
+
+  it('switched on: finds the phone as before, with nothing to say', async () => {
+    jest.mocked(isLocationEnabled).mockReturnValue(true);
+    placePhone(HERE);
+    await expect(ensureLocationPermission()).resolves.toEqual(HERE);
+    expect(alerts).not.toHaveBeenCalled();
   });
 });
 

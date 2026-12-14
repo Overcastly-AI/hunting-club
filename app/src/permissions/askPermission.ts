@@ -24,11 +24,20 @@ export const PERMISSION_BUTTONS = {
   ok: 'OK',
 } as const;
 
-function confirm(title: string, body: string, ok: string): Promise<boolean> {
+/**
+ * A question with "Not now" as the way out: resolves true for `ok`. `destructive`: `ok` gives
+ * something up (shown as such by the phone).
+ */
+export function confirm(
+  title: string,
+  body: string,
+  ok: string,
+  { destructive = false } = {},
+): Promise<boolean> {
   return new Promise((resolve) =>
     Alert.alert(title, body, [
       { text: PERMISSION_BUTTONS.notNow, style: 'cancel', onPress: () => resolve(false) },
-      { text: ok, onPress: () => resolve(true) },
+      { text: ok, ...(destructive ? { style: 'destructive' } : {}), onPress: () => resolve(true) },
     ]),
   );
 }
@@ -38,19 +47,37 @@ export function inform(title: string, body: string): void {
   Alert.alert(title, body, [{ text: PERMISSION_BUTTONS.ok }]);
 }
 
-/** Explains a refusal and offers to open the app's page in Settings. */
-export async function offerSettings(copy: PermissionCopy): Promise<void> {
-  if (await confirm(copy.deniedTitle, copy.deniedBody, PERMISSION_BUTTONS.openSettings)) {
-    await Linking.openSettings();
-  }
+/** What is off and the one place that puts it right: its title, body, button and opener. */
+export type FixOffer = { title: string; body: string; open: string; run: () => unknown };
+
+/** Explains what is off and offers to open the place that puts it right. */
+export async function offerFix({ title, body, open, run }: FixOffer): Promise<void> {
+  if (await confirm(title, body, open)) await run();
 }
+
+/** Explains a refusal and offers to open the app's page in Settings. */
+export function offerSettings(copy: PermissionCopy): Promise<void> {
+  return offerFix({
+    title: copy.deniedTitle,
+    body: copy.deniedBody,
+    open: PERMISSION_BUTTONS.openSettings,
+    run: () => Linking.openSettings(),
+  });
+}
+
+/**
+ * What the system said: allowed, refused for good (only Settings changes it now), or `askAgain`:
+ * refused this time, and the system will ask again next time (Android's plain "Don't allow"), so
+ * Settings is not offered.
+ */
+export type SystemAnswer = boolean | 'askAgain';
 
 export type AskPermissionOptions = {
   copy: PermissionCopy;
   /** Skip the explanation when the permission is already granted. */
   isGranted?: () => Promise<boolean>;
-  /** Shows the system prompt(s); resolves true if granted. */
-  request: () => Promise<boolean>;
+  /** Shows the system prompt(s); resolves true if granted (SystemAnswer). */
+  request: () => Promise<SystemAnswer>;
 };
 
 /** Runs explain → system prompt → offer Settings. Resolves true if granted. */
@@ -61,7 +88,8 @@ export async function askPermission({
 }: AskPermissionOptions): Promise<boolean> {
   if (isGranted && (await isGranted())) return true;
   if (!(await confirm(copy.askTitle, copy.askBody, PERMISSION_BUTTONS.continue))) return false;
-  if (await request()) return true;
-  await offerSettings(copy);
+  const answer = await request();
+  if (answer === true) return true;
+  if (answer === false) await offerSettings(copy);
   return false;
 }

@@ -54,7 +54,11 @@ export function AdvancedRadioScreen({ onForgotten, onDone }: Props) {
             leading={<ListRowIcon icon={Unlink} />}
             title={radioCopy.repair.title}
             detail={copy.repair.detail}
-            onPress={() => void forget().then(onForgotten)}
+            onPress={() =>
+              void forget().then((forgotten) => {
+                if (forgotten) onForgotten();
+              })
+            }
           />
         </ListGroup>
       ) : null}

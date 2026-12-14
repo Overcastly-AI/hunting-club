@@ -8,7 +8,8 @@ import {
   locationAuthorization,
   requestFullAccuracy,
 } from '../../modules/phone-settings';
-import { askPermission, inform, type PermissionCopy } from './askPermission';
+import { askPermission, inform, offerFix, type PermissionCopy } from './askPermission';
+import { locationSwitchOff, openLocationSettings } from './locationSwitch';
 import { PERMISSION_FIXES, PERMISSION_REASONS, PRECISE_LOCATION_PURPOSE_KEY } from './reasons';
 
 /**
@@ -21,7 +22,8 @@ import { PERMISSION_FIXES, PERMISSION_REASONS, PRECISE_LOCATION_PURPOSE_KEY } fr
 export const LOCATION_PERMISSION_COPY: PermissionCopy = {
   askTitle: 'Show where you are?',
   askBody: PERMISSION_REASONS.location,
-  deniedTitle: 'Location is off',
+  // The words Android's Location switch off shows too: iOS reads Location Services off as this.
+  deniedTitle: PERMISSION_FIXES.locationSwitch.forGps.title,
   deniedBody: `To use your location, allow location for ${APP_NAME} in your phone’s Settings.`,
 };
 
@@ -210,8 +212,8 @@ export async function isLocationAllowed(): Promise<boolean> {
 
 /**
  * Asks for location if needed, then finds the phone. Returns your position, or
- * null when location is not allowed ("Location is off", with Settings) or no GPS
- * fix came in time ("Still looking for GPS"). `forPin` (a check-in spot): precise location is
+ * null when location is not allowed ("Location is off", with Settings), Android's Location switch
+ * is off (with Location settings) or no GPS fix came in time ("Still looking for GPS"). `forPin` (a check-in spot): precise location is
  * asked for too, and only a fix within PIN_FIX_LIMITS will do (never an old cached or an
  * approximate one).
  */
@@ -230,6 +232,13 @@ export async function ensureLocationFix({
   forPin = false,
 }: { forPin?: boolean } = {}): Promise<GeolocationPosition | null> {
   if (!(await askLocationPermission())) return null;
+  // Android with the Location switch off: no fix will come, however long it waits or wherever
+  // the hunter stands, so it says so at once (iOS reads that as not allowed, above).
+  if (locationSwitchOff()) {
+    const words = PERMISSION_FIXES.locationSwitch;
+    await offerFix({ ...words.forGps, open: words.open, run: openLocationSettings });
+    return null;
+  }
   if (forPin && !(await ensurePreciseLocation())) return null;
   const position = await waitForFix(
     LOCATION_FIX_TIMEOUT_MS,
