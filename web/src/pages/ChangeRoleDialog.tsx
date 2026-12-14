@@ -8,7 +8,6 @@ import {
   lastAdminBlock,
   MEMBER_ACTIONS,
   MEMBER_ROLES,
-  memberActionProblem,
   type Member,
   type MemberRole,
 } from '@huntclub/shared';
@@ -29,7 +28,7 @@ import { FormError } from '../components/FormError';
 import { LabelledField } from '../components/LabelledField';
 import { useToast } from '../components/Toasts';
 import { useBusyAction } from '../components/useBusyAction';
-import { roleWords, type MemberDialogProps } from './rosterActions';
+import { memberProblem, roleWords, type MemberDialogProps } from './rosterActions';
 import { YOUR_NAME } from './YourName';
 
 /** The role choices: Admin, Member and Guest, each with what it lets them do. */
@@ -91,7 +90,7 @@ function useChangeRole(props: FormProps) {
         description: MEMBER_ACTIONS.nowRole(member.displayName, role),
       });
       props.onClose();
-    }, memberActionProblem);
+    }, memberProblem(props.onStale));
   };
   const dayError = checked || day !== '' ? dayProblem : null;
   return { now, role, day, setDay, dayError, blocked, busy, failed, pickRole, save };

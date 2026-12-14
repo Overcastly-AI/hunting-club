@@ -51,6 +51,7 @@
   --map-casing: #0A0C0B;
   --tooltip: #1A1F1C;
   --tooltip-foreground: #ECEEEC;
+  --qr-plate: #ECEEEC;
   --hud: #121614EB;
   --hud-border: rgba(255, 255, 255, 0.1);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -110,6 +111,7 @@
   --map-casing: #0A0C0B;
   --tooltip: #0E1412;
   --tooltip-foreground: #F6F7F5;
+  --qr-plate: #ECEEEC;
   --hud: #FFFFFFEB;
   --hud-border: rgba(0, 0, 0, 0.1);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);

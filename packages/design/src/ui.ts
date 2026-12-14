@@ -65,6 +65,7 @@ export const UI_COLOR_VARIABLES = {
   mapCasing: ['map-casing'],
   tooltip: ['tooltip'],
   onTooltip: ['tooltip-foreground'],
+  qrPlate: ['qr-plate'],
 } as const satisfies Record<ThemeColorToken, readonly [string, ...string[]]>;
 
 /** Each effect's CSS variable (`--ui-` because Tailwind owns `--shadow-*` in @theme). */

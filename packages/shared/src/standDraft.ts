@@ -116,6 +116,8 @@ export function refusalWords(
       return 'It conflicts with what the club already has.';
     case 'map_changed':
       return 'The club map changed meanwhile. Try again.';
+    case 'changed':
+      return `The ${noun} changed meanwhile. Try again.`;
     case 'network':
       return NO_CONNECTION;
   }

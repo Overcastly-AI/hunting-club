@@ -2,6 +2,7 @@
 import { CheckoutRequestSchema, ClubSecretPutRequestSchema } from '../api';
 import { entitlementFor } from '../entitlement';
 import { ClubApiRequestError } from '../apiClient';
+import { isCheckoutOpen } from '../checkoutOpen';
 import { ClubUpdateSchema } from '../club';
 import type { Polygon } from '../fields';
 import { planKeepsClub } from '../clubLeaving';
@@ -111,6 +112,10 @@ export function billingCalls(
     getSubscription: () => ({
       subscription: data.subscription ?? null,
       trialAvailable: data.trialAvailable ?? true,
+      // As the route: the last Checkout's start, while it is open.
+      ...(isCheckoutOpen(data.checkoutStartedAt, Date.now())
+        ? { checkoutStartedAt: data.checkoutStartedAt }
+        : {}),
     }),
     openBillingPortal() {
       if (data.paymentsConfigured === false) throw new ClubApiRequestError('not_configured', 503);
@@ -122,6 +127,10 @@ export function billingCalls(
     startCheckout(clubId, request) {
       const { planId, interval } = CheckoutRequestSchema.parse(request);
       if (data.paymentsConfigured === false) throw new ClubApiRequestError('not_configured', 503);
+      // As the club API: one open Checkout per club (claimCheckout).
+      if (isCheckoutOpen(data.checkoutStartedAt, Date.now()))
+        throw new ClubApiRequestError('checkout_open', 409);
+      data.checkoutStartedAt = stamp();
       const sameClub = clubOrThrow(context).id === clubId;
       return { url: `https://checkout.stripe.com/c/pay/cs_test_${planId}_${interval}_${sameClub}` };
     },

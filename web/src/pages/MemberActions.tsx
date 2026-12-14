@@ -1,4 +1,4 @@
-import { lastAdminBlock, MEMBER_ACTIONS, memberActionProblem } from '@huntclub/shared';
+import { lastAdminBlock, MEMBER_ACTIONS } from '@huntclub/shared';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -15,6 +15,7 @@ import { useBusyAction } from '../components/useBusyAction';
 import { ChangeRoleDialog } from './ChangeRoleDialog';
 import {
   MemberSheet,
+  memberProblem,
   REMOVE,
   type MemberAction,
   type MemberActionsProps,
@@ -64,6 +65,7 @@ function EditNameDialog(props: MemberDialogProps) {
       description={MEMBER_ACTIONS.nameHelp}
       initial={member ? { displayName: member.displayName, initials: member.initials } : undefined}
       words={MEMBER_NAME_WORDS}
+      problem={memberProblem(props.onStale)}
       onSave={async (profile) => {
         if (!member) return;
         const saved = await props.api.updateMemberProfile(member.userId, profile);
@@ -94,7 +96,7 @@ function RemoveMemberDialog(props: MemberDialogProps) {
         description: MEMBER_ACTIONS.offRoster(member.displayName),
       });
       props.onClose();
-    }, memberActionProblem);
+    }, memberProblem(props.onStale));
   };
   return (
     <AlertDialog

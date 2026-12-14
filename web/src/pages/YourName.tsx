@@ -93,6 +93,8 @@ interface NameFormProps {
   /** Help above the fields. */
   note?: ReactNode;
   onSave: (profile: MemberJoin) => Promise<void>;
+  /** What a failed save says, when not `words.failed` or no connection (an admin's Edit name). */
+  problem?: (error: unknown) => string;
   /** A second button beside Save (Keep, Cancel). */
   secondary?: ReactNode;
 }
@@ -175,7 +177,7 @@ export function NameForm(props: NameFormProps) {
     if (!profile) return;
     await run(
       () => props.onSave(profile),
-      (err) => requestFailedMessage(words.failed, err),
+      props.problem ?? ((err) => requestFailedMessage(words.failed, err)),
     );
   };
 
@@ -263,6 +265,7 @@ export function NameDialog(props: {
   description: string;
   initial: MemberJoin | undefined;
   words?: NameFormWords;
+  problem?: (error: unknown) => string;
   onSave: (profile: MemberJoin) => Promise<void>;
 }) {
   return (
@@ -277,6 +280,7 @@ export function NameDialog(props: {
           <NameForm
             {...(props.initial ? { initial: props.initial } : {})}
             {...(props.words ? { words: props.words } : {})}
+            {...(props.problem ? { problem: props.problem } : {})}
             onSave={async (profile) => {
               await props.onSave(profile);
               props.onOpenChange(false);

@@ -3,6 +3,7 @@ import {
   API_PATHS,
   CheckoutRequestSchema,
   type Entitlement,
+  isCheckoutOpen,
   isEntitledStatus,
   type SubscriptionResponse,
 } from '@huntclub/shared';
@@ -27,7 +28,18 @@ async function signedEntitlement(
   }
 }
 
-/** Starts a Stripe Checkout for the club's plan; returns its URL. */
+/** The club's last Checkout's start while it is still open (isCheckoutOpen), else none. */
+async function openCheckout(data: ClubData, c: Ctx, clubId: string) {
+  const startedAt = await data.checkoutStartedAt(c.actor, clubId);
+  const now = (c.deps.now?.() ?? new Date()).getTime();
+  return isCheckoutOpen(startedAt, now) ? { checkoutStartedAt: startedAt } : {};
+}
+
+/**
+ * Starts a Stripe Checkout for the club's plan; returns its URL. Refused while another for the
+ * club is open (claimCheckout, `checkout_open`): Stripe's webhook has not confirmed it yet, and a
+ * second could charge the club twice.
+ */
 async function startCheckout(
   data: ClubData,
   c: Ctx,
@@ -46,20 +58,28 @@ async function startCheckout(
   if (!priceId) {
     throw new ClubDataError('not_configured', 'no Stripe price for this plan and interval');
   }
-  const stripe = await c.deps.stripe();
-  // Taken as this Checkout starts (not when Stripe reports it), so none gets past it.
-  const trial = await data.claimTrial(c.actor, club.id);
-  const session = await createCheckout(stripe, {
-    clubId: club.id,
-    planId,
-    priceId,
-    config: c.deps.checkout,
-    trial,
-    interval,
-    source,
-    // A club subscribing again stays one Stripe customer (one portal, one history).
-    ...(current?.stripeCustomerId ? { customerId: current.stripeCustomerId } : {}),
-  });
+  const startedAt = await data.claimCheckout(c.actor, club.id);
+  let session;
+  try {
+    const stripe = await c.deps.stripe();
+    // Taken as this Checkout starts (not when Stripe reports it), so none gets past it.
+    const trial = await data.claimTrial(c.actor, club.id);
+    session = await createCheckout(stripe, {
+      clubId: club.id,
+      planId,
+      priceId,
+      config: c.deps.checkout,
+      trial,
+      interval,
+      source,
+      // A club subscribing again stays one Stripe customer (one portal, one history).
+      ...(current?.stripeCustomerId ? { customerId: current.stripeCustomerId } : {}),
+    });
+  } catch (error) {
+    // Stripe made no Checkout: nothing can be paid twice, so the admin may try again at once.
+    await data.releaseCheckout(c.actor, club.id, startedAt);
+    throw error;
+  }
   await data.recordCheckoutStarted(c.actor, club.id, {
     sessionId: session.id,
     source,
@@ -84,6 +104,7 @@ export function billingRoutes(data: ClubData): Route<Ctx>[] {
       handle: async (c, p): Promise<SubscriptionResponse> => ({
         subscription: await data.getSubscription(c.actor, p.clubId),
         trialAvailable: await data.trialAvailable(c.actor, p.clubId),
+        ...(await openCheckout(data, c, p.clubId)),
       }),
     }),
     route({

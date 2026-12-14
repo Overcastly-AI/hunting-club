@@ -17,6 +17,7 @@ import {
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
+import { ClubChoice } from '../api/clubChoice';
 import { CLUB_CHOICE_KEY } from '../api/clubChoiceStore';
 import { App } from '../App';
 import { CLUB_LABEL, SWITCHER_MENU } from '../shell/ClubSwitcher';
@@ -146,6 +147,23 @@ it('switches with no connection to a club loaded before, and the menu still list
     expect.stringContaining(CEDAR),
     expect.stringContaining(PINE),
   ]);
+});
+
+it('says so in a toast when the switch fails, and the club shown stays', async () => {
+  await renderSignedIn(threeClubs(), '#/club');
+  // A prototype spy outlives the test: restored below.
+  const choose = vi.spyOn(ClubChoice.prototype, 'choose').mockImplementation(() => {
+    throw new Error('storage refused');
+  });
+  const menu = await openSwitcher();
+  fireEvent.click(within(menu).getByRole('menuitem', { name: new RegExp(`^${CEDAR}`) }));
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole('alert').some((a) => a.textContent?.includes(CLUB_SWITCHER.failed)),
+    ).toBe(true),
+  );
+  expect((await trigger()).textContent).toContain(SAMPLE);
+  choose.mockRestore();
 });
 
 it("on a phone, lists the clubs in More's Club section: a tap on another shows it", async () => {

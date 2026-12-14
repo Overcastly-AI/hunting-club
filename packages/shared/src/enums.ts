@@ -188,6 +188,11 @@ export const CLUB_API_ERRORS = [
   'plan_active',
   /** The caller has created as many clubs as one account may (CLUBS_PER_USER_MAX). */
   'club_limit',
+  /**
+   * POST checkout: another Checkout for the club started moments ago and Stripe has not confirmed
+   * it yet (isCheckoutOpen): a second one could charge the club twice. It can pass once it closes.
+   */
+  'checkout_open',
   /** A deployment setting (e.g. a plan's Stripe price) isn't configured yet. */
   'not_configured',
   /** A service the API asks for the caller (the Census geocoder) did not answer in time or well. */
@@ -225,6 +230,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   sole_admin: true,
   plan_active: true,
   club_limit: true,
+  checkout_open: false,
   not_configured: false,
   upstream: false,
   rate_limited: false,

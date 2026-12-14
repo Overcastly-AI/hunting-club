@@ -32,7 +32,7 @@ import { QUERIES } from '../components/queryCache';
 import { useAsync } from '../components/useAsync';
 import { formatDate } from '../format';
 import { pageHref } from '../shell/routes';
-import { ManageSubscription, offerOf, Pay } from './billingCheckout';
+import { ManageSubscription, offerOf, Subscribe } from './billingCheckout';
 import {
   BillingLayout,
   InvoicesCard,
@@ -92,7 +92,7 @@ export function Billing(props: { api: ClubApi }) {
               <>
                 <PlanCard api={props.api} subscription={sub} plans={plans} trial={trial} />
                 {sub && isEntitledStatus(sub.status) ? null : (
-                  <Pay api={props.api} plans={plans} trial={trial} />
+                  <Subscribe api={props.api} plans={plans} trial={trial} reload={billing.reload} />
                 )}
               </>
             }

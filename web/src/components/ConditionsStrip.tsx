@@ -23,7 +23,7 @@ export function Spoken(props: { wording: Wording }) {
 /**
  * The web's conditions (redesign spec 6.4, "Today"): sunrise and sunset (the shared sunReadout,
  * the same cells as the phone's map) and when the club's overdue alert goes out, as one 3-cell
- * stat row in a hairline frame. Sunrise and sunset only, never legal shooting hours. The web
+ * stat row in a hairline frame. Sunrise and sunset only, never the legal hours of the hunt. The web
  * holds no forecast, so it has no wind cell.
  */
 export function ConditionsStrip(props: {

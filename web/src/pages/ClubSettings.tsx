@@ -20,7 +20,7 @@ import { Loadable } from '../components/Loadable';
 import { Page } from '../components/Page';
 import { QUERIES } from '../components/queryCache';
 import { StatusBadge } from '../components/StatusBadge';
-import { isOffline, useAsync } from '../components/useAsync';
+import { isLoading, isOffline, useAsync } from '../components/useAsync';
 import { editOnMyClub } from '../map/editIntent';
 import { SETTINGS_COLUMN } from '../shell/layout';
 import { listRow } from '../shell/listRow';
@@ -79,6 +79,7 @@ export function ClubSettings(props: { api: ClubApi }) {
               // Until the roster loads, the page is the admin's (only admins reach the web admin's
               // club); a member who opens it reads it.
               admin={me ? me.role === 'admin' : true}
+              refreshing={isLoading(club)}
               // The switcher and the breadcrumb load again too (MUTATION_TOUCHES).
               onSaved={(saved) => club.change(() => saved)}
             />
@@ -96,13 +97,27 @@ interface ColumnProps {
   admin: boolean;
 }
 
-function SettingsColumn(props: ColumnProps & { onSaved: (club: Club) => void }) {
+function SettingsColumn(
+  props: ColumnProps & { refreshing: boolean; onSaved: (club: Club) => void },
+) {
   const { club, details, admin } = props;
   return (
     <div className={SETTINGS_COLUMN}>
-      <ClubDetailsCard api={props.api} club={club} admin={admin} onSaved={props.onSaved} />
+      <ClubDetailsCard
+        api={props.api}
+        club={club}
+        admin={admin}
+        refreshing={props.refreshing}
+        onSaved={props.onSaved}
+      />
       <PropertyLineCard club={club} admin={admin} />
-      <LocationSharing api={props.api} club={club} members={details.members ?? []} admin={admin} />
+      <LocationSharing
+        api={props.api}
+        club={club}
+        members={details.members ?? []}
+        admin={admin}
+        onSaved={props.onSaved}
+      />
       {admin ? <ClubCodes api={props.api} /> : null}
       {admin || details.members || details.subscription !== undefined ? (
         <ClubSummary {...props} />

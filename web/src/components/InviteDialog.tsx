@@ -178,7 +178,7 @@ function MadeInvite(props: { qr: ClubQr; onFullScreen: (qr: ClubQr) => void }) {
   return (
     <>
       <div className="grid justify-items-center gap-2">
-        <div className="w-40 rounded-md bg-white p-3">
+        <div className="w-40 rounded-md bg-qr-plate p-3">
           <QrCode value={qr.joinUrl} label="Club invite QR code" />
         </div>
         <div className="flex flex-wrap justify-center gap-2">

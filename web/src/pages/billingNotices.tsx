@@ -46,7 +46,7 @@ export function Notice(props: {
  * A notice that comes in where no placeholder held its place (a club's first load on this
  * device, nothing kept). Its box (tint, border, space) is drawn whole in the frame the cards move
  * to their place; only its icon and words fade in over motion.base (200 ms), starting on that
- * frame, and appear at once under reduced motion. UI Director, #349 review: fading the whole
+ * frame, and appear at once under reduced motion. UI Director, PR 349 review: fading the whole
  * Alert from opacity 0 left its slot reading empty for 50-150 ms (a faint tint at low opacity,
  * and the animation's first frames) before the notice showed.
  */

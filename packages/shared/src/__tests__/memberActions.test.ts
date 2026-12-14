@@ -12,7 +12,10 @@ import {
   deviceDay,
   MEMBER_ACTIONS,
   memberActionProblem,
+  rosterOutOfDate,
+  CLUB_FULL,
 } from '../memberActions';
+import { refusalWords } from '../standDraft';
 
 const ada = { role: 'admin' as const, displayName: 'Ada' };
 const bo = { role: 'admin' as const, displayName: 'Bo' };
@@ -46,6 +49,28 @@ describe('memberActionProblem', () => {
       MEMBER_ACTIONS.failed,
     );
     expect(memberActionProblem(new Error('boom'))).toBe(MEMBER_ACTIONS.failed);
+  });
+
+  it("says the club API's other refusals in the shared refusal words, never just try again", () => {
+    const said = (code: ClubApiRequestError['code']) =>
+      memberActionProblem(new ClubApiRequestError(code, 409));
+    expect(said('club_full')).toBe(CLUB_FULL);
+    expect(said('club_inactive')).toBe(refusalWords({ code: 'club_inactive' }, 'roster'));
+    expect(said('conflict')).toBe(refusalWords({ code: 'conflict' }, 'roster'));
+    expect(said('changed')).toBe('The roster changed meanwhile. Try again.');
+    // The member is gone (removed in another tab): the roster as it is now loads again.
+    expect(said('not_found')).toBe(said('changed'));
+    for (const code of ['club_full', 'club_inactive', 'conflict', 'changed', 'not_found'] as const)
+      expect(said(code)).not.toBe(MEMBER_ACTIONS.failed);
+  });
+});
+
+describe('rosterOutOfDate', () => {
+  it('is true only when the roster shown no longer matches the club (changed, not_found)', () => {
+    expect(rosterOutOfDate(new ClubApiRequestError('changed', 409))).toBe(true);
+    expect(rosterOutOfDate(new ClubApiRequestError('not_found', 404))).toBe(true);
+    expect(rosterOutOfDate(new ClubApiRequestError('last_admin', 409))).toBe(false);
+    expect(rosterOutOfDate(new Error('boom'))).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@ import { APP_NAME } from '@huntclub/shared/app';
 import {
   ADMIN_PAGES,
   APP_LABELS,
+  CLUB_FULL,
   CLUB_QR_SCAN_PATH,
   LOCATION_POLICY_HINTS,
   LOCATION_POLICY_LABELS,
@@ -30,7 +31,7 @@ const INVITE_REFUSED: Record<InviteRefusal, string> = {
   invite_expired: `This invite has expired. ${NEW_CODE}`,
   invite_used_up: `This invite has been used as many times as it allows. ${NEW_CODE}`,
   club_inactive: `The club cannot add members until its plan is on. Ask your club admin to start or renew it on the web admin's ${ADMIN_PAGES.billing} page, then tap Update club info.`,
-  club_full: 'The club has no room for another member on its plan. Ask your club admin.',
+  club_full: `${CLUB_FULL} Ask your club admin.`,
   app_update_required: ZONE_ONLY_UPDATE_TO_JOIN,
   member_removed: `A club admin took you off the roster after this invite was made, so it can't add you back. ${NEW_CODE}`,
 };

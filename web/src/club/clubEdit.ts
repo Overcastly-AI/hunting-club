@@ -35,6 +35,27 @@ export type Edit =
   | { kind: 'stand'; stand: Stand | null; draft: StandDraft }
   | { kind: 'move'; stand: Stand; lift: StandLift };
 
+/**
+ * What an edit would save, to tell whether it changed: never its error, nor a drawing's undo
+ * history or selected corner. A stand picked up (move) is saved the moment it is put down.
+ */
+function savedPart(edit: Edit): unknown {
+  switch (edit.kind) {
+    case 'property':
+      return [edit.name, edit.acres, edit.draw.corners, edit.draw.closed];
+    case 'zone':
+      return [edit.name, edit.draw.corners, edit.draw.closed];
+    case 'stand':
+      return edit.draft;
+    case 'move':
+      return null;
+  }
+}
+
+/** Whether an editor holds a change not saved yet: what it would save differs from its start. */
+export const editChanged = (from: Edit, to: Edit): boolean =>
+  JSON.stringify(savedPart(from)) !== JSON.stringify(savedPart(to));
+
 /** One kind of edit. */
 export type EditOf<K extends Edit['kind']> = Extract<Edit, { kind: K }>;
 
