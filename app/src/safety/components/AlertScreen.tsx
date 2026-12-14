@@ -12,6 +12,11 @@ type Props = {
   announceKey: string;
   title: string;
   detail: string;
+  /**
+   * What its Close does, for VoiceOver's escape gesture; none where there is no Close ("Still
+   * out?"). Android's back button never puts an alert away (only an answer or Close does).
+   */
+  onEscape?: () => void;
   children: ReactNode;
 };
 
@@ -21,7 +26,7 @@ type Props = {
  * moves). It scrolls: at 200 % text on a small phone every answer stays reachable, and when it
  * fits it sits in the middle of the screen.
  */
-export function AlertScreen({ visible, announceKey, title, detail, children }: Props) {
+export function AlertScreen({ visible, announceKey, title, detail, onEscape, children }: Props) {
   const styles = useStyles();
   useAnnounce(visible ? `${title}. ${detail}` : undefined, {
     withoutLiveRegion: true,
@@ -32,7 +37,7 @@ export function AlertScreen({ visible, announceKey, title, detail, children }: P
     <Modal visible={visible} animationType="fade" onRequestClose={() => undefined}>
       <SafeAreaView style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
-          <View accessibilityViewIsModal style={styles.card}>
+          <View accessibilityViewIsModal onAccessibilityEscape={onEscape} style={styles.card}>
             <Text accessibilityRole="header" style={styles.title}>
               {title}
             </Text>

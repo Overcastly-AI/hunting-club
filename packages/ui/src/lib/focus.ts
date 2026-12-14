@@ -97,7 +97,7 @@ export function watchInput(doc: Document): void {
  * as WebKit draws `:focus-visible` on a heading focused by script whatever came before
  * (`focusRing` skips quiet focus). Screen readers land on it either way.
  */
-export function focusOnArrival(element: HTMLElement): void {
+export function focusOnArrival(element: HTMLElement | SVGElement): void {
   if (lastInput.get(element.ownerDocument) === 'pointer') focusQuietly(element);
   else element.focus();
 }

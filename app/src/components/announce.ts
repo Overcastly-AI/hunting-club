@@ -28,3 +28,17 @@ export function useAnnounce(
     }
   }, [trigger, withoutLiveRegion, latest]);
 }
+
+/** The live region prop a status line carries: polite while it has something to say. */
+export type LiveRegion = { accessibilityLiveRegion: 'polite' | 'none' };
+
+/**
+ * The one way a status line is read out when it appears or changes (a send that failed, a search
+ * with no results, Ask for a Hand's progress), the same on iOS and Android: spread the result on
+ * the View or Text that shows `message`. Android reads that view's live region; iOS has none, so
+ * `message` is announced there (useAnnounce). Undefined: nothing to say, and no live region.
+ */
+export function useLiveRegion(message: string | undefined): LiveRegion {
+  useAnnounce(message);
+  return { accessibilityLiveRegion: message ? 'polite' : 'none' };
+}

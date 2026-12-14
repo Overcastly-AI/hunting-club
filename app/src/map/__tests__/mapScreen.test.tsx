@@ -755,9 +755,11 @@ describe('the top pill', () => {
     expect(screen.getByLabelText(/^Overdue at \d/)).toBeTruthy();
   });
 
-  it('turns the dot gold when the mesh goes quiet, with no banner', async () => {
+  it('turns the dot to a gold ring when the mesh goes quiet, with no banner', async () => {
     await showMap({ mesh: heard(15) });
-    expect(flat(screen.getByTestId('mesh-dot')).backgroundColor).toBe(darkTheme.colors.warning);
+    // A ring, not a dot: quiet reads without colour too (MeshDot).
+    const dot = flat(screen.getByTestId('mesh-dot'));
+    expect([dot.borderColor, dot.backgroundColor]).toEqual([darkTheme.colors.warning, undefined]);
     expect(screen.queryByText(/where they were last heard/)).toBeNull();
   });
 

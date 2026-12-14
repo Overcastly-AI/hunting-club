@@ -10,7 +10,9 @@ import type { ReactNode } from 'react';
 import { CheckInRadioContext, type CheckInRadio } from '../../checkin/CheckInRadio';
 import { SLIDE_TO_CHECK_OUT } from '../../checkin/CheckOutSheet';
 import { radioCopy } from '../../radio/copy';
+import { heardUnasked, listenForAnnouncements } from '../../test-utils/announced';
 import { checkInRadio } from '../../test-utils/checkInFixtures';
+import { asPhone } from '../../test-utils/platform';
 import { activateSlide } from '../../test-utils/slideGesture';
 import { safetyRadio } from '../../test-utils/safetyFixtures';
 import { DALE, FakeHelp, FakeOverdue, HERE, NEAR } from '../../test-utils/safetyRadioFakes';
@@ -139,6 +141,39 @@ describe('Ask for a Hand sheet: while it is open', () => {
   });
 });
 
+// Audit (2026-12-13): the progress was a live region only, which VoiceOver never reads.
+describe('Ask for a Hand sheet: its progress is read out on iOS and Android alike', () => {
+  it.each(['ios', 'android'] as const)(
+    'on %s: sent, seen, and a send that did not go',
+    async (os) => {
+      asPhone(os);
+      const announce = listenForAnnouncements();
+      const { radio, help } = radioWith();
+      help.current = asking();
+      const view = await renderWith(
+        <AskForHandSheet visible onClose={() => undefined} />,
+        radio,
+        null,
+      );
+      // Title and detail as one: two announcements in a row cut each other off on iOS.
+      expect(heardUnasked(view.container, announce)).toContain(
+        'Asking your party for a hand. Sent twice. It keeps trying until someone sees it.',
+      );
+      await act(async () => help.set(asking({ status: 'acknowledged', acknowledgedBy: [DALE] })));
+      expect(heardUnasked(view.container, announce)).toContain(
+        'Seen by Dale. They know where you are.',
+      );
+
+      await act(async () => help.set(null));
+      help.ask.mockImplementation(() => {
+        throw new Error('no radio link');
+      });
+      await activateSlide(ASK);
+      expect(heardUnasked(view.container, announce)).toContain(HELP_NOT_STARTED);
+    },
+  );
+});
+
 describe('"Still out?" at our own deadline', () => {
   const prompt: SelfPromptEvent = { overdueAt: Date.UTC(2026, 10, 26, 23, 30), alertAt: 0 };
 
@@ -165,17 +200,17 @@ describe('"Still out?" at our own deadline', () => {
   });
 });
 
-describe("Another hunter's alert", () => {
-  const overdueAlert: Alert = {
-    kind: 'overdue',
-    key: 'overdue:1',
-    node: DALE,
-    name: 'Dale',
-    heardAt: 0,
-    pin: NEAR,
-    seen: false,
-  };
+const overdueAlert: Alert = {
+  kind: 'overdue',
+  key: 'overdue:1',
+  node: DALE,
+  name: 'Dale',
+  heardAt: 0,
+  pin: NEAR,
+  seen: false,
+};
 
+describe("Another hunter's alert", () => {
   it('Show on map puts it away and opens the Map tab; Close only puts it away', async () => {
     const markSeen = jest.spyOn(alertStore, 'markSeen').mockImplementation(() => undefined);
     await renderWith(<IncomingAlert alert={overdueAlert} me={HERE} />, radioWith().radio, null);
@@ -200,5 +235,24 @@ describe("Another hunter's alert", () => {
     );
     await act(async () => modal!.props.onRequestClose());
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+});
+
+describe('VoiceOver escape on a full-screen alert', () => {
+  // Audit 2026-12-13: VoiceOver's escape (two-finger scrub) does what Close does.
+  it('VoiceOver escape puts it away as Close does; "Still out?" has no Close and no escape', async () => {
+    const markSeen = jest.spyOn(alertStore, 'markSeen').mockImplementation(() => undefined);
+    const escapes = () =>
+      screen.container.queryAll((node) => typeof node.props.onAccessibilityEscape === 'function');
+    await renderWith(<IncomingAlert alert={overdueAlert} me={HERE} />, radioWith().radio, null);
+    const [escape] = escapes();
+    await act(async () => escape!.props.onAccessibilityEscape());
+    expect(markSeen).toHaveBeenCalledWith('overdue:1');
+
+    const { radio, overdue } = radioWith();
+    overdue.selfPrompt = { overdueAt: 0, alertAt: 0 };
+    await renderWith(<StillOutPrompt />, radio, checkInRadio('party'));
+    expect(screen.getByText(STILL_OUT)).toBeTruthy();
+    expect(escapes()).toEqual([]);
   });
 });

@@ -10,7 +10,7 @@ import { radioCopy } from '../radio/copy';
 import { meshSignalWords } from '../radio/meshSignal';
 import { PersonSignalSheet, SignalIcon, usePersonSignal } from '../radio/ui/PersonSignal';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../theme';
-import { Alert, Avatar, Button, Input, ListGroup, ListRow } from '../ui';
+import { Alert, Avatar, Button, Input, ListGroup, ListRow, LiveText } from '../ui';
 import { ControlIcon } from '../ui/icon';
 import { useClub } from './ClubProvider';
 import { clubCopy } from './copy';
@@ -73,9 +73,7 @@ export function MembersScreen({ clubId, onDone }: { clubId: string; onDone: () =
       {members === null ? null : members.length === 0 ? (
         <Text style={styles.body}>{copy.empty}</Text>
       ) : shown.length === 0 ? (
-        <Text style={styles.body} accessibilityLiveRegion="polite">
-          {copy.noMatch(query.trim())}
-        </Text>
+        <LiveText style={styles.body}>{copy.noMatch(query.trim())}</LiveText>
       ) : (
         <ListGroup title={clubCopy.section.memberCount(shown.length)}>
           {shown.map((member) => (

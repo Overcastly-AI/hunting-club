@@ -20,7 +20,7 @@ import {
   formatBytes,
   type Bounds,
 } from '../tiles';
-import { Button, RadioGroup, RadioGroupItem, Sheet, TextField } from '../../ui';
+import { Button, LiveText, RadioGroup, RadioGroupItem, Sheet, TextField } from '../../ui';
 
 /** The two grounds a download can save: the aerial, and Topo's paper with its shading. */
 const SAVED_BASEMAPS = ['aerial', 'topo'] as const;
@@ -113,9 +113,9 @@ export function DownloadAreaSheet({ visible, intro = DEFAULT_INTRO, ...props }: 
         onPress={() => void area.start()}
       />
       {area.refused ? (
-        <Text accessibilityRole="alert" style={styles.refused}>
+        <LiveText accessibilityRole="alert" style={styles.refused}>
           {area.refused}
-        </Text>
+        </LiveText>
       ) : null}
     </Sheet>
   );

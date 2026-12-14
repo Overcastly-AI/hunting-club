@@ -1,8 +1,17 @@
 import { mapChrome, space, STAND_PICKER } from '@huntclub/design';
 import { Button } from '@huntclub/ui/components/button';
+import { focusOnArrival } from '@huntclub/ui/lib/focus';
 import { hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
-import { Children, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  Children,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { standIcon } from '../components/standIcons';
 import { MAP_SLOTS } from './slots';
 import { type PlanStand } from './mapTypes';
@@ -29,8 +38,9 @@ interface FloatBesideProps {
  * A plate (a dialog) floating beside a stand (StandPicker, StandMenu): beside it where there is room (the
  * right first), else over it, and centred on it up and down, within the map's inset and above
  * the bar along its bottom (`bottom`, the sheet's peek); with more than fits, it scrolls. Placed
- * by custom properties set from script (CSSOM), so the CSP needs no inline styles. Focus moves
- * into it, so Tab, Enter and a screen reader start at its first button.
+ * by custom properties set from script (CSSOM), so the CSP needs no inline styles. A modal
+ * dialog (useFloatFocus): focus moves into it and Tab stays in it, and it goes back to the stand
+ * that opened it once it closes.
  */
 export function FloatBeside(props: FloatBesideProps) {
   const panel = useRef<HTMLDivElement>(null);
@@ -46,6 +56,7 @@ export function FloatBeside(props: FloatBesideProps) {
         : Math.max(inset, Math.min(x - wide / 2, props.width - inset - wide));
   const room = props.height - props.bottom - 2 * inset;
   const count = Children.count(props.children);
+  useFloatFocus(panel);
   useLayoutEffect(() => {
     const element = panel.current;
     if (!element) return;
@@ -56,12 +67,13 @@ export function FloatBeside(props: FloatBesideProps) {
     element.style.setProperty('--picker-width', `${wide}px`);
     element.style.setProperty('--picker-room', `${Math.max(HIT, room)}px`);
   }, [left, y, room, wide, count, inset]);
-  useEffect(() => panel.current?.querySelector('button')?.focus(), []);
   return (
     <div
       ref={panel}
       data-slot={props.slot}
       role="dialog"
+      aria-modal="true"
+      onKeyDown={keepTabInside}
       aria-labelledby={props.labelledBy}
       aria-label={props.label}
       className={cn(
@@ -72,6 +84,37 @@ export function FloatBeside(props: FloatBesideProps) {
       {props.children}
     </div>
   );
+}
+
+/**
+ * A floating plate's focus, as lib/modal gives a dialog's: on open, its first button (so Tab, Enter
+ * and a screen reader start there); on close (Esc, a tap on the map, a stand picked), back to the
+ * control that had it, the stand that opened it (audit 2026-12-13), unless focus has moved on to
+ * something else by then (a sheet the pick opened).
+ */
+function useFloatFocus(panel: { current: HTMLDivElement | null }) {
+  useEffect(() => {
+    const plate = panel.current;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
+    plate?.querySelector('button')?.focus();
+    return () => {
+      const now = document.activeElement;
+      const lost = !now || now === document.body || !!plate?.contains(now);
+      if (lost && opener?.isConnected) focusOnArrival(opener);
+    };
+  }, [panel]);
+}
+
+/** Tab and Shift+Tab come round inside the plate (it is modal) instead of leaving it. */
+function keepTabInside(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== 'Tab') return;
+  const controls = [...e.currentTarget.querySelectorAll('button')].filter((b) => !b.disabled);
+  const [first, last] = [controls[0], controls.at(-1)];
+  const edge = e.shiftKey ? first : last;
+  if (!edge || document.activeElement !== edge) return;
+  e.preventDefault();
+  (e.shiftKey ? last : first)?.focus();
 }
 
 /**

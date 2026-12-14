@@ -18,6 +18,7 @@ export { hitSlop } from './hit';
 export { Input, Textarea } from './input';
 export { KEYBOARD_SCROLL_PROPS, keyboardAvoidingBehavior } from './keyboard';
 export { Label } from './label';
+export { LiveText } from './live-text';
 export { ListGroup, ListGroupBody, ListRow, ListRowIcon, ListSection } from './list-row';
 export { RadioGroup, RadioGroupItem } from './radio-group';
 export { Separator } from './separator';

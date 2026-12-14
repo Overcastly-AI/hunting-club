@@ -119,6 +119,8 @@ export type ButtonProps = {
   loading?: boolean;
   /** For a pick-one row of buttons: this one is the picked one. */
   selected?: boolean;
+  /** For a button that opens and closes something under it (a menu): whether it is open. */
+  expanded?: boolean;
   accessibilityHint?: string;
   /**
    * Its spoken name when it is more than the label: a short word that starts it ("Add", spoken
@@ -140,6 +142,7 @@ export function Button({
   disabled,
   loading,
   selected,
+  expanded,
   accessibilityHint,
   spoken,
   style,
@@ -163,6 +166,7 @@ export function Button({
         disabled: !!disabled,
         busy: !!loading,
         ...(selected === undefined ? {} : { selected }),
+        ...(expanded === undefined ? {} : { expanded }),
       }}
       disabled={!!disabled || !!loading}
       onPress={onPress}

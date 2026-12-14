@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
 
 import { useClubOrNull } from '../club/ClubProvider';
 import { useAppDatabase } from '../db/useAppDatabase';
 import type { Audience } from '../domain/audience';
 import { makeUiStyles, uiText } from '../theme';
-import { Button, Sheet } from '../ui';
+import { Button, LiveText, Sheet } from '../ui';
 import { shareHarvest, type HarvestRadio } from './HarvestRadio';
 import type { LocalHarvest } from './harvests';
 import { harvestSummary } from './form';
@@ -68,11 +67,7 @@ export function ShareHarvestSheet({ harvest, radio, targets, onClose }: Props) {
         onAddExactSpotChange={setAddExactSpot}
       />
       <Button variant="default" label={SHARE_HARVEST} loading={busy} onPress={() => void send()} />
-      {failed ? (
-        <Text accessibilityLiveRegion="polite" style={styles.failed}>
-          {SHARE_FAILED}
-        </Text>
-      ) : null}
+      {failed ? <LiveText style={styles.failed}>{SHARE_FAILED}</LiveText> : null}
     </Sheet>
   );
 }

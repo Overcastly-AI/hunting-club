@@ -3,6 +3,7 @@ import { formatClockTime } from '@huntclub/shared';
 import { Map as MapIcon, RotateCcw } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
+import { useLiveRegion } from '../components/announce';
 import { placeLabel } from '../map/labels';
 import { unreadBadgeStyle, unreadBadgeText } from '../navigation/tabs';
 import { makeUiStyles, spacing, tabularNums, uiText } from '../theme';
@@ -21,14 +22,13 @@ type Text_ = Extract<ChatItem, { kind: 'text' }>;
 function DeliveryLine({ item, onRetry }: { item: TrackedItem; onRetry?: () => void }) {
   const styles = useStyles();
   const delivery = deliveryText(item);
-  if (!delivery) return null;
   const failed = deliveryFailed(item);
+  // Only a failure is read out: "Sending…" and "Delivered" under every message would be noise.
+  const live = useLiveRegion(failed ? (delivery ?? undefined) : undefined);
+  if (!delivery) return null;
   return (
     <View style={styles.deliveryRow}>
-      <Text
-        accessibilityLiveRegion={failed ? 'polite' : 'none'}
-        style={[styles.delivery, failed && styles.problem]}
-      >
+      <Text {...live} style={[styles.delivery, failed && styles.problem]}>
         {delivery}
       </Text>
       {failed && onRetry ? (
