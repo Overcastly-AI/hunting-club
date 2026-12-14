@@ -13,11 +13,11 @@ import { fakeAway } from '../../test-utils/fakeAway';
 import {
   CLUB_ID,
   FIELD_BLIND,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { CLUB_SYNC_ON_RETURN_GAP_MS, useClub, useClubMapBehind } from '../ClubProvider';
 import { clubCopy } from '../copy';
 import { StandListRadioContext, StandListSync } from '../StandListSync';

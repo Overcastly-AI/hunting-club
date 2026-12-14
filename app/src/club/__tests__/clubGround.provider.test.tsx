@@ -10,11 +10,11 @@ import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   zone,
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { useClub, useClubGround } from '../ClubProvider';
 import { joinClubFromLink, syncClub } from '../sync';
 

@@ -60,8 +60,13 @@ describe('batteryOptimisation (never asks)', () => {
   });
 });
 
-describe('ensureBatteryExemption (Android)', () => {
+/** The hooks every 'ensureBatteryExemption (Android)' group runs. */
+function batteryExemptionHooks() {
   afterEach(() => jest.useRealTimers());
+}
+
+describe('ensureBatteryExemption (Android)', () => {
+  batteryExemptionHooks();
 
   it('explains, shows Android’s own dialog, and reads the answer once the app is back', async () => {
     jest.useFakeTimers();
@@ -101,6 +106,10 @@ describe('ensureBatteryExemption (Android)', () => {
     ]);
     expect(Linking.openSettings).toHaveBeenCalled();
   });
+});
+
+describe('ensureBatteryExemption (Android)', () => {
+  batteryExemptionHooks();
 
   it('reads the answer after a wait even if the app never left the screen', async () => {
     jest.useFakeTimers();

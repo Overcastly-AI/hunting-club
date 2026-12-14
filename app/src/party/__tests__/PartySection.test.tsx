@@ -80,7 +80,9 @@ describe('PartySection (Club tab)', () => {
       screen.getByText(/Not heard for 1[01] min · Battery 64% \(1[01] min ago\)/),
     ).toBeTruthy();
   });
+});
 
+describe('PartySection (Club tab)', () => {
   it('a member opens their signal, and Check signal says when their radio did not answer', async () => {
     await renderParty(<PartySection />, { radio: ourRadio(), services: inParty([RADIO_B]) });
     await fireEvent.press(

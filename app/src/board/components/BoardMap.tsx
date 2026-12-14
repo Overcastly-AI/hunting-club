@@ -18,6 +18,7 @@ import { useFramedBounds } from '../../map/useFramedBounds';
 import { usePlacedLabels } from '../../map/usePlacedLabels';
 import { connectMapData, nodePosition } from '../../map/meshMapData';
 import { initialViewOf } from '../../map/resetCamera';
+import type { MapData } from '../../map/types';
 import { useMapOpening } from '../../map/useMapOpening';
 import { appAway } from '../../notifications/away';
 import { useIncomingAlerts } from '../../safety/hooks';
@@ -34,20 +35,11 @@ const ROOM = openMapInsets(null, { top: 0, pad: PROPERTY_FIT_PAD });
  * the safe area, so nobody sits under the system bars or off the edge.
  */
 export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number }) {
-  const store = useMemo(() => createMapDataStore(), []);
-  // Open stands come from the same rule as the list beside the map (openClubStands).
-  const data = useMapData(store);
+  const data = useBoardMapData(radio);
   const alerts = useIncomingAlerts();
   const ground = useClubGround();
   const clubPacks = clubPacksFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
   const { style: mapStyle, onLight } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPacks);
-  const insets = useSafeAreaInsets();
-
-  useEffect(
-    () =>
-      radio ? connectMapData(radio, store, radio.names, Date.now, { away: appAway }) : undefined,
-    [radio, store],
-  );
 
   const zones = ground?.zones;
   const properties = ground?.properties;
@@ -58,31 +50,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   );
   const placed = usePlacedLabels(data, now, named);
 
-  const self = radio?.client.nodes.get(radio.client.myNodeNum);
-  const bounds = useFramedBounds(
-    boardFramePoints({
-      property: propertyBounds({
-        properties,
-        zones,
-        packs: clubPacks,
-        stands: radio?.stands,
-      }),
-      hunters: data.hunters.map((h) => h.position),
-      pins: alerts.flatMap((a) => (a.pin ? [a.pin] : [])),
-      clubhouse: self ? nodePosition(self) : undefined,
-    }),
-  );
-  // Nobody and nothing to frame yet: where every map opens (the phone's last place or region).
-  const opening = useMapOpening();
-  const padding = useMemo(
-    () => ({
-      top: insets.top + ROOM.top,
-      right: ROOM.right,
-      bottom: insets.bottom + ROOM.bottom,
-      left: insets.left + ROOM.left,
-    }),
-    [insets.top, insets.bottom, insets.left],
-  );
+  const { bounds, padding, opening } = useBoardFrame({ radio, data, alerts, ground, clubPacks });
 
   return (
     <Map
@@ -113,6 +81,63 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
       />
     </Map>
   );
+}
+
+/** Everyone out and the open stands, from what the board's radio hears (connectMapData). */
+function useBoardMapData(radio: BoardRadio | null): MapData {
+  const store = useMemo(() => createMapDataStore(), []);
+  useEffect(
+    () =>
+      radio ? connectMapData(radio, store, radio.names, Date.now, { away: appAway }) : undefined,
+    [radio, store],
+  );
+  // Open stands come from the same rule as the list beside the map (openClubStands).
+  return useMapData(store);
+}
+
+/**
+ * Where the board's camera looks: the club's ground and everyone on it, inside the safe area; or,
+ * with nobody and nothing to frame yet, where every map opens (the phone's last place or region).
+ */
+function useBoardFrame({
+  radio,
+  data,
+  alerts,
+  ground,
+  clubPacks,
+}: {
+  radio: BoardRadio | null;
+  data: MapData;
+  alerts: ReturnType<typeof useIncomingAlerts>;
+  ground: ReturnType<typeof useClubGround>;
+  clubPacks: ReturnType<typeof clubPacksFor>;
+}) {
+  const insets = useSafeAreaInsets();
+  const self = radio?.client.nodes.get(radio.client.myNodeNum);
+  const bounds = useFramedBounds(
+    boardFramePoints({
+      property: propertyBounds({
+        properties: ground?.properties,
+        zones: ground?.zones,
+        packs: clubPacks,
+        stands: radio?.stands,
+      }),
+      hunters: data.hunters.map((h) => h.position),
+      pins: alerts.flatMap((a) => (a.pin ? [a.pin] : [])),
+      clubhouse: self ? nodePosition(self) : undefined,
+    }),
+  );
+  const opening = useMapOpening();
+  const padding = useMemo(
+    () => ({
+      top: insets.top + ROOM.top,
+      right: ROOM.right,
+      bottom: insets.bottom + ROOM.bottom,
+      left: insets.left + ROOM.left,
+    }),
+    [insets.top, insets.bottom, insets.left],
+  );
+  return { bounds, padding, opening };
 }
 
 const styles = StyleSheet.create({ map: { flex: 1 } });

@@ -65,7 +65,9 @@ describe('error log', () => {
     expect(entries).toHaveLength(MAX_ERROR_LOG_ENTRIES);
     expect(entries[0]?.message).toBe('e5');
   });
+});
 
+describe('error log', () => {
   it('clears', () => {
     recordError(new Error('x'), { fatal: false });
     clearErrorLog();

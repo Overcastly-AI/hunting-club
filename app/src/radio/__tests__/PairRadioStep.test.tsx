@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
 import { fakeBle } from '../../test-utils/fakeBleManager';
+import { NEAR_RADIO } from '../../test-utils/pairRadio';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { resetBluetoothForTests } from '../../test-utils/resetBluetooth';
 import { radioCopy } from '../copy';
@@ -23,7 +24,7 @@ async function renderStep() {
 
 describe('PairRadioStep (onboarding step 1)', () => {
   it('moves on after pairing a radio and tapping Done', async () => {
-    fakeBle.scanResults = [{ id: 'NEAR', rssi: -55, advertising: { localName: 'Near radio' } }];
+    fakeBle.scanResults = [NEAR_RADIO];
     const { onNext, onSkip } = await renderStep();
 
     await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.findRadios }));

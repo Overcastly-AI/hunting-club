@@ -115,7 +115,9 @@ describe('transactions on the app database', () => {
     expect(clubName(db)).toEqual({ name: 'Oak' });
     expect(savedTexts(db)).toBe(1);
   });
+});
 
+describe('transactions on the app database', () => {
   it('without taking turns (expo-sqlite as is), a plain write joins an open transaction and is lost with it', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations);
@@ -150,7 +152,9 @@ describe('transactions on the app database', () => {
     // A read waits its turn too: it sees the transaction committed, never part-way.
     expect(await read).toEqual({ name: 'Renamed' });
   });
+});
 
+describe('transactions on the app database', () => {
   it('a transaction body cannot write once its transaction has ended', async () => {
     const db = await createMigratedTestDatabase();
     seedClub(db);

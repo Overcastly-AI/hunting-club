@@ -69,7 +69,9 @@ describe('accessibility rules from docs/SPEC.md', () => {
       });
     }
   });
+});
 
+describe('accessibility rules from docs/SPEC.md', () => {
   it('lets text wrap and grow on every screen outside the map (names, times, places)', () => {
     // Map labels are one line by design (they sit on markers); the tab bar caps
     // its labels at TAB_LABEL_MAX_LINES (checked above). Everything else wraps.

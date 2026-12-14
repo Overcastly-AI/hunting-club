@@ -75,7 +75,8 @@ import {
   FOOTER_ROW,
   PILL_BOTTOM,
 } from '@huntclub/design';
-import { CheckInMode, type LatLon } from '@huntclub/mesh';
+import { CheckInMode } from '@huntclub/mesh';
+import { fakeYourLocation, fakeYourLocationHooks } from '../../test-utils/fakeYourLocation';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, Alert, StyleSheet, processColor } from 'react-native';
 import type { TestInstance } from 'test-renderer';
@@ -128,7 +129,7 @@ import { DOWNLOAD_THIS_AREA } from '../components/DownloadAreaSheet';
 import { FOOTER_GAP } from '../components/MapFooter';
 import { NOT_SAVED } from '../components/NotSavedHint';
 import { HALO_STEPS } from '../components/MapLabel';
-import { PARTY_LINK } from '../components/MapPill';
+import { PARTY_LINK } from '../components/MapPillCard';
 import { SCALE_BACKING, SCALE_LABEL_GAP } from '../components/ScaleBar';
 import { MapScreen, type MapScreenProps } from '../MapScreen';
 import { ClubMapEditor } from '../../club/edit/ClubMapEditor';
@@ -137,11 +138,11 @@ import { joinClubFromLink, syncClub } from '../../club/sync';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import type { MapData } from '../types';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { chatStore } from '../../chat/chatStore';
@@ -188,15 +189,13 @@ const SAVED: SavedPack = {
   source: BASEMAPS[baseOf(DEFAULT_LAYER_CHOICES.basemap)].source,
   status: 'complete',
 };
-const mockLocation = {
-  position: YOUR_FIX as LatLon | null,
-  locate: jest.fn(async (): Promise<LatLon | null> => null),
-};
-jest.mock('../useYourLocation', () => ({ useYourLocation: () => mockLocation }));
+jest.mock(
+  '../useYourLocation',
+  () => jest.requireActual('../../test-utils/fakeYourLocation').fakeYourLocationModule,
+);
+fakeYourLocationHooks(YOUR_FIX);
 beforeEach(() => {
   mockSaved.packs = [];
-  mockLocation.position = YOUR_FIX;
-  mockLocation.locate.mockReset().mockResolvedValue(null);
 });
 // The phone's cached forecast: wind and temperature, as the strip reads them.
 jest.mock('../../weather/useConditions', () => ({
@@ -542,20 +541,8 @@ function Selecting({ children }: { children: ReactNode }) {
   );
 }
 
-async function showMap({
-  checkedIn = false,
-  mesh = heard(1),
-  stands = [openStandFixture],
-  hunters = [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
-  zoneOnly,
-  ground = null,
-  initialView = OPENING,
-  layers,
-  radio = clubRadio(checkedIn),
-  theme = 'dark',
-  shot = {},
-  onTabBarTheme,
-}: {
+/** What a test asks of the map (each default as the destructuring in showMap says). */
+type ShowMapOptions = {
   checkedIn?: boolean;
   mesh?: MapData['mesh'];
   stands?: MapData['openStands'];
@@ -575,7 +562,47 @@ async function showMap({
   shot?: Pick<MapScreenProps, 'detent' | 'frame'>;
   /** Hears the theme the map gives the tab bar under it (TabBarMapSurface). */
   onTabBarTheme?: (theme: ThemeName | null) => void;
-} = {}) {
+};
+
+/** What the map reads from the app around it: a paid club, its ground, the radio, the tab bar. */
+function MapProviders({
+  ground,
+  radio,
+  onTabBarTheme,
+  children,
+}: Required<Pick<ShowMapOptions, 'ground' | 'radio'>> &
+  Pick<ShowMapOptions, 'onTabBarTheme'> & { children: ReactNode }) {
+  return (
+    <ClubEntitlementContext.Provider
+      value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
+    >
+      <ClubGroundContext.Provider value={ground}>
+        <Selecting>
+          <CheckInRadioContext.Provider value={radio}>
+            <TabBarMapSurface.Provider value={onTabBarTheme ?? (() => undefined)}>
+              {children}
+            </TabBarMapSurface.Provider>
+          </CheckInRadioContext.Provider>
+        </Selecting>
+      </ClubGroundContext.Provider>
+    </ClubEntitlementContext.Provider>
+  );
+}
+
+async function showMap({
+  checkedIn = false,
+  mesh = heard(1),
+  stands = [openStandFixture],
+  hunters = [hunterFixture(0, { heardAt: NOW - 2 * 60_000 })],
+  zoneOnly,
+  ground = null,
+  initialView = OPENING,
+  layers,
+  radio = clubRadio(checkedIn),
+  theme = 'dark',
+  shot = {},
+  onTabBarTheme,
+}: ShowMapOptions = {}) {
   const store = createMapDataStore({
     hunters,
     openStands: stands,
@@ -584,24 +611,14 @@ async function showMap({
   });
   const rendered = await render(
     await inTheme(
-      <ClubEntitlementContext.Provider
-        value={{ clubId: 'c1', clubName: 'Pine Ridge Hunt Club', featuresUntil: NOW + 1e9 }}
-      >
-        <ClubGroundContext.Provider value={ground}>
-          <Selecting>
-            <CheckInRadioContext.Provider value={radio}>
-              <TabBarMapSurface.Provider value={onTabBarTheme ?? (() => undefined)}>
-                <MapScreen
-                  dataSource={store}
-                  {...(initialView ? { initialView } : {})}
-                  {...(layers ? { layers } : {})}
-                  {...shot}
-                />
-              </TabBarMapSurface.Provider>
-            </CheckInRadioContext.Provider>
-          </Selecting>
-        </ClubGroundContext.Provider>
-      </ClubEntitlementContext.Provider>,
+      <MapProviders ground={ground} radio={radio} onTabBarTheme={onTabBarTheme}>
+        <MapScreen
+          dataSource={store}
+          {...(initialView ? { initialView } : {})}
+          {...(layers ? { layers } : {})}
+          {...shot}
+        />
+      </MapProviders>,
       theme,
     ),
   );
@@ -773,7 +790,9 @@ describe('the top pill', () => {
     ]);
     expect(pill.minHeight).toBe(uiThemes.dark.control.pill);
   });
+});
 
+describe('the top pill', () => {
   it('keeps the club name to one line, cut with an ellipsis, and speaks it whole', async () => {
     await showMap();
     const name = screen.getByText('Pine Ridge Hunt Club');
@@ -842,20 +861,20 @@ describe('the icon stack', () => {
  * The club's ground on the Map tab (every member, read only, offline): the property line in the
  * web's boundary style, and the zones dotted with their names placed by the shared rule.
  */
+const paint = (id: string) => byId(`layer:${id}`).props.paint as Record<string, unknown>;
+/** The zones' layers as the map stacks them, bottom first. */
+const zoneLayers = () =>
+  screen
+    .getAllByTestId(/^layer:club-zones-/, { includeHiddenElements: true })
+    .map((layer) => layer.props as { testID: string; type: string; layout?: object });
+
+/** The property line's layers as the map stacks them, bottom first. */
+const lineLayers = () =>
+  screen
+    .getAllByTestId(/^layer:club-line-/, { includeHiddenElements: true })
+    .map((layer) => layer.props.testID as string);
+
 describe("the club's property line and zones", () => {
-  const paint = (id: string) => byId(`layer:${id}`).props.paint as Record<string, unknown>;
-  /** The zones' layers as the map stacks them, bottom first. */
-  const zoneLayers = () =>
-    screen
-      .getAllByTestId(/^layer:club-zones-/, { includeHiddenElements: true })
-      .map((layer) => layer.props as { testID: string; type: string; layout?: object });
-
-  /** The property line's layers as the map stacks them, bottom first. */
-  const lineLayers = () =>
-    screen
-      .getAllByTestId(/^layer:club-line-/, { includeHiddenElements: true })
-      .map((layer) => layer.props.testID as string);
-
   it('draws the line as the web does: the shared paint, bright over its whole dark casing', async () => {
     await showMap({ ground: GROUND });
     const [casing, stroke] = propertyLineLayers('club-line', mapPictures.dark.line);
@@ -863,7 +882,9 @@ describe("the club's property line and zones", () => {
     expect(paint('club-line-casing')).toEqual(casing!.paint);
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
   });
+});
 
+describe("the club's property line and zones", () => {
   it('draws the zones as dashes over a light halo, and names them from the label zoom', async () => {
     await showMap({ ground: GROUND });
     // The dashes over the halo over the wash: under the halo they would not show.
@@ -912,7 +933,9 @@ describe("the club's property line and zones", () => {
     // (cut to the label's width where it runs long, the name first).
     expect(propertyName).toHaveTextContent(/^Home Farm · [\d,]+/);
   });
+});
 
+describe("the club's property line and zones", () => {
   it('gives a member nothing to edit: names take no taps, and no Add or Edit anywhere', async () => {
     await showMap({ ground: GROUND });
     await fireEvent(map(), 'regionDidChange', region({ zoom: mapChrome.labels.minZoom + 1 }));
@@ -960,7 +983,9 @@ describe("the club's property line and zones", () => {
     expect(lineLayers()).toEqual(['layer:club-line-casing', 'layer:club-line-stroke']);
     expect(paint('club-line-stroke')).toEqual(stroke!.paint);
   });
+});
 
+describe("the club's property line and zones", () => {
   it('Fit property fits every property, or the one whose name was tapped', async () => {
     const EAST_LINE = propertyLinePolygon([
       [-77.854, 40.804],
@@ -1004,7 +1029,9 @@ describe("the club's property line and zones", () => {
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     expect(fakeCamera.fitBounds.mock.calls.at(-1)[0]).toEqual(polygonBounds(HOME_LINE));
   });
+});
 
+describe("the club's property line and zones", () => {
   it('fades the zones with the opacity steps of an overlay that is on', async () => {
     await showMap({ ground: GROUND });
     await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
@@ -1022,7 +1049,9 @@ describe("the club's property line and zones", () => {
     await fireEvent.press(screen.getByRole('switch', { name: 'Club zones' }));
     expect(within(byId('layer-row-areas')).queryByRole('tab', { name: 'Low' })).toBeNull();
   });
+});
 
+describe("the club's property line and zones", () => {
   it("draws the screenshot mode's zone-only shot: what the club sees of us, and Dale's zone occupied", async () => {
     // The shot's own stand-ins and sample data, as the screenshot mode puts them under the map.
     const radio = standInCheckIn();
@@ -1054,7 +1083,9 @@ describe("the club's property line and zones", () => {
     ).toEqual([SCREENSHOT_ZONE_ONLY.hunter.zone]);
     expect(byId('layer:club-zones-occupied')).toBeTruthy();
   });
+});
 
+describe("the club's property line and zones", () => {
   it("frames the zone-only shot's occupied zone above its half sheet, not under it", async () => {
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     const { frame, detent } = MAP_SHOTS['zone-only'].state;
@@ -1077,15 +1108,15 @@ describe("the club's property line and zones", () => {
   });
 });
 
-describe('the Layers sheet', () => {
-  const openLayers = async () => {
-    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
-    await screen.findByText('Map layers');
-  };
-  /** Whether a basemap's thumbnail is the chosen one. */
-  const chosen = (name: string) =>
-    screen.getByRole('button', { name }).props.accessibilityState.selected as boolean;
+const openLayers = async () => {
+  await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
+  await screen.findByText('Map layers');
+};
+/** Whether a basemap's thumbnail is the chosen one. */
+const chosen = (name: string) =>
+  screen.getByRole('button', { name }).props.accessibilityState.selected as boolean;
 
+describe('the Layers sheet', () => {
   it("keeps the hunter's choices on the phone: a restart (offline) opens as it was left", async () => {
     const { unmount } = await showMap();
     await openLayers();
@@ -1116,7 +1147,9 @@ describe('the Layers sheet', () => {
       disabled: false,
     });
   });
+});
 
+describe('the Layers sheet', () => {
   // UAT 2026-12-05 (iPhone 15): Info and Back changed the sheet's height, so it jumped; Hybrid's
   // Map data ran to nine lines; the basemaps' Offline or Needs signal was plain text.
   it('keeps one sheet height across Info and Back, Map data to one line, and badges the basemaps', async () => {
@@ -1150,7 +1183,9 @@ describe('the Layers sheet', () => {
       ).toBeTruthy();
     }
   });
+});
 
+describe('the Layers sheet', () => {
   it("gives each label the row's width: its badge sits on the second line, beside the source", async () => {
     await showMap();
     await openLayers();
@@ -1196,7 +1231,9 @@ describe('the Layers sheet', () => {
     }
     expect(basemapThumbName('topo', 'dark')).toBe('topo-nightScout');
   });
+});
 
+describe('the Layers sheet', () => {
   it('draws an overlay switched on into the map style, under everything the app adds over it', async () => {
     await showMap({ ground: GROUND });
     await openLayers();
@@ -1224,7 +1261,9 @@ describe('the Layers sheet', () => {
     // The credit names it (the footer fits it, or collapses it to its info button).
     expect(mapCredits(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true))).toContain('padus');
   });
+});
 
+describe('the Layers sheet', () => {
   it("switches Hybrid's places, roads and water off and on: the switch says what is drawn", async () => {
     await showMap();
     await openLayers();
@@ -1250,7 +1289,9 @@ describe('the Layers sheet', () => {
       for (const layer of own) expect(drawn().has(layer)).toBe(true);
     }
   });
+});
 
+describe('the Layers sheet', () => {
   it('credits only the layers that are on: Hybrid names each source once', async () => {
     await showMap();
     await openLayers();
@@ -1289,19 +1330,42 @@ describe('the Layers sheet', () => {
   });
 });
 
-describe('public land and its legend', () => {
-  const PUBLIC_LAND = OVERLAY_LAYERS.publicLand;
-  const legend = PUBLIC_LAND.legend!;
-  const openLayers = async () => {
-    await fireEvent.press(screen.getByRole('button', { name: CONTROL_LABELS.layers }));
-    await screen.findByText('Map layers');
-  };
-  const turnOnPublicLand = async () => {
-    await openLayers();
-    await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
-  };
-  const chip = () => screen.queryByTestId('map-chrome-legend', { includeHiddenElements: true });
+const PUBLIC_LAND = OVERLAY_LAYERS.publicLand;
+const legend = PUBLIC_LAND.legend!;
+const turnOnPublicLand = async () => {
+  await openLayers();
+  await fireEvent.press(screen.getByRole('switch', { name: PUBLIC_LAND.label }));
+};
+const chip = () => screen.queryByTestId('map-chrome-legend', { includeHiddenElements: true });
 
+/** The chip's line (folded) or header (open): opens or folds it, and says so. */
+const toggle = (open: boolean) => {
+  const button = within(chip()!).getByTestId('legend-toggle', { includeHiddenElements: true });
+  expect(button.props.accessibilityState).toEqual({ expanded: open });
+  expect(button.props.accessibilityHint).toBe(
+    open ? LEGEND_WORDS.fold(PUBLIC_LAND.label) : LEGEND_WORDS.open(PUBLIC_LAND.label),
+  );
+  return button;
+};
+
+/**
+ * The legend sits bottom left, over the footer line: never on the scale bar or the credit. The
+ * footer wraps to two lines on a narrow map: the legend rises with it.
+ */
+async function expectLegendOverTheFooter() {
+  const at = flat(byId('map-chrome-legend'));
+  const footer = flat(byId('map-chrome-footer'));
+  expect(at.left).toBe(footer.left);
+  expect(num(at.bottom)).toBe(num(footer.bottom) + mapChrome.footer.height + mapChrome.legend.gap);
+  await fireEvent(byId('map-chrome-footer'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 2 * mapChrome.footer.height } },
+  });
+  expect(num(flat(byId('map-chrome-legend')).bottom)).toBe(
+    num(footer.bottom) + 2 * mapChrome.footer.height + mapChrome.legend.gap,
+  );
+}
+
+describe('public land and its legend', () => {
   it('draws PAD-US under the club, live only at Medium, and credits USGS PAD-US', async () => {
     await showMap({ ground: GROUND });
     await openLayers();
@@ -1342,17 +1406,9 @@ describe('public land and its legend', () => {
     expect(alert.mock.calls[0]![1]).toContain('USGS PAD-US');
     alert.mockRestore();
   });
+});
 
-  /** The chip's line (folded) or header (open): opens or folds it, and says so. */
-  const toggle = (open: boolean) => {
-    const button = within(chip()!).getByTestId('legend-toggle', { includeHiddenElements: true });
-    expect(button.props.accessibilityState).toEqual({ expanded: open });
-    expect(button.props.accessibilityHint).toBe(
-      open ? LEGEND_WORDS.fold(PUBLIC_LAND.label) : LEGEND_WORDS.open(PUBLIC_LAND.label),
-    );
-    return button;
-  };
-
+describe('public land and its legend', () => {
   // UAT 2026-12-11 (runs 209-215): on Hybrid with public land on, Legend beside the steps
   // squeezed them until "Medium" broke as "Mediu / m". The steps take the row's whole width, each
   // label on one line, and Legend sits on its own line under them, every target 48 px.
@@ -1393,7 +1449,9 @@ describe('public land and its legend', () => {
     const button = within(legend).getByRole('button', { name: LEGEND_WORDS.show });
     expect(hitHeight(button)).toBeGreaterThanOrEqual(sizes.minTapTarget);
   });
+});
 
+describe('public land and its legend', () => {
   it('shows the legend folded to one line: its colours, its name and not a right to hunt', async () => {
     await showMap();
     await turnOnPublicLand();
@@ -1430,22 +1488,11 @@ describe('public land and its legend', () => {
     const note = flat(within(line).getByText('Not a right to hunt'));
     expect(note).toMatchObject({ fontSize: 13, color: ui.colors[uiColorName(head.ink)] });
     expect(note.textShadowRadius).toBeUndefined();
-    // Bottom left, over the footer line: never on the scale bar or the credit.
-    const at = flat(byId('map-chrome-legend'));
-    const footer = flat(byId('map-chrome-footer'));
-    expect(at.left).toBe(footer.left);
-    expect(num(at.bottom)).toBe(
-      num(footer.bottom) + mapChrome.footer.height + mapChrome.legend.gap,
-    );
-    // The footer wraps to two lines on a narrow map: the legend rises with it.
-    await fireEvent(byId('map-chrome-footer'), 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 2 * mapChrome.footer.height } },
-    });
-    expect(num(flat(byId('map-chrome-legend')).bottom)).toBe(
-      num(footer.bottom) + 2 * mapChrome.footer.height + mapChrome.legend.gap,
-    );
+    await expectLegendOverTheFooter();
   });
+});
 
+describe('public land and its legend', () => {
   it('opens to every class in words beside its colour, and folds again', async () => {
     await showMap();
     await turnOnPublicLand();
@@ -1486,7 +1533,9 @@ describe('public land and its legend', () => {
     expect(style.layers.map((l) => l.id)).toContain(PUBLIC_LAND_LAYERS.fill);
     expect(toggle(false)).toBeTruthy();
   });
+});
 
+describe('public land and its legend', () => {
   it('keeps the map within its budget with the folded chip; open, it is reported', async () => {
     await showMap();
     await turnOnPublicLand();
@@ -1594,7 +1643,9 @@ describe('the sheet', () => {
     expect(screen.getByRole('button', { name: 'Check Out' })).toBeTruthy();
     expect(askForHand()).toBeTruthy();
   });
+});
 
+describe('the sheet', () => {
   // UAT 2026-12-11 (runs 209-215): checked in at a stand, the status took two lines, the peek
   // grew past the spec's and its top cut through the scale bar and the credit. The footer line
   // and the open map are laid out from the heights the sheet draws (sheetDetentHeights with the
@@ -1665,9 +1716,9 @@ describe('auto-hide', () => {
   });
 });
 
-describe('stand labels', () => {
-  const labelled = () => screen.queryAllByText(/Ridge Stand|Big Oak Ladder/);
+const labelled = () => screen.queryAllByText(/Ridge Stand|Big Oak Ladder/);
 
+describe('stand labels', () => {
   it('are icons only below the zoom threshold, and a tap shows the name', async () => {
     await showMap({ stands: [openStandFixture] });
     expect(labelled()).toHaveLength(0);
@@ -1707,7 +1758,9 @@ describe('stand labels', () => {
     await fireEvent(map(), 'regionDidChange', region({ zoom: 19, center: [-77.84985, 40.8] }));
     expect(labelled()).toHaveLength(2);
   });
+});
 
+describe('stand labels', () => {
   it('hide just below the label zoom and show at it', async () => {
     await showMap({ stands: [openStandFixture] });
     const at = (zoom: number) =>
@@ -1784,10 +1837,16 @@ describe('the sheet at full', () => {
   });
 });
 
-describe('on its side (a short window): the sheet is a side sheet', () => {
+const side = (label: string) => `on its side, ${label} (map ${MAP.width} x ${MAP.height})`;
+
+/** The hooks every 'on its side (a short window): the sheet is a side sheet' group runs. */
+function sideSheetHooks() {
   beforeAll(() => hold(ON_ITS_SIDE));
   afterAll(() => hold(UPRIGHT));
-  const side = (label: string) => `on its side, ${label} (map ${MAP.width} x ${MAP.height})`;
+}
+
+describe('on its side (a short window): the sheet is a side sheet', () => {
+  sideSheetHooks();
 
   it('keeps the budget at rest, the sheet docked bottom left beside the notch', async () => {
     await showMap();
@@ -1830,6 +1889,10 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     await fireEvent.press(screen.getByTestId('map-pill'));
     expect(flat(byId('map-chrome-pill')).width).toBe(pill.maxWidth);
   });
+});
+
+describe('on its side (a short window): the sheet is a side sheet', () => {
+  sideSheetHooks();
 
   it('peeks with the status over Check In and Ask for a Hand: under a tenth of the map', async () => {
     await showMap();
@@ -1848,6 +1911,10 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     expect(ASK_FOR_A_HAND.startsWith(ASK_FOR_A_HAND_SHORT)).toBe(true);
     expect((sheet.width * sheet.height) / (MAP.width * MAP.height)).toBeLessThan(0.15);
   });
+});
+
+describe('on its side (a short window): the sheet is a side sheet', () => {
+  sideSheetHooks();
 
   it("gives way to the sheet: no stand's or hunter's name on it, names above it", async () => {
     const view = { center: { lon: -77.86, lat: 40.8 }, zoom: 16, bearing: 0 };
@@ -1878,9 +1945,13 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
     );
     expect(within(screen.getByTestId('hunter-label')).getByText('Dale')).toBeTruthy();
   });
+});
+
+describe('on its side (a short window): the sheet is a side sheet', () => {
+  sideSheetHooks();
 
   it('opens on the property, fitted to the open map beside the sheet', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     const { fakeCamera } = jest.requireActual('../../test-utils/fakeMapLibre');
     fakeCamera.fitBounds.mockClear();
     await showMap({ ground: GROUND, initialView: null });
@@ -1918,62 +1989,65 @@ describe('on its side (a short window): the sheet is a side sheet', () => {
  * own, so its map runs from the status bar to the bottom of the screen (no tab bar), and its
  * sheet sits above the home indicator.
  */
-describe('the club map editor', () => {
+async function showEditor() {
+  const cloud = fakeClubApi({ featuresUntil: '2099-01-01T00:00:00.000Z', admin: true });
+  const { db, wrap } = await clubWrapper({
+    session: fakeSession(true),
+    api: cloud,
+    secrets: memorySecureStorage(),
+  });
+  const me = { displayName: 'Max', initials: 'MX' };
+  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
+  await syncClub(db, cloud, CLUB_ID, NOW);
+  await render(await inTheme(wrap(<ClubMapEditor clubId={CLUB_ID} onClose={jest.fn()} />), 'dark'));
+  await screen.findByLabelText(EDIT_MENU.open.name);
+  await fireEvent(screen.getByTestId('club-map-editor'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, ...SCREEN } },
+  });
+  await act(async () => undefined);
+}
+
+/** The editor's pill (inset from both edges, one tap target tall), its icon group and its sheet. */
+function editorCoverage(): CoverageReport {
+  const pill = flat(byId('edit-pill'));
+  const pillRect = {
+    x: num(pill.left),
+    y: num(pill.top),
+    width: SCREEN.width - num(pill.left) - num(pill.right),
+    height: num(pill.minHeight),
+  };
+  const editorMap = {
+    x: 0,
+    y: mockInsets.top,
+    ...SCREEN,
+    height: SCREEN.height - mockInsets.top,
+  };
+  const sheet = sheetRect('edit-sheet', SCREEN.height - mockInsets.bottom);
+  // At rest its icon group too: Layers, Find me / Reset and Search for a place.
+  const stack = screen.queryByTestId('map-chrome-stack') ? [stackRect()] : [];
+  return measureCoverage(editorMap, [pillRect, sheet, ...stack], SCREEN.width);
+}
+
+const modes: [string, () => Promise<void>][] = [
+  ['at rest', async () => undefined],
+  ['drawing a property', () => fromMenu(editCopy.addProperty)],
+  ['placing a stand', () => fromMenu(editCopy.addStand)],
+  ['drawing a zone', () => fromMenu(editCopy.addZone)],
+];
+
+/** Opens the Add menu (raising the sheet), then one of its rows: the editor opens at peek. */
+async function fromMenu(item: string) {
+  await fireEvent.press(screen.getByLabelText(EDIT_MENU.open.name));
+  await fireEvent.press(screen.getByText(item));
+}
+
+/** The hooks every 'the club map editor' group runs. */
+function clubMapEditorHooks() {
   afterAll(() => hold(UPRIGHT));
+}
 
-  async function showEditor() {
-    const cloud = fakeClubApi({ featuresUntil: '2099-01-01T00:00:00.000Z', admin: true });
-    const { db, wrap } = await clubWrapper({
-      session: fakeSession(true),
-      api: cloud,
-      secrets: memorySecureStorage(),
-    });
-    const me = { displayName: 'Max', initials: 'MX' };
-    await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
-    await syncClub(db, cloud, CLUB_ID, NOW);
-    await render(
-      await inTheme(wrap(<ClubMapEditor clubId={CLUB_ID} onClose={jest.fn()} />), 'dark'),
-    );
-    await screen.findByLabelText(EDIT_MENU.open.name);
-    await fireEvent(screen.getByTestId('club-map-editor'), 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, ...SCREEN } },
-    });
-    await act(async () => undefined);
-  }
-
-  /** The editor's pill (inset from both edges, one tap target tall), its icon group and its sheet. */
-  function editorCoverage(): CoverageReport {
-    const pill = flat(byId('edit-pill'));
-    const pillRect = {
-      x: num(pill.left),
-      y: num(pill.top),
-      width: SCREEN.width - num(pill.left) - num(pill.right),
-      height: num(pill.minHeight),
-    };
-    const editorMap = {
-      x: 0,
-      y: mockInsets.top,
-      ...SCREEN,
-      height: SCREEN.height - mockInsets.top,
-    };
-    const sheet = sheetRect('edit-sheet', SCREEN.height - mockInsets.bottom);
-    // At rest its icon group too: Layers, Find me / Reset and Search for a place.
-    const stack = screen.queryByTestId('map-chrome-stack') ? [stackRect()] : [];
-    return measureCoverage(editorMap, [pillRect, sheet, ...stack], SCREEN.width);
-  }
-
-  const modes: [string, () => Promise<void>][] = [
-    ['at rest', async () => undefined],
-    ['drawing a property', () => fromMenu(editCopy.addProperty)],
-    ['placing a stand', () => fromMenu(editCopy.addStand)],
-    ['drawing a zone', () => fromMenu(editCopy.addZone)],
-  ];
-
-  /** Opens the Add menu (raising the sheet), then one of its rows: the editor opens at peek. */
-  async function fromMenu(item: string) {
-    await fireEvent.press(screen.getByLabelText(EDIT_MENU.open.name));
-    await fireEvent.press(screen.getByText(item));
-  }
+describe('the club map editor', () => {
+  clubMapEditorHooks();
 
   describe.each([
     ['upright', UPRIGHT],
@@ -2041,15 +2115,15 @@ describe('shapes from a direct chat', () => {
   });
 });
 
-describe('the compass', () => {
-  const compass = () => screen.getByRole('button', { name: COMPASS_WORDS.label });
-  const dialTurn = () =>
-    (
-      flat(screen.getByTestId('map-compass-dial', { includeHiddenElements: true })).transform as {
-        rotate: string;
-      }[]
-    )[0]!.rotate;
+const compass = () => screen.getByRole('button', { name: COMPASS_WORDS.label });
+const dialTurn = () =>
+  (
+    flat(screen.getByTestId('map-compass-dial', { includeHiddenElements: true })).transform as {
+      rotate: string;
+    }[]
+  )[0]!.rotate;
 
+describe('the compass', () => {
   it('shows north up too, under the icon group, and says which way the map faces', async () => {
     await showMap();
     expect(compass().props.accessibilityHint).toBe(COMPASS_WORDS.hint);
@@ -2094,7 +2168,9 @@ describe('the compass', () => {
     expect(flat(byId('map-chrome-compass')).opacity).toBe(1);
     expect(compass()).toBeTruthy();
   });
+});
 
+describe('the compass', () => {
   it('is one more cell of the icon group: its surface, a 48 px target', async () => {
     await showMap();
     const cell = compass();
@@ -2130,16 +2206,16 @@ describe('the compass', () => {
   });
 });
 
-describe('Reset the map', () => {
-  const reset = () => screen.getByRole('button', { name: CONTROL_LABELS.reset });
-  const clearCamera = () => {
-    fakeCamera.flyTo.mockClear();
-    fakeCamera.fitBounds.mockClear();
-    fakeCamera.easeTo.mockClear();
-  };
-  /** A free party's radio: no club, so no ground of its own. */
-  const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
+const reset = () => screen.getByRole('button', { name: CONTROL_LABELS.reset });
+const clearCamera = () => {
+  fakeCamera.flyTo.mockClear();
+  fakeCamera.fitBounds.mockClear();
+  fakeCamera.easeTo.mockClear();
+};
+/** A free party's radio: no club, so no ground of its own. */
+const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
 
+describe('Reset the map', () => {
   it('is Find me, says what it does, shows its name, and is a 48 px target', async () => {
     await showMap();
     expect(reset().props.accessibilityHint).toBe(RESET_HINT);
@@ -2160,20 +2236,20 @@ describe('Reset the map', () => {
       zoom: CENTER_ON_ME_ZOOM,
       ...MAP_RESET_CAMERA,
     });
-    expect(mockLocation.locate).not.toHaveBeenCalled();
+    expect(fakeYourLocation.locate).not.toHaveBeenCalled();
   });
 
   it("frames the club's ground with no fix, then moves to you when one comes in", async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     const found = { lat: 40.799, lon: -77.861 };
-    mockLocation.locate.mockResolvedValue(found);
+    fakeYourLocation.locate.mockResolvedValue(found);
     await showMap({ ground: GROUND });
     clearCamera();
     await fireEvent.press(reset());
     const [bounds, options] = fakeCamera.fitBounds.mock.calls.at(-1);
     expect(bounds).toEqual(polygonBounds(HOME_LINE));
     expect(options).toMatchObject(MAP_RESET_CAMERA);
-    expect(mockLocation.locate).toHaveBeenCalled();
+    expect(fakeYourLocation.locate).toHaveBeenCalled();
     expect(fakeCamera.flyTo).toHaveBeenCalledWith({
       center: [found.lon, found.lat],
       zoom: CENTER_ON_ME_ZOOM,
@@ -2185,9 +2261,11 @@ describe('Reset the map', () => {
     await showMap({ radio: partyRadio() });
     expect(screen.queryByRole('button', { name: CONTROL_LABELS.fitProperty })).toBeNull();
   });
+});
 
+describe('Reset the map', () => {
   it('frames the map saved last with no fix and no ground (a free party)', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ radio: partyRadio() });
     clearCamera();
@@ -2199,7 +2277,7 @@ describe('Reset the map', () => {
   });
 
   it('turns north up and flat where it is with nothing to centre on', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     await showMap({ radio: partyRadio() });
     await fireEvent(map(), 'regionDidChange', region({ bearing: 120, center: [-77.85, 40.81] }));
     clearCamera();
@@ -2212,21 +2290,22 @@ describe('Reset the map', () => {
   });
 });
 
-describe('where the map opens (no view asked for)', () => {
-  const partyRadio = (): CheckInRadio => ({ ...clubRadio(), audience: 'party', club: undefined });
-  const clearCamera = () => {
-    fakeCamera.flyTo.mockClear();
-    fakeCamera.fitBounds.mockClear();
-    fakeCamera.rendered.mockClear();
+/** Forgets the camera's moves and the view it first rendered with. */
+const clearOpening = () => {
+  fakeCamera.flyTo.mockClear();
+  fakeCamera.fitBounds.mockClear();
+  fakeCamera.rendered.mockClear();
+};
+/** The view the map's camera first rendered with. */
+const opened = () =>
+  fakeCamera.rendered.mock.calls[0]![0].initialViewState as {
+    bounds?: unknown;
+    center?: unknown;
+    zoom?: unknown;
   };
-  /** The view the map's camera first rendered with. */
-  const opened = () =>
-    fakeCamera.rendered.mock.calls[0]![0].initialViewState as {
-      bounds?: unknown;
-      center?: unknown;
-      zoom?: unknown;
-    };
-  beforeEach(clearCamera);
+
+describe('where the map opens (no view asked for)', () => {
+  beforeEach(clearOpening);
 
   it('on you with a fix, over the club ground and saved areas, without asking', async () => {
     mockSaved.packs = [SAVED];
@@ -2238,11 +2317,11 @@ describe('where the map opens (no view asked for)', () => {
       ...MAP_RESET_CAMERA,
     });
     expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
-    expect(mockLocation.locate).not.toHaveBeenCalled();
+    expect(fakeYourLocation.locate).not.toHaveBeenCalled();
   });
 
   it("on the club's ground with no fix", async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ ground: GROUND, initialView: null });
     expect(opened().bounds).toEqual(polygonBounds(HOME_LINE));
@@ -2251,7 +2330,7 @@ describe('where the map opens (no view asked for)', () => {
   });
 
   it('on the zone saved last for a free party with no fix (never the whole US)', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     mockSaved.packs = [SAVED];
     await showMap({ radio: partyRadio(), initialView: null });
     expect(opened().bounds).toEqual(SAVED.bounds);
@@ -2259,15 +2338,19 @@ describe('where the map opens (no view asked for)', () => {
     expect(bounds).toEqual(SAVED.bounds);
     expect(options).toMatchObject({ duration: 0, ...MAP_RESET_CAMERA });
   });
+});
+
+describe('where the map opens (no view asked for)', () => {
+  beforeEach(clearOpening);
 
   it("on the phone's region with nothing known (never the whole US), and flies to the first fix", async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     await showMap({ radio: partyRadio(), initialView: null });
     expect(opened()).toEqual(REGION_START);
     expect(fakeCamera.fitBounds).not.toHaveBeenCalled();
     expect(fakeCamera.flyTo).not.toHaveBeenCalled();
     // Location already allowed: the fix comes in with no tap.
-    mockLocation.position = YOUR_FIX;
+    fakeYourLocation.position = YOUR_FIX;
     await fireEvent(map(), 'regionDidChange', region({ userInteraction: false }));
     expect(fakeCamera.flyTo).toHaveBeenCalledWith({
       center: [YOUR_FIX.lon, YOUR_FIX.lat],
@@ -2277,10 +2360,10 @@ describe('where the map opens (no view asked for)', () => {
   });
 
   it('stays where the hunter moved it when a fix comes in later', async () => {
-    mockLocation.position = null;
+    fakeYourLocation.position = null;
     await showMap({ radio: partyRadio(), initialView: null });
     await fireEvent(map(), 'regionWillChange', region());
-    mockLocation.position = YOUR_FIX;
+    fakeYourLocation.position = YOUR_FIX;
     await fireEvent(map(), 'regionDidChange', region());
     expect(fakeCamera.flyTo).not.toHaveBeenCalled();
   });
@@ -2354,16 +2437,16 @@ describe("the pill card's mesh row", () => {
 // UI Director's ruling (2026-12-11): on the night styles every surface floating over the map takes
 // the style's theme, not the app's: Red light's reds and Night Scout's dark in both app themes (a
 // white slab on a red-light map ruins night vision). Hybrid, Topo and Aerial keep the app's.
-describe('the surfaces over the map on the night styles', () => {
-  /** The floating pieces: the pill, the icon stack, the compass, the sheet and the legend. */
-  const SURFACES = [
-    'map-chrome-pill',
-    'map-chrome-stack',
-    'map-chrome-compass',
-    'map-chrome-sheet',
-    'map-chrome-legend',
-  ];
+/** The floating pieces: the pill, the icon stack, the compass, the sheet and the legend. */
+const SURFACES = [
+  'map-chrome-pill',
+  'map-chrome-stack',
+  'map-chrome-compass',
+  'map-chrome-sheet',
+  'map-chrome-legend',
+];
 
+describe('the surfaces over the map on the night styles', () => {
   describe.each(['light', 'dark'] as const)('in the %s app theme', (appTheme) => {
     it.each(['nightScout', 'redLight'] as const)(
       'draws the pill, stack, compass, sheet, legend and Layers on %s in its theme, at WCAG AA',
@@ -2400,7 +2483,9 @@ describe('the surfaces over the map on the night styles', () => {
         expect(offThemeColors(byId(testID), appTheme, mapPictureColors(appTheme))).toEqual([]);
     });
   });
+});
 
+describe('the surfaces over the map on the night styles', () => {
   it('draws nothing near-white or blue on the Map tab on Red light in a daylight app', async () => {
     const layers = switchOverlay(
       chooseMapStyle(DEFAULT_LAYER_CHOICES, 'redLight'),

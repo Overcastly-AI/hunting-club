@@ -80,59 +80,79 @@ describe('RadioProvider', () => {
   });
 });
 
+type Phone = Awaited<ReturnType<typeof renderPhone>>;
+
+/** Two phones on one mesh (FakeAir), each with its radio's contexts up. */
+async function twoPhonesOnOneMesh(): Promise<[Phone, Phone]> {
+  const a = new FakeRadio(RADIO_A);
+  const b = new FakeRadio(RADIO_B);
+  new FakeAir().attach(a, b);
+  const phoneA = await renderPhone(a, 1);
+  const phoneB = await renderPhone(b, 2);
+  await waitFor(() => {
+    expect(phoneA.contexts.checkIn && phoneB.contexts.checkIn).toBeTruthy();
+    expect(phoneA.contexts.chat?.client.myNodeNum).toBe(RADIO_A.nodeNum);
+    expect(phoneB.contexts.chat?.client.myNodeNum).toBe(RADIO_B.nodeNum);
+  });
+  return [phoneA, phoneB];
+}
+
+/** Phone A checks in On the move; phone B's map shows it, never phone A's own map. */
+async function checkInShowsOnTheOtherMap(phoneA: Phone, phoneB: Phone): Promise<void> {
+  const pin = { lat: 40.79, lon: -77.86 };
+  await act(async () => {
+    phoneA.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin });
+  });
+  // The map redraws at most once a second (map/pace.ts): within two.
+  await waitFor(
+    () =>
+      expect(phoneB.mapStore.getSnapshot().hunters).toEqual([
+        expect.objectContaining({
+          id: String(RADIO_A.nodeNum),
+          place: { kind: 'moving' },
+          position: pin,
+        }),
+      ]),
+    { timeout: 2 * MAP_UPDATE_INTERVAL_MS },
+  );
+  expect(phoneA.mapStore.getSnapshot().hunters).toEqual([]);
+}
+
+/** Ask for a Hand: phone B's receipt turns it into "Seen by Sam radio". */
+async function askForHandIsSeen(phoneA: Phone): Promise<void> {
+  const safetyA = phoneA.contexts.safety!;
+  await act(async () => {
+    safetyA.help.ask();
+  });
+  await waitFor(() => {
+    const state = safetyA.help.current!;
+    const nameOfA = (node: number) => nameOf(phoneA.contexts.chat!, node);
+    expect(helpProgress(state, nameOfA, 'party').title).toBe(`Seen by ${RADIO_B.longName}`);
+  });
+}
+
+/** Chat to the party: "Delivered to 1 of 1" once phone B's receipt comes back. */
+async function chatIsDelivered(phoneA: Phone): Promise<() => void> {
+  const chatStore = createChatStore();
+  const stopChat = connectChat(phoneA.contexts.chat!, chatStore); // what ChatConnector does in the app
+  await act(async () => {
+    sendChat(phoneA.contexts.chat!, chatStore, groupConversation('party'), 'Seeing deer');
+  });
+  await waitFor(() => {
+    const [sent] = chatStore.getSnapshot();
+    expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Delivered to 1 of 1');
+  });
+
+  stopChat();
+  return stopChat;
+}
+
 describe('two phones on one mesh (FakeAir)', () => {
   it('shows a check-in on the other map, gets "Seen by" for Ask for a Hand and delivers chat', async () => {
-    const a = new FakeRadio(RADIO_A);
-    const b = new FakeRadio(RADIO_B);
-    new FakeAir().attach(a, b);
-    const phoneA = await renderPhone(a, 1);
-    const phoneB = await renderPhone(b, 2);
-    await waitFor(() => {
-      expect(phoneA.contexts.checkIn && phoneB.contexts.checkIn).toBeTruthy();
-      expect(phoneA.contexts.chat?.client.myNodeNum).toBe(RADIO_A.nodeNum);
-      expect(phoneB.contexts.chat?.client.myNodeNum).toBe(RADIO_B.nodeNum);
-    });
-
-    // 1. Phone A checks in On the move; phone B's map shows it, never phone A's own map.
-    const pin = { lat: 40.79, lon: -77.86 };
-    await act(async () => {
-      phoneA.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin });
-    });
-    // The map redraws at most once a second (map/pace.ts): within two.
-    await waitFor(
-      () =>
-        expect(phoneB.mapStore.getSnapshot().hunters).toEqual([
-          expect.objectContaining({
-            id: String(RADIO_A.nodeNum),
-            place: { kind: 'moving' },
-            position: pin,
-          }),
-        ]),
-      { timeout: 2 * MAP_UPDATE_INTERVAL_MS },
-    );
-    expect(phoneA.mapStore.getSnapshot().hunters).toEqual([]);
-
-    // 2. Ask for a Hand: phone B's receipt turns it into "Seen by Sam radio".
-    const safetyA = phoneA.contexts.safety!;
-    await act(async () => {
-      safetyA.help.ask();
-    });
-    await waitFor(() => {
-      const state = safetyA.help.current!;
-      const nameOfA = (node: number) => nameOf(phoneA.contexts.chat!, node);
-      expect(helpProgress(state, nameOfA, 'party').title).toBe(`Seen by ${RADIO_B.longName}`);
-    });
-
-    // 3. Chat to the party: "Delivered to 1 of 1" once phone B's receipt comes back.
-    const chatStore = createChatStore();
-    const stopChat = connectChat(phoneA.contexts.chat!, chatStore); // what ChatConnector does in the app
-    await act(async () => {
-      sendChat(phoneA.contexts.chat!, chatStore, groupConversation('party'), 'Seeing deer');
-    });
-    await waitFor(() => {
-      const [sent] = chatStore.getSnapshot();
-      expect(sent?.kind === 'text' && deliveryText(sent)).toBe('Delivered to 1 of 1');
-    });
+    const [phoneA, phoneB] = await twoPhonesOnOneMesh();
+    await checkInShowsOnTheOtherMap(phoneA, phoneB);
+    await askForHandIsSeen(phoneA);
+    const stopChat = await chatIsDelivered(phoneA);
 
     stopChat();
     await phoneA.view.unmount();

@@ -114,7 +114,9 @@ describe('onboarding at 200 % text', () => {
   it('permissions', async () => {
     expect(await audit(<PermissionsStep onNext={jest.fn()} />)).toEqual([]);
   });
+});
 
+describe('onboarding at 200 % text', () => {
   it('map download, with its download sheet open', async () => {
     answerPermissionAlerts();
     placePhone({ lat: 46, lon: -94 });
@@ -136,20 +138,20 @@ async function auditAlert(ui: ReactElement) {
   return [...a11yProblems(view.container), ...unreachableActions(view.container)];
 }
 
-describe('safety alerts at 200 % text', () => {
-  const alert = (over: Partial<Alert>): Alert => ({
-    kind: 'help',
-    key: 'help:1:1',
-    node: 1,
-    name: 'Cody Hart',
-    heardAt: 0,
-    pin: { lat: 46, lon: -94 },
-    place: { kind: 'spot', name: 'Oak ridge' },
-    note: 'Need a hand dragging',
-    seen: false,
-    ...over,
-  });
+const alert = (over: Partial<Alert>): Alert => ({
+  kind: 'help',
+  key: 'help:1:1',
+  node: 1,
+  name: 'Cody Hart',
+  heardAt: 0,
+  pin: { lat: 46, lon: -94 },
+  place: { kind: 'spot', name: 'Oak ridge' },
+  note: 'Need a hand dragging',
+  seen: false,
+  ...over,
+});
 
+describe('safety alerts at 200 % text', () => {
   it.each([
     ['help', alert({})],
     ['overdue', alert({ kind: 'overdue', key: 'overdue:1:1', note: undefined })],

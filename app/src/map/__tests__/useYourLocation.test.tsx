@@ -5,6 +5,7 @@ import { Alert, PermissionsAndroid, Platform } from 'react-native';
 
 import { resetLocationPermissionForTests } from '../../permissions/location';
 import {
+  HERE,
   fakeLocationManager,
   fixArrives,
   locationListenerCount,
@@ -16,8 +17,6 @@ jest.mock(
   '@maplibre/maplibre-react-native',
   () => jest.requireActual('../../test-utils/fakeMapLibre').fakeMapLibreModule,
 );
-
-const HERE = { lat: 46.73, lon: -94.69 };
 
 let alerts: jest.SpyInstance;
 beforeEach(() => {

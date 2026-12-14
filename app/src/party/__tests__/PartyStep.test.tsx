@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { radioCopy } from '../../radio/copy';
 import { REMEMBERED_RADIO } from '../../test-utils/radioFixtures';
 import { scanWith } from '../../test-utils/fakeQrScanner';
-import { clubJoinUrl, partyJoinUrl } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { renderWithRadio } from '../../test-utils/renderWithRadio';
 import { partyCopy } from '../copy';
 import { PartyStep } from '../PartyStep';
@@ -50,7 +50,9 @@ describe('PartyStep', () => {
     await fireEvent.press(screen.getByRole('button', { name: radioCopy.pair.setUpLater }));
     expect(onNext).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('PartyStep', () => {
   describe('scanning a code', () => {
     async function scan(link: string) {
       const onNext = jest.fn();

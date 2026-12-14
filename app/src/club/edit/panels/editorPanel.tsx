@@ -92,8 +92,7 @@ function modePanel(
   mode: ReturnType<typeof editorMode>,
   menuStand: PlanStand | undefined,
 ): Panel {
-  const { state, dispatch, actions, atCross, plan } = props;
-  const { edit, undo } = state;
+  const { state, dispatch, actions, atCross } = props;
   if (mode === 'move')
     return movePanel({
       onPutAtCross: () => atCross && actions.letGo(atCross),
@@ -105,21 +104,30 @@ function modePanel(
       onAction: (action) => dispatch({ type: 'menuAction', action, stand: menuStand! }),
     });
   if (mode === 'lifted') return { status: STAND_MOVE.lifted, actions: null, body: null };
-  if (!edit)
-    return restPanel({
-      properties: plan?.properties ?? [],
-      zones: plan?.zones ?? [],
-      message: state.message,
-      ...(undo ? { onUndo: () => actions.undo(undoMove(undo)) } : {}),
-      busy: actions.busy,
-      refused: <RefusedEdits clubId={props.clubId} />,
-      onMenu: () => dispatch({ type: 'reveal' }),
-      onProperty: actions.openProperty,
-      onAddProperty: () => actions.editProperty(),
-      onAddStand: actions.addStand,
-      onAddZone: actions.addZone,
-      onZone: actions.openZone,
-    });
+  return state.edit ? editPanel(props, state.edit) : idlePanel(props);
+}
+
+/** Nothing open: the club's places, Add, and the last change's Undo. */
+function idlePanel({ state, dispatch, actions, plan, clubId }: Props): Panel {
+  const { undo } = state;
+  return restPanel({
+    properties: plan?.properties ?? [],
+    zones: plan?.zones ?? [],
+    message: state.message,
+    ...(undo ? { onUndo: () => actions.undo(undoMove(undo)) } : {}),
+    busy: actions.busy,
+    refused: <RefusedEdits clubId={clubId} />,
+    onMenu: () => dispatch({ type: 'reveal' }),
+    onProperty: actions.openProperty,
+    onAddProperty: () => actions.editProperty(),
+    onAddStand: actions.addStand,
+    onAddZone: actions.addZone,
+    onZone: actions.openZone,
+  });
+}
+
+/** A stand, property or zone open: its fields and, for a shape, its drawing tools. */
+function editPanel({ state, dispatch, actions, atCross }: Props, edit: Edit): Panel {
   const raise = () => dispatch({ type: 'detent', detent: 'full' });
   if (edit.kind === 'stand')
     return standPanel({
@@ -131,40 +139,49 @@ function modePanel(
       nameError: state.nameError,
       error: state.error,
     });
-  const change = (next: Edit) => dispatch({ type: 'change', edit: next });
   return shapePanel({
     subject: subjectOf(edit)!,
     state: edit.draw,
     dispatch: actions.draw,
     atCross,
     error: state.error,
-    fields:
-      edit.kind === 'zone' ? (
-        <TextField
-          label={ZONE_NAME_LABEL}
-          value={edit.name}
-          maxLength={PLACE_NAME_MAX}
-          onFocus={raise}
-          onChangeText={(name) => change({ ...edit, name })}
-        />
-      ) : (
-        <>
-          <TextField
-            label={PROPERTY_NAME_LABEL}
-            value={edit.name}
-            maxLength={PLACE_NAME_MAX}
-            onFocus={raise}
-            onChangeText={(name) => change({ ...edit, name })}
-          />
-          <TextField
-            label={PROPERTY_ACRES.label}
-            description={PROPERTY_ACRES.hint}
-            value={edit.acres}
-            keyboardType="decimal-pad"
-            onFocus={raise}
-            onChangeText={(acres) => change({ ...edit, acres })}
-          />
-        </>
-      ),
+    fields: shapeFields(edit, raise, (next) => dispatch({ type: 'change', edit: next })),
   });
+}
+
+/** A zone's name, or a property's name and acreage; a field's focus raises the sheet. */
+function shapeFields(
+  edit: Extract<Edit, { kind: 'property' | 'zone' }>,
+  raise: () => void,
+  change: (next: Edit) => void,
+): ReactNode {
+  if (edit.kind === 'zone')
+    return (
+      <TextField
+        label={ZONE_NAME_LABEL}
+        value={edit.name}
+        maxLength={PLACE_NAME_MAX}
+        onFocus={raise}
+        onChangeText={(name) => change({ ...edit, name })}
+      />
+    );
+  return (
+    <>
+      <TextField
+        label={PROPERTY_NAME_LABEL}
+        value={edit.name}
+        maxLength={PLACE_NAME_MAX}
+        onFocus={raise}
+        onChangeText={(name) => change({ ...edit, name })}
+      />
+      <TextField
+        label={PROPERTY_ACRES.label}
+        description={PROPERTY_ACRES.hint}
+        value={edit.acres}
+        keyboardType="decimal-pad"
+        onFocus={raise}
+        onChangeText={(acres) => change({ ...edit, acres })}
+      />
+    </>
+  );
 }

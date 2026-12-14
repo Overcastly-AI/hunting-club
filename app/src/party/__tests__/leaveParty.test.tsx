@@ -11,7 +11,12 @@ import { act, screen } from '@testing-library/react-native';
 
 import { ChatHistorySync } from '../../chat/ChatHistorySync';
 import { chatStore } from '../../chat/chatStore';
-import { conversationItems, directConversation, groupConversation } from '../../chat/model';
+import {
+  conversationItems,
+  directConversation,
+  groupConversation,
+  type TextItem,
+} from '../../chat/model';
 import { readErrorLog } from '../../crash/errorLog';
 import { sqliteChatHistory } from '../../db/chatHistory';
 import { sqliteSafetyStore } from '../../db/safetyStore';
@@ -20,7 +25,7 @@ import { incomingText } from '../../test-utils/chatFixtures';
 import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { RADIO_A, RADIO_B } from '../../test-utils/radioFixtures';
-import { PIN, phone, wait } from '../../test-utils/radioPhones';
+import { PIN, phone, type RadioPhone, wait } from '../../test-utils/radioPhones';
 import { PartySection } from '../PartySection';
 
 let mockDb: Awaited<ReturnType<typeof createMigratedTestDatabase>>;
@@ -59,16 +64,19 @@ const savedConversations = () =>
       .all() as { conversation: string }[]
   ).map((row) => row.conversation);
 
-it('leaving forgets the party’s pins, Ask for a Hand and chat, checks us out, and the next party starts clean', async () => {
-  const safetyStore = sqliteSafetyStore(mockDb);
+/** Our phone (keeping its safety state in SQLite) and Dale's, in a party we started. */
+async function ourPartyWithDale(safetyStore: ReturnType<typeof sqliteSafetyStore>) {
   const air = new FakeAir();
   const me = await phone(air, RADIO_A, 1, { club: null, safetyStore, ui: <ChatHistorySync /> });
   const dale = await phone(air, RADIO_B, 2, { club: null });
   await wait(1_000);
   await change(() => me.contexts.party!.create());
   await change(() => dale.contexts.party!.join(me.contexts.party!.qrLink()!));
+  return { me, dale };
+}
 
-  // Both out; Dale asks for a hand and texts the party; he also sent us a direct message.
+/** Both out; Dale asks for a hand and texts the party; he also sent us a direct message. */
+async function daleAsksAndTexts(me: RadioPhone, dale: RadioPhone) {
   await act(async () => {
     me.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Moving, pin: PIN });
     dale.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN });
@@ -80,17 +88,42 @@ it('leaving forgets the party’s pins, Ask for a Hand and chat, checks us out, 
     chatStore.add(dm);
   });
   await wait(5_000);
+  return dm;
+}
+
+/** The check-ins our board holds (the map and the clubhouse board read it). */
+const heardOn = (me: RadioPhone) => me.contexts.board!.board.all;
+
+/** Dale starts another party and we join it: only what is heard there shows. */
+async function nextPartyStartsClean(me: RadioPhone, dale: RadioPhone, dm: TextItem) {
+  await change(() => dale.contexts.party!.leave());
+  await change(() => dale.contexts.party!.create());
+  await change(() => me.contexts.party!.join(dale.contexts.party!.qrLink()!));
+  await act(async () => {
+    dale.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN });
+  });
+  await wait(5_000);
+  const fresh = dale.contexts.checkIn!.checkIns.current!;
+  expect(heardOn(me)).toEqual([
+    expect.objectContaining({ node: RADIO_B.nodeNum, checkInId: fresh.messageId }),
+  ]);
+  expect(me.contexts.safety!.helpInbox.all).toEqual([]);
+  expect(chatStore.getSnapshot()).toEqual([dm]);
+}
+
+it('leaving forgets the party’s pins, Ask for a Hand and chat, checks us out, and the next party starts clean', async () => {
+  const safetyStore = sqliteSafetyStore(mockDb);
+  const { me, dale } = await ourPartyWithDale(safetyStore);
+  const dm = await daleAsksAndTexts(me, dale);
   const ours = me.contexts.safety!;
-  /** The check-ins our board holds (the map and the clubhouse board read it). */
-  const heard = () => me.contexts.board!.board.all;
-  expect(heard().map((m) => m.node)).toEqual([RADIO_B.nodeNum]);
+  expect(heardOn(me).map((m) => m.node)).toEqual([RADIO_B.nodeNum]);
   expect(ours.helpInbox.all).toHaveLength(1);
   expect(dale.contexts.safety!.board.get(RADIO_A.nodeNum)).toBeDefined();
   expect(savedConversations()).toEqual([dm.conversation, PARTY].sort());
 
   await change(() => me.contexts.party!.leave());
   expect(me.contexts.checkIn!.checkIns.current).toBeNull();
-  expect(heard()).toEqual([]);
+  expect(heardOn(me)).toEqual([]);
   expect(ours.helpInbox.all).toEqual([]);
   // Our check-out went out before the radio left the party's channel: Dale's pin of us is gone.
   expect(dale.contexts.safety!.board.get(RADIO_A.nodeNum)).toBeUndefined();
@@ -103,20 +136,7 @@ it('leaving forgets the party’s pins, Ask for a Hand and chat, checks us out, 
   expect(chatStore.getSnapshot()).toEqual([dm]);
   expect(savedConversations()).toEqual([dm.conversation]);
 
-  // Dale starts another party and we join it: only what is heard there shows.
-  await change(() => dale.contexts.party!.leave());
-  await change(() => dale.contexts.party!.create());
-  await change(() => me.contexts.party!.join(dale.contexts.party!.qrLink()!));
-  await act(async () => {
-    dale.contexts.checkIn!.checkIns.checkIn({ mode: CheckInMode.Spot, pin: PIN });
-  });
-  await wait(5_000);
-  const fresh = dale.contexts.checkIn!.checkIns.current!;
-  expect(heard()).toEqual([
-    expect.objectContaining({ node: RADIO_B.nodeNum, checkInId: fresh.messageId }),
-  ]);
-  expect(ours.helpInbox.all).toEqual([]);
-  expect(chatStore.getSnapshot()).toEqual([dm]);
+  await nextPartyStartsClean(me, dale, dm);
 });
 
 it('an Ask for a Hand made while not checked in ends on leaving, and the Club tab says why', async () => {

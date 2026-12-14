@@ -55,7 +55,9 @@ describe('RadioController with the mesh FakeRadio', () => {
     expect(radio.handshakes).toBe(1);
     await controller.dispose();
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('starts the background link before the link is up, on launch and when pairing', async () => {
     for (const begin of [
       (c: RadioController) => c.init(),
@@ -83,7 +85,9 @@ describe('RadioController with the mesh FakeRadio', () => {
     await controller.init();
     expect(controller.getSnapshot().link).toBe('none');
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('exposes each session’s MeshClient, and two phones hear each other over the air', async () => {
     const a = new FakeRadio(RADIO_A);
     const b = new FakeRadio(RADIO_B);
@@ -122,7 +126,9 @@ describe('RadioController with the mesh FakeRadio', () => {
     expect(radio.handshakes).toBe(2);
     await controller.dispose();
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('does not remember a radio it could not connect to', async () => {
     const radio = new FakeRadio(RADIO_A);
     jest.spyOn(radio, 'connect').mockRejectedValueOnce(new Error('Wrong PIN'));
@@ -150,7 +156,9 @@ describe('RadioController with the mesh FakeRadio', () => {
       expect.objectContaining({ link: 'none', pairedRadio: null, radio: null }),
     );
   });
+});
 
+describe('RadioController with the mesh FakeRadio', () => {
   it('surfaces reconnecting and re-pair hints from the transport', async () => {
     const radio = new FakeRadio(RADIO_A);
     let reconnecting = () => {};
@@ -177,26 +185,26 @@ describe('RadioController with the mesh FakeRadio', () => {
   });
 });
 
-describe('RadioController and the Bluetooth permission', () => {
-  /** A phone with a remembered radio whose Bluetooth permission the test sets. */
-  function permissionPhone(access: BluetoothAccess, askBluetooth = async () => true) {
-    const radio = new FakeRadio(RADIO_A);
-    const background = backgroundSpy();
-    const away = fakeAway(false);
-    const permission = { access };
-    const createTransport = jest.fn(() => radio);
-    const controller = new RadioController({
-      store: memoryStore(REMEMBERED_RADIO),
-      background,
-      createTransport,
-      clientOptions: { random: seededRandom(4), pacingMs: 0 },
-      bluetoothAccess: async () => permission.access,
-      askBluetooth,
-      away,
-    });
-    return { radio, background, away, permission, createTransport, controller };
-  }
+/** A phone with a remembered radio whose Bluetooth permission the test sets. */
+function permissionPhone(access: BluetoothAccess, askBluetooth = async () => true) {
+  const radio = new FakeRadio(RADIO_A);
+  const background = backgroundSpy();
+  const away = fakeAway(false);
+  const permission = { access };
+  const createTransport = jest.fn(() => radio);
+  const controller = new RadioController({
+    store: memoryStore(REMEMBERED_RADIO),
+    background,
+    createTransport,
+    clientOptions: { random: seededRandom(4), pacingMs: 0 },
+    bluetoothAccess: async () => permission.access,
+    askBluetooth,
+    away,
+  });
+  return { radio, background, away, permission, createTransport, controller };
+}
 
+describe('RadioController and the Bluetooth permission', () => {
   it('refused: shows permissionDenied on launch, never links or starts the background link', async () => {
     const { controller, createTransport, background } = permissionPhone('denied');
     await controller.init();
@@ -239,7 +247,9 @@ describe('RadioController and the Bluetooth permission', () => {
     expect(createTransport).not.toHaveBeenCalled();
     await controller.dispose();
   });
+});
 
+describe('RadioController and the Bluetooth permission', () => {
   it('a link that starts retrying after Bluetooth is taken back stops and shows why', async () => {
     const { controller, radio, permission, background } = permissionPhone('granted');
     let reconnecting = () => {};

@@ -1,4 +1,3 @@
-import { clubChannelSet, encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
 import { seededRandom } from '@huntclub/mesh/testing';
 import { recordId } from '@huntclub/shared/memoryClub';
 import { createMemoryClubApi, type MemoryClubData } from '@huntclub/shared/testing';
@@ -12,21 +11,18 @@ import {
   type MapPack,
   mapPackKey,
   type Member,
-  type Polygon,
   type Property,
   type StandCreate,
   type Stand,
   type Club,
   type ClubSession,
-  type ClubApiError,
-  type RedeemInviteError,
   APP_FEATURE_LEVEL,
-  type LocationPolicy,
   type SubscriptionStatus,
 } from '@huntclub/shared';
 
 import { fixedClubSession } from '../club/fixedSession';
 import { TEST_ENTITLEMENT } from './entitlementKeys';
+import type { FakeClubOptions } from './fakeClubOptions';
 
 export const CLUB_ID = '00000000-0000-4000-8000-00000000c1ab';
 export const USER_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -37,31 +33,6 @@ const ISO = '2026-11-26T00:00:00.000Z';
 
 /** The club's radio key as the club API sends it to admins (base64). A test key, not a secret. */
 export const CLUB_CHANNEL_KEY = Buffer.from(seededRandom(7)(32)).toString('base64');
-
-/**
- * A Club QR code link as the admin's app builds it (the mesh package's one builder); with
- * `clubName`, the link names its club as the web admin's codes do; `channelKey` gives another
- * club its own radio key.
- */
-export function clubJoinUrl(
-  clubId = CLUB_ID,
-  inviteToken = INVITE_TOKEN,
-  clubName?: string,
-  channelKey = CLUB_CHANNEL_KEY,
-  /** The club's location policy, as a newer Club QR code carries it. */
-  policy?: LocationPolicy,
-): string {
-  return encodeJoinUrl({
-    channelSet: clubChannelSet(channelKey),
-    target: {
-      kind: 'club',
-      clubId,
-      inviteToken,
-      ...(clubName ? { clubName } : {}),
-      ...(policy ? { policy } : {}),
-    },
-  });
-}
 
 /** Another hunter on the club's roster: `n` makes their account id. */
 export function rosterMember(
@@ -80,12 +51,6 @@ export function rosterMember(
     updatedAt: ISO,
   };
 }
-
-export const partyJoinUrl = () =>
-  encodeJoinUrl({
-    channelSet: generatePartyChannelSet({ random: seededRandom(8) }),
-    target: { kind: 'party', partyId: 'p1' },
-  });
 
 export function stand(meshId: number, name: string): Stand {
   return {
@@ -160,48 +125,6 @@ export function mapPack(id: string, over: Partial<MapPack> = {}): MapPack {
     updatedAt: ISO,
     ...over,
   } as MapPack;
-}
-
-/** What fakeClubApi's club is like (each default as described). */
-export interface FakeClubOptions {
-  /** The club's plan is on until then (no plan by default). */
-  featuresUntil?: string;
-  /** The plan's Stripe status, with `featuresUntil` (active by default). */
-  planStatus?: SubscriptionStatus;
-  /** Every call fails as with no signal. */
-  offline?: boolean;
-  /** The club's map packs as the club service lists them now (none by default). */
-  mapPacks?: () => MapPack[];
-  /** The phone's account is the club's admin (a member by default). */
-  admin?: boolean;
-  /** The club's zones (none by default). */
-  zones?: Zone[];
-  /** The club's properties (none by default). */
-  properties?: Property[];
-  /** Shorthand for one property named after the club with this line (PROPERTY_ID). */
-  boundary?: Polygon;
-  /**
-   * The club's stands (Creek Stand and Ridge Ladder by default, none for another `clubId`; none
-   * for a club not yet set up).
-   */
-  stands?: Stand[];
-  /** Already on the club's roster (no invite needed). */
-  onRoster?: boolean;
-  /** The rest of the club's roster (rosterMember); just this phone's account by default. */
-  others?: Member[];
-  /** The club refuses the invite, as the club API does (an expired invite, the plan off, …). */
-  redeemRefusal?: RedeemInviteError;
-  /** The app level the club has for this account (this build's by default). */
-  appLevel?: number;
-  /** Members whose app is too old for Zone only: the club refuses it, as the club API does. */
-  zoneOnlyWaits?: number;
-  /** The club refuses a harvest upload with this code (e.g. forbidden: membership not active). */
-  harvestRefusal?: ClubApiError;
-  /** Another club than Oak Ridge (CLUB_ID): its id and name (fakeClubsApi). */
-  clubId?: string;
-  name?: string;
-  /** The account that made the club (none by default). */
-  createdBy?: string;
 }
 
 /** A plan on until `featuresUntil` (its entitlement's), as Stripe last reported it. */

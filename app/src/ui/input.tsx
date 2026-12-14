@@ -2,7 +2,7 @@ import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
 import { forwardRef, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
 
-import { makeUiStyles, spacing as space, uiText, useUiTheme } from '../theme';
+import { makeUiStyles, spacing as space, uiText, useUiTheme, type UiTheme } from '../theme';
 import { hitSlop } from './hit';
 
 /** A text field's handle (focus, blur, clear). */
@@ -28,13 +28,13 @@ export const Input = forwardRef<InputRef, InputProps>(function Input(
   const styles = useStyles();
   const ui = useUiTheme();
   const own = useRef<InputRef | null>(null);
-  const [focused, setFocused] = useState(false);
+  const ring = useFocusRing(onFocus, onBlur);
   const disabled = editable === false;
   const box = [
     styles.box,
     multiline && styles.multiline,
     invalid && styles.invalid,
-    focused && styles.focused,
+    ring.focused && styles.focused,
     disabled && styles.disabled,
   ];
   const input = (
@@ -44,27 +44,12 @@ export const Input = forwardRef<InputRef, InputProps>(function Input(
         if (typeof ref === 'function') ref(node);
         else if (ref) ref.current = node;
       }}
-      placeholderTextColor={ui.colors.placeholder}
-      // iOS draws its keyboard in the theme the field is drawn in (`ui` is the nearest
-      // ThemeOverride's): dark over a Night Scout or Red light map (MapSurfaces) even in a
-      // daylight app. Android has no such setting: its keyboard is the keyboard app's own theme.
-      keyboardAppearance={ui.colorScheme}
-      // The caret and selection in the theme's accent, never the system's blue (iOS) or teal
-      // (Android): Red light's reds in a search over a Red light map (UI Director, 2026-12-11).
-      selectionColor={ui.colors.primary}
-      cursorColor={ui.colors.primary}
+      {...themedInput(ui)}
       editable={editable}
       multiline={multiline}
       textAlignVertical={multiline ? 'top' : 'center'}
       style={[styles.text, disabled && styles.disabledText, trailing ? styles.inRow : [box, style]]}
-      onFocus={(e) => {
-        setFocused(true);
-        onFocus?.(e);
-      }}
-      onBlur={(e) => {
-        setFocused(false);
-        onBlur?.(e);
-      }}
+      {...ring.handlers}
       {...props}
     />
   );
@@ -86,6 +71,37 @@ export const Input = forwardRef<InputRef, InputProps>(function Input(
     </Pressable>
   );
 });
+
+/** The field's colours from the nearest theme: placeholder, keyboard, caret and selection. */
+function themedInput(ui: UiTheme) {
+  return {
+    placeholderTextColor: ui.colors.placeholder,
+    // iOS draws its keyboard in the theme the field is drawn in (`ui` is the nearest
+    // ThemeOverride's): dark over a Night Scout or Red light map (MapSurfaces) even in a
+    // daylight app. Android has no such setting: its keyboard is the keyboard app's own theme.
+    keyboardAppearance: ui.colorScheme,
+    // The caret and selection in the theme's accent, never the system's blue (iOS) or teal
+    // (Android): Red light's reds in a search over a Red light map (UI Director, 2026-12-11).
+    selectionColor: ui.colors.primary,
+    cursorColor: ui.colors.primary,
+  };
+}
+
+/** Whether the field has focus (its ring shows), passing focus and blur on to the caller's. */
+function useFocusRing(onFocus: TextInputProps['onFocus'], onBlur: TextInputProps['onBlur']) {
+  const [focused, setFocused] = useState(false);
+  const handlers: Pick<TextInputProps, 'onFocus' | 'onBlur'> = {
+    onFocus: (e) => {
+      setFocused(true);
+      onFocus?.(e);
+    },
+    onBlur: (e) => {
+      setFocused(false);
+      onBlur?.(e);
+    },
+  };
+  return { focused, handlers };
+}
 
 /** Textarea: a multi-line Input, at least 64 tall (its own box is past the 48 hit area). */
 export const Textarea = forwardRef<InputRef, Omit<InputProps, 'multiline'>>(

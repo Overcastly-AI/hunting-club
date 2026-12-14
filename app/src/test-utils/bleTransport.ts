@@ -5,8 +5,10 @@
  */
 import type { LinkStatus } from '@huntclub/mesh';
 
+import { resetBleStartedForTests } from '../radio/bleManager';
 import { BleTransport } from '../radio/BleTransport';
 import type { BleTransportOptions } from '../radio/bleTransportOptions';
+import { resetFakeBle } from './fakeBleManager';
 
 /** The radio's Bluetooth id in the transport tests. */
 export const BLE_RADIO_ID = 'AA:BB:CC:DD:EE:FF';
@@ -27,3 +29,16 @@ export function bleTransport(opts: Partial<BleTransportOptions> = {}) {
 
 /** Lets pending promise chains (the drain loop) run, under fake timers. */
 export const flushBle = () => jest.advanceTimersByTimeAsync(0);
+
+/** The hooks every BleTransport test file runs: fake timers and a fresh fake Bluetooth stack. */
+export function bleTransportHooks() {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    resetFakeBle();
+    resetBleStartedForTests();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+}

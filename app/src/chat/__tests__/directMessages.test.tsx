@@ -75,7 +75,9 @@ describe('direct messages between two phones', () => {
     expect(deliveryText(mineIn(jake.chat.getSnapshot())!)).toBe('Delivered');
     expect(conversationItems(sam.chat.getSnapshot(), directConversation(A))).toHaveLength(1);
   });
+});
 
+describe('direct messages between two phones', () => {
   it('when Sam’s radio is on another group: Sam gets it, but Jake sees no answer and can try again', async () => {
     // Same channel name (so the same frequency slot) with another key: Sam's radio hears Jake's
     // radio, reads only its public-key direct message, and answers on a key Jake's cannot read.

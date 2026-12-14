@@ -11,10 +11,10 @@ import {
   FIELD_BLIND,
   OTHER_USER_ID,
   USER_ID,
-  clubJoinUrl,
   fakeClubApi,
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { createTestDatabase } from '../../test-utils/nodeSqlite';
 import { queueStand, reapplyQueuedEdits, sendQueuedEdits } from '../edits';
 import { loadOutbox } from '../outbox';

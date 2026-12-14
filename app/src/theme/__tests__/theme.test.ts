@@ -44,9 +44,9 @@ describe('color tokens', () => {
   });
 });
 
-describe('type tokens', () => {
-  const styles = Object.entries(uiThemes.dark.text);
+const styles = Object.entries(uiThemes.dark.text);
 
+describe('type tokens', () => {
   it('use the spec sizes', () => {
     expect(fontSize).toEqual({
       mapLabelMin: 13,
@@ -94,7 +94,9 @@ describe('type tokens', () => {
     expect(style.weight).toBeGreaterThanOrEqual(fontAxisLimits.weight.min);
     expect(style.weight).toBeLessThanOrEqual(fontAxisLimits.weight.max);
   });
+});
 
+describe('type tokens', () => {
   it('draws map names and the sheet title semibold (600)', () => {
     expect(uiText('mapLabel').fontFamily).toBe(UI_FONT_FACES[600]);
     expect(uiText('sheetTitle').fontFamily).toBe(UI_FONT_FACES[600]);

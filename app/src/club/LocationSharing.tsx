@@ -27,43 +27,13 @@ const locationCopy = clubCopy.location;
  * The one control, on the Club tab and in Edit club (ClubDetailsScreen).
  */
 export function LocationSharing({ club, admin }: { club: LocalClub; admin: boolean }) {
-  const { setLocationPolicy, setShowExact } = useClub();
-  const [saving, setSaving] = useState<LocationPolicy | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  // Just switched to Zone only: Reset club key is recommended, so codes from before stop working.
-  const [askReset, setAskReset] = useState(false);
-  const policy = saving ?? club.locationPolicy;
-  const choose = async (next: LocationPolicy) => {
-    if (next === club.locationPolicy || saving) return;
-    setSaving(next);
-    setProblem(null);
-    try {
-      const outcome = await setLocationPolicy(club.id, next);
-      if (outcome.status === 'refused') setProblem(outcome.reason);
-      if (outcome.status === 'offline') setProblem(locationCopy.offline);
-      if (outcome.status === 'saved' && next === 'zone') setAskReset(true);
-    } finally {
-      setSaving(null);
-    }
-  };
+  const { setShowExact } = useClub();
+  const { policy, saving, problem, askReset, setAskReset, choose } = usePolicyChoice(club);
   return (
     <>
       <ListGroup title={locationCopy.title}>
         {admin ? (
-          <ListGroupBody>
-            <RadioGroup value={policy} onValueChange={(next) => void choose(next)}>
-              {LOCATION_POLICIES.map((option) => (
-                <RadioGroupItem
-                  key={option}
-                  value={option}
-                  icon={option === 'exact' ? Crosshair : MapPinned}
-                  label={locationCopy.labels[option]}
-                  detail={saving === option ? locationCopy.saving : locationCopy.hints[option]}
-                  disabled={saving !== null}
-                />
-              ))}
-            </RadioGroup>
-          </ListGroupBody>
+          <PolicyPicker policy={policy} saving={saving} onChoose={(next) => void choose(next)} />
         ) : (
           <ListRow
             key="policy"
@@ -101,5 +71,59 @@ export function LocationSharing({ club, admin }: { club: LocalClub; admin: boole
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * An admin's choice of policy, saved to the club (needs signal). Just switched to Zone only, Reset
+ * club key is recommended (askReset), so codes from before stop working.
+ */
+function usePolicyChoice(club: LocalClub) {
+  const { setLocationPolicy } = useClub();
+  const [saving, setSaving] = useState<LocationPolicy | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [askReset, setAskReset] = useState(false);
+  const policy = saving ?? club.locationPolicy;
+  const choose = async (next: LocationPolicy) => {
+    if (next === club.locationPolicy || saving) return;
+    setSaving(next);
+    setProblem(null);
+    try {
+      const outcome = await setLocationPolicy(club.id, next);
+      if (outcome.status === 'refused') setProblem(outcome.reason);
+      if (outcome.status === 'offline') setProblem(locationCopy.offline);
+      if (outcome.status === 'saved' && next === 'zone') setAskReset(true);
+    } finally {
+      setSaving(null);
+    }
+  };
+  return { policy, saving, problem, askReset, setAskReset, choose };
+}
+
+/** The two policies as a radio group; the one being saved says so. */
+function PolicyPicker({
+  policy,
+  saving,
+  onChoose,
+}: {
+  policy: LocationPolicy;
+  saving: LocationPolicy | null;
+  onChoose: (next: LocationPolicy) => void;
+}) {
+  return (
+    <ListGroupBody>
+      <RadioGroup value={policy} onValueChange={onChoose}>
+        {LOCATION_POLICIES.map((option) => (
+          <RadioGroupItem
+            key={option}
+            value={option}
+            icon={option === 'exact' ? Crosshair : MapPinned}
+            label={locationCopy.labels[option]}
+            detail={saving === option ? locationCopy.saving : locationCopy.hints[option]}
+            disabled={saving !== null}
+          />
+        ))}
+      </RadioGroup>
+    </ListGroupBody>
   );
 }

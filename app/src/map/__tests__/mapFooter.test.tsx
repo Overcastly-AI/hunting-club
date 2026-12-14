@@ -78,12 +78,17 @@ describe('the footer line', () => {
   });
 });
 
+/** Each map style, by its label. */
+const STYLE_ROWS = MAP_STYLES.map((entry) => [entry.label, entry] as const);
+const APP_THEMES = ['dark', 'light'] as const;
+
 // UI Director's review of #367 (2026-12-11): the web drew Night Scout's and Red light's scale on
 // the daylight theme's light plate; the app drew Red light's in the field picture's white. Every
 // style, in both app themes: the footer takes the map style's picture (`stylePictures`).
-describe.each(['dark', 'light'] as const)('the footer in the %s app theme', (appTheme) => {
+describe.each(APP_THEMES)('the footer in the %s app theme', (appTheme) => {
   const credits = mapCredits(DEFAULT_LAYER_CHOICES);
-  it.each(MAP_STYLES.map((entry) => [entry.label, entry] as const))(
+
+  it.each(STYLE_ROWS)(
     "draws on %s in that style's picture, its words 4.5:1 over every ground",
     async (_label, entry) => {
       const choices = chooseMapStyle(DEFAULT_LAYER_CHOICES, entry.id);
@@ -119,11 +124,13 @@ describe.each(['dark', 'light'] as const)('the footer in the %s app theme', (app
       expect(footerContrast(drawn, style)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
     },
   );
+});
 
+describe.each(APP_THEMES)('the footer in the %s app theme', (appTheme) => {
   // UI Director, 2026-12-11: stand names in Red light by day kept the page's white halo. Every word
   // on the map (stand, zone, property and shape names, hunters' and help labels: `MapLabel`) is
   // the style's ink on its halo; the stand's plate on the ground is the style's theme.
-  it.each(MAP_STYLES.map((entry) => [entry.label, entry] as const))(
+  it.each(STYLE_ROWS)(
     "writes a stand's name on %s in that style's picture, its plate in the style's theme",
     async (_label, entry) => {
       const choices = chooseMapStyle(DEFAULT_LAYER_CHOICES, entry.id);

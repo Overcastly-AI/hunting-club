@@ -78,7 +78,9 @@ describe('app.config.ts in plain Node', () => {
       }),
     ]);
   }, 60_000);
+});
 
+describe('app.config.ts in plain Node', () => {
   it('gives each permission reason one source: the iOS prompt and the in-app explanation', () => {
     const out = inPlainNode(
       '{ location: m.default.ios.infoPlist.NSLocationWhenInUseUsageDescription, plugins: m.default.plugins }',
@@ -108,7 +110,9 @@ describe('app.config.ts in plain Node', () => {
       BLUETOOTH_PERMISSION_COPY_BY_OS.android.askBody.startsWith(PERMISSION_REASONS.bluetooth),
     ).toBe(true);
   }, 60_000);
+});
 
+describe('app.config.ts in plain Node', () => {
   it('lets Send feedback ask for the mail app on iOS and Android alike', () => {
     const out = inPlainNode(
       '{ ios: m.default.ios.infoPlist.LSApplicationQueriesSchemes, plugins: m.default.plugins }',
@@ -140,7 +144,9 @@ describe('app.config.ts in plain Node', () => {
       inPlainNode('m.default.ios.infoPlist.NSLocationTemporaryUsageDescriptionDictionary'),
     ).toEqual({ [PRECISE_LOCATION_PURPOSE_KEY]: PERMISSION_FIXES.precise.purpose });
   }, 60_000);
+});
 
+describe('app.config.ts in plain Node', () => {
   it('declares the iOS privacy manifest: no tracking, true API reasons, the label data types', () => {
     const manifest = inPlainNode('m.default.ios.privacyManifests') as {
       NSPrivacyTracking: boolean;
@@ -189,7 +195,9 @@ describe('app.config.ts in plain Node', () => {
       manifest.NSPrivacyCollectedDataTypes.every((t) => !t.NSPrivacyCollectedDataTypeTracking),
     ).toBe(true);
   }, 60_000);
+});
 
+describe('app.config.ts in plain Node', () => {
   it("keeps eas.json's Apple Team ID equal to the shared one the AASA file names", () => {
     const eas = JSON.parse(readFileSync(resolve(__dirname, '../../eas.json'), 'utf8'));
     expect(eas.submit.production.ios.appleTeamId).toBe(APPLE_TEAM_ID);

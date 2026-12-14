@@ -9,11 +9,11 @@ import { clubWrapper } from '../../test-utils/clubFixture';
 import {
   CLUB_ID,
   USER_ID,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   memorySecureStorage,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import { loadQueuedName } from '../nameSync';
 import { joinClubFromLink, syncClub } from '../sync';
 

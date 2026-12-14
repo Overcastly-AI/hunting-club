@@ -18,10 +18,12 @@ import { createMapDataStore } from '../map/dataSource';
 import { PartyRadioContext } from '../party/PartyRadio';
 import { useRadio, type RadioContextValue } from '../radio/RadioProvider';
 import type { RadioClub } from '../radio/radioServicesOptions';
+import { sqliteSafetyStore } from '../db/safetyStore';
 import { createAlertStore, type AlertStore } from '../safety/alerts';
 import { AskForHandSheet } from '../safety/components/AskForHandSheet';
 import { StillOutPrompt } from '../safety/components/StillOutPrompt';
 import { SafetyRadioContext, connectSafetyAlerts, type SafetyRadio } from '../safety/SafetyRadio';
+import { createMigratedTestDatabase } from './nodeSqlite';
 import { RADIO_A, RADIO_B } from './radioFixtures';
 import { renderWithRadio } from './renderWithRadio';
 
@@ -147,6 +149,13 @@ export async function phone(
     act(async () => rendered.setClub(next ?? undefined));
   return { ...rendered, contexts, chat, alerts, mapStore, reload };
 }
+
+/** A phone as `phone` (and twoHunters) makes it. */
+export type RadioPhone = Awaited<ReturnType<typeof phone>>;
+
+/** The safety state in SQLite on a fresh phone's database, as the app keeps it. */
+export const freshSqliteSafetyStore = async () =>
+  sqliteSafetyStore(await createMigratedTestDatabase());
 
 /** Our phone shows Ask for a Hand and "Still out?". */
 export const SAFETY_UI = (

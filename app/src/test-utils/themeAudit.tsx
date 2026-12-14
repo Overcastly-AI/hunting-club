@@ -6,8 +6,10 @@ import {
   uiThemes,
   type AppThemePreference,
   type TextSizePreference,
+  type Theme,
   type ThemeName,
 } from '@huntclub/design';
+import { render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
@@ -33,6 +35,13 @@ export async function inTheme(
   await saveThemePreference(db, preference);
   if (textSize) await saveTextSize(db, textSize);
   return <ThemeProvider db={db}>{ui}</ThemeProvider>;
+}
+
+/** Renders `ui` in `theme` (inTheme) and waits for its words to draw. */
+export async function renderInTheme(theme: Theme, ui: ReactElement) {
+  const view = await render(await inTheme(ui, theme.colorScheme));
+  await screen.findAllByText(/./);
+  return view;
 }
 
 /** Style keys and props that carry a colour (text, fills, edges, icons, placeholders). */

@@ -11,9 +11,10 @@ import {
   signInCopy,
 } from '@huntclub/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 
 import { sizes } from '../../theme';
+import { asPhoneInEachTest, PHONE_OSES } from '../../test-utils/platform';
 import { hitHeight } from '../../test-utils/a11yAudit';
 import { clubWrapper } from '../../test-utils/clubFixture';
 import {
@@ -95,15 +96,16 @@ describe.each([
   });
 });
 
-describe('Send a new code', () => {
-  const challenge = { kind: 'signIn', email: 'dale@example.com', session: 's' } as const;
-  const announced = () =>
-    jest
-      .mocked(AccessibilityInfo.announceForAccessibility)
-      .mock.calls.map(([message]) => message)
-      .filter((m) => m.startsWith(signInCopy.resend));
-  const tick = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
+const challenge = { kind: 'signIn', email: 'dale@example.com', session: 's' } as const;
+const announced = () =>
+  jest
+    .mocked(AccessibilityInfo.announceForAccessibility)
+    .mock.calls.map(([message]) => message)
+    .filter((m) => m.startsWith(signInCopy.resend));
+const tick = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
 
+/** The hooks every 'Send a new code' group runs. */
+function resendCodeHooks() {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
@@ -112,6 +114,10 @@ describe('Send a new code', () => {
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
+}
+
+describe('Send a new code', () => {
+  resendCodeHooks();
 
   it('waits the shared cooldown, counting down on a ghost button with a 48 px hit area', async () => {
     expect(RESEND_CODE_COOLDOWN_SECONDS).toBe(30);
@@ -185,36 +191,31 @@ describe('the agreement under the email step (M5/M6)', () => {
   });
 });
 
+/** Opens the sign-in screen at its email step, signed out. */
+async function emailStep() {
+  const session = fakeSession(false);
+  jest
+    .mocked(session.requestCode)
+    .mockResolvedValue({ kind: 'signIn', email: 'dale@example.com', session: 's' });
+  const { wrap } = await clubWrapper({
+    session,
+    api: fakeClubApi(),
+    secrets: memorySecureStorage(),
+  });
+  await render(wrap(<SignInScreen onDone={jest.fn()} />));
+  return {
+    session,
+    field: screen.getByLabelText(signInCopy.email),
+    send: () => screen.getByRole('button', { name: signInCopy.sendCode }),
+  };
+}
+
 // Overcastly Design audit (P0): the sign-in screen read as blank, its one button greyed out with
 // no reason given. It shows its words and the field at once, says what Send code needs until the
 // field holds an address (the shared isPlausibleEmail, as the web admin checks), and Send code
 // and the keyboard's Send then work. The same on iOS and Android.
-describe.each(['ios', 'android'] as const)('the email step on %s', (os) => {
-  const original = Platform.OS;
-  beforeEach(() => {
-    Platform.OS = os;
-  });
-  afterEach(() => {
-    Platform.OS = original;
-  });
-
-  async function emailStep() {
-    const session = fakeSession(false);
-    jest
-      .mocked(session.requestCode)
-      .mockResolvedValue({ kind: 'signIn', email: 'dale@example.com', session: 's' });
-    const { wrap } = await clubWrapper({
-      session,
-      api: fakeClubApi(),
-      secrets: memorySecureStorage(),
-    });
-    await render(wrap(<SignInScreen onDone={jest.fn()} />));
-    return {
-      session,
-      field: screen.getByLabelText(signInCopy.email),
-      send: () => screen.getByRole('button', { name: signInCopy.sendCode }),
-    };
-  }
+describe.each(PHONE_OSES)('the email step on %s', (os) => {
+  asPhoneInEachTest(os);
 
   it('shows its title, words, field and Send code at once, and says what Send code needs', async () => {
     const { send } = await emailStep();

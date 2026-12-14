@@ -11,7 +11,6 @@ import {
   CLUB_ID,
   FIELD_BLIND,
   INVITE_TOKEN,
-  clubJoinUrl,
   fakeClubApi,
   fakeSession,
   mapPack,
@@ -19,6 +18,7 @@ import {
   OTHER_USER_ID,
   stand,
 } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl } from '../../test-utils/joinLinks';
 import type { SecureStorage } from '../../storage/secure';
 import { type ClubServices, type ClubState, useClub, useClubMapPacks } from '../ClubProvider';
 import type { LocalClubMapPack } from '../mapPacks';
@@ -172,9 +172,9 @@ it('keeps an edit still waiting on the map when the sync fails after the downloa
   expect((api as ClubApiClient).createStand).toHaveBeenCalled();
 });
 
-describe('never waiting on weak signal', () => {
-  const never = () => new Promise<never>(() => undefined);
+const never = () => new Promise<never>(() => undefined);
 
+describe('never waiting on weak signal', () => {
   it('saves an edit at once, while the club does not answer; it stays queued', async () => {
     const api = fakeClubApi({ admin: true, onRoster: true });
     const phone = await adminPhone(api);
@@ -208,7 +208,9 @@ describe('never waiting on weak signal', () => {
     });
     expect(joined).toBe(other);
   });
+});
 
+describe('never waiting on weak signal', () => {
   it('finishes the sync before the map packs download; they show once downloaded', async () => {
     const api = fakeClubApi({ onRoster: true, mapPacks: () => [mapPack('p1')] });
     const slow = gate();

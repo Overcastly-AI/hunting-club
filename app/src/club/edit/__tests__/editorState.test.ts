@@ -79,7 +79,9 @@ describe('editorReducer', () => {
     ]);
     expect(state).toEqual({ ...EDITOR_AT_REST, message: 'Property saved' });
   });
+});
 
+describe('editorReducer', () => {
   it('draws on a property or zone and clears the error; a stand is left as it is', () => {
     const zone = run([
       { type: 'begin', edit: zoneEdit(undefined, 'Zone 1') },
@@ -115,7 +117,9 @@ describe('editorReducer', () => {
     ]);
     expect(full.detent).toBe('full');
   });
+});
 
+describe('editorReducer', () => {
   it('a hold picks a stand up and closes its menu; carry moves it; Cancel puts it back', () => {
     const held = run([
       { type: 'openMenu', id: 'other' },
@@ -154,7 +158,9 @@ describe('editorReducer', () => {
     expect(still.lift).toEqual(moving.lift);
     expect(editorMode(still, [STAND])).toBe('move');
   });
+});
 
+describe('editorReducer', () => {
   it("the menu's Edit and Delete open the stand's editor in the raised sheet", () => {
     const edit = run([
       { type: 'openMenu', id: STAND.id },
@@ -199,7 +205,9 @@ describe('editorReducer', () => {
     const state = run([{ type: 'refused' }], { ...EDITOR_AT_REST, message: 'Saved', undo: move });
     expect(state).toEqual({ ...EDITOR_AT_REST, detent: 'half' });
   });
+});
 
+describe('editorReducer', () => {
   it('sets the name error, the detent, the panel over the map and its fields', () => {
     const edit = { kind: 'zone' as const, zoneId: ZONE.id, name: 'North', draw: startDrawing() };
     const state = run([

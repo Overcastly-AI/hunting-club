@@ -1,7 +1,7 @@
 import { Redirect } from 'expo-router';
-import { Tabs } from 'expo-router/js-tabs';
+import { Tabs, type TabsScreenOptions } from 'expo-router/js-tabs';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, type ColorValue, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatConnector } from '../../chat/ChatConnector';
@@ -23,6 +23,7 @@ import {
 import {
   TABS,
   tabAccessibilityLabel,
+  type TabSpec,
   unreadBadgeStyle,
   unreadBadgeText,
 } from '../../navigation/tabs';
@@ -39,13 +40,10 @@ import {
   useTextScale,
   useUiTheme,
   type ThemeName,
+  type UiTheme,
 } from '../../theme';
 
 export default function TabLayout() {
-  const { scale: fontScale, maxMultiplier } = useTextScale();
-  const insets = useSafeAreaInsets();
-  const ui = useUiTheme();
-  const styles = useStyles();
   const onboarded = useOnboarded();
   // A phone on its side: one tap target tall, each word beside its icon (the web's rule).
   const short = useShortWindow();
@@ -54,6 +52,8 @@ export default function TabLayout() {
   // takes it under the map (Red light's reds, Night Scout's dark), the app's on the other tabs.
   const [mapSurface, setMapSurface] = useState<ThemeName | null>(null);
   const bar = uiThemes[useTabBarTheme(mapSurface)];
+  const styles = useStyles();
+  const screenOptions = useTabScreenOptions(bar, short);
 
   if (onboarded === undefined) return null;
   // First launch: onboarding once, then straight to the tabs.
@@ -61,71 +61,15 @@ export default function TabLayout() {
 
   return (
     <TabBarMapSurface.Provider value={setMapSurface}>
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          sceneStyle: { backgroundColor: ui.colors.background },
-          // Redesign spec 6.2: the selected tab in --foreground with its mark on the bar's top
-          // edge; the others in --muted-foreground. No orange.
-          tabBarActiveTintColor: bar.colors.foreground,
-          tabBarInactiveTintColor: bar.colors['muted-foreground'],
-          tabBarStyle: {
-            backgroundColor: bar.colors.background,
-            borderTopColor: bar.colors.border,
-            // Includes the bottom safe-area inset (home indicator, Android gesture bar).
-            height: tabBarHeight({ fontScale, bottomInset: insets.bottom, short }),
-          },
-          tabBarItemStyle: styles.item,
-          tabBarLabelPosition: tabLabelPosition(short),
-          tabBarIconStyle: styles.icon,
-          tabBarLabel: ({ color, children }) => (
-            <Text
-              maxFontSizeMultiplier={maxMultiplier}
-              numberOfLines={tabLabelLines(short)}
-              style={[styles.label, short ? styles.labelBeside : styles.labelUnder, { color }]}
-            >
-              {children}
-            </Text>
-          ),
-        }}
-      >
-        {TABS.map(({ name, title, accessibilityLabel, icon: Icon }) => (
+      <Tabs screenOptions={screenOptions}>
+        {TABS.map((tab) => (
           <Tabs.Screen
-            key={name}
-            name={name}
+            key={tab.name}
+            name={tab.name}
             // The Chat tab with unread opens straight at the first unread message, or a pick
             // between the conversations that have some.
-            {...(name === 'chat' ? { listeners: { tabPress: openFirstUnread } } : {})}
-            options={{
-              title,
-              tabBarAccessibilityLabel: tabAccessibilityLabel(
-                accessibilityLabel,
-                name === 'chat' ? unread : 0,
-              ),
-              // Unread messages on the Chat tab, in the unread-badge red (the alert token).
-              tabBarBadge: name === 'chat' && unread > 0 ? unreadBadgeText(unread) : undefined,
-              // In the bar's theme, its type at the hunter's Text size (styles.badge).
-              tabBarBadgeStyle: [unreadBadgeStyle(bar), styles.badge],
-              // The word label is spoken; the icon is decoration. The selected tab's mark sits
-              // on the bar's top edge, above its icon.
-              tabBarIcon: ({ color, focused }) => (
-                <>
-                  {focused && !short ? (
-                    <View
-                      testID={`tab-indicator-${name}`}
-                      style={[styles.indicator, { backgroundColor: bar.colors.foreground }]}
-                    />
-                  ) : null}
-                  <Icon
-                    testID={`tab-icon-${name}`}
-                    size={TAB_ICON_SIZE}
-                    color={color}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                  />
-                </>
-              ),
-            }}
+            {...(tab.name === 'chat' ? { listeners: { tabPress: openFirstUnread } } : {})}
+            options={tabOptions({ tab, unread, short, bar, badgeStyle: styles.badge })}
           />
         ))}
       </Tabs>
@@ -133,6 +77,107 @@ export default function TabLayout() {
       <ChatConnector />
       <NoticeConnector />
     </TabBarMapSurface.Provider>
+  );
+}
+
+/** One tab's own options: its title, spoken label, unread badge and icon. */
+function tabOptions({
+  tab: { name, title, accessibilityLabel, icon },
+  unread,
+  short,
+  bar,
+  badgeStyle,
+}: {
+  tab: TabSpec;
+  unread: number;
+  short: boolean;
+  bar: UiTheme;
+  badgeStyle: TextStyle;
+}): TabsScreenOptions {
+  return {
+    title,
+    tabBarAccessibilityLabel: tabAccessibilityLabel(
+      accessibilityLabel,
+      name === 'chat' ? unread : 0,
+    ),
+    // Unread messages on the Chat tab, in the unread-badge red (the alert token).
+    tabBarBadge: name === 'chat' && unread > 0 ? unreadBadgeText(unread) : undefined,
+    // In the bar's theme, its type at the hunter's Text size (styles.badge).
+    tabBarBadgeStyle: [unreadBadgeStyle(bar), badgeStyle],
+    tabBarIcon: ({ color, focused }) => (
+      <TabIcon name={name} icon={icon} color={color} showIndicator={focused && !short} bar={bar} />
+    ),
+  };
+}
+
+/** The options every tab shares: the bar's colours and height, and its word labels. */
+function useTabScreenOptions(bar: UiTheme, short: boolean): TabsScreenOptions {
+  const { scale: fontScale, maxMultiplier } = useTextScale();
+  const insets = useSafeAreaInsets();
+  const ui = useUiTheme();
+  const styles = useStyles();
+  return {
+    headerShown: false,
+    sceneStyle: { backgroundColor: ui.colors.background },
+    // Redesign spec 6.2: the selected tab in --foreground with its mark on the bar's top
+    // edge; the others in --muted-foreground. No orange.
+    tabBarActiveTintColor: bar.colors.foreground,
+    tabBarInactiveTintColor: bar.colors['muted-foreground'],
+    tabBarStyle: {
+      backgroundColor: bar.colors.background,
+      borderTopColor: bar.colors.border,
+      // Includes the bottom safe-area inset (home indicator, Android gesture bar).
+      height: tabBarHeight({ fontScale, bottomInset: insets.bottom, short }),
+    },
+    tabBarItemStyle: styles.item,
+    tabBarLabelPosition: tabLabelPosition(short),
+    tabBarIconStyle: styles.icon,
+    tabBarLabel: ({ color, children }) => (
+      <Text
+        maxFontSizeMultiplier={maxMultiplier}
+        numberOfLines={tabLabelLines(short)}
+        style={[styles.label, short ? styles.labelBeside : styles.labelUnder, { color }]}
+      >
+        {children}
+      </Text>
+    ),
+  };
+}
+
+/**
+ * A tab's icon. The word label is spoken; the icon is decoration. The selected tab's mark sits
+ * on the bar's top edge, above its icon.
+ */
+function TabIcon({
+  name,
+  icon: Icon,
+  color,
+  showIndicator,
+  bar,
+}: {
+  name: string;
+  icon: TabSpec['icon'];
+  color: ColorValue;
+  showIndicator: boolean;
+  bar: UiTheme;
+}) {
+  const styles = useStyles();
+  return (
+    <>
+      {showIndicator ? (
+        <View
+          testID={`tab-indicator-${name}`}
+          style={[styles.indicator, { backgroundColor: bar.colors.foreground }]}
+        />
+      ) : null}
+      <Icon
+        testID={`tab-icon-${name}`}
+        size={TAB_ICON_SIZE}
+        color={color}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+    </>
   );
 }
 

@@ -5,7 +5,7 @@ import { scannedClubLink } from '../../club/openJoinClub';
 import { JOIN_ROUTE } from '../../club/routes';
 import { JOIN_CONFIRM_CANCEL } from '../../components/JoinConfirmation';
 import { ensureCameraPermission } from '../../permissions/camera';
-import { clubJoinUrl, partyJoinUrl } from '../../test-utils/fakeClubApi';
+import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { scanWith } from '../../test-utils/fakeQrScanner';
 import { inParty, renderParty } from '../../test-utils/partyFixtures';
 import { RADIO_B } from '../../test-utils/radioFixtures';
@@ -82,7 +82,9 @@ describe('ScanCodeRow (Club tab)', () => {
     await scanWith(SCAN_ROW_LABEL, 'https://example.com/menu');
     expect(await screen.findByText(copy.notACode)).toBeTruthy();
   });
+});
 
+describe('ScanCodeRow (Club tab)', () => {
   it('in a party already, offers Leave and join this one, and only joins when asked', async () => {
     const services = inParty([RADIO_B]);
     const { radio } = await renderParty(<ScanCodeRow />, { services });

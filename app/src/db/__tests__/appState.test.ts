@@ -62,7 +62,9 @@ describe('app state', () => {
     await saveThemePreference(db, 'light');
     expect(await loadThemePreference(db)).toBe('light');
   });
+});
 
+describe('app state', () => {
   it('remembers red light', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations);

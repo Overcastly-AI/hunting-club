@@ -10,6 +10,7 @@ import { answerAlerts } from '../../test-utils/alerts';
 import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
 import { asPhone } from '../../test-utils/platform';
 import {
+  HERE,
   fakeLocationManager,
   fixArrives,
   locationListenerCount,
@@ -20,12 +21,10 @@ import {
   askLocationPermission,
   ensureLocationPermission,
   isLocationAllowed,
-  isPinFix,
   LOCATION_FIX_TIMEOUT_MS,
   LOCATION_NO_FIX_COPY,
   LOCATION_PERMISSION_COPY,
   phoneFix,
-  PIN_FIX_LIMITS,
   PRECISE_LOCATION_COPY,
   resetLocationPermissionForTests,
 } from '../location';
@@ -40,7 +39,6 @@ jest.mock(
   () => jest.requireActual('../../test-utils/fakePhoneSettings').fakePhoneSettingsModule,
 );
 
-const HERE = { lat: 46.73, lon: -94.69 };
 const titles = (spy: jest.SpyInstance) => spy.mock.calls.map((c) => c[0]);
 
 /**
@@ -102,7 +100,9 @@ describe('ensureLocationPermission', () => {
     await expect(ensureLocationPermission()).resolves.toEqual(HERE);
     expect(titles(alerts)).toHaveLength(2);
   });
+});
 
+describe('ensureLocationPermission', () => {
   it('denied: offers Settings and never waits for a fix', async () => {
     fakeLocationManager.requestPermissions.mockResolvedValue(false);
     fakeLocationManager.addListener.mockClear();
@@ -138,36 +138,8 @@ describe('askLocationPermission', () => {
   });
 });
 
-describe('a fix good enough to pin a spot (PIN_FIX_LIMITS)', () => {
-  const NOW = 1_765_000_000_000;
-  const fix = (accuracy: number, ageMs: number, seconds = false) => ({
-    coords: {
-      latitude: HERE.lat,
-      longitude: HERE.lon,
-      accuracy,
-      altitude: null,
-      altitudeAccuracy: null,
-      heading: null,
-      speed: null,
-    },
-    timestamp: seconds ? (NOW - ageMs) / 1000 : NOW - ageMs,
-  });
-  const { maxAccuracyM, maxAgeMs } = PIN_FIX_LIMITS;
-
-  it('takes a fresh, close fix, its time in ms (Android) or seconds (iOS)', () => {
-    expect(isPinFix(fix(maxAccuracyM, maxAgeMs), NOW)).toBe(true);
-    expect(isPinFix(fix(5, 10_000, true), NOW)).toBe(true);
-  });
-
-  it('refuses one too old or too rough, and an empty update', () => {
-    expect(isPinFix(fix(5, maxAgeMs + 1), NOW)).toBe(false);
-    expect(isPinFix(fix(maxAccuracyM + 1, 0), NOW)).toBe(false);
-    expect(isPinFix(fix(1_500, 0), NOW)).toBe(false); // approximate location
-    expect(isPinFix(null, NOW)).toBe(false);
-  });
-});
-
-describe('ensureLocationPermission for a check-in pin', () => {
+/** The hooks every 'ensureLocationPermission for a check-in pin' group runs. */
+function checkInPinHooks() {
   beforeEach(() => {
     alerts.mockRestore();
     alerts = answerAlerts((title) =>
@@ -176,6 +148,10 @@ describe('ensureLocationPermission for a check-in pin', () => {
         : PERMISSION_BUTTONS.notNow,
     );
   });
+}
+
+describe('ensureLocationPermission for a check-in pin', () => {
+  checkInPinHooks();
 
   it('never pins an old cached fix: waits for a fresh one', async () => {
     placePhone(HERE, { ageMs: 60 * 60_000 });
@@ -222,6 +198,10 @@ describe('ensureLocationPermission for a check-in pin', () => {
     expect(titles(alerts)).toEqual([PERMISSION_FIXES.precise.askTitle]);
     expect(requestFullAccuracy).toHaveBeenCalledWith(PRECISE_LOCATION_PURPOSE_KEY);
   });
+});
+
+describe('ensureLocationPermission for a check-in pin', () => {
+  checkInPinHooks();
 
   it('iOS precise refused: offers Settings and pins nothing', async () => {
     asPhone('ios');
@@ -285,15 +265,5 @@ describe('iOS "Allow Once" (the real status, read each time)', () => {
       timestamp: at / 1000,
     });
     await expect(phoneFix()).resolves.toEqual({ ...HERE, altitude: 300, time: at });
-  });
-});
-
-describe('why the app asks for location (iOS prompt and in-app explanation, both phones)', () => {
-  it('says when it is shared: while checked in or while your Ask for a Hand is open', () => {
-    const why = LOCATION_PERMISSION_COPY.askBody;
-    expect(why).toMatch(/only while you are checked in or while your Ask for a Hand is open/);
-    // Not "stays on this phone unless you are checked in": an open Ask for a Hand shares it too.
-    expect(why).not.toMatch(/stays on this phone/);
-    expect(why).not.toMatch(/\b(911|emergency|SOS)\b/i);
   });
 });

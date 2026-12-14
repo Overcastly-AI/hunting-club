@@ -99,7 +99,9 @@ describe('sqliteChatHistory', () => {
       { ...mine(9, 1), sendState: 'sent', delivered: { to: 1, of: 2 } },
     ]);
   });
+});
 
+describe('sqliteChatHistory', () => {
   it('saves why our message failed, clears it on the next try, and reads back only known reasons', async () => {
     const db = await createMigratedTestDatabase();
     const history = sqliteChatHistory(db);
@@ -217,7 +219,9 @@ describe('persistChat', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(third.getSnapshot()).toEqual(expected);
   });
+});
 
+describe('persistChat', () => {
   it('shows the same plain-words reason and Try again after a restart', async () => {
     const db = await createMigratedTestDatabase();
     const first = createChatStore();
@@ -265,7 +269,9 @@ describe('persistChat', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(third.getSnapshot()).toEqual([dm, received(12, 5)]);
   });
+});
 
+describe('persistChat', () => {
   it('forgets only what an old party said (before the current party was joined), on the phone too', async () => {
     const db = await createMigratedTestDatabase();
     const first = createChatStore();

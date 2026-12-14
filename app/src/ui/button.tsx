@@ -1,5 +1,5 @@
 import { mapChrome, UI_BORDER_WIDTH } from '@huntclub/design';
-import type { UiColorName, UiControlName } from '@huntclub/design';
+import type { UiColorName } from '@huntclub/design';
 import type { LucideIcon } from 'lucide-react-native';
 import {
   ActivityIndicator,
@@ -10,14 +10,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import {
-  makeUiStyles,
-  opacity,
-  spacing as space,
-  uiText,
-  useUiTheme,
-  type UiTheme,
-} from '../theme';
+import { makeUiStyles, opacity, uiText, useUiTheme, type UiTheme } from '../theme';
+import { isIconSize, shapeOf, sizeBox, type AppButtonSize, type ButtonSize } from './buttonSizes';
 import { hitSlop } from './hit';
 import { ControlIcon } from './icon';
 
@@ -35,62 +29,6 @@ export const BUTTON_VARIANTS = [
   'link',
 ] as const;
 export type ButtonVariant = (typeof BUTTON_VARIANTS)[number];
-
-/** Drawn 36 / 40 / 44 tall (icon 40 and icon-sm 36 square); the hit area is 48 via hitSlop. */
-export const BUTTON_SIZES = ['sm', 'default', 'lg', 'icon', 'icon-sm'] as const;
-export type ButtonSize = (typeof BUTTON_SIZES)[number];
-
-/**
- * The app's own two sizes, for the Map tab's sheet only (redesign spec 3; not in the web's kit,
- * so not in BUTTON_SIZES): `action`, Check In or Check Out, 48 tall, at least 128 wide, 16/600;
- * `icon-action`, Ask for a Hand, at least a 48 square: a 22 icon over its short word (13 px, the
- * map controls' word under their icon), the name spoken in full (`spoken`).
- */
-export const APP_BUTTON_SIZES = ['action', 'icon-action'] as const;
-export type AppButtonSize = (typeof APP_BUTTON_SIZES)[number];
-
-/** Each size's drawn height (the web's `h-control-*` / `size-control-icon*`). */
-export const BUTTON_SIZE_CONTROL: Record<ButtonSize, UiControlName> = {
-  sm: 'controlSm',
-  default: 'control',
-  lg: 'controlLg',
-  icon: 'controlIcon',
-  'icon-sm': 'controlIconSm',
-};
-
-/** Side padding and icon-to-label gap per size (the web's px-3 / px-4 / px-6, gap-1.5 / gap-2). */
-export const BUTTON_PADDING: Record<ButtonSize, number> = {
-  sm: space[3],
-  default: space[4],
-  lg: space[6],
-  icon: 0,
-  'icon-sm': 0,
-};
-const GAP: Record<ButtonSize, number> = {
-  sm: space[1] + space[1] / 2,
-  default: space[2],
-  lg: space[2],
-  icon: 0,
-  'icon-sm': 0,
-};
-
-const isIconSize = (size: ButtonSize | AppButtonSize) => size === 'icon' || size === 'icon-sm';
-
-/** Drawn height, side padding and icon-to-label gap of any size, the app's own two included. */
-function sizeBox(size: ButtonSize | AppButtonSize, ui: UiTheme) {
-  if (size === 'action' || size === 'icon-action') {
-    return {
-      height: mapChrome.sheet.actionRow,
-      padding: size === 'action' ? mapChrome.sheet.checkIn.padding : 0,
-      gap: size === 'action' ? space[2] : 0,
-    };
-  }
-  return {
-    height: ui.control[BUTTON_SIZE_CONTROL[size]],
-    padding: BUTTON_PADDING[size],
-    gap: GAP[size],
-  };
-}
 
 /** Words and icon colour per variant, and when disabled (shadcn variable names). */
 const INK: Record<ButtonVariant | 'disabled', UiColorName> = {
@@ -131,22 +69,10 @@ export type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({
-  label,
-  detail,
-  variant = 'default',
-  size = 'default',
-  icon,
-  iconColor,
-  onPress,
-  disabled,
-  loading,
-  selected,
-  expanded,
-  accessibilityHint,
-  spoken,
-  style,
-}: ButtonProps) {
+export function Button(props: ButtonProps) {
+  const { label, detail, icon, iconColor, disabled, loading } = props;
+  const variant = props.variant ?? 'default';
+  const size = props.size ?? 'default';
   const styles = useStyles();
   const ui = useUiTheme();
   const iconOnly = isIconSize(size);
@@ -156,42 +82,25 @@ export function Button({
   const box = sizeBox(size, ui);
   const height = link ? ui.text.label.lineHeight : box.height;
   const ink = ui.colors[INK[disabled ? 'disabled' : variant]];
-  const name = spoken ?? label;
+  // The icon's own colour (and, stacked, its word's), unless disabled.
+  const accent = iconColor && !disabled ? ui.colors[iconColor] : undefined;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={detail ? `${name}. ${detail}` : name}
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{
-        disabled: !!disabled,
-        busy: !!loading,
-        ...(selected === undefined ? {} : { selected }),
-        ...(expanded === undefined ? {} : { expanded }),
-      }}
+      accessibilityLabel={spokenName(props)}
+      accessibilityHint={props.accessibilityHint}
+      accessibilityState={stateOf(props)}
       disabled={!!disabled || !!loading}
-      onPress={onPress}
+      onPress={props.onPress}
       hitSlop={hitSlop(height, iconOnly ? height : undefined)}
       style={({ pressed }) => [
         styles.base,
-        iconOnly
-          ? { width: height, height, minHeight: height }
-          : stacked
-            ? {
-                minWidth: height,
-                minHeight: height,
-                paddingHorizontal: space[1],
-                flexDirection: 'column',
-              }
-            : {
-                minHeight: height,
-                paddingHorizontal: link ? 0 : box.padding,
-                gap: box.gap,
-              },
+        shapeOf({ iconOnly, stacked, link, height, box }),
         size === 'action' && styles.action,
         styles[variant],
         pressed && styles[`${variant}Pressed`],
         disabled && (variant === 'ghost' || link ? styles.disabledQuiet : styles.disabled),
-        style,
+        props.style,
       ]}
     >
       {loading ? (
@@ -199,35 +108,69 @@ export function Button({
       ) : icon ? (
         <ControlIcon
           icon={icon}
-          size={size === 'icon-action' ? mapChrome.sheet.askForHand.icon : ui.control.icon}
-          color={iconColor && !disabled ? ui.colors[iconColor] : ink}
+          size={stacked ? mapChrome.sheet.askForHand.icon : ui.control.icon}
+          color={accent ?? ink}
         />
       ) : null}
-      {iconOnly ? null : stacked ? (
-        <Text
-          style={[
-            styles.stackedLabel,
-            { color: iconColor && !disabled ? ui.colors[iconColor] : ink },
-          ]}
-        >
-          {label}
-        </Text>
-      ) : (
-        <View style={styles.texts}>
-          <Text
-            style={[
-              styles.label,
-              size === 'action' && styles.actionLabel,
-              link && styles.linkLabel,
-              { color: ink },
-            ]}
-          >
-            {label}
-          </Text>
-          {detail ? <Text style={[styles.detail, { color: ink }]}>{detail}</Text> : null}
-        </View>
+      {iconOnly ? null : (
+        <ButtonLabel {...{ label, detail, size, variant, stacked, ink, accent }} />
       )}
     </Pressable>
+  );
+}
+
+/** A button's spoken name: what it shows (or `spoken`), then its detail line. */
+function spokenName({ label, detail, spoken }: ButtonProps): string {
+  const name = spoken ?? label;
+  return detail ? `${name}. ${detail}` : name;
+}
+
+/** What a screen reader knows of a button: disabled, busy, and picked or open where it can be. */
+function stateOf({ disabled, loading, selected, expanded }: ButtonProps) {
+  return {
+    disabled: !!disabled,
+    busy: !!loading,
+    ...(selected === undefined ? {} : { selected }),
+    ...(expanded === undefined ? {} : { expanded }),
+  };
+}
+
+/** The label (and its detail line), or, stacked, the word under the icon in the icon's colour. */
+function ButtonLabel({
+  label,
+  detail,
+  size,
+  variant,
+  stacked,
+  ink,
+  accent,
+}: {
+  label: string;
+  detail: string | undefined;
+  size: ButtonSize | AppButtonSize;
+  variant: ButtonVariant;
+  stacked: boolean;
+  ink: string;
+  /** The icon's own colour, when it has one (iconColor). */
+  accent: string | undefined;
+}) {
+  const styles = useStyles();
+  const link = variant === 'link';
+  if (stacked) return <Text style={[styles.stackedLabel, { color: accent ?? ink }]}>{label}</Text>;
+  return (
+    <View style={styles.texts}>
+      <Text
+        style={[
+          styles.label,
+          size === 'action' && styles.actionLabel,
+          link && styles.linkLabel,
+          { color: ink },
+        ]}
+      >
+        {label}
+      </Text>
+      {detail ? <Text style={[styles.detail, { color: ink }]}>{detail}</Text> : null}
+    </View>
   );
 }
 

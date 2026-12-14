@@ -47,10 +47,10 @@ const standTarget = (zoom: number) => {
   return standLabelCandidate(stand, x, y, SIZE.width).marker;
 };
 
-describe('mapLabels', () => {
-  /** Close in: the stands' names and the zones' all show. */
-  const deep = 16;
+/** Close in: the stands' names and the zones' all show. */
+const deep = 16;
 
+describe('mapLabels', () => {
   it('names the stands beside their markers, on the right with room there', () => {
     const labels = mapLabels([stand], [], view(deep), SIZE, null);
     expect([...labels.stands]).toEqual([[stand.id, 'right']]);
@@ -87,7 +87,9 @@ describe('mapLabels', () => {
     );
     expect(mapLabels([], zones, view(deep), SIZE, null).zones.map((a) => a.id)).toEqual(['1']);
   });
+});
 
+describe('mapLabels', () => {
   it.each([
     // The square-mile sample fitted to each map: the 390 pt phone's open map, the board's map pane.
     ['the phone', { width: 390, height: 701 }, 13.6],
@@ -128,7 +130,9 @@ describe('mapLabels', () => {
     const sheet = [{ x: 0, y: 0, width: SIZE.width, height: SIZE.height }];
     expect(mapLabels([], [], view(deep), SIZE, null, sheet, [dale], NOW).hunters.size).toBe(0);
   });
+});
 
+describe('mapLabels', () => {
   it('keeps room for names that wrap at 200% text (mapTextScale)', () => {
     expect([0.85, 1, 1.5, 2, 3.1].map(mapTextScale)).toEqual([
       1,

@@ -90,7 +90,9 @@ describe('Advanced radio settings', () => {
     await screen.findByLabelText(`${copy.radio.region}, EU 868`);
     expect(a11yProblems(view.container)).toEqual([]);
   });
+});
 
+describe('Advanced radio settings', () => {
   it('keeps every word whole at the app’s own 200 % Text size, in red light', async () => {
     setPhoneTextAt100();
     const { view } = await show({ textSize: '200' });
