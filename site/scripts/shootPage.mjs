@@ -4,11 +4,11 @@
 export const CSP_WATCH = `window.__csp = []; document.addEventListener('securitypolicyviolation',
   (e) => window.__csp.push(e.violatedDirective + ' ' + (e.blockedURI || 'inline')));`;
 
-/** Opens a path of the site served at `origin`, once its fonts are in. */
-export const pageOpener = (origin) => async (page, path) => {
-  await page.goto(origin + path, { waitUntil: 'networkidle' });
+/** Opens a page of the site (`url`), once its fonts are in. */
+export async function openPage(page, url) {
+  await page.goto(url, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
-};
+}
 
 /** Loads the lazy pictures below the fold (for a whole-page shot), then back to the top. */
 export async function loadAll(page) {
