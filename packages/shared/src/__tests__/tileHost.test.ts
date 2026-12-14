@@ -58,7 +58,9 @@ describe('tile host', () => {
       expect(upstreamOf(hostedArchiveUrl(archive, HOST), HOST)).toBeNull();
     expect(upstreamOf('https://elsewhere.test/fonts/a', HOST)).toBeNull();
   });
+});
 
+describe('tile host', () => {
   it("rewrites OpenFreeMap's TileJSON onto the host and keeps the rest", () => {
     const upstream = {
       tilejson: '3.0.0',
@@ -136,15 +138,15 @@ describe('our hosted archives', () => {
   );
 });
 
-describe('whether a hosted archive is up', () => {
-  /** A tile host answering `status` for each archive URL (or failing for `null`: offline). */
-  const host = (status: (url: string) => number | null) =>
-    jest.fn(async (input: string | URL | Request) => {
-      const code = status(fetchedUrl(input));
-      if (code === null) throw new TypeError('offline');
-      return new Response(code === 206 ? 'P' : null, { status: code });
-    });
+/** A tile host answering `status` for each archive URL (or failing for `null`: offline). */
+const host = (status: (url: string) => number | null) =>
+  jest.fn(async (input: string | URL | Request) => {
+    const code = status(fetchedUrl(input));
+    if (code === null) throw new TypeError('offline');
+    return new Response(code === 206 ? 'P' : null, { status: code });
+  });
 
+describe('whether a hosted archive is up', () => {
   it('reads one byte by range: a 404 is missing, the archive is present, anything else unknown', async () => {
     const missing = host(() => 404);
     expect(await hostedArchivePresence(CONTOUR_ARCHIVE, missing, HOST)).toBe('missing');
@@ -174,7 +176,9 @@ describe('whether a hosted archive is up', () => {
       ),
     ).toBe('unknown');
   });
+});
 
+describe('whether a hosted archive is up', () => {
   it("names the style's services whose archive is missing, never one it could not reach, and whether the host answered", async () => {
     expect(Object.values(ARCHIVE_SERVICES)).toEqual(HOSTED_ARCHIVES);
     const contoursOnly = host((url) => (url.includes(CONTOUR_ARCHIVE.prefix) ? 206 : 404));

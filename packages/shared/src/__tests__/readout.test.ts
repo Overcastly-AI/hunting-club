@@ -171,7 +171,9 @@ describe('sunReadout', () => {
     const summer = sunReadout(svalbard, Date.parse('2026-06-21T12:00:00Z'));
     expect(summer).toMatchObject({ sunset: { short: SUN_UP_ALL_DAY }, untilSunset: null });
   });
+});
 
+describe('sunReadout', () => {
   it('is an em dash with no place, a bad place or a bad clock', () => {
     const none = { sunrise: UNKNOWN, sunset: UNKNOWN, untilSunset: null };
     expect(sunReadout(null, 1, NORMAL)).toEqual(none);

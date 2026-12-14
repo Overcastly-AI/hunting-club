@@ -121,7 +121,9 @@ describe('describeFreshness', () => {
     });
     expect(describeFreshness(NOW + CLOCK_SKEW_TOLERANCE_MS, NOW).freshness).toBe('fresh');
   });
+});
 
+describe('describeFreshness', () => {
   it('never shows a time far in the future as live', () => {
     expect(describeFreshness(NOW + CLOCK_SKEW_TOLERANCE_MS + 1, NOW)).toEqual({
       freshness: 'stale',

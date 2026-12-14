@@ -91,7 +91,9 @@ describe('what the page-view script sends', () => {
       pageViewFor({ ...PAGE, pathname: JOIN_PATH, referrer: 'https://mail.example.com/' }, {}),
     ).toEqual({ path: JOIN_PATH });
   });
+});
 
+describe('what the page-view script sends', () => {
   it("sends a shared link's tag only when it is allow-listed (B3), and never on /join", () => {
     for (const share of SHARE_REFS) {
       expect(pageViewFor({ ...PAGE, pathname: '/', search: `?ref=${share}` }, NO_SIGNALS)).toEqual({
@@ -125,7 +127,9 @@ describe('what the page-view script sends', () => {
     });
     expect(pageViewFor({ ...PAGE, search: '?ref=share' }, { doNotTrack: '1' })).toBeUndefined();
   });
+});
 
+describe('what the page-view script sends', () => {
   it('checks a view: a counted path and an optional host only', () => {
     expect(PageViewSchema.safeParse({ path: '/', ref: 'example.com' }).success).toBe(true);
     expect(PageViewSchema.safeParse({ path: '/', share: 'invite' }).success).toBe(true);

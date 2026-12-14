@@ -73,11 +73,12 @@ describe('the map credit', () => {
   });
 });
 
-describe('fitting the credit', () => {
-  const hybrid = mapCredits(DEFAULT_LAYER_CHOICES);
-  /** A measure of 7 px a character: every width below is easy to read off. */
-  const seven = (text: string) => text.length * 7;
+const hybrid = mapCredits(DEFAULT_LAYER_CHOICES);
 
+/** A measure of 7 px a character: every width below is easy to read off. */
+const seven = (text: string) => text.length * 7;
+
+describe('fitting the credit', () => {
   it('draws at the map text size, on one line', () => {
     expect(CREDIT_FIT.px).toBe(basemapText.min);
     expect(CREDIT_FIT.px).toBeGreaterThanOrEqual(13);
@@ -117,7 +118,9 @@ describe('fitting the credit', () => {
     expect(fitCredit(hybrid, 375 - 2 * 12 - 140)).toEqual({ form: 'collapsed', lines: [] });
     expect(creditHasInfo(fitCredit(hybrid, 375 - 2 * 12 - 140))).toBe(true);
   });
+});
 
+describe('fitting the credit', () => {
   it('fits every layer on at a 375 and a 390 px phone, flat and tilted, on one line or as the info button', () => {
     // The room on the map: less the insets, and flat the scale, its length and its backing.
     for (const phone of [375, 390])

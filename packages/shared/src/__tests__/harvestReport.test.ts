@@ -79,17 +79,18 @@ describe('calendar days', () => {
   });
 });
 
-describe('harvest report', () => {
-  const harvests = [
-    harvest({ species: 'Deer', sex: 'male', userId: 'a', harvestedAt: '2026-11-15T17:00:00Z' }),
-    harvest({ species: 'deer ', sex: 'female', userId: 'b', harvestedAt: '2026-11-16T13:00:00Z' }),
-    harvest({ species: 'Turkey', sex: 'male', userId: 'b', harvestedAt: '2026-10-03T12:00:00Z' }),
-    harvest({ shared: false, userId: 'a', harvestedAt: '2026-11-20T12:00:00Z' }), // private
-    harvest({ userId: 'a', harvestedAt: '2026-03-01T12:00:00Z' }), // before the season
-    harvest({ userId: 'a', harvestedAt: '2026-09-01T03:00:00Z' }), // 31 Aug in Chicago
-  ];
-  const report = harvestReport(harvests, SEASON, CHICAGO);
+const harvests = [
+  harvest({ species: 'Deer', sex: 'male', userId: 'a', harvestedAt: '2026-11-15T17:00:00Z' }),
+  harvest({ species: 'deer ', sex: 'female', userId: 'b', harvestedAt: '2026-11-16T13:00:00Z' }),
+  harvest({ species: 'Turkey', sex: 'male', userId: 'b', harvestedAt: '2026-10-03T12:00:00Z' }),
+  harvest({ shared: false, userId: 'a', harvestedAt: '2026-11-20T12:00:00Z' }), // private
+  harvest({ userId: 'a', harvestedAt: '2026-03-01T12:00:00Z' }), // before the season
+  harvest({ userId: 'a', harvestedAt: '2026-09-01T03:00:00Z' }), // 31 Aug in Chicago
+];
 
+const report = harvestReport(harvests, SEASON, CHICAGO);
+
+describe('harvest report', () => {
   it('counts only shared harvests taken on a season day, oldest first', () => {
     expect(report.total).toBe(3);
     expect(report.harvests.map((h) => h.species)).toEqual(['Turkey', 'Deer', 'deer ']);

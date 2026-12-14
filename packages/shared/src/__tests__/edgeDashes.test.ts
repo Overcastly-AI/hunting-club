@@ -87,7 +87,9 @@ describe('edgeDashes', () => {
     expect([end[0], end[1]]).toEqual([expect.closeTo(0, 6), expect.closeTo(0, 6)]);
     expect(lengthAt(last, layout.zooms.max)).toBeCloseTo(4, 6);
   });
+});
 
+describe('edgeDashes', () => {
   it('shows exactly one zoom’s dashes at any zoom, the lowest below and the highest above', () => {
     const dashes = edgeDashes([polygon(BOX)], LAYOUT);
     const levels = (zoom: number) =>

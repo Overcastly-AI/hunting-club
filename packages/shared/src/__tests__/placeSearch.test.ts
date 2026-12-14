@@ -1,47 +1,26 @@
 // The shared place search (the app's club map editor and the web admin's club maps), against a
 // stand-in for the public services: results, nothing found, no signal and errors, and fly-to.
+
 import { ClubApiRequestError } from '../apiClient';
 import { looksLikeAddress } from '../geocode';
-import { TILE_ZOOM_OFFSET } from '../maps';
 import {
   mixedCase,
-  newestPlaceSearch,
   parseCoordinates,
   PLACE_RESULT_LIMIT,
   PLACE_SEARCH_WORDS,
-  PLACE_TILE_ZOOM,
   placeSearchMessage,
-  placeSearchNear,
   placeSearchOrigins,
-  placeSearchShown,
-  placeView,
   searchPlace,
   splitState,
   type PlaceSearchOptions,
 } from '../placeSearch';
-import {
-  BIBB_COUNTY as BIBB,
-  MACON_GA as MACON,
-  MACON_SEARCH,
-  placeSearchFetch,
-  type PlaceSearchAnswers,
-} from '../testing';
+import { BIBB_COUNTY as BIBB, MACON_GA as MACON, placeSearchFetch } from '../testing';
+
+import { shown } from '../testing/placeSearchFixtures';
 
 /** The `where` a search asked one service (by its URL path) with. */
 const whereOf = (calls: readonly string[], path: string) =>
   new URL(calls.filter((url) => url.includes(path)).at(-1)!).searchParams.get('where');
-
-/** The rows a search shows, as "name (detail)", from the services answering `answers`. */
-async function shown(
-  query: string,
-  answers: PlaceSearchAnswers,
-  options?: Partial<PlaceSearchOptions>,
-) {
-  const { fetch } = placeSearchFetch(answers);
-  const outcome = await searchPlace(query, { surface: 'web', fetch, ...options });
-  if (outcome.status !== 'results') throw new Error(outcome.status);
-  return outcome.results.map((r) => `${r.name} (${r.detail})`);
-}
 
 describe('reading what was typed', () => {
   it('reads a point typed in, a street address, and a state on the end', () => {
@@ -113,7 +92,9 @@ describe('searchPlace', () => {
     expect(outcome.results).toHaveLength(PLACE_RESULT_LIMIT);
     expect(outcome.results.filter((r) => r.detail.endsWith('GA'))).toHaveLength(1);
   });
+});
 
+describe('searchPlace', () => {
   it('keeps different places of one name in one state apart (GNIS ids)', async () => {
     const hill = { name: 'Pleasant Hill', state: 'GA' };
     expect(
@@ -125,7 +106,9 @@ describe('searchPlace', () => {
       }),
     ).toEqual(['Pleasant Hill (Gwinnett County, GA)', 'Pleasant Hill (Union County, GA)']);
   });
+});
 
+describe('searchPlace', () => {
   it('looks up a street address with the Census: the app straight, the web through the club API', async () => {
     const census = [{ matchedAddress: '100 CHERRY ST, MACON, GA, 31201', x: -83.62, y: 32.83 }];
     const app = placeSearchFetch({ census });
@@ -168,7 +151,9 @@ describe('searchPlace', () => {
       'https://carto.nationalmap.gov',
     ]);
   });
+});
 
+describe('searchPlace', () => {
   it('says when the club API finds no address, has no signal, is slow, or fails', async () => {
     const web = (geocode: PlaceSearchOptions['geocode'], timeoutMs?: number) =>
       searchPlace('2101 6th St Tuscaloosa', {
@@ -199,7 +184,9 @@ describe('searchPlace', () => {
     expect(placeSearchMessage(outcome, ' Zzqxv ')).toBe(PLACE_SEARCH_WORDS.none('Zzqxv'));
     expect(await searchPlace('M', { surface: 'app', fetch })).toEqual({ status: 'none' });
   });
+});
 
+describe('searchPlace', () => {
   it('says search needs signal offline, and still reads a typed point', async () => {
     const { fetch, calls } = placeSearchFetch({ offline: true });
     const outcome = await searchPlace('Macon', { surface: 'app', fetch });
@@ -243,179 +230,5 @@ describe('searchPlace', () => {
     expect(await searchPlace('Macon', { surface: 'web', fetch: never, timeoutMs: 5 })).toEqual({
       status: 'offline',
     });
-  });
-});
-
-describe('placeView: where the map goes', () => {
-  it("fits a county's box, and centres a point at its kind's zoom", () => {
-    expect(
-      placeView({
-        id: 'c',
-        kind: 'county',
-        name: 'Bibb County',
-        detail: 'Georgia',
-        center: { lat: 32.8, lon: -83.7 },
-        bounds: [...BIBB.bounds],
-      }),
-    ).toEqual({ kind: 'bounds', bounds: [...BIBB.bounds] });
-    const town = placeView({
-      id: 'p',
-      kind: 'place',
-      name: 'Macon',
-      detail: 'Bibb County, GA',
-      center: { lat: MACON.lat, lon: MACON.lon },
-      bounds: null,
-    });
-    expect(town).toEqual({
-      kind: 'center',
-      center: { lat: MACON.lat, lon: MACON.lon },
-      tileZoom: PLACE_TILE_ZOOM.place,
-      mapZoom: PLACE_TILE_ZOOM.place - TILE_ZOOM_OFFSET,
-    });
-    expect(PLACE_TILE_ZOOM.address).toBeGreaterThan(PLACE_TILE_ZOOM.place);
-  });
-});
-
-describe('a search plate: the newest answer, and what it shows', () => {
-  it('drops an answer overtaken by a newer search, and says what came back', async () => {
-    const { fetch } = placeSearchFetch({ gnis: [MACON] });
-    const search = newestPlaceSearch({ surface: 'web', fetch });
-    const [first, second] = await Promise.all([search('Macon'), search('Macon, GA')]);
-    expect(first).toBeNull();
-    expect(second).toEqual({
-      query: 'Macon, GA',
-      outcome: expect.objectContaining({ status: 'results' }),
-    });
-    expect(placeSearchShown(second)).toEqual({
-      results: [expect.objectContaining({ name: 'Macon' })],
-      message: null,
-    });
-    expect(placeSearchShown(null)).toEqual({ results: [], message: null });
-    expect(placeSearchShown({ query: 'x y', outcome: { status: 'offline' } }).message).toBe(
-      PLACE_SEARCH_WORDS.offline,
-    );
-  });
-});
-
-describe('ranking: the place meant, first', () => {
-  it('puts Macon, GA, first for "Macon": the city, once, before the hamlets and counties', async () => {
-    const rows = await shown('Macon', MACON_SEARCH);
-    expect(rows).toEqual([
-      // Incorporated towns by their people (govunits), each shown once as GNIS names it.
-      'Macon (Bibb County, GA)',
-      'Macon (Macon County, MO)',
-      'Macon (Noxubee County, MS)',
-      'Macon (Macon County, IL)',
-      'Macon (Warren County, NC)',
-      // Then the other places called Macon, A–Z.
-      'Macon (Brown County, OH)',
-      'Macon (Calhoun County, AL)',
-      'Macon (Camas County, ID)',
-    ]);
-    expect(rows).toHaveLength(PLACE_RESULT_LIMIT);
-    // "Macon-Bibb County" is Macon, GA: never a second row.
-    expect(rows.join()).not.toContain('Macon-Bibb');
-  });
-
-  it('puts the nearest first when your location or the map is known', async () => {
-    // A hunter in Hart County, Kentucky: the hamlet down the road beats the city in Georgia.
-    const kentucky = { lat: 37.29, lon: -85.9 };
-    expect((await shown('Macon', MACON_SEARCH, { near: kentucky }))[0]).toBe(
-      'Macon (Hart County, KY)',
-    );
-    const missouri = { lat: 39.9, lon: -92.4 };
-    expect((await shown('Macon', MACON_SEARCH, { near: missouri })).slice(0, 2)).toEqual([
-      'Macon (Macon County, MO)',
-      'Macon (Macon County, IL)',
-    ]);
-    // Among the counties too, once the places are listed.
-    const counties = await shown(
-      'Macon County',
-      { counties: MACON_SEARCH.counties },
-      {
-        near: missouri,
-      },
-    );
-    expect(counties[0]).toBe('Macon County (Missouri)');
-  });
-
-  it('puts exact names first, then names that start so, then names that hold it', async () => {
-    const at = { state: 'GA', county: 'Bibb', lon: -83.6, lat: 32.8 };
-    expect(
-      await shown('Hill', {
-        gnis: [
-          { ...at, id: 1, name: 'Pleasant Hill' },
-          { ...at, id: 2, name: 'Hillsboro' },
-          { ...at, id: 3, name: 'Hill' },
-        ],
-      }),
-    ).toEqual([
-      'Hill (Bibb County, GA)',
-      'Hillsboro (Bibb County, GA)',
-      'Pleasant Hill (Bibb County, GA)',
-    ]);
-    // Macon Lake and Macons Corner come after every exact Macon, counties included.
-    const all = await shown('Macon', {
-      gnis: MACON_SEARCH.gnis.slice(-3),
-      counties: MACON_SEARCH.counties.slice(0, 2),
-    });
-    expect(all).toEqual([
-      'Macon (Calhoun County, AL)',
-      'Macon County (Alabama)',
-      'Macon County (Missouri)',
-      'Macon Lake (Chicot County, AR)',
-      'Macons Corner (Virginia Beach, VA)',
-    ]);
-  });
-
-  it('puts towns before counties before states, and counties first when a county was asked for', async () => {
-    const washington = {
-      gnis: [{ id: 1, name: 'Washington', state: 'GA', county: 'Wilkes', lon: -82.74, lat: 33.74 }],
-      counties: [
-        { name: 'Washington', state: 'Georgia', bounds: [-83.07, 32.84, -82.66, 33.22] as const },
-      ],
-      states: [{ name: 'Washington', bounds: [-124.85, 45.54, -116.92, 49.0] as const }],
-    } satisfies PlaceSearchAnswers;
-    expect(await shown('Washington', washington)).toEqual([
-      'Washington (Wilkes County, GA)',
-      'Washington County (Georgia)',
-      'Washington (State)',
-    ]);
-    expect(await shown('Washington County', washington)).toEqual([
-      'Washington County (Georgia)',
-      'Washington (Wilkes County, GA)',
-      'Washington (State)',
-    ]);
-    // A state fills the map, as a county does.
-    const { fetch } = placeSearchFetch(washington);
-    const outcome = await searchPlace('Washington', { surface: 'app', fetch });
-    const state = outcome.status === 'results' ? outcome.results.at(-1)! : null;
-    expect(state && placeView(state)).toEqual({
-      kind: 'bounds',
-      bounds: [-124.85, 45.54, -116.92, 49.0],
-    });
-  });
-
-  it('ranks from your fix, else the map, never from a map still asking for your land', () => {
-    const you = { lat: 37.29, lon: -85.9 };
-    const map = { lat: 32.84, lon: -83.63 };
-    expect(placeSearchNear(you, map, 'search')).toBe(you);
-    expect(placeSearchNear(null, map, 'search')).toBe(map);
-    expect(placeSearchNear(you, map, 'findLand')).toBe(you);
-    expect(placeSearchNear(null, map, 'findLand')).toBeNull();
-    expect(placeSearchNear(undefined, undefined, 'search')).toBeNull();
-  });
-
-  it("a search plate's runner ranks from where its map is as each search is asked", async () => {
-    const { fetch } = placeSearchFetch(MACON_SEARCH);
-    const search = newestPlaceSearch({ surface: 'web', fetch });
-    const near = await search('Macon', { lat: 37.29, lon: -85.9 });
-    expect(near?.outcome.status === 'results' && near.outcome.results[0]!.detail).toBe(
-      'Hart County, KY',
-    );
-    const anywhere = await search('Macon');
-    expect(anywhere?.outcome.status === 'results' && anywhere.outcome.results[0]!.detail).toBe(
-      'Bibb County, GA',
-    );
   });
 });

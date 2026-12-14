@@ -22,15 +22,16 @@ it('keeps our own ids as RFC UUIDs', () => {
   expect(idSchema.safeParse(crypto.randomUUID()).success).toBe(true);
 });
 
-describe('polygonSchema (property lines and zones)', () => {
-  const ring = (west: number, south: number): [number, number][] => [
-    [west, south],
-    [west + 0.01, south],
-    [west + 0.01, south + 0.01],
-    [west, south],
-  ];
-  const ok = (value: unknown) => polygonSchema.safeParse(value).success;
+const ring = (west: number, south: number): [number, number][] => [
+  [west, south],
+  [west + 0.01, south],
+  [west + 0.01, south + 0.01],
+  [west, south],
+];
 
+const ok = (value: unknown) => polygonSchema.safeParse(value).success;
+
+describe('polygonSchema (property lines and zones)', () => {
   it('takes a Polygon with holes and a MultiPolygon of [lon, lat] positions', () => {
     expect(ok({ type: 'Polygon', coordinates: [ring(-90, 40), ring(-89.995, 40.001)] })).toBe(true);
     expect(ok({ type: 'MultiPolygon', coordinates: [[ring(-90, 40)], [ring(-89, 41)]] })).toBe(
@@ -50,7 +51,9 @@ describe('polygonSchema (property lines and zones)', () => {
     );
     expect(ok({ type: 'Polygon', coordinates: [[{ lon: -90, lat: 40 }]] })).toBe(false);
   });
+});
 
+describe('polygonSchema (property lines and zones)', () => {
   it('range-checks every position, holes and other parts included', () => {
     const outer = ring(-90, 40);
     expect(
@@ -81,7 +84,9 @@ describe('polygonSchema (property lines and zones)', () => {
       }),
     ).toBe(false);
   });
+});
 
+describe('polygonSchema (property lines and zones)', () => {
   it('caps rings, corners per ring, parts and corners in all', () => {
     const square = ring(-90, 40);
     const rings = (n: number) => Array.from({ length: n }, () => square);
