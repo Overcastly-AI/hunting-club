@@ -7,8 +7,10 @@ import {
   ENTITLEMENT_GRACE_DAYS,
   RADIO_IS_FREE,
   SUBSCRIPTION_STATUS_LABELS,
+  type Subscription,
 } from '@huntclub/shared';
 import { screen, within } from '@testing-library/react';
+import { planLabel } from '../billingStatus';
 import { formatDate } from '../format';
 import { COMP_PLAN } from '../pages/billingCopy';
 import {
@@ -18,7 +20,7 @@ import {
   SUBSCRIPTION_STRIP,
   TRIAL_LINE,
 } from '../pages/Billing';
-import { signInAt } from '../testing/app';
+import { renderSignedIn, signInAt } from '../testing/app';
 import {
   bannerTitle,
   billing,
@@ -31,7 +33,7 @@ import {
 } from '../testing/billing';
 import { iso } from '../testing/clock';
 import { sampleData } from '../testing/fakeClubApi';
-import { statGrid } from '../testing/stats';
+import { statCells, statGrid } from '../testing/stats';
 
 describe('Billing states: a paid plan', () => {
   it('active: three cells (status, plan name and price, renewal), with Manage and no payment form', async () => {
@@ -229,5 +231,55 @@ describe('Billing after signing in', () => {
     const strip = within(await statGrid(SUBSCRIPTION_STRIP));
     expect(strip.getByText(label)).toBeTruthy();
     expect(screen.queryByText('Renews on')).toBeNull();
+  });
+});
+
+describe("the plan's price and cycle (planLabel)", () => {
+  const sub = (over: Partial<Subscription>): Subscription => ({
+    ...sampleData().subscription!,
+    ...over,
+  });
+  const plans = sampleData().plans;
+
+  const { year, month } = CLUB_PRICING.intervals;
+
+  it('names the plan, with its price and cycle from CLUB_PRICING', () => {
+    expect(planLabel(sub({ interval: 'month' }), plans)).toEqual({
+      value: 'Club',
+      prices: [{ amount: month.amount, per: 'month' }],
+    });
+    expect(planLabel(sub({ interval: 'year' }), plans).prices).toEqual([
+      { amount: year.amount, per: 'year' },
+    ]);
+  });
+
+  it('shows both prices, the default first, while the cycle is not known', () => {
+    const { interval: _none, ...rest } = sub({});
+    expect(planLabel(rest as Subscription, plans)).toMatchObject({
+      value: 'Club',
+      prices: [
+        { amount: year.amount, per: 'year' },
+        { amount: month.amount, per: 'month' },
+      ],
+    });
+  });
+
+  it('shows it in the Billing strip', async () => {
+    const data = sampleData();
+    await renderSignedIn(
+      {
+        ...data,
+        subscription: sub({
+          status: 'trialing',
+          interval: 'month',
+          paidThrough: new Date(Date.now() + 10 * DAY_MS).toISOString(),
+        }),
+      },
+      '#/billing',
+    );
+    const cells = await statCells(SUBSCRIPTION_STRIP);
+    expect(cells).toContain(`PlanClub${CLUB_PRICING.intervals.month.amount} / month`);
+    // The free trial is said under Status, in the line the card holds in every state.
+    expect(cells[0]).toBe(`StatusTrialOn the ${CLUB_PRICING.trialDays}-day free trial`);
   });
 });

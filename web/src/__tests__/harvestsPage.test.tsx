@@ -1,11 +1,31 @@
-// The Harvests page: the season the admin picks, summed up and listed, its CSV export, a
-// harvest uploaded from the app, and the last loaded harvests kept when the connection drops.
-import { ClubApiRequestError } from '@huntclub/shared';
+// The Harvests page: the season the admin picks (a season preset or a custom range), summed up
+// and listed, refreshed, its CSV export, a harvest uploaded from the app, and the last loaded
+// harvests kept when the connection drops.
+import {
+  ClubApiRequestError,
+  DATE_PROBLEMS,
+  defaultSeason,
+  localDay,
+  SEASON_BOUNDS,
+  seasonName,
+  seasonOf,
+} from '@huntclub/shared';
 import { fireEvent, screen } from '@testing-library/react';
 import type { WebClubServices } from '../cloud';
 import * as download from '../download';
-import { SEASON_AT_A_GLANCE } from '../pages/harvestsCopy';
-import { servicesFor, settled, signInAt } from '../testing/app';
+import { TIME_ZONE } from '../format';
+import {
+  CUSTOM_RANGE,
+  EXPORT_CSV,
+  EXPORT_UNAVAILABLE,
+  NO_HARVESTS,
+  NO_RANGE,
+  rangeLabel,
+  REFRESH,
+  SEASON_AT_A_GLANCE,
+  SEASON_DATES,
+} from '../pages/harvestsCopy';
+import { renderSignedIn, servicesFor, settled, signInAt } from '../testing/app';
 import { fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import { statCells } from '../testing/stats';
 import { tableRows } from '../testing/tables';
@@ -93,5 +113,105 @@ describe('exporting the season, and offline', () => {
     // Another season loads at once; offline, the last loaded harvests stay.
     fireEvent.change(screen.getByLabelText('Season'), { target: { value: '2025' } });
     expect((await screen.findByRole('status')).textContent).toMatch(/No connection/);
+  });
+});
+
+// Harvests by season preset (UI Director 2026-11-29).
+const today = localDay(new Date().toISOString(), TIME_ZONE);
+const current = Number(defaultSeason(today).from.slice(0, 4));
+const seasonField = () => screen.findByLabelText<HTMLSelectElement>('Season');
+
+describe('Harvests by season: the season and its dates', () => {
+  it('opens on the season under way, offers earlier ones and a custom range', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    const select = await seasonField();
+    expect(select.value).toBe(String(current));
+    const options = [...select.options].map((o) => o.textContent);
+    expect(options[0]).toBe(seasonName(current));
+    expect(options).toContain(seasonName(current - 1));
+    expect(options.at(-1)).toBe(CUSTOM_RANGE.label);
+    // The season's dates on the range trigger; their fields only once it is opened.
+    expect(screen.queryByLabelText('Season starts')).toBeNull();
+    expect(screen.getByRole('button', { name: new RegExp(`^${SEASON_DATES}`) }).textContent).toBe(
+      `${SEASON_DATES}: ${rangeLabel(seasonOf(current))}`,
+    );
+  });
+
+  it('names a range in short tabular dates, with the years only across a new year', () => {
+    expect(rangeLabel({ from: '2026-11-01', to: '2026-12-03' })).toBe('Nov 1 to Dec 3');
+    expect(rangeLabel({ from: '2026-09-01', to: '2027-01-31' })).toBe(
+      'Sep 1, 2026 to Jan 31, 2027',
+    );
+    expect(rangeLabel({ from: '', to: '2026-12-03' })).toBe(NO_RANGE);
+  });
+});
+
+it('opens the dates in a Popover; changing one makes the range custom', async () => {
+  await renderSignedIn(sampleData(), '#/harvests');
+  await seasonField();
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${SEASON_DATES}`) }));
+  const start = await screen.findByLabelText<HTMLInputElement>('Season starts');
+  expect(start.value).toBe(seasonOf(current).from);
+  fireEvent.change(start, { target: { value: `${current}-11-01` } });
+  expect((await seasonField()).value).toBe(CUSTOM_RANGE.value);
+  expect(screen.getByRole('button', { name: new RegExp(`^${SEASON_DATES}`) }).textContent).toBe(
+    `${SEASON_DATES}: ${rangeLabel({ from: `${current}-11-01`, to: seasonOf(current).to })}`,
+  );
+});
+
+describe('Harvests by season: loading it', () => {
+  it('refreshes the harvests from the toolbar and says when they were loaded', async () => {
+    const { client } = await renderSignedIn(sampleData(), '#/harvests');
+    await vi.waitFor(async () =>
+      expect((await statCells('Season at a glance')).length).toBeGreaterThan(0),
+    );
+    expect(screen.getByText('Updated just now')).toBeTruthy();
+    const loads = vi.spyOn(client, 'listHarvests');
+    fireEvent.click(screen.getByRole('button', { name: REFRESH }));
+    await vi.waitFor(() => expect(loads).toHaveBeenCalledTimes(1));
+  });
+});
+
+it('loads the season picked, and offers Export CSV only once there is data', async () => {
+  const { client } = await renderSignedIn(sampleData(), '#/harvests');
+  const loads = vi.spyOn(client, 'listHarvests');
+  fireEvent.change(await seasonField(), { target: { value: String(current - 2) } });
+  expect(await screen.findByText(NO_HARVESTS.title)).toBeTruthy();
+  // Still in the header (it keeps its shape), but disabled, and it says why.
+  const unavailable = screen.getByRole<HTMLButtonElement>('button', { name: EXPORT_CSV });
+  expect(unavailable.disabled).toBe(true);
+  expect(unavailable.getAttribute('aria-describedby')).toBeTruthy();
+  expect(document.getElementById(unavailable.getAttribute('aria-describedby')!)!.textContent).toBe(
+    EXPORT_UNAVAILABLE.none,
+  );
+  expect(loads).toHaveBeenCalledTimes(1);
+  fireEvent.change(await seasonField(), { target: { value: '2026' } });
+  await vi.waitFor(async () =>
+    expect((await statCells('Season at a glance'))[0]).toMatch(/^Total5/),
+  );
+  const available = screen.getByRole<HTMLButtonElement>('button', { name: EXPORT_CSV });
+  expect(available.disabled).toBe(false);
+  expect(available.hasAttribute('aria-describedby')).toBe(false);
+  expect(loads).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(/September 1, 2026 to/)).toBeNull();
+});
+
+describe('Harvests by season: a custom range', () => {
+  it('a custom range starts from the season shown, and its dates are the admin’s', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    fireEvent.change(await seasonField(), { target: { value: CUSTOM_RANGE.value } });
+    const start = await screen.findByLabelText<HTMLInputElement>('Season starts');
+    expect(start.value).toBe(seasonOf(current).from);
+    fireEvent.change(screen.getByLabelText('Season ends'), { target: { value: '2000-01-01' } });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/on or after its start/);
+  });
+
+  it('a custom range stays within the shared season bounds (min, max and its words)', async () => {
+    await renderSignedIn(sampleData(), '#/harvests');
+    fireEvent.change(await seasonField(), { target: { value: CUSTOM_RANGE.value } });
+    const start = await screen.findByLabelText<HTMLInputElement>('Season starts');
+    expect([start.min, start.max]).toEqual([SEASON_BOUNDS.earliest, SEASON_BOUNDS.latest]);
+    fireEvent.change(start, { target: { value: '2001-01-01' } });
+    expect((await screen.findByRole('alert')).textContent).toBe(DATE_PROBLEMS.seasonRange);
   });
 });
