@@ -52,6 +52,7 @@
   --map-casing: #0A0C0B;
   --tooltip: #1A1F1C;
   --tooltip-foreground: #ECEEEC;
+  --qr-plate: #ECEEEC;
   --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
   --ui-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.5);
   --ui-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -114,6 +115,7 @@
     --map-casing: #0A0C0B;
     --tooltip: #0E1412;
     --tooltip-foreground: #F6F7F5;
+    --qr-plate: #ECEEEC;
     --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
     --ui-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
     --ui-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.16);
@@ -175,6 +177,7 @@
   --map-casing: #0A0C0B;
   --tooltip: #0E1412;
   --tooltip-foreground: #F6F7F5;
+  --qr-plate: #ECEEEC;
   --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
   --ui-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
   --ui-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.16);
@@ -235,6 +238,7 @@
   --map-casing: #060101;
   --tooltip: #170505;
   --tooltip-foreground: #FF4A36;
+  --qr-plate: #FF4A36;
   --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
   --ui-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.6);
   --ui-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -418,6 +422,7 @@
   --color-map-casing: var(--map-casing);
   --color-tooltip: var(--tooltip);
   --color-tooltip-foreground: var(--tooltip-foreground);
+  --color-qr-plate: var(--qr-plate);
   --color-hud: var(--hud);
   --color-hud-border: var(--hud-border);
   --color-scrim: var(--scrim);

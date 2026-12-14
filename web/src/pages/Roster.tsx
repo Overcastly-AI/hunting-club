@@ -100,6 +100,7 @@ export function Roster(props: { api: ClubApi }) {
                 onOpen={setAction}
                 onClose={() => setAction(null)}
                 onChanged={memberChanged}
+                onStale={members.reload}
               />
             ) : null}
             {admin ? <ActiveInvites api={props.api} invites={invites} onShow={setShown} /> : null}

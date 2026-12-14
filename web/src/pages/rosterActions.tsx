@@ -5,7 +5,12 @@
 // the club API holds the same rules.
 import { COMPACT_MEDIA } from '@huntclub/design';
 import { nodeId } from '@huntclub/mesh/node-id';
-import { MEMBER_ACTIONS, type Member } from '@huntclub/shared';
+import {
+  MEMBER_ACTIONS,
+  memberActionProblem,
+  rosterOutOfDate,
+  type Member,
+} from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import {
   DropdownMenu,
@@ -201,7 +206,20 @@ export interface MemberActionsProps {
   onClose: () => void;
   /** A member as the club now has them (null: removed), to show at once. */
   onChanged: (userId: string, member: Member | null) => void;
+  /** The club refused a change because the roster shown is out of date: load it again. */
+  onStale: () => void;
 }
+
+/**
+ * A member action's failure in words (memberActionProblem); when the roster shown was out of date
+ * (rosterOutOfDate), it loads again, so the next try is made on the club as it is.
+ */
+export const memberProblem =
+  (onStale: () => void) =>
+  (error: unknown): string => {
+    if (rosterOutOfDate(error)) onStale();
+    return memberActionProblem(error);
+  };
 
 /** One action's dialog: the member it is open for, or null while closed. */
 export type MemberDialogProps = MemberActionsProps & { member: Member | null };

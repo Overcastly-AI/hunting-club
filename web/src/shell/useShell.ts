@@ -1,9 +1,16 @@
 // The shell's state beside the page: the club and its plan, the club switcher, the More sheet
 // and the account's dialogs.
-import { atClubLimit, type SignedInUser } from '@huntclub/shared';
+import {
+  atClubLimit,
+  CLUB_SWITCHER,
+  requestFailedMessage,
+  type SignedInUser,
+} from '@huntclub/shared';
 import { useEffect, useId, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import { billingAlert } from '../billingStatus';
+import { useToast } from '../components/Toasts';
+import { confirmLeave } from '../components/unsavedChanges';
 import type { AsyncResult } from '../components/useAsync';
 import type { AccountProps } from './Account';
 import type { SwitcherState } from './clubIdentity';
@@ -95,6 +102,7 @@ export function useClubSwitcher(
   closeMore: () => void,
 ): { switcher: SwitcherState; switches: number } {
   const myClubs = useMyClubs(api);
+  const toast = useToast();
   const [switches, setSwitches] = useState(0);
   const clubs = myClubs.status === 'ready' ? myClubs.value : [];
   const shown = club.status === 'ready' ? club.value : null;
@@ -107,10 +115,17 @@ export function useClubSwitcher(
       clubs.map((m) => m.club),
       user?.userId,
     ),
-    // One of the clubs listed: no call, so it works offline. Never touches a radio.
+    // One of the clubs listed: no call, so it works offline. Never touches a radio. The page
+    // mounts afresh on the club chosen, so unsaved changes on it ask first; a switch that did not
+    // go through says so, and the club shown stays.
     onSwitch: (clubId) => {
       closeMore();
-      void api.selectClub(clubId).then(() => setSwitches((n) => n + 1));
+      if (!confirmLeave()) return;
+      api.selectClub(clubId).then(
+        () => setSwitches((n) => n + 1),
+        (error: unknown) =>
+          toast({ tone: 'danger', title: requestFailedMessage(CLUB_SWITCHER.failed, error) }),
+      );
     },
   };
   return { switcher, switches };

@@ -192,5 +192,7 @@ export type MapPackRequestResponse = z.infer<typeof MapPackRequestResponseSchema
 export const SubscriptionResponseSchema = z.strictObject({
   subscription: SubscriptionSchema.nullable(),
   trialAvailable: z.boolean().optional(),
+  /** When the club's last Checkout started, while it may still be open (isCheckoutOpen). */
+  checkoutStartedAt: timestampSchema.optional(),
 });
 export type SubscriptionResponse = z.infer<typeof SubscriptionResponseSchema>;

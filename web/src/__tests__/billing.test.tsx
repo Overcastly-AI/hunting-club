@@ -12,6 +12,7 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
   type Subscription,
 } from '@huntclub/shared';
+import { CHECKOUT_CONFIRMING, CHECKOUT_OPEN_MINUTES } from '@huntclub/shared/checkoutOpen';
 import { render, screen, within } from '@testing-library/react';
 import { COMP_PLAN } from '../pages/billingCopy';
 import { formatDate } from '../format';
@@ -53,7 +54,7 @@ const cells = () => statCells(SUBSCRIPTION_STRIP);
 const bannerTitle = (title: string) =>
   screen.getAllByText(title).find((el) => el.getAttribute('data-slot') === 'alert-title');
 
-const cta = () => screen.queryByRole('button', { name: CLUB_PRICING.cta });
+const cta = () => screen.queryByRole<HTMLButtonElement>('button', { name: CLUB_PRICING.cta });
 const manage = () => screen.queryByRole('button', { name: 'Manage subscription' });
 
 /** Checkout without the trial: its own button and terms, and no line promises a free trial. */
@@ -417,5 +418,20 @@ describe('Billing on a pilot plan (complimentary)', () => {
     // Never paid through Stripe: nothing to manage there, and subscribing is the way on.
     expect(manage()).toBeNull();
     expectNoTrialOffer();
+  });
+});
+
+describe('a Checkout started elsewhere and still open (web admin audit 2026-12-14)', () => {
+  it('opens on "Confirming payment…" with Pay off, so the club is never charged twice', async () => {
+    await billing(null, { ...sampleData(), checkoutStartedAt: new Date().toISOString() });
+    expect(await screen.findByText(CHECKOUT_CONFIRMING.title)).toBeTruthy();
+    expect(cta()!.disabled).toBe(true);
+  });
+
+  it('one that has closed (never paid) leaves Pay on', async () => {
+    const closed = Date.now() - CHECKOUT_OPEN_MINUTES * 60_000;
+    await billing(null, { ...sampleData(), checkoutStartedAt: iso(closed) });
+    expect(cta()!.disabled).toBe(false);
+    expect(screen.queryByText(CHECKOUT_CONFIRMING.title)).toBeNull();
   });
 });

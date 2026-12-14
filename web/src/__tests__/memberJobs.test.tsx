@@ -9,6 +9,7 @@ import {
   guestPassDays,
   lastAdminBlock,
   MEMBER_ACTIONS,
+  memberActionProblem,
   NO_CONNECTION,
   ClubApiRequestError,
   type Invite,
@@ -210,6 +211,43 @@ describe('Roster member actions (A09, A10)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: MEMBER_ACTIONS.saveRole }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(NO_CONNECTION);
     expect(screen.getByRole('dialog', { name: MEMBER_ACTIONS.roleTitle(RUTH) })).toBeTruthy();
+  });
+
+  it('says why the club refused a change and loads the roster again when it was out of date', async () => {
+    const data = sampleData();
+    const client = fakeClubClient(data);
+    vi.spyOn(client, 'setMemberAccess').mockRejectedValue(new ClubApiRequestError('changed', 409));
+    await renderSignedIn(data, '#/roster', client);
+    const list = vi.spyOn(client, 'listMembers');
+    const dialog = await memberAction(RUTH, MEMBER_ACTIONS.changeRole);
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Admin/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: MEMBER_ACTIONS.saveRole }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      memberActionProblem(new ClubApiRequestError('changed', 409)),
+    );
+    await waitFor(() => expect(list).toHaveBeenCalled());
+  });
+
+  it('loads the roster again when the member was already removed elsewhere', async () => {
+    const data = sampleData();
+    const client = fakeClubClient(data);
+    vi.spyOn(client, 'removeMember').mockRejectedValue(new ClubApiRequestError('not_found', 404));
+    vi.spyOn(client, 'updateMemberProfile').mockRejectedValue(
+      new ClubApiRequestError('not_found', 404),
+    );
+    await renderSignedIn(data, '#/roster', client);
+    const list = vi.spyOn(client, 'listMembers');
+    const remove = await memberAction(RUTH, MEMBER_ACTIONS.remove, 'alertdialog');
+    fireEvent.click(within(remove).getByRole('button', { name: MEMBER_ACTIONS.remove }));
+    const gone = memberActionProblem(new ClubApiRequestError('not_found', 404));
+    expect((await within(remove).findByRole('alert')).textContent).toBe(gone);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(remove).getByRole('button', { name: MEMBER_ACTIONS.keep }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const name = await memberAction(RUTH, MEMBER_ACTIONS.editName);
+    fireEvent.click(within(name).getByRole('button', { name: MEMBER_ACTIONS.saveName }));
+    expect((await within(name).findByRole('alert')).textContent).toBe(gone);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
 
   it('gives a member who is not an admin no actions menu', async () => {

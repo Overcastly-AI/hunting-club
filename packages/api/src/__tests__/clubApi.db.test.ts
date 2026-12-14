@@ -6,6 +6,7 @@ import { SERVICE } from '@huntclub/club-data';
 import {
   API_PATHS,
   APP_FEATURE_LEVEL,
+  CHECKOUT_OPEN_MINUTES,
   CLUB_PRICING,
   CLUBS_PER_USER_MAX,
   DATE_PROBLEMS,
@@ -768,6 +769,8 @@ describe('billing', () => {
   ])(
     'starts Stripe Checkout (%s) again for a lapsed club, with no second trial (security audit)',
     async (_, choice, price) => {
+      // Each case is a Checkout of its own: the one before it has closed (CHECKOUT_OPEN_MINUTES).
+      w.clock.advance(CHECKOUT_OPEN_MINUTES * MINUTE_MS);
       createCheckoutSession.mockClear();
       const res = await call('POST', `/clubs/${lapsed}/checkout`, {
         as: 'lou',
@@ -794,6 +797,18 @@ describe('billing', () => {
       );
     },
   );
+
+  it('refuses another Checkout while the last is open, and Billing reads when it started', async () => {
+    createCheckoutSession.mockClear();
+    const res = await call('POST', `/clubs/${lapsed}/checkout`, {
+      as: 'lou',
+      body: { planId: 'club_standard' },
+    });
+    expect(res).toMatchObject({ status: 409, body: { error: { code: 'checkout_open' } } });
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+    const billing = await call('GET', `/clubs/${lapsed}/subscription`, { as: 'lou' });
+    expect(billing.body).toMatchObject({ checkoutStartedAt: w.clock.now().toISOString() });
+  });
 
   it("a lapsed club's Billing says there is no trial", async () => {
     const res = await call('GET', `/clubs/${lapsed}/subscription`, { as: 'lou' });

@@ -36,6 +36,7 @@
 | `mapCasing` | `--map-casing` | `#0A0C0B` | `#0A0C0B` | `#060101` |
 | `tooltip` | `--tooltip` | `#1A1F1C` | `#0E1412` | `#170505` |
 | `onTooltip` | `--tooltip-foreground` | `#ECEEEC` | `#F6F7F5` | `#FF4A36` |
+| `qrPlate` | `--qr-plate` | `#ECEEEC` | `#ECEEEC` | `#FF4A36` |
 
 **Field (dark): 75 pairs checked, 0 below the floor.**
 

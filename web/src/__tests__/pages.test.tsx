@@ -54,7 +54,8 @@ import { createInviteLink, openInvite } from '../testing/roster';
 import { SAMPLE_CAPTION } from '../pages/SignInMap';
 import { SUBSCRIPTION_STRIP } from '../pages/Billing';
 import { REDIRECT_ERRORS } from '../pages/billingCheckout';
-import { CLUB_LIMIT_REACHED } from '@huntclub/shared';
+import { CHECKOUT_CONFIRMING, CLUB_LIMIT_REACHED } from '@huntclub/shared';
+import type { MemoryClubData } from '@huntclub/shared/testing';
 import { SEASON_AT_A_GLANCE } from '../pages/harvestsCopy';
 import { DRAW_LINE_FIRST, PLAN_NEEDED } from '../pages/MapPacks';
 import { START_BUILD } from '../pages/MapPackBuild';
@@ -861,6 +862,31 @@ describe('club pages', () => {
     expect(screen.getByRole('button', { name: 'Manage subscription' })).toBeTruthy();
   });
 
+  it('says a payment is under way when Checkout is refused for one still open, with Pay off until Stripe confirms', async () => {
+    const data: MemoryClubData = { ...sampleData(), subscription: null };
+    const client = fakeClubClient(data);
+    // Started a moment ago (another tab, a back button): the club API refuses a second one.
+    vi.spyOn(client, 'startCheckout').mockRejectedValue(
+      new ClubApiRequestError('checkout_open', 409),
+    );
+    renderApp(undefined, servicesFor(client));
+    await signIn();
+    go('#/billing');
+    fireEvent.click(await screen.findByRole('button', { name: CLUB_PRICING.cta }));
+    expect(await screen.findByText(CHECKOUT_CONFIRMING.title)).toBeTruthy();
+    expect(screen.getByText(REDIRECT_ERRORS.open)).toBeTruthy();
+    expect(screen.queryByText(REDIRECT_ERRORS.failed)).toBeNull();
+    const pay = screen.getByRole<HTMLButtonElement>('button', { name: CLUB_PRICING.cta });
+    expect(pay.disabled).toBe(true);
+    // Stripe confirms: the next check (the tab back in focus) shows the plan, and no Pay.
+    data.subscription = sampleData().subscription;
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: CLUB_PRICING.cta })).toBeNull(),
+    );
+    expect(screen.queryByText(CHECKOUT_CONFIRMING.title)).toBeNull();
+  });
+
   it("says payments aren't set up while Stripe prices are unset", async () => {
     renderApp({ ...sampleData(), subscription: null, paymentsConfigured: false });
     await signIn();
@@ -882,12 +908,15 @@ describe('pages on their own paths (no sign-in)', () => {
       <Root services={services} location={at(CHECKOUT_RETURN_PATHS.success)} />,
     );
     expect(await screen.findByRole('heading', { name: 'Payment received' })).toBeTruthy();
+    expect(screen.getByText(new RegExp(CHECKOUT_CONFIRMING.line))).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to club admin' }).getAttribute('href')).toBe(
       `${ADMIN_PATH}#/billing`,
     );
     unmount();
     render(<Root services={services} location={at(CHECKOUT_RETURN_PATHS.cancel)} />);
     expect(await screen.findByText(/Nothing was charged/)).toBeTruthy();
+    // The same words as Billing while Stripe confirms: when another Checkout may start.
+    expect(screen.getByText(new RegExp(CHECKOUT_CONFIRMING.restart))).toBeTruthy();
   });
 
   it('shows the club admin at /app/, /app and /app/index.html', async () => {

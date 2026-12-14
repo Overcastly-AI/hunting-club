@@ -4,7 +4,6 @@ import {
   CLUB_NAME_MAX,
   CLUB_SETTINGS,
   clubDetailsDraft,
-  type ClubDetailsDraft,
   type ClubDetailsField,
   LORA_REGIONS,
   loraRegion,
@@ -23,7 +22,9 @@ import { FormError } from '../components/FormError';
 import { formActions } from '../components/formText';
 import { LabelledField, useFirstInvalidFocus } from '../components/LabelledField';
 import { useToast } from '../components/Toasts';
+import { useUnsavedChanges } from '../components/unsavedChanges';
 import { useBusyAction } from '../components/useBusyAction';
+import { useDraft } from '../components/useDraft';
 import { SettingsCard } from './settingsCard';
 
 const words = CLUB_SETTINGS.details;
@@ -32,21 +33,28 @@ interface ClubDetailsProps {
   api: ClubApi;
   club: Club;
   admin: boolean;
+  /** The club is loading again behind the form (a cached value shown): Save waits for it. */
+  refreshing: boolean;
   onSaved: (club: Club) => void;
 }
 
 /** A field's edit: the draft's new value (a field changed: the last save's failure no longer stands). */
 type EditField = (field: ClubDetailsField) => (value: string) => void;
 
-/** The details form's draft, its refused fields and its save (the shared club rules first). */
+/**
+ * The details form's draft, its refused fields and its save (the shared club rules first). The
+ * draft follows the club as it loads again in every field not edited (useDraft), so Save never
+ * sends back an older value another admin has changed since; leaving with edits asks first.
+ */
 function useClubDetailsForm(props: ClubDetailsProps) {
   const toast = useToast();
-  const [draft, setDraft] = useState<ClubDetailsDraft>(() => clubDetailsDraft(props.club));
+  const { draft, dirty, edit: editDraft, reset } = useDraft(clubDetailsDraft(props.club));
+  useUnsavedChanges(dirty);
   const [invalid, setInvalid] = useState<Partial<Record<ClubDetailsField, string>>>({});
   const { busy, failed, setFailed, run } = useBusyAction();
   const { ref: form, focusFirstInvalid } = useFirstInvalidFocus();
   const edit: EditField = (field) => (value) => {
-    setDraft((d) => ({ ...d, [field]: value }));
+    editDraft(field, value);
     setFailed(null);
   };
   const submit = async (e: FormEvent) => {
@@ -62,7 +70,7 @@ function useClubDetailsForm(props: ClubDetailsProps) {
     await run(
       async () => {
         const saved = await props.api.updateClub(checked.details);
-        setDraft(clubDetailsDraft(saved));
+        reset(clubDetailsDraft(saved));
         props.onSaved(saved);
         toast({ tone: 'success', title: words.saved });
       },
@@ -109,7 +117,12 @@ export function ClubDetailsCard(props: ClubDetailsProps) {
         />
         {props.admin ? (
           <div className={formActions}>
-            <BusyButton type="submit" busy={busy} busyLabel={words.saving}>
+            <BusyButton
+              type="submit"
+              busy={busy}
+              busyLabel={words.saving}
+              disabled={props.refreshing}
+            >
               {words.save}
             </BusyButton>
           </div>
