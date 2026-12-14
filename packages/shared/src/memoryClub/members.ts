@@ -82,7 +82,10 @@ export function inviteCalls(
 ): AnsweredCalls<'listInvites' | 'revokeInvite' | 'createInvite'> {
   const { data } = context;
   return {
-    listInvites: () => [...data.invites],
+    listInvites() {
+      requireAdmin(context);
+      return [...data.invites];
+    },
     revokeInvite(_clubId, inviteId) {
       requireAdmin(context);
       if (!data.invites.some((i) => i.id === inviteId))

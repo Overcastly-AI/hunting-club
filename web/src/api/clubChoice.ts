@@ -10,14 +10,14 @@ import {
   type MyClub,
 } from '@huntclub/shared';
 import { readClubChoice, writeClubChoice } from './clubChoiceStore';
-import { NoClubAccessError, NoClubError } from './types';
+import { AdminOnlyError, NoClubAccessError, NoClubError } from './types';
 
 const administers = (m: MyClub) => m.membership.role === 'admin';
 
 /**
  * The choice is keyed to the signed-in account (the session's Cognito sub), so after a sign-out
- * another account never inherits it; `forget` drops it. A 403 on the club drops the choice and
- * falls back to the account's other clubs (NoClubAccessError after a 403 when it has none).
+ * another account never inherits it; `forget` drops it. A no_club_access refusal drops the choice
+ * and falls back to the account's other clubs (NoClubAccessError when it has none).
  */
 export class ClubChoice {
   private lookup: { userId: string | undefined; clubId: Promise<string | null> } | undefined;
@@ -85,8 +85,10 @@ export class ClubChoice {
   }
 
   /**
-   * Runs `call` on the chosen club. On a 403 the choice is dropped; a read (`retry`) then runs
-   * again on the account's own club, if it has one. A change never moves to another club.
+   * Runs `call` on the chosen club. When the club API says the account is not (or no longer) in
+   * it (isNoClubAccess) the choice is dropped; a read (`retry`) then runs again on the account's
+   * own club, if it has one. A change never moves to another club. Any other refusal (a member
+   * refused an admin's rule: `forbidden`) is the call's own error and the club stays chosen.
    */
   async onClub<T>(id: string, call: (clubId: string) => Promise<T>, retry = true): Promise<T> {
     try {
@@ -107,6 +109,17 @@ export class ClubChoice {
     const id = await this.myClubId();
     if (!id) throw new NoClubError();
     return this.onClub(id, call, retry);
+  }
+
+  /**
+   * A read only the club's admins may make (its plan, its invites): AdminOnlyError, with no call,
+   * when the account is known to be in the club as something else.
+   */
+  async adminRead<T>(call: (clubId: string) => Promise<T>): Promise<T> {
+    const id = await this.myClubId();
+    const role = id ? this.memberships.get(id)?.role : undefined;
+    if (role !== undefined && role !== 'admin') throw new AdminOnlyError();
+    return this.withClub(call);
   }
 
   /** A change (property, stand, zone, invite, map pack, Checkout, billing portal): never retried on another club. */

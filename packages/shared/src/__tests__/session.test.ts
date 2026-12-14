@@ -56,6 +56,35 @@ it('signs out locally when the refresh token is no longer valid, but not when of
   expect(await store.load()).toBeNull();
 });
 
+it('tells its listeners once the refresh is refused (expired), never offline or on sign-out', async () => {
+  const refuse = jest.fn(async () => Promise.reject(new CognitoAuthError('code_expired')));
+  const expired = new ClubSession(
+    fakeAuth({ refresh: refuse }),
+    memoryTokenStore(tokens(0)),
+    () => 1,
+  );
+  const heard = jest.fn();
+  const stop = expired.onExpired(heard);
+  expect(await expired.accessToken()).toBeUndefined();
+  expect(heard).toHaveBeenCalledTimes(1);
+  stop();
+  await expired.refresh(); // signed out already: nothing to refresh, nobody told again
+  expect(heard).toHaveBeenCalledTimes(1);
+
+  const offline = new ClubSession(
+    fakeAuth({ refresh: async () => Promise.reject(new CognitoAuthError('network')) }),
+    memoryTokenStore(tokens(0)),
+    () => 1,
+  );
+  const signedOut = new ClubSession(fakeAuth(), memoryTokenStore(tokens(1)));
+  const unheard = jest.fn();
+  offline.onExpired(unheard);
+  signedOut.onExpired(unheard);
+  await offline.refresh();
+  await signedOut.signOut();
+  expect(unheard).not.toHaveBeenCalled();
+});
+
 it('sign out clears the keystore and revokes the refresh token', async () => {
   const store = memoryTokenStore(tokens(1));
   const auth = fakeAuth();

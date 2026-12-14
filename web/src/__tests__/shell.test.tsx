@@ -8,16 +8,18 @@ import {
 import {
   ADMIN_PATH,
   CLUB_SWITCHER,
+  ClubApiRequestError,
   CREATE_CLUB,
   emailStandInName,
   LEGAL_DOCS,
   LEGAL_PATHS,
   signInCopy,
 } from '@huntclub/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SESSION_EXPIRED } from '../App';
 import { BILLING_ALERT_LABELS } from '../billingStatus';
 import { axeViolations } from '@huntclub/ui/testing/axe';
+import { invalidateQueries, QUERIES } from '../components/queryCache';
 import { STATUSES } from '../components/StatusBadge';
 import { ACCOUNT_LABEL, accountIdentity } from '../shell/Account';
 import { CLUB_LABEL } from '../shell/ClubSwitcher';
@@ -26,7 +28,7 @@ import { ADMIN_NAV_LABEL, TAB_BAR_LABEL } from '../shell/shellNav';
 import { MORE_LABEL } from '../shell/tabBar';
 import { isOperatorPage, PAGES, pageHref } from '../shell/routes';
 import { slot } from '../map/slots';
-import { go, renderSignedIn } from '../testing/app';
+import { go, renderSignedIn, settled } from '../testing/app';
 import { fakeClubClient, sampleData, SIGNED_IN } from '../testing/fakeClubApi';
 import {
   accountButton,
@@ -115,6 +117,22 @@ describe('navigation', () => {
     expect(
       within(tabs()).getByRole('button', { name: new RegExp(`^${MORE_LABEL} ?, ${reason}$`) }),
     ).toBeTruthy();
+  });
+
+  it('keeps the Billing warning when a reload of the subscription fails', async () => {
+    const data = sampleData();
+    const { client } = await renderSignedIn({
+      ...data,
+      subscription: { ...data.subscription!, status: 'past_due' },
+    });
+    const pastDue = new RegExp(`^Billing ?, ${BILLING_ALERT_LABELS.pastDue}$`);
+    await within(nav()).findByRole('link', { name: pastDue });
+    const failed = vi.fn(async () => Promise.reject(new ClubApiRequestError('internal', 500)));
+    client.getSubscription = failed;
+    act(() => invalidateQueries([QUERIES.shell]));
+    await waitFor(() => expect(failed).toHaveBeenCalled());
+    await settled();
+    expect(within(nav()).getByRole('link', { name: pastDue })).toBeTruthy();
   });
 
   it('puts the topbar (sidebar toggle and breadcrumb) over every page, My club included', async () => {

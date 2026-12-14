@@ -17,7 +17,7 @@ const newbie = () => ({ userId: w.user('newbie'), ...profile('newbie') });
 
 it("a member reads their club's roster only", async () => {
   expect(await names(w.as('max'))).toEqual(['ada', 'eve', 'gus', 'max']);
-  await expectCode(w.data.listMembers(w.as('max'), w.club('Pine Hollow')), 'forbidden');
+  await expectCode(w.data.listMembers(w.as('max'), w.club('Pine Hollow')), 'no_club_access');
 });
 
 // Security audit 2026-12-13: nobody is put on a roster without redeeming an invite themselves.
@@ -99,11 +99,11 @@ it('a guest with a valid pass reads the roster', async () => {
 });
 
 it('an expired guest reads nothing', async () => {
-  await expectCode(w.data.listMembers(w.as('eve'), oak()), 'forbidden');
+  await expectCode(w.data.listMembers(w.as('eve'), oak()), 'no_club_access');
 });
 
 it("another club's admin cannot read this roster", async () => {
-  await expectCode(w.data.listMembers(w.as('pat'), oak()), 'forbidden');
+  await expectCode(w.data.listMembers(w.as('pat'), oak()), 'no_club_access');
 });
 
 it('a new member joins by redeeming an invite', async () => {

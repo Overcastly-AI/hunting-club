@@ -26,7 +26,7 @@
  * the repository, not here; so is the freeze while a club's features are off
  * (repository/openPlan.ts: invites, roster additions and place edits).
  */
-import { isActiveMembership, type Member } from '@huntclub/shared';
+import { isActiveMembership, type ClubApiError, type Member } from '@huntclub/shared';
 import type { Actor } from './actor';
 import { ClubDataError } from './errors';
 import type { OperatorSubs } from './operators';
@@ -142,14 +142,35 @@ export function can<P extends Policy>(
   return rule(access, resource[0]);
 }
 
-/** Like `can`, but throws not_authenticated (anonymous) or forbidden. */
+/** Policies about the caller's own account, not a club: no club membership is asked about. */
+const ACCOUNT_POLICIES: ReadonlySet<Policy> = new Set<Policy>(['deleteAccount']);
+
+/**
+ * True when `policy` lets in some of a club's members, so a caller who is not one is refused for
+ * that: not for the service's own policies (`never`) or the caller's account.
+ */
+const asksMembership = (policy: Policy) =>
+  POLICIES[policy] !== never && !ACCOUNT_POLICIES.has(policy);
+
+/**
+ * Why `access` was refused `policy`: not signed in (not_authenticated); not, or no longer, an
+ * active member of the club (no_club_access: clients drop that club); else forbidden (a member
+ * refused an admin's rule, or anyone a rule that is the service's or another account's).
+ */
+function refusal(access: Access, policy: Policy): ClubApiError {
+  if (access.actor.kind === 'anonymous') return 'not_authenticated';
+  if (asksMembership(policy) && !activeMember(access)) return 'no_club_access';
+  return 'forbidden';
+}
+
+/** Like `can`, but throws why not (refusal): not_authenticated, no_club_access or forbidden. */
 export function authorize<P extends Policy>(
   access: Access,
   policy: P,
   ...resource: ResourceOf<P> extends undefined ? [] : [ResourceOf<P>]
 ): void {
   if (can(access, policy, ...resource)) return;
-  throw new ClubDataError(access.actor.kind === 'anonymous' ? 'not_authenticated' : 'forbidden');
+  throw new ClubDataError(refusal(access, policy));
 }
 
 /** The signed-in user's id, or not_authenticated (service and anonymous have none). */

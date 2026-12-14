@@ -33,17 +33,17 @@ describe('who reads and writes properties', () => {
       ]);
     }
     for (const outsider of ['eve', 'pat', 'nora']) {
-      await expectCode(w.data.listProperties(w.as(outsider), oak()), 'forbidden');
+      await expectCode(w.data.listProperties(w.as(outsider), oak()), 'no_club_access');
     }
   });
 
   it('only an admin of the club adds, edits and deletes them', async () => {
     const home = w.property('Home Farm');
     await expectCode(add('Lease', box(-89, 41), w.as('max')), 'forbidden');
-    await expectCode(add('Lease', box(-89, 41), w.as('pat')), 'forbidden');
+    await expectCode(add('Lease', box(-89, 41), w.as('pat')), 'no_club_access');
     await expectCode(w.data.updateProperty(w.as('max'), oak(), home, { name: 'X' }), 'forbidden');
     await expectCode(w.data.deleteProperty(w.as('gus'), oak(), home), 'forbidden');
-    await expectCode(w.data.deleteProperty(w.as('pat'), oak(), home), 'forbidden');
+    await expectCode(w.data.deleteProperty(w.as('pat'), oak(), home), 'no_club_access');
     const lease = await add('Creek Lease', box(-89, 41));
     expect(lease).toMatchObject({ name: 'Creek Lease', meshId: 2, active: true });
     await w.data.updateProperty(w.as('ada'), oak(), lease.id, { name: 'Creek Lease North' });

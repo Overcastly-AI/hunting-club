@@ -159,7 +159,14 @@ export type RedeemInviteError = (typeof REDEEM_INVITE_ERRORS)[number];
  */
 export const CLUB_API_ERRORS = [
   ...REDEEM_INVITE_ERRORS,
+  /** Signed in, a member of the club, but the club's rules don't let this member do it (admins only). */
   'forbidden',
+  /**
+   * The caller is not (or no longer) an active member of the club asked about: never on its
+   * roster, taken off it, or a guest whose pass ended. Clients drop that club (isNoClubAccess);
+   * `forbidden` keeps it, since the caller is still a member.
+   */
+  'no_club_access',
   'not_found',
   'conflict',
   /**
@@ -216,6 +223,7 @@ const FINAL_CLUB_API_ERRORS: Record<ClubApiError, boolean> = {
   app_update_required: true,
   member_removed: true,
   forbidden: true,
+  no_club_access: true,
   not_found: true,
   conflict: true,
   map_changed: false,

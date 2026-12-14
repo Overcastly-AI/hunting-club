@@ -12,12 +12,20 @@ import {
 import { fakeIdToken } from '@huntclub/shared/testing';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { adminApi } from '../api/admin';
-import { NoClubAccessError } from '../api/types';
+import { CLUB_CHOICE_KEY, writeClubChoice } from '../api/clubChoiceStore';
+import { AdminOnlyError, NoClubAccessError } from '../api/types';
 import { App } from '../App';
-import { NO_ACCESS_TITLE } from '../components/NoClub';
-import { fakeClubClient, fakeCognitoAuth, SIGNED_IN, sampleData } from '../testing/fakeClubApi';
+import { ADMINS_ONLY_TITLE, NO_ACCESS_TITLE } from '../components/NoClub';
+import {
+  fakeClubClient,
+  fakeCognitoAuth,
+  OTHER_CLUBS,
+  otherClub,
+  SIGNED_IN,
+  sampleData,
+} from '../testing/fakeClubApi';
 import type { MemoryClubData } from '@huntclub/shared/testing';
-import { go } from '../testing/app';
+import { go, renderSignedIn } from '../testing/app';
 import { signIn, signOutFromMenu } from '../testing/shell';
 
 /** Any load failure's words (loadFailedMessage). */
@@ -46,7 +54,8 @@ const tokensFor = (user: SignedInUser): AuthTokens => ({
 
 /**
  * The club API as the server sees it: each account gets its own data, and a club id that is
- * not the signed-in account's own answers 403. `requested` records every club id asked for.
+ * not the signed-in account's own answers 403 no_club_access. `requested` records every club id
+ * asked for.
  */
 function serverFor(session: ClubSession, accounts: Record<string, MemoryClubData>) {
   const clients = Object.fromEntries(
@@ -63,7 +72,7 @@ function serverFor(session: ClubSession, accounts: Record<string, MemoryClubData
         const own = clients[(await session.user())?.userId ?? '']!;
         if (typeof args[0] === 'string') {
           requested.push(args[0]);
-          if (args[0] !== own.data.club?.id) throw new ClubApiRequestError('forbidden', 403);
+          if (args[0] !== own.data.club?.id) throw new ClubApiRequestError('no_club_access', 403);
         }
         return (own.client[method] as (...a: unknown[]) => unknown)(...args);
       },
@@ -160,7 +169,7 @@ describe('the selected club', () => {
     client.listMyClubs = async () => (removed ? [] : listed());
     client.listStands = async () => {
       removed = true;
-      throw new ClubApiRequestError('forbidden', 403);
+      throw new ClubApiRequestError('no_club_access', 403);
     };
     window.location.hash = '#/stands';
     render(<App session={session} api={adminApi(client, session)} />);
@@ -173,5 +182,50 @@ describe('the selected club', () => {
     go('#/club');
     // With the choice dropped, My club offers to start one.
     expect(await screen.findByRole('heading', { level: 1, name: 'My club' })).toBeTruthy();
+  });
+});
+
+describe('a member of the club shown (an admin of another)', () => {
+  const CEDAR = OTHER_CLUBS[0];
+  /** Dale runs the sample club and is only a member of Cedar Bottom Lease, the club shown. */
+  async function memberOfCedar() {
+    const data = sampleData();
+    data.otherClubs = [otherClub(0, 'member', false)];
+    const client = fakeClubClient(data);
+    const api = adminApi(client, { user: async () => SIGNED_IN });
+    await api.listMyClubs();
+    await api.selectClub(CEDAR.id);
+    return { api, client };
+  }
+
+  it('sends no admin-only read and never moves to the club they run', async () => {
+    const { api, client } = await memberOfCedar();
+    const subscription = vi.spyOn(client, 'getSubscription');
+    const invites = vi.spyOn(client, 'listInvites');
+    await expect(api.getSubscription()).rejects.toBeInstanceOf(AdminOnlyError);
+    await expect(api.listInvites()).rejects.toBeInstanceOf(AdminOnlyError);
+    expect(subscription).not.toHaveBeenCalled();
+    expect(invites).not.toHaveBeenCalled();
+    expect(api.currentClubId()).toBe(CEDAR.id);
+    expect((await api.getClub())?.name).toBe(CEDAR.name);
+  });
+
+  it('keeps the club on a plain 403 forbidden: an error, not a lost club', async () => {
+    const { api, client } = await memberOfCedar();
+    const listMyClubs = vi.spyOn(client, 'listMyClubs');
+    client.listMembers = async () => Promise.reject(new ClubApiRequestError('forbidden', 403));
+    await expect(api.listMembers()).rejects.toMatchObject({ code: 'forbidden' });
+    expect(api.currentClubId()).toBe(CEDAR.id);
+    expect(listMyClubs).not.toHaveBeenCalled();
+  });
+
+  it("Billing says it is for admins, never the other club's plan", async () => {
+    const data = sampleData();
+    data.otherClubs = [otherClub(0, 'member', false)];
+    writeClubChoice({ userId: SIGNED_IN.userId, clubId: CEDAR.id });
+    await renderSignedIn(data, '#/billing');
+    expect(await screen.findByText(ADMINS_ONLY_TITLE)).toBeTruthy();
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull();
+    expect(localStorage.getItem(CLUB_CHOICE_KEY)).toContain(CEDAR.id);
   });
 });

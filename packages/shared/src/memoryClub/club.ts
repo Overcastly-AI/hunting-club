@@ -7,14 +7,7 @@ import type { Polygon } from '../fields';
 import { planKeepsClub } from '../clubLeaving';
 import { zoneOnlyWaitsFor } from '../locationPrivacy';
 import { clubWithProperties, propertiesRenamedWithClub } from '../properties';
-import {
-  type AnsweredCalls,
-  type ClubContext,
-  clubOrThrow,
-  myMembership,
-  requireAdmin,
-  stamp,
-} from './context';
+import { type AnsweredCalls, type ClubContext, clubOrThrow, requireAdmin, stamp } from './context';
 import { patched, randomBytes } from './data';
 import { savedProperty } from './places';
 
@@ -61,7 +54,7 @@ export function clubCalls(
     // Delete club: its admins only, never while its plan bills (planKeepsClub).
     deleteClub() {
       clubOrThrow(context);
-      if (myMembership(context)?.role !== 'admin') throw new ClubApiRequestError('forbidden', 403);
+      requireAdmin(context);
       if (planKeepsClub(data.subscription)) throw new ClubApiRequestError('plan_active', 409);
       Object.assign(data, { club: null, members: [], invites: [], stands: [], zones: [] });
     },
@@ -108,10 +101,13 @@ export function billingCalls(
   return {
     getEntitlement: (clubId) =>
       context.signEntitlement(entitlementFor(clubId, data.subscription ?? undefined), new Date()),
-    getSubscription: () => ({
-      subscription: data.subscription ?? null,
-      trialAvailable: data.trialAvailable ?? true,
-    }),
+    getSubscription() {
+      requireAdmin(context);
+      return {
+        subscription: data.subscription ?? null,
+        trialAvailable: data.trialAvailable ?? true,
+      };
+    },
     openBillingPortal() {
       if (data.paymentsConfigured === false) throw new ClubApiRequestError('not_configured', 503);
       // As the route: a plan with no Stripe customer (complimentary) has no portal.

@@ -15,12 +15,17 @@ export function useMyMembership(members: readonly Member[] | undefined): Member 
 }
 
 /**
- * Signs out and forgets everything kept for that account (its refresh token, its selected
- * club, the pages' cached data): the one place sign-out clears per-account state, so the next account to sign in on
- * this browser inherits nothing.
+ * Forgets everything this browser kept for the account besides its tokens (its selected club,
+ * the pages' cached data): the one place per-account state is cleared, on sign-out and when the
+ * session expires, so the next account to sign in on this browser inherits nothing.
  */
-export function signOutAndForget(session: ClubSession, api: ClubApi | undefined): Promise<void> {
+export function forgetAccount(api: ClubApi | undefined): void {
   api?.forgetUser();
   clearQueryCache();
+}
+
+/** Signs out (revoking the refresh token) and forgets everything kept for that account. */
+export function signOutAndForget(session: ClubSession, api: ClubApi | undefined): Promise<void> {
+  forgetAccount(api);
   return session.signOut();
 }

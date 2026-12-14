@@ -55,8 +55,11 @@ describe('deleting a property', () => {
   it('is refused to anyone but an admin of the club, and then removes nothing', async () => {
     const { lease } = await packsEverywhere();
     const before = stored();
-    for (const who of ['max', 'gus', 'eve', 'pat', 'nora']) {
+    for (const who of ['max', 'gus']) {
       await expectCode(w.data.deleteProperty(w.as(who), oak(), lease.id), 'forbidden');
+    }
+    for (const who of ['eve', 'pat', 'nora']) {
+      await expectCode(w.data.deleteProperty(w.as(who), oak(), lease.id), 'no_club_access');
     }
     expect(stored()).toEqual(before);
     expect(deleted()).toEqual([]);

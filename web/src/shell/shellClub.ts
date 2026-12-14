@@ -1,4 +1,5 @@
 import type { Club, Member, MyClub, Subscription } from '@huntclub/shared';
+import { useEffect, useRef } from 'react';
 import type { ClubApi } from '../api/types';
 import { QUERIES } from '../components/queryCache';
 import { isOffline, useAsync, type AsyncResult } from '../components/useAsync';
@@ -13,22 +14,35 @@ export interface ShellClub {
   me: Member | null;
 }
 
-/** Loads the club and its subscription for the shell (null club: none yet). */
+/** What `read` answers; what was shown before (`shown`) when it fails. */
+const orShown = <T>(read: Promise<T>, shown: T): Promise<T> => read.catch(() => shown);
+
+/**
+ * Loads the club and its subscription for the shell (null club: none yet). The shell still names
+ * the club when the subscription or membership cannot be read: they stay as last shown for that
+ * club (never hiding a billing warning over a failed reload), or none (a member's: AdminOnlyError).
+ */
 export function useShellClub(api: ClubApi): AsyncResult<ShellClub> {
-  return useAsync<ShellClub>(
+  const shown = useRef<ShellClub | null>(null);
+  const result = useAsync<ShellClub>(
     async () => {
       const club = await api.getClub();
       if (!club) return { club: null, subscription: null, me: null };
-      // The shell still names the club when the subscription or membership cannot be read.
+      const before = shown.current?.club?.id === club.id ? shown.current : null;
       const [subscription, me] = await Promise.all([
-        api.getSubscription().catch(() => null),
-        api.getMyMembership().catch(() => null),
+        orShown(api.getSubscription(), before?.subscription ?? null),
+        orShown(api.getMyMembership(), before?.me ?? null),
       ]);
       return { club, subscription, me };
     },
     [api],
     { keepLastOn: isOffline, cache: QUERIES.shell, what: 'your club' },
   );
+  const value = result.status === 'ready' ? result.value : null;
+  useEffect(() => {
+    if (value) shown.current = value;
+  }, [value]);
+  return result;
 }
 
 /**

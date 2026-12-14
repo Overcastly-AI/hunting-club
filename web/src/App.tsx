@@ -17,7 +17,7 @@ import { ShellSkeleton } from './shell/ShellSkeleton';
 import { hasKeptSession } from './tokenStore';
 import { bleeds, currentPath, HOME_PATH, PAGES, type PagePath } from './shell/routes';
 import { ADMIN_TITLE, useDocumentTitle } from './title';
-import { SignedInUserContext, signOutAndForget } from './signedInUser';
+import { forgetAccount, SignedInUserContext, signOutAndForget } from './signedInUser';
 
 const SIGN_IN_TITLE = 'Sign in';
 
@@ -98,6 +98,26 @@ function useRestoredAuth(session: WebClubServices['session']) {
   return authState;
 }
 
+/**
+ * The session ended while the admin was open (a refresh refused: ClubSession.onExpired): back to
+ * sign-in, saying it expired, with nothing kept for the account (forgetAccount). The route stays,
+ * so signing in again lands on the same page.
+ */
+function useSessionExpiry(
+  session: WebClubServices['session'],
+  api: ClubApi | undefined,
+  setAuth: (auth: Auth) => void,
+) {
+  useEffect(
+    () =>
+      session?.onExpired(() => {
+        forgetAccount(api);
+        setAuth({ kind: 'signedOut', expired: true });
+      }),
+    [session, api, setAuth],
+  );
+}
+
 /** Part of the club cloud is not set up yet. */
 function NotReady() {
   return (
@@ -126,6 +146,7 @@ export function App(props: WebClubServices) {
   // Every change made through it invalidates the cached queries it touches (MUTATION_TOUCHES).
   const api = useMemo(() => props.api && invalidating(props.api), [props.api]);
   const [auth, setAuth] = useRestoredAuth(session);
+  useSessionExpiry(session, api, setAuth);
   const [path, setPath] = useHashPath();
   const notReady = !session || (auth.kind === 'signedIn' && !api);
   const page = PAGES.find((p) => p.path === path);

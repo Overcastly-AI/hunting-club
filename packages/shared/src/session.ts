@@ -41,6 +41,7 @@ const REFRESH_MARGIN_MS = 60_000;
 
 export class ClubSession {
   private tokens: AuthTokens | null | undefined;
+  private readonly expiredListeners = new Set<() => void>();
 
   constructor(
     private readonly auth: CognitoAuth,
@@ -55,6 +56,18 @@ export class ClubSession {
 
   async isSignedIn(): Promise<boolean> {
     return (await this.current()) !== null;
+  }
+
+  /**
+   * Calls `listener` whenever the session ends on its own: a refresh was refused (the refresh
+   * token expired or was revoked), so the account must sign in again. Never for sign-out or no
+   * connection. Returns the function that stops it.
+   */
+  onExpired(listener: () => void): () => void {
+    this.expiredListeners.add(listener);
+    return () => {
+      this.expiredListeners.delete(listener);
+    };
   }
 
   /** Who is signed in, from the ID token (after a sign-in or a refresh). */
@@ -91,6 +104,7 @@ export class ClubSession {
       // An expired or revoked refresh token means signing in again; a network error doesn't.
       if (error instanceof Error && 'code' in error && error.code === 'code_expired') {
         await this.signOutLocally();
+        for (const listener of [...this.expiredListeners]) listener();
       }
       return false;
     }

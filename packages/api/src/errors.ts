@@ -7,6 +7,7 @@ import { errorFields, log } from './log';
 export const ERROR_STATUS: Record<ClubApiError, number> = {
   not_authenticated: 401,
   forbidden: 403,
+  no_club_access: 403,
   not_found: 404,
   invalid: 400,
   conflict: 409,

@@ -1,5 +1,5 @@
 import { Button } from '@huntclub/ui/components/button';
-import { UserX, Users } from 'lucide-react';
+import { Lock, UserX, Users } from 'lucide-react';
 import { HOME_PATH, pageHref } from '../shell/routes';
 import { EmptyState } from './EmptyState';
 import { invalidateQueries, QUERIES } from './queryCache';
@@ -51,6 +51,20 @@ export function NoClubAccess(props: { onStart: () => void }) {
     >
       This account isn&apos;t an admin of it. If you run your club with another email, sign out from
       Account and sign in with that one.
+    </EmptyState>
+  );
+}
+
+export const ADMINS_ONLY_TITLE = "Only your club's admins see this";
+
+/**
+ * The page is the club's admins' (its plan and invoices) and the person is a member who is not
+ * one: no request was sent. Says who to ask; the club switcher still opens a club they run.
+ */
+export function AdminsOnly() {
+  return (
+    <EmptyState placement="page" icon={Lock} title={ADMINS_ONLY_TITLE}>
+      Ask one of them, or choose a club you run in the club menu.
     </EmptyState>
   );
 }
