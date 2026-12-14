@@ -33,7 +33,7 @@ import { cspViolations } from '../csp';
 import { FORM_ENDPOINT_ATTR, FORM_KIND_ATTR } from '../forms/forms';
 import { SITE_FORMS_URL } from '../endpoints';
 import { CLUB_FAQ, FAQ, FAQ_PREVIEW } from '../faq';
-import { BEFORE_AFTER, ONE_PRICE_LINE } from '../pages/Clubs';
+import { BEFORE_AFTER, ONE_PRICE_LINE } from '../pages/clubsCopy';
 import { CONDITIONS, FEATURE_GROUPS, WHAT_YOU_NEED, WHAT_YOU_NEED_ROWS } from '../features';
 import { HERO_AERIAL, SHOTS } from '../images';
 import { BETA_POINTS, IPHONE_ONLY_LINE } from '../pages/Download';
