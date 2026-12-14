@@ -1,7 +1,6 @@
 // The admin's own components on the kit (the kit's parts are tested in packages/ui): toasts,
-// the page header, the busy button, fields, empty and loading states, the copy button and the
-// theme choice, by keyboard and screen reader.
-import { THEME_ATTRIBUTE, THEME_LABEL, THEME_STORAGE_KEY } from '@huntclub/design';
+// the page header, the busy button, fields, empty states and the copy button, by keyboard and
+// screen reader. The theme choice: themeChoice.test.tsx; loading states: loading.test.tsx.
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
 import { Avatar, AvatarFallback } from '@huntclub/ui/components/avatar';
 import { Button } from '@huntclub/ui/components/button';
@@ -11,27 +10,17 @@ import { Textarea } from '@huntclub/ui/components/textarea';
 import { TooltipProvider } from '@huntclub/ui/components/tooltip';
 import { axeViolations } from '@huntclub/ui/testing/axe';
 import { tabStops } from '@huntclub/ui/testing/kit';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Users } from 'lucide-react';
 import { BusyButton } from '../components/BusyButton';
 import { CopyButton } from '../components/CopyButton';
 import { EmptyState } from '../components/EmptyState';
 import { LabelledField } from '../components/LabelledField';
-import { Loadable } from '../components/Loadable';
-import { BUSY } from '../testing/app';
-import {
-  Loading,
-  LOADING_LABEL,
-  LOADING_LAYOUTS,
-  RUN_GAP_MS,
-  SKELETON_DELAY_MS,
-} from '../components/Loading';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { ToastProvider, useToast } from '../components/Toasts';
-import { ThemeChoice } from '../shell/Account';
-import { PAGES } from '../shell/routes';
 import { fakeClipboard } from '../testing/clipboard';
+import { toastSays } from '../testing/toasts';
 
 describe('Toasts', () => {
   function Trigger(props: { tone: 'success' | 'danger' }) {
@@ -60,11 +49,7 @@ describe('Toasts', () => {
 
   it('a success toast is announced through a status region and closes from its button', async () => {
     show('success');
-    await waitFor(() =>
-      expect(
-        screen.getAllByRole('status').some((s) => s.textContent?.includes('A success toast')),
-      ).toBe(true),
-    );
+    await toastSays('A success toast');
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     await waitFor(() => expect(screen.queryByText('A success toast')).toBeNull());
@@ -114,58 +99,6 @@ describe('BusyButton', () => {
     fireEvent.click(busy);
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(busy.querySelector('[data-slot="spinner"]')).toBeTruthy();
-  });
-});
-
-describe('ThemeChoice', () => {
-  afterEach(() => {
-    localStorage.removeItem(THEME_STORAGE_KEY);
-    document.documentElement.removeAttribute(THEME_ATTRIBUTE);
-  });
-
-  it('is a radio group; choosing applies and keeps the theme', async () => {
-    const { container } = render(<ThemeChoice />);
-    const group = screen.getByRole('radiogroup', { name: THEME_LABEL });
-    // A fresh browser (nothing stored) is on System: the device's theme.
-    expect(within(group).getByRole('radio', { name: 'System' }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
-    fireEvent.click(within(group).getByRole('radio', { name: 'Light' }));
-    expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('light');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    fireEvent.click(within(group).getByRole('radio', { name: 'System' }));
-    expect(document.documentElement.hasAttribute(THEME_ATTRIBUTE)).toBe(false);
-    expect(await axeViolations(container)).toEqual([]);
-  });
-
-  it('keeps a stored Dark or Light over the System default', () => {
-    for (const [stored, label] of [
-      ['dark', 'Dark'],
-      ['light', 'Light'],
-    ] as const) {
-      localStorage.setItem(THEME_STORAGE_KEY, stored);
-      const { unmount } = render(<ThemeChoice />);
-      const group = screen.getByRole('radiogroup', { name: THEME_LABEL });
-      expect(within(group).getByRole('radio', { name: label }).getAttribute('aria-checked')).toBe(
-        'true',
-      );
-      unmount();
-    }
-  });
-
-  it('moves the choice with the arrow keys', async () => {
-    render(<ThemeChoice />);
-    const radios = within(screen.getByRole('radiogroup', { name: THEME_LABEL })).getAllByRole(
-      'radio',
-    );
-    const checked = () => radios.findIndex((r) => r.getAttribute('aria-checked') === 'true');
-    const from = checked();
-    act(() => radios[from]!.focus());
-    fireEvent.keyDown(radios[from]!, { key: 'ArrowDown' });
-    await waitFor(() => expect(checked()).toBe(from + 1));
-    expect(document.activeElement).toBe(radios[from + 1]);
-    fireEvent.keyDown(radios[from + 1]!, { key: 'ArrowUp' });
-    await waitFor(() => expect(checked()).toBe(from));
   });
 });
 
@@ -260,138 +193,6 @@ describe('EmptyState placement', () => {
     ).toEqual(['Their app joins the club.', 'They show up in this list.']);
     expect(await axeViolations(container)).toEqual([]);
   });
-});
-
-describe('a table while it loads', () => {
-  it('hides the rows and reads a status instead, then shows the table shape', async () => {
-    vi.useFakeTimers();
-    try {
-      const { container } = render(
-        <Loadable state={{ status: 'loading', reload: () => {} }} skeleton="table">
-          {() => <table aria-label="Stands" />}
-        </Loadable>,
-      );
-      expect(screen.queryByRole('table')).toBeNull();
-      expect(screen.getByRole('status').textContent).toBe(LOADING_LABEL);
-      expect(container.querySelector('[data-slot="loading"]')!.getAttribute('aria-busy')).toBe(
-        'true',
-      );
-      expect(container.querySelector('[data-shape="table"]')).toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(SKELETON_DELAY_MS);
-      });
-      expect(container.querySelector('[data-shape="table"]')).toBeTruthy();
-      expect(screen.queryByRole('table')).toBeNull();
-      expect(tabStops(container)).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});
-
-describe('loaded content while it loads again behind', () => {
-  const view = (value: string, refreshing?: true) => (
-    <Loadable state={{ status: 'ready', value, refreshing, reload: () => {} }}>
-      {(name) => <p>{name}</p>}
-    </Loadable>
-  );
-
-  it('shows it, marked aria-busy until the fresh value lands', () => {
-    const { rerender } = render(view('Big Oak', true));
-    expect(screen.getByText('Big Oak').closest(BUSY)).toBeTruthy();
-    expect(screen.queryByText(LOADING_LABEL)).toBeNull();
-    rerender(view('Big Oak Double'));
-    expect(screen.getByText('Big Oak Double').closest('[aria-busy]')).toBeNull();
-  });
-});
-
-describe('the loading placeholder on a phone', () => {
-  // jsdom has no layout, so this guards the classes that let every shape fit 320 to 390 px.
-  it.each(LOADING_LAYOUTS)('never holds the page wider than its column (%s)', (layout) => {
-    vi.useFakeTimers();
-    try {
-      const { container } = render(<Loading layout={layout} />);
-      act(() => {
-        vi.advanceTimersByTime(SKELETON_DELAY_MS);
-      });
-      const root = container.querySelector<HTMLElement>('[data-slot="loading"]')!;
-      // The placeholder's own boxes: a page's own frame in it (a Card, the header's place:
-      // billingCards.tsx, PageHeaderShape) is the page's layout, measured in the browser at 375
-      // and 390 (shoot.ts: no horizontal scroll, the same card tops loading and loaded).
-      const own = (el: HTMLElement) =>
-        el.closest(
-          '[data-slot]:not([data-slot="loading"]):not([data-slot="skeleton"]), [data-shape="heading"]',
-        ) === null;
-      // An auto grid track grows to its content's min-content width; minmax(0, 1fr) does not.
-      const grids = [root, ...root.querySelectorAll<HTMLElement>('.grid')].filter(own);
-      for (const grid of grids)
-        expect(
-          grid.classList.contains('grid-cols-1') ||
-            grid.classList.contains('grid-cols-[minmax(0,1fr)]'),
-        ).toBe(true);
-      // Flex rows and fixed-width shapes can shrink below their set width.
-      for (const row of [...root.querySelectorAll<HTMLElement>('.flex')].filter(own))
-        expect(row.classList).toContain('min-w-0');
-      for (const shape of root.querySelectorAll<HTMLElement>('[data-slot="skeleton"]')) {
-        const fixed = [...shape.classList].some((c) => /^w-\d+$/.test(c));
-        if (fixed)
-          expect(
-            shape.classList.contains('min-w-0') || shape.classList.contains('max-w-full'),
-          ).toBe(true);
-      }
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});
-
-// UI review 2026-12-08: pages sat blank for about 1.5 s, each placeholder in the chain (app code,
-// session, page code, data) waiting its own delay. The delay now counts once per run.
-describe('a run of placeholders', () => {
-  afterEach(() => vi.useRealTimers());
-
-  it('draws the next placeholder at once when it follows a slow one, and waits again after a pause', () => {
-    vi.useFakeTimers();
-    const SHAPES = '[data-slot="skeleton"]';
-    const first = render(<Loading layout="table" heading />);
-    act(() => {
-      vi.advanceTimersByTime(SKELETON_DELAY_MS);
-    });
-    expect(first.container.querySelector('[data-shape="heading"]')).toBeTruthy();
-    first.unmount();
-    // The page's data placeholder takes over straight from its code's: no blank frame between.
-    const next = render(<Loading layout="table" />);
-    expect(next.container.querySelector(SHAPES)).toBeTruthy();
-    next.unmount();
-    // A later load (a quick one that may never need them) starts its own delay.
-    act(() => {
-      vi.advanceTimersByTime(RUN_GAP_MS + 1);
-    });
-    const later = render(<Loading layout="table" />);
-    expect(later.container.querySelector(SHAPES)).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(SKELETON_DELAY_MS);
-    });
-    expect(later.container.querySelector(SHAPES)).toBeTruthy();
-  });
-
-  it.each(PAGES)(
-    'draws $path in its own layout, its header included, while its code loads',
-    (page) => {
-      vi.useFakeTimers();
-      const { container } = render(<Loading layout={page.skeleton} heading />);
-      act(() => {
-        vi.advanceTimersByTime(SKELETON_DELAY_MS);
-      });
-      expect(container.querySelector('[data-slot="loading"]')!.getAttribute('data-layout')).toBe(
-        page.skeleton,
-      );
-      // A map page's header is its map chrome; every other page shows its title's place.
-      expect(Boolean(container.querySelector('[data-shape="heading"]'))).toBe(
-        page.skeleton !== 'club',
-      );
-    },
-  );
 });
 
 describe('CopyButton', () => {

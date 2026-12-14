@@ -18,3 +18,7 @@ export async function createInviteLink() {
 
 /** The full-screen Club QR sheet, once it shows. */
 export const clubQrSheet = () => screen.findByRole('dialog', { name: sampleData().club!.name });
+
+/** The sample club's admin (signed in), and a member. */
+export const RUTH = 'Ruth Keller';
+export const DALE = 'Dale Morgan';
