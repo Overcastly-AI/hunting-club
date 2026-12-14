@@ -176,25 +176,33 @@ export function describeDelivery(result: DeliveryResult, sent: string): Exclude<
   }
 }
 
-/** Check in (or change mode) and check out, with the send status as words. */
+/** Sends one check-in, extension or check-out. */
+type SendOne = () => { result: Promise<DeliveryResult> };
+
+/**
+ * Check in (or change mode) and check out, with the send status as words. `checkOut` takes what
+ * to do once it has gone (the map's Check Out sheet closes then, and stays open to say so when the
+ * radio did not send it).
+ */
 export function useCheckInActions(radio: CheckInRadio | null) {
   const [status, setStatus] = useState<SendStatus>(null);
 
-  const run = useCallback(
-    (send: () => { result: Promise<DeliveryResult> }, sending: string, sent: string) => {
-      try {
-        const handle = send();
-        setStatus({ tone: 'busy', text: sending });
-        void handle.result.then((result) => setStatus(describeDelivery(result, sent)));
-        return true;
-      } catch (error) {
-        const text = error instanceof CheckInError ? error.message : SOMETHING_WENT_WRONG;
-        setStatus({ tone: 'problem', text });
-        return false;
-      }
-    },
-    [],
-  );
+  const run = useCallback((send: SendOne, sending: string, sent: string, onSent?: () => void) => {
+    try {
+      const handle = send();
+      setStatus({ tone: 'busy', text: sending });
+      void handle.result.then((result) => {
+        const status = describeDelivery(result, sent);
+        setStatus(status);
+        if (status.tone === 'ok') onSent?.();
+      });
+      return true;
+    } catch (error) {
+      const text = error instanceof CheckInError ? error.message : SOMETHING_WENT_WRONG;
+      setStatus({ tone: 'problem', text });
+      return false;
+    }
+  }, []);
 
   const checkIn = useCallback(
     (placement: Placement) =>
@@ -211,9 +219,9 @@ export function useCheckInActions(radio: CheckInRadio | null) {
     [radio, run],
   );
   const checkOut = useCallback(
-    () =>
+    (onSent?: () => void) =>
       radio
-        ? run(() => radio.checkIns.checkOut(), 'Sending your check-out…', 'Checked out')
+        ? run(() => radio.checkIns.checkOut(), 'Sending your check-out…', 'Checked out', onSent)
         : false,
     [radio, run],
   );

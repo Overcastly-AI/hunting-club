@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { useLiveRegion } from '../../../components/announce';
 import { makeUiStyles, spacing } from '../../../theme';
 import { Button } from '../../../ui';
 import { ProblemText } from '../ShapeTools';
@@ -23,6 +24,9 @@ export function DeleteStep(props: {
   const [confirming, setConfirming] = useState(props.confirming ?? false);
   const label = DELETE_CONFIRM.action(props.noun);
   const disabled = props.busy ? { disabled: true } : {};
+  const question = DELETE_CONFIRM.question(props.noun, props.name);
+  // The question is read out when it appears, on iOS as on Android.
+  const live = useLiveRegion(confirming ? question : undefined);
   if (!confirming)
     return (
       <View style={styles.confirmActions}>
@@ -37,8 +41,8 @@ export function DeleteStep(props: {
       </View>
     );
   return (
-    <View style={styles.confirm} accessibilityRole="alert">
-      <ProblemText text={DELETE_CONFIRM.question(props.noun, props.name)} />
+    <View style={styles.confirm} accessibilityRole="alert" {...live}>
+      <ProblemText text={question} />
       <View style={styles.confirmActions}>
         <Button
           variant="destructive"

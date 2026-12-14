@@ -1,7 +1,7 @@
 import type { UiColorName } from '@huntclub/design';
-import { Text } from 'react-native';
 
 import { makeUiStyles, uiText, useUiTheme } from '../theme';
+import { LiveText } from '../ui';
 import type { SendStatus } from './CheckInRadio';
 
 const TONE = {
@@ -10,19 +10,18 @@ const TONE = {
   problem: 'warning',
 } as const satisfies Record<NonNullable<SendStatus>['tone'], UiColorName>;
 
-/** One line saying whether the check-in or check-out went out; announced by screen readers. */
+/** One line saying whether the check-in or check-out went out; read out on iOS and Android. */
 export function SendStatusText({ status }: { status: SendStatus }) {
   const ui = useUiTheme();
   const styles = useStyles();
   if (!status) return null;
   return (
-    <Text
-      accessibilityLiveRegion="polite"
+    <LiveText
       accessibilityRole="text"
       style={[styles.text, { color: ui.colors[TONE[status.tone]] }]}
     >
       {status.text}
-    </Text>
+    </LiveText>
   );
 }
 

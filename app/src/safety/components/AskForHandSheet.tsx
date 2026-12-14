@@ -1,15 +1,16 @@
 import { helpSharesExactNotice, ASK_FOR_A_HAND } from '@huntclub/shared';
 import { Hand } from 'lucide-react-native';
 import { useContext, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { CheckInRadioContext, useLocationSharing } from '../../checkin/CheckInRadio';
+import { useLiveRegion } from '../../components/announce';
 import { SlideToConfirm } from '../../components/SlideToConfirm';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
 import { radioCopy } from '../../radio/copy';
 import { NeedsRadio } from '../../radio/ui/NeedsRadio';
-import { makeUiStyles, uiText } from '../../theme';
-import { Alert, Button, Sheet } from '../../ui';
+import { makeUiStyles, spacing, uiText } from '../../theme';
+import { Alert, Button, LiveText, Sheet } from '../../ui';
 import { useHelpState, useSafetyRadio } from '../hooks';
 import { hunterName } from '../SafetyRadio';
 import { HELP_NOT_STARTED, helpProgress } from '../wording';
@@ -35,12 +36,7 @@ export function AskForHandSheet({ visible, onClose }: Props) {
     <Sheet visible={visible} title={ASK_FOR_A_HAND} onClose={onClose}>
       {progress && state?.status !== 'cancelled' ? (
         <>
-          <Text accessibilityLiveRegion="polite" accessibilityRole="header" style={styles.title}>
-            {progress.title}
-          </Text>
-          <Text accessibilityLiveRegion="polite" style={styles.body}>
-            {progress.detail}
-          </Text>
+          <HelpProgress title={progress.title} detail={progress.detail} />
           {/* Seen or not, the asker ends it; everyone's phone is told. */}
           <Button
             variant="outline"
@@ -58,15 +54,28 @@ export function AskForHandSheet({ visible, onClose }: Props) {
             }`}
           </Alert>
           {progress ? <Text style={styles.body}>{progress.detail}</Text> : null}
-          {notStarted ? (
-            <Text accessibilityLiveRegion="polite" style={styles.body}>
-              {HELP_NOT_STARTED}
-            </Text>
-          ) : null}
+          {notStarted ? <LiveText style={styles.body}>{HELP_NOT_STARTED}</LiveText> : null}
           <SlideToConfirm tone="help" label="Slide to ask for a hand" onConfirm={ask} />
         </>
       )}
     </Sheet>
+  );
+}
+
+/**
+ * Where our request has got to ("Sent twice…", "Seen by Dale", "Dale is coming."), read out as
+ * one when it changes on iOS and Android alike: two announcements in a row would cut each other
+ * off on iOS.
+ */
+function HelpProgress({ title, detail }: { title: string; detail: string }) {
+  const styles = useStyles();
+  return (
+    <View {...useLiveRegion(`${title}. ${detail}`)} style={styles.progress}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
+      <Text style={styles.body}>{detail}</Text>
+    </View>
   );
 }
 
@@ -95,6 +104,8 @@ function useAskForHand() {
 }
 
 const useStyles = makeUiStyles((ui) => ({
+  // The sheet's own gap between title and detail, as when they were its children.
+  progress: { gap: spacing[4] },
   title: { ...uiText('title'), color: ui.colors.warning },
   body: { ...uiText('body'), color: ui.colors.foreground },
 }));

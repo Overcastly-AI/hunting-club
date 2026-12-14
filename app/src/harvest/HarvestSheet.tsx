@@ -20,7 +20,7 @@ import { LOG_A_HARVEST } from './LogHarvestRow';
 import { ShareChoice } from './ShareChoice';
 import { harvestsChanged } from './useHarvests';
 import { useShareTargets } from './useShareTargets';
-import { Button, Sheet, Tabs, TabsList, TabsTrigger, TextField } from '../ui';
+import { Button, LiveText, Sheet, Tabs, TabsList, TabsTrigger, TextField } from '../ui';
 import { useAppDatabase } from '../db/useAppDatabase';
 
 type Props = { visible: boolean; onClose: () => void };
@@ -107,11 +107,7 @@ export function HarvestSheet({ visible, onClose }: Props) {
         accessibilityHint={problem ?? undefined}
       />
       {problem && draft.species ? <Text style={styles.body}>{problem}</Text> : null}
-      {status ? (
-        <Text accessibilityLiveRegion="polite" style={styles.status}>
-          {status}
-        </Text>
-      ) : null}
+      {status ? <LiveText style={styles.status}>{status}</LiveText> : null}
     </Sheet>
   );
 }

@@ -49,6 +49,7 @@ export function IncomingAlert({ alert, me, onShowOnMap = goToMapTab, canReply = 
       announceKey={alert.key}
       title={title}
       detail={withNote(detail, alert.note)}
+      onEscape={close}
     >
       {answerable ? (
         <>

@@ -3,7 +3,7 @@ import { Info, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
-import { useAnnounce } from '../components/announce';
+import { useLiveRegion } from '../components/announce';
 import { makeUiStyles, spacing as space, uiText, useUiTheme } from '../theme';
 import { ControlIcon } from './icon';
 import { TONES, type Tone } from './tones';
@@ -36,15 +36,10 @@ export function Alert({ variant = 'default', title, children, icon, action, live
   const tone = variant === 'default' ? undefined : TONES[variant];
   const ink = ui.colors[tone ? tone.color : 'card-foreground'];
   const spoken = title ? `${title}. ${children}` : children;
-  useAnnounce(live ? spoken : undefined);
+  const liveRegion = useLiveRegion(live ? spoken : undefined);
   return (
     <View style={[styles.alert, styles[variant]]}>
-      <View
-        accessible
-        accessibilityLabel={spoken}
-        accessibilityLiveRegion={live ? 'polite' : 'none'}
-        style={styles.row}
-      >
+      <View accessible accessibilityLabel={spoken} {...liveRegion} style={styles.row}>
         <View style={styles.icon}>
           <ControlIcon icon={icon ?? tone?.icon ?? Info} size={ui.control.icon} color={ink} />
         </View>

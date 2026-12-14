@@ -17,7 +17,12 @@ import { StillOutPrompt } from '../safety/components/StillOutPrompt';
 import { HELP_NOT_STARTED } from '../safety/wording';
 import { SafetyRadioContext, type SafetyRadio } from '../safety/SafetyRadio';
 import { answerPermissionAlerts } from '../test-utils/alerts';
-import { CHECK_IN_HERE, checkInRadio, checkedInRadio } from '../test-utils/checkInFixtures';
+import {
+  CHECK_IN_HERE,
+  checkInRadio,
+  checkedInRadio,
+  checkingOutRadio,
+} from '../test-utils/checkInFixtures';
 import { placePhone } from '../test-utils/fakeMapLibre';
 import { safetyRadio } from '../test-utils/safetyFixtures';
 import { dragSlide, layoutSlide, slideThumb } from '../test-utils/slideGesture';
@@ -109,13 +114,15 @@ describe('a drag on the thumb belongs to the slide in every host', () => {
     expect(radio.checkIns.checkIn).not.toHaveBeenCalled();
   });
 
-  it('Check Out sheet: checks out, then closes itself', async () => {
-    const radio = checkedInRadio('party', ON_THE_MOVE);
+  it('Check Out sheet: checks out, then closes itself once it has gone', async () => {
+    const { radio, deliver } = checkingOutRadio();
     const onClose = jest.fn();
     await render(withRadios(<CheckOutSheet radio={radio} visible onClose={onClose} />, radio));
     await slide(SLIDE_TO_CHECK_OUT, 400);
     expect(radio.checkIns.checkOut).toHaveBeenCalledTimes(1);
     // Closed by its own confirm, once checked out: not taken over by a swipe.
+    expect(onClose).not.toHaveBeenCalled();
+    await deliver({ status: 'sent' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

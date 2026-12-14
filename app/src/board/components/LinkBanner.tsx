@@ -1,21 +1,22 @@
 import { UI_BORDER_WIDTH, UI_RING } from '@huntclub/design';
 import { Text, View } from 'react-native';
 
-import { MESH_TONE_COLOR, type MeshTone } from '../../map/meshStatus';
-import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
+import { useLiveRegion } from '../../components/announce';
+import { MeshDot } from '../../map/components/MeshDot';
+import { type MeshTone } from '../../map/meshStatus';
+import { makeUiStyles, spacing, uiText } from '../../theme';
 
 /** The board radio's link, big enough to read from across the room. */
 export function LinkBanner({ text, tone }: { text: string; tone: MeshTone }) {
-  const ui = useUiTheme();
   const styles = useStyles();
   return (
     <View
       accessible
       accessibilityLabel={text}
-      accessibilityLiveRegion={tone === 'ok' ? 'none' : 'polite'}
+      {...useLiveRegion(tone === 'ok' ? undefined : text)}
       style={[styles.banner, tone !== 'ok' && styles.warning]}
     >
-      <View style={[styles.dot, { backgroundColor: ui.colors[MESH_TONE_COLOR[tone]] }]} />
+      <MeshDot tone={tone} size={DOT_SIZE} />
       <Text style={styles.text}>{text}</Text>
     </View>
   );
@@ -38,6 +39,5 @@ const useStyles = makeUiStyles((ui) => ({
   },
   /** Link down or mesh quiet: gold outline, never red. */
   warning: { borderWidth: UI_RING.width, borderColor: ui.colors.warning },
-  dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: DOT_SIZE / 2 },
   text: { ...uiText('pageTitle'), color: ui.colors.foreground, flexShrink: 1 },
 }));

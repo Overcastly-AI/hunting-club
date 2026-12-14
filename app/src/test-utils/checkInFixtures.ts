@@ -1,5 +1,6 @@
 import type { MemberCheckIn, Placement } from '@huntclub/core';
-import { Emitter } from '@huntclub/mesh';
+import { CheckInMode, Emitter, type DeliveryResult } from '@huntclub/mesh';
+import { act } from '@testing-library/react-native';
 import { propertyLinePolygon } from '@huntclub/shared';
 
 import type { CheckInRadio, StandOccupancy } from '../checkin/CheckInRadio';
@@ -102,6 +103,20 @@ export function checkedInRadio(audience: 'club' | 'party', placement: Placement)
   const radio = checkInRadio(audience);
   (radio.checkIns as { current: unknown }).current = { placement, checkedInAt: Date.now() };
   return radio;
+}
+
+/**
+ * A party radio checked in on the move whose check-out ends as `deliver` says (until then it is
+ * still going).
+ */
+export function checkingOutRadio() {
+  const radio = checkedInRadio('party', { mode: CheckInMode.Moving });
+  let finish: (result: DeliveryResult) => void = () => undefined;
+  jest.mocked(radio.checkIns.checkOut).mockImplementation(() => ({
+    id: 1,
+    result: new Promise<DeliveryResult>((resolve) => (finish = resolve)),
+  }));
+  return { radio, deliver: (result: DeliveryResult) => act(async () => finish(result)) };
 }
 
 /**

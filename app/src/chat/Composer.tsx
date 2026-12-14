@@ -2,6 +2,7 @@ import { TEXT_MAX_BYTES } from '@huntclub/mesh';
 import { Send } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
+import { useLiveRegion } from '../components/announce';
 import { OptionButtons } from '../components/OptionButtons';
 import { QUICK_REPLIES } from '../domain/quickReplies';
 import { makeUiStyles, spacing, tabularNums, uiText } from '../theme';
@@ -50,6 +51,7 @@ export function Composer({
   const styles = useStyles();
   const counter = charactersLeft(value, direct);
   const nearLimit = counter.left <= 20;
+  const liveCounter = useLiveRegion(nearLimit ? counter.text : undefined);
   return (
     <View style={styles.composer}>
       <View style={styles.field}>
@@ -62,10 +64,7 @@ export function Composer({
           multiline
           maxLength={TEXT_MAX_BYTES.group + 20}
           trailing={
-            <Text
-              accessibilityLiveRegion={nearLimit ? 'polite' : 'none'}
-              style={[styles.counter, counter.over && styles.counterOver]}
-            >
+            <Text {...liveCounter} style={[styles.counter, counter.over && styles.counterOver]}>
               {counter.text}
             </Text>
           }

@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { makeUiStyles, spacing, uiText } from '../../theme';
-import { Button } from '../../ui';
+import { Button, LiveText } from '../../ui';
 
 /**
  * The drawing mode's pieces (docs/DESIGN.md "Map chrome" 7): the pill with its title and
@@ -154,9 +154,9 @@ export function ErrorText({ error }: { error: string | null }) {
   const styles = useStyles();
   if (!error) return null;
   return (
-    <Text style={styles.error} accessibilityLiveRegion="polite" accessibilityRole="alert">
+    <LiveText style={styles.error} accessibilityRole="alert">
       {error}
-    </Text>
+    </LiveText>
   );
 }
 

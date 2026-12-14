@@ -4,6 +4,8 @@ import { AppMessageType, HelpAnswer } from '@huntclub/mesh';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
+import { heardUnasked, listenForAnnouncements } from '../../test-utils/announced';
+import { asPhone } from '../../test-utils/platform';
 import { DALE, HERE, NEAR, connectedSafetyRadio } from '../../test-utils/safetyRadioFakes';
 import { alertStore } from '../alertStore';
 import { HeardHelpBanner } from '../components/HeardHelpBanner';
@@ -85,6 +87,24 @@ it('says when the asker stopped asking, until the hunter removes it', async () =
   expect(helpInbox.all).toEqual([]);
   stop();
 });
+
+// Audit (2026-12-13): the map's line changed to it in silence.
+it.each(['ios', 'android'] as const)(
+  'on %s: the map line reads out that the asker stopped asking, once',
+  async (os) => {
+    asPhone(os);
+    const announce = listenForAnnouncements();
+    const { client, radio, stop } = heard();
+    const view = await render(withRadio(radio, <HeardHelpBanner onOpen={jest.fn()} style={{}} />));
+    expect(heardUnasked(view.container, announce)).toEqual([]);
+    await act(() =>
+      client.hear({ type: AppMessageType.HelpEnded, id: 6, sender: DALE, time: 0, ackedId: 5 }),
+    );
+    expect(heardUnasked(view.container, announce)).toEqual(['Dale stopped asking for a hand.']);
+    stop();
+    jest.restoreAllMocks();
+  },
+);
 
 it('closes by itself when the asker ends the last request still asking', async () => {
   const { client, radio, stop } = heard();

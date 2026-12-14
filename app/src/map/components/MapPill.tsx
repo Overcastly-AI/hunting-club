@@ -4,12 +4,14 @@ import { AlarmClock, Sunset, TriangleAlert, Users } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
 import type { PhoneWarning } from '../../permissions/phoneWarnings';
+import { useAnnounce } from '../../components/announce';
 import { PairRadioButton } from '../../radio/ui/NeedsRadio';
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
 import { Button, hitSlop } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
-import { MESH_QUIET_DETAIL, MESH_TONE_COLOR, describeMeshStatus } from '../meshStatus';
+import { MESH_QUIET_DETAIL, describeMeshStatus, type MeshStatusText } from '../meshStatus';
 import type { MeshStatus } from '../types';
+import { MeshDot } from './MeshDot';
 import { ReadoutStrip } from './ReadoutStrip';
 
 /** The pill's spoken hint, and the card's Party link. */
@@ -58,8 +60,8 @@ export function MapPill(props: Props) {
   const quiet = status.tone === 'quiet';
   const overdue = props.next.short.startsWith(OVERDUE_ALERT_LABEL);
   const timeInk = overdue ? ui.colors.warning : ui.colors.foreground;
-  const dot = { backgroundColor: ui.colors[MESH_TONE_COLOR[status.tone]] };
   const warnings = props.warnings ?? [];
+  useAnnounceTrouble(status, warnings);
   // Bluetooth refused: pairing is not the fix, its warning is.
   const offerPair = status.tone === 'none' && !warnings.some((w) => w.id === 'bluetooth');
   const spoken = [
@@ -76,12 +78,11 @@ export function MapPill(props: Props) {
         accessibilityLabel={spoken.join('. ')}
         accessibilityHint={PILL_HINT}
         accessibilityState={{ expanded: props.open }}
-        accessibilityLiveRegion={quiet || warnings.length > 0 ? 'polite' : 'none'}
         onPress={props.onToggle}
         hitSlop={hitSlop(ui.control.pill)}
         style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       >
-        <View testID="mesh-dot" style={[styles.dot, dot]} />
+        <MeshDot testID="mesh-dot" tone={status.tone} size={PILL.dot} />
         {warnings.length > 0 ? (
           <View testID="pill-warning">
             <ControlIcon icon={TriangleAlert} size={PILL.icon} color={ui.colors.warning} />
@@ -110,7 +111,7 @@ export function MapPill(props: Props) {
             </View>
           ) : null}
           <View accessible style={styles.row}>
-            <View style={[styles.dot, dot]} />
+            <MeshDot tone={status.tone} size={PILL.dot} />
             <View style={styles.texts}>
               <Text style={[styles.rowValue, quiet && styles.quiet]}>{status.text}</Text>
               {quiet ? <Text style={styles.rowLabel}>{MESH_QUIET_DETAIL}</Text> : null}
@@ -142,6 +143,21 @@ export function MapPill(props: Props) {
   );
 }
 
+/**
+ * Reads out, on iOS and Android alike, that the mesh went quiet or something stops texts reaching
+ * this phone: once when it happens, not each minute the pill's times move on (the pill is no live
+ * region, which would read its whole label again at every change).
+ */
+function useAnnounceTrouble(status: MeshStatusText, warnings: readonly PhoneWarning[]) {
+  const quiet = status.tone === 'quiet';
+  const trouble = quiet || warnings.length > 0;
+  const words = [quiet ? status.text : undefined, ...warnings.map((w) => w.title)];
+  useAnnounce(trouble ? words.filter(Boolean).join('. ') : undefined, {
+    withoutLiveRegion: true,
+    once: trouble ? [status.tone, ...warnings.map((w) => w.id)].join(' ') : undefined,
+  });
+}
+
 const useStyles = makeUiStyles((ui) => ({
   column: { alignItems: 'flex-start', gap: spacing[3] },
   pill: {
@@ -159,7 +175,6 @@ const useStyles = makeUiStyles((ui) => ({
     boxShadow: ui.effects['ui-shadow-lg'],
   },
   pressed: { backgroundColor: ui.colors.accent },
-  dot: { width: PILL.dot, height: PILL.dot, borderRadius: ui.radius.full },
   name: { ...uiText('pill'), color: ui.colors.foreground, flexShrink: 1, maxWidth: PILL.nameMax },
   divider: { width: UI_BORDER_WIDTH, height: PILL.divider, backgroundColor: ui.colors.border },
   next: { ...uiText('pill'), flexShrink: 0 },

@@ -1,10 +1,10 @@
 import { forwardRef, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
-import { useAnnounce } from '../components/announce';
 import { makeUiStyles, spacing as space, uiText } from '../theme';
 import { Input, type InputProps, type InputRef } from './input';
 import { Label } from './label';
+import { LiveText } from './live-text';
 
 /**
  * Field, ported from packages/ui (shadcn Field): label, control, description and error,
@@ -31,13 +31,8 @@ export function FieldDescription({ children }: { children: ReactNode }) {
 /** What is wrong and how to fix it (13 px, destructive), announced when it appears. */
 export function FieldError({ children }: { children?: string }) {
   const styles = useStyles();
-  useAnnounce(children || undefined);
   if (!children) return null;
-  return (
-    <Text accessibilityLiveRegion="polite" style={styles.error}>
-      {children}
-    </Text>
-  );
+  return <LiveText style={styles.error}>{children}</LiveText>;
 }
 
 export type TextFieldProps = Omit<InputProps, 'accessibilityLabel' | 'invalid'> & {

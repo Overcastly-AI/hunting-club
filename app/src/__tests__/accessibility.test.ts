@@ -90,6 +90,26 @@ describe('accessibility rules from docs/SPEC.md', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('reads status lines out on iOS as on Android: live regions only through useLiveRegion', () => {
+    // A live region alone is Android's (VoiceOver has none), and an alert role announces nothing
+    // by itself: both go through components/announce.ts (useLiveRegion, LiveText), which
+    // announces on iOS too. Audit 2026-12-13.
+    const helper = join(SRC, 'components/announce.ts');
+    const offenders = sourceFiles(SRC, /\.tsx?$/, [join(SRC, 'test-utils')])
+      .filter((file) => file !== helper)
+      .flatMap((file) => {
+        const source = readFileSync(file, 'utf8');
+        const spoken = /useLiveRegion\(|<LiveText\b/.test(source);
+        return [
+          /accessibilityLiveRegion=/.test(source) && 'sets a live region by hand',
+          /accessibilityRole="alert"/.test(source) && !spoken && 'has an alert nobody hears on iOS',
+        ]
+          .filter(Boolean)
+          .map((problem) => `${relative(SRC, file)} ${problem}`);
+      });
+    expect(offenders).toEqual([]);
+  });
+
   it('sets clubhouse board text at 24 px or more, readable from across a room', () => {
     for (const size of [fontSize.boardDetail, fontSize.boardName, fontSize.boardTitle]) {
       expect(size).toBeGreaterThanOrEqual(24);

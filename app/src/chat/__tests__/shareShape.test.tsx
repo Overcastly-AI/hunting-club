@@ -16,6 +16,7 @@ import { inTheme } from '../../test-utils/themeAudit';
 import { CONTROL_LABELS } from '../../map/components/MapControls';
 import { CENTER_ON_ME_ZOOM } from '../../map/geo';
 import { ChatRadioContext } from '../ChatRadio';
+import { AttachMenu } from '../ChatThread';
 import { chatStore } from '../chatStore';
 import { directConversation } from '../model';
 import { ShareShapeScreen } from '../ShareShapeScreen';
@@ -158,4 +159,22 @@ describe('ShareShapeScreen', () => {
     const area = shapeOf(sent(radio)[0]!.message);
     expect([area.shape, area.points.length]).toEqual([SharedShapeKind.Area, 3]);
   });
+});
+
+// Audit 2026-12-13: the toggle did not say whether its menu was open.
+it('Share on map says whether its menu is open', async () => {
+  const menu = (attaching: boolean) => (
+    <AttachMenu
+      peerName="Dale"
+      attaching={attaching}
+      onToggle={jest.fn()}
+      disabled={false}
+      compose={jest.fn()}
+    />
+  );
+  const toggle = () => screen.getByRole('button', { name: shapeCopy.attachSpoken('Dale') });
+  const view = await render(menu(false));
+  expect(toggle().props.accessibilityState).toMatchObject({ expanded: false });
+  await view.rerender(menu(true));
+  expect(toggle().props.accessibilityState).toMatchObject({ expanded: true });
 });
