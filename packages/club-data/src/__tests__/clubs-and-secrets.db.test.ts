@@ -27,7 +27,7 @@ describe('clubs', () => {
     const mine = await w.data.listMyClubs(w.as('max'));
     expect(mine.map((c) => c.club.name)).toEqual(['Oak Ridge']);
     expect((await w.data.getClub(w.as('max'), oak())).name).toBe('Oak Ridge');
-    await expectCode(w.data.getClub(w.as('max'), pine()), 'forbidden');
+    await expectCode(w.data.getClub(w.as('max'), pine()), 'no_club_access');
   });
 
   it('a member cannot rename the club', async () => {
@@ -102,7 +102,7 @@ describe('clubs', () => {
       );
       await expectCode(
         w.data.updateClub(w.as('ada'), pine(), { locationPolicy: 'exact' }),
-        'forbidden',
+        'no_club_access',
       );
       await expectCode(
         w.data.updateClub(w.as('ada'), oak(), { locationPolicy: 'nearby' as never }),
@@ -138,11 +138,11 @@ describe('clubs', () => {
   });
 
   it('an admin cannot update another club', async () => {
-    await expectCode(w.data.updateClub(w.as('ada'), pine(), { name: 'Mine' }), 'forbidden');
+    await expectCode(w.data.updateClub(w.as('ada'), pine(), { name: 'Mine' }), 'no_club_access');
   });
 
   it('only its own admins may delete a club (leave-and-delete-club.db.test.ts)', async () => {
-    await expectCode(w.data.deleteClub(w.as('pat'), oak()), 'forbidden');
+    await expectCode(w.data.deleteClub(w.as('pat'), oak()), 'no_club_access');
     await expectCode(w.data.deleteClub(w.as('max'), oak()), 'forbidden');
     await expectCode(w.data.deleteClub(ANONYMOUS, oak()), 'not_authenticated');
     expect((await w.data.getClub(SERVICE, oak())).id).toBe(oak());
@@ -150,12 +150,12 @@ describe('clubs', () => {
 
   it('a signed-in non-member sees no clubs', async () => {
     expect(await w.data.listMyClubs(w.as('nora'))).toEqual([]);
-    await expectCode(w.data.getClub(w.as('nora'), oak()), 'forbidden');
+    await expectCode(w.data.getClub(w.as('nora'), oak()), 'no_club_access');
   });
 
   it('an expired guest sees no clubs', async () => {
     expect(await w.data.listMyClubs(w.as('eve'))).toEqual([]);
-    await expectCode(w.data.getClub(w.as('eve'), oak()), 'forbidden');
+    await expectCode(w.data.getClub(w.as('eve'), oak()), 'no_club_access');
   });
 
   it('anonymous users cannot read clubs', async () => {
@@ -194,7 +194,7 @@ describe('club secret (radio key)', () => {
   it("an admin reads their own club's key and no other", async () => {
     const secret = await w.data.getClubSecret(w.as('ada'), oak());
     expect(secret.channelKey).toHaveLength(32);
-    await expectCode(w.data.getClubSecret(w.as('ada'), pine()), 'forbidden');
+    await expectCode(w.data.getClubSecret(w.as('ada'), pine()), 'no_club_access');
   });
 
   it("an admin resets their club's key", async () => {
@@ -218,7 +218,7 @@ describe('club secret (radio key)', () => {
   });
 
   it("another club's admin cannot write this club's key", async () => {
-    await expectCode(w.data.setClubSecret(w.as('pat'), oak(), keyOf('11')), 'forbidden');
+    await expectCode(w.data.setClubSecret(w.as('pat'), oak(), keyOf('11')), 'no_club_access');
   });
 
   it('the service reads every key (Lambdas)', async () => {

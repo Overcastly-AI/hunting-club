@@ -200,8 +200,22 @@ describe('authorize', () => {
 
   it('anonymous callers get not_authenticated', () =>
     throwsCode(CALLERS.anonymous!, 'not_authenticated'));
-  it('signed-in callers without access get forbidden', () =>
-    throwsCode(CALLERS.outsider!, 'forbidden'));
+  it('signed-in callers who are not active members get no_club_access', () => {
+    throwsCode(CALLERS.outsider!, 'no_club_access');
+    throwsCode(CALLERS.expiredGuest!, 'no_club_access');
+  });
+  it("members refused an admin's rule get forbidden: still the club's member", () =>
+    expect(() => authorize(CALLERS.member!, 'readSubscription')).toThrow(
+      expect.objectContaining({ code: 'forbidden' }),
+    ));
+  it("another's account and the service's own rules are forbidden: not about a club", () => {
+    expect(() => authorize(CALLERS.outsider!, 'deleteAccount', { userId: OTHER })).toThrow(
+      expect.objectContaining({ code: 'forbidden' }),
+    );
+    expect(() => authorize(CALLERS.outsider!, 'writeMetrics')).toThrow(
+      expect.objectContaining({ code: 'forbidden' }),
+    );
+  });
   it('passes silently when allowed', () => {
     expect(() => authorize(CALLERS.member!, 'readClub')).not.toThrow();
   });

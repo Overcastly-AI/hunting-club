@@ -99,7 +99,7 @@ describe('plans', () => {
 describe('subscriptions', () => {
   it("an admin reads their own club's subscription only", async () => {
     expect((await w.data.getSubscription(w.as('ada'), oak()))?.status).toBe('active');
-    await expectCode(w.data.getSubscription(w.as('ada'), w.club('Pine Hollow')), 'forbidden');
+    await expectCode(w.data.getSubscription(w.as('ada'), w.club('Pine Hollow')), 'no_club_access');
   });
 
   it('an admin cannot edit the subscription', async () => {
@@ -319,7 +319,7 @@ describe('map packs', () => {
   });
 
   it("another club cannot see this club's packs", async () => {
-    await expectCode(w.data.listMapPacks(w.as('pat'), oak()), 'forbidden');
+    await expectCode(w.data.listMapPacks(w.as('pat'), oak()), 'no_club_access');
   });
 
   it('anonymous users cannot read map packs', async () => {
