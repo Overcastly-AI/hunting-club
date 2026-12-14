@@ -1,16 +1,22 @@
 import { ClubSession, CognitoAuthError, SECURE_KEYS, signInCopy } from '@huntclub/shared';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { adminApi } from '../api/admin';
+import { CLUB_CHOICE_KEY, writeClubChoice } from '../api/clubChoiceStore';
+import { QUERY_CACHE_PREFIX } from '../components/queryCache';
 import { App, SESSION_EXPIRED } from '../App';
 import { ACCOUNT_LABEL, NO_CLUB_YET } from '../shell/Account';
 import { ADMIN_TITLE } from '../title';
 import { browserTokenStore } from '../tokenStore';
 import { fakeIdToken } from '@huntclub/shared/testing';
 import { fakeClubClient, fakeCognitoAuth, SIGNED_IN, sampleData } from '../testing/fakeClubApi';
-import { pageShown } from '../testing/app';
+import { pageShown, renderSignedIn } from '../testing/app';
 import { openAccountMenu, signIn, signOutFromMenu } from '../testing/shell';
 
 const KEY = SECURE_KEYS.webClubRefreshToken;
+
+/** The pages' cached queries in this tab's session storage. */
+const cachedQueries = () =>
+  Object.keys(sessionStorage).filter((key) => key.startsWith(QUERY_CACHE_PREFIX));
 
 /** A Storage stand-in: an in-memory map, or one that throws like blocked storage. */
 function memoryStorage(blocked = false): Storage {
@@ -143,6 +149,20 @@ describe('the web session across reloads', () => {
     expect(screen.queryByText(SESSION_EXPIRED)).toBeNull();
     // The kept session is not thrown away for a network error.
     expect(storage.getItem(KEY)).toBe('kept');
+  });
+
+  it('goes to sign-in, saying it expired, when the session ends while signed in', async () => {
+    const { auth, session } = await renderSignedIn(sampleData(), '#/stands');
+    writeClubChoice({ userId: SIGNED_IN.userId, clubId: sampleData().club!.id }); // as the switcher keeps it
+    expect(cachedQueries()).not.toHaveLength(0);
+    // The club API's 401 asks for a refresh, which Cognito refuses: the session is over.
+    auth.refresh = vi.fn(async () => Promise.reject(new CognitoAuthError('code_expired')));
+    await act(async () => void (await session.refresh()));
+    expect(await screen.findByText(SESSION_EXPIRED)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: signInCopy.title })).toBeTruthy();
+    // Nothing of the account stays: its pages' data and its selected club.
+    expect(cachedQueries()).toEqual([]);
+    expect(localStorage.getItem(CLUB_CHOICE_KEY)).toBeNull();
   });
 
   it('revokes and forgets the token on sign out', async () => {

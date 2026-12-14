@@ -108,6 +108,8 @@ export function refusalWords(
       return errorText(`The club service didn't accept the ${noun}.`, 'Check it and try again.');
     case 'forbidden':
       return own ? MEMBERSHIP_NOT_ACTIVE : `Only club admins can change the ${noun}.`;
+    case 'no_club_access':
+      return MEMBERSHIP_NOT_ACTIVE;
     case 'club_inactive':
       return 'Club features are paused until the club renews.';
     case 'not_found':

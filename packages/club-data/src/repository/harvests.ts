@@ -60,7 +60,8 @@ function placeChecks(clubId: string, h: { standId?: string; areaId?: string }): 
 function harvestFailure(e: unknown, notFoundIndex: number): never {
   if (e instanceof TransactionFailed) {
     if (e.failed.has(notFoundIndex)) throw notFound();
-    if (e.failed.has(1)) throw new ClubDataError('forbidden');
+    // The caller's membership ended while the harvest was written (activeMemberCheck).
+    if (e.failed.has(1)) throw new ClubDataError('no_club_access');
     throw new ClubDataError('invalid', 'stand or zone not found in this club');
   }
   throw e;

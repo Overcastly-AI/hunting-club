@@ -49,7 +49,7 @@ describe('invites', () => {
   });
 
   it("another club's admin cannot read these invites", async () => {
-    await expectCode(w.data.listInvites(w.as('pat'), oak()), 'forbidden');
+    await expectCode(w.data.listInvites(w.as('pat'), oak()), 'no_club_access');
   });
 });
 
@@ -101,7 +101,7 @@ describe('zones', () => {
   });
 
   it('an expired guest sees no zones', async () => {
-    await expectCode(w.data.listZones(w.as('eve'), oak()), 'forbidden');
+    await expectCode(w.data.listZones(w.as('eve'), oak()), 'no_club_access');
   });
 });
 
@@ -110,7 +110,7 @@ describe('stands', () => {
     expect((await w.data.listStands(w.as('gus'), oak())).map((s) => s.name)).toEqual([
       'Creek Stand',
     ]);
-    await expectCode(w.data.listStands(w.as('gus'), pine()), 'forbidden');
+    await expectCode(w.data.listStands(w.as('gus'), pine()), 'no_club_access');
   });
 
   it('a member cannot add stands', async () => {
@@ -144,7 +144,7 @@ describe('stands', () => {
     const [ridge] = await w.data.listStands(SERVICE, pine());
     await expectCode(
       w.data.updateStand(w.as('ada'), pine(), ridge!.id, { notes: 'Moved' }),
-      'forbidden',
+      'no_club_access',
     );
     // Nor through their own club: the stand isn't in Oak Ridge's partition.
     await expectCode(
@@ -154,11 +154,11 @@ describe('stands', () => {
   });
 
   it('an admin cannot add stands to another club', async () => {
-    await expectCode(w.data.createStand(w.as('ada'), pine(), standAt('Planted')), 'forbidden');
+    await expectCode(w.data.createStand(w.as('ada'), pine(), standAt('Planted')), 'no_club_access');
   });
 
   it('a user in no club sees no stands', async () => {
-    await expectCode(w.data.listStands(w.as('nora'), oak()), 'forbidden');
+    await expectCode(w.data.listStands(w.as('nora'), oak()), 'no_club_access');
   });
 
   it("a stand's zone is where it stands: apps from before zones read it as areaId", async () => {

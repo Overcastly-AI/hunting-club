@@ -170,7 +170,7 @@ describe('validation', () => {
         species: 'turkey',
         harvestedAt: w.clock.inDays(0),
       }),
-      'forbidden',
+      'no_club_access',
     );
   });
 
@@ -242,7 +242,7 @@ describe('cascade', () => {
     await w.data.deleteClub(SERVICE, pine());
     expect(await w.data.listMyClubs(w.as('pat'))).toEqual([]);
     await expectCode(w.data.getClub(SERVICE, pine()), 'not_found');
-    await expectCode(w.data.listMembers(w.as('pat'), pine()), 'forbidden');
+    await expectCode(w.data.listMembers(w.as('pat'), pine()), 'no_club_access');
     expect(await w.data.listMembers(SERVICE, pine())).toEqual([]);
     expect(await w.data.listStands(SERVICE, pine())).toEqual([]);
     expect(await w.data.getSubscription(SERVICE, pine())).toBeNull();

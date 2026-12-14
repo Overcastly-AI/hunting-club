@@ -5,6 +5,7 @@ import type { ClubSession } from '@huntclub/shared';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { adminApi } from '../api/admin';
+import { writeClubChoice } from '../api/clubChoiceStore';
 import { invalidating, MUTATION_TOUCHES } from '../api/invalidating';
 import {
   invalidateQueries,
@@ -101,6 +102,26 @@ describe('the cache of club data (useAsync cache, stale-while-revalidate)', () =
     await signOutAndForget(session, undefined);
     expect(readCached(queryKey(ME.userId, QUERIES.members))).toBeUndefined();
     expect(sessionStorage.getItem(`${QUERY_CACHE_PREFIX}${ME.userId}:members`)).toBeNull();
+  });
+
+  it('keeps what loaded under the club it came from, after the load fell back to another', async () => {
+    // The club chosen here refused this account, so the load answered for its own club.
+    writeClubChoice({ userId: ME.userId, clubId: 'club-left' });
+    const refusedKey = queryKey(ME.userId, QUERIES.members);
+    const answer = deferred<string>();
+    const { result } = renderHook(
+      () => useAsync(() => answer.promise, [], { cache: QUERIES.members }),
+      {
+        wrapper: signedIn(),
+      },
+    );
+    await act(async () => {
+      writeClubChoice(null); // dropped while the load was under way (ClubChoice.onClub)
+      answer.resolve('Cedar roster');
+    });
+    expect(result.current).toMatchObject({ value: 'Cedar roster' });
+    expect(readCached(refusedKey)).toBeUndefined();
+    expect(readCached(queryKey(ME.userId, QUERIES.members))?.value).toBe('Cedar roster');
   });
 
   it('is not used without a cache name: the page loads as before', () => {

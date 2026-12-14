@@ -4,7 +4,7 @@ import { CircleAlert, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PAGE_COLUMN } from '../shell/layout';
 import { edgeLayout, Loading, type LoadingLayout } from './Loading';
-import { NoClub, NoClubAccess } from './NoClub';
+import { AdminsOnly, NoClub, NoClubAccess } from './NoClub';
 import { isLoading, type AsyncResult, type AsyncState } from './useAsync';
 
 /** What Loadable reads of a query: its state, and Try again. */
@@ -39,6 +39,7 @@ export function Loadable<T>(props: {
   }
   if (state.status === 'noClub') return pad(props.noClub ?? <NoClub />);
   if (state.status === 'noAccess') return pad(<NoClubAccess onStart={state.reload} />);
+  if (state.status === 'adminOnly') return pad(<AdminsOnly />);
   if (state.status === 'error') {
     return pad(
       <Alert variant="destructive" role="alert" className="mt-6">

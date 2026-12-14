@@ -1,6 +1,6 @@
 import { isNetworkError, loadFailedMessage } from '@huntclub/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NoClubAccessError, NoClubError } from '../api/types';
+import { AdminOnlyError, NoClubAccessError, NoClubError } from '../api/types';
 import { useSignedInUser } from '../signedInUser';
 import {
   forgetCached,
@@ -33,7 +33,9 @@ export type AsyncState<T> =
   /** The person runs no club yet: not an error, the page asks them to create one. */
   | { status: 'noClub' }
   /** The club API refused the selected club (403) and the account has no other: not an error. */
-  | { status: 'noAccess' };
+  | { status: 'noAccess' }
+  /** Only the club's admins see it, and the person is a member who is not one: not an error. */
+  | { status: 'adminOnly' };
 
 /**
  * The state plus `reload()`, which runs `load()` again (Try again, Check again), and `change()`,
@@ -91,9 +93,18 @@ const ready = <T>(
 const kept = <T>(key: string | null, value: T): CachedValue<T> =>
   key ? writeCached(key, value) : { value, at: Date.now() };
 
+/** The state a load that failed like this shows in place of a value, if it is not a failure. */
+function withoutValue(error: unknown): 'noClub' | 'noAccess' | 'adminOnly' | undefined {
+  if (error instanceof NoClubError) return 'noClub';
+  if (error instanceof NoClubAccessError) return 'noAccess';
+  if (error instanceof AdminOnlyError) return 'adminOnly';
+  return undefined;
+}
+
 /**
- * What a failed load shows: no club, or no access to it (forgetting what was cached for it), the
- * last value marked stale where `keepLastOn` says so, else the failure.
+ * What a failed load shows: no club, no access to it, or none to what only its admins see
+ * (forgetting what was cached for it), the last value marked stale where `keepLastOn` says so,
+ * else the failure.
  */
 function failedState<T>(
   error: unknown,
@@ -101,15 +112,24 @@ function failedState<T>(
   key: string | null,
   options: AsyncOptions,
 ): AsyncState<T> {
-  if (error instanceof NoClubError || error instanceof NoClubAccessError) {
+  const status = withoutValue(error);
+  if (status) {
     if (key) forgetCached(key);
-    return { status: error instanceof NoClubError ? 'noClub' : 'noAccess' };
+    return { status };
   }
   const message = () => loadFailedMessage(options.what ?? 'this', error);
   if (last && options.keepLastOn?.(error))
     return ready(last, { stale: true, ...(isOffline(error) ? {} : { problem: message() }) });
   return { status: 'error', message: message() };
 }
+
+/**
+ * Where `options.cache` keeps the account's value for the club chosen now; null: not cached. Read
+ * again when a load answers, so its value goes under the club it used: not always the one chosen
+ * when it started (ClubChoice falls back to the account's own club when the chosen one refuses it).
+ */
+const cacheKey = (userId: string | undefined, options: AsyncOptions) =>
+  options.cache && userId ? queryKey(userId, options.cache, options.accountWide) : null;
 
 /**
  * Loads `load()` once per `deps` change or reload(); ignores results that arrive after unmount.
@@ -121,7 +141,7 @@ export function useAsync<T>(
   options: AsyncOptions = {},
 ): AsyncResult<T> {
   const userId = useSignedInUser()?.userId;
-  const key = options.cache && userId ? queryKey(userId, options.cache, options.accountWide) : null;
+  const key = cacheKey(userId, options);
   const cached = () => (key ? readCached<T>(key) : undefined);
   const last = useRef<CachedValue<T> | null>(null);
   const [state, setState] = useState<AsyncState<T>>(() => {
@@ -150,7 +170,7 @@ export function useAsync<T>(
     load().then(
       (value) => {
         if (!live) return;
-        last.current = kept(key, value);
+        last.current = kept(cacheKey(userId, options), value);
         setState(ready(last.current));
       },
       (error: unknown) => {

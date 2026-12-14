@@ -182,8 +182,16 @@ describe('routing and errors', () => {
     expect(shape).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
   });
 
-  it('returns 403 forbidden in the standard error shape', async () => {
+  it('returns 403 no_club_access to a non-member in the standard error shape', async () => {
     const res = await call('GET', `/clubs/${w.club('Pine Hollow')}`, { as: 'max' });
+    expect(res).toEqual({
+      status: 403,
+      body: { error: { code: 'no_club_access', message: 'no_club_access' } },
+    });
+  });
+
+  it("returns 403 forbidden to a member refused an admin's read", async () => {
+    const res = await call('GET', `/clubs/${w.club('Oak Ridge')}/subscription`, { as: 'max' });
     expect(res).toEqual({
       status: 403,
       body: { error: { code: 'forbidden', message: 'forbidden' } },

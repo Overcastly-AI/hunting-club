@@ -30,7 +30,7 @@ const data = createClubData({
   client: DynamoDBDocumentClient.from(new DynamoDBClient({}), DOCUMENT_CLIENT_OPTIONS),
   tableName: process.env.CLUB_TABLE!,
 });
-await data.listStands(userActor(cognitoSub), clubId); // throws ClubDataError('forbidden') for non-members
+await data.listStands(userActor(cognitoSub), clubId); // throws ClubDataError('no_club_access') for non-members
 await data.applyStripeEvent(SERVICE, event); // 'applied' | 'duplicate'
 ```
 

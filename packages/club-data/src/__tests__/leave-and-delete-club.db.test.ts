@@ -75,7 +75,7 @@ describe('Leave club', () => {
 
   it('nobody leaves for someone else but an admin (that is a removal)', async () => {
     await w.addMember('Oak Ridge', 'kit');
-    await expectCode(w.data.removeMember(w.as('pat'), oak(), w.user('kit')), 'forbidden');
+    await expectCode(w.data.removeMember(w.as('pat'), oak(), w.user('kit')), 'no_club_access');
     await expectCode(w.data.removeMember(ANONYMOUS, oak(), w.user('kit')), 'not_authenticated');
     expect(await onRoster(oak(), 'kit')).toBe(true);
   });
@@ -120,7 +120,7 @@ describe('Delete club', () => {
     await w.addMember('Guarded Camp', 'gale', 'guest', w.clock.inDays(3));
     await expectCode(w.data.deleteClub(w.as('hank'), clubId), 'forbidden');
     await expectCode(w.data.deleteClub(w.as('gale'), clubId), 'forbidden');
-    await expectCode(w.data.deleteClub(w.as('pat'), clubId), 'forbidden');
+    await expectCode(w.data.deleteClub(w.as('pat'), clubId), 'no_club_access');
     await expectCode(w.data.deleteClub(ANONYMOUS, clubId), 'not_authenticated');
     expect(await raw(keys.club(clubId))).toBeDefined();
   });
@@ -202,9 +202,9 @@ describe('Delete club', () => {
       expect(await raw(keys.subscription(clubId))).toBeDefined();
     });
 
-    it('then it is gone for everyone: asked again, it is forbidden', async () => {
-      await expectCode(w.data.deleteClub(w.as('dee'), clubId), 'forbidden');
-      await expectCode(w.data.getClub(w.as('dan'), clubId), 'forbidden');
+    it('then it is gone for everyone: asked again, no one is in it', async () => {
+      await expectCode(w.data.deleteClub(w.as('dee'), clubId), 'no_club_access');
+      await expectCode(w.data.getClub(w.as('dan'), clubId), 'no_club_access');
     });
   });
 

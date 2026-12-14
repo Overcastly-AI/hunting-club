@@ -56,7 +56,7 @@ it('never makes a deleted stand again from a late retry of its create', async ()
 it('still checks who may write before anything else', async () => {
   await w.data.createStand(w.as('pat'), pine(), phoneStand());
   // An admin of another club cannot read the stand by sending its id.
-  await expectCode(w.data.createStand(w.as('ada'), pine(), phoneStand()), 'forbidden');
+  await expectCode(w.data.createStand(w.as('ada'), pine(), phoneStand()), 'no_club_access');
 });
 
 it('the same id in another club is another stand', async () => {

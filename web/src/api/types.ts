@@ -56,6 +56,18 @@ export class NoClubAccessError extends Error {
 }
 
 /**
+ * A read only the club's admins may make (its plan, its invites), asked for by a member of the
+ * club who is not one: not sent, since the club API would refuse it (403 forbidden). The club
+ * stays chosen; pages say only the club's admins see it.
+ */
+export class AdminOnlyError extends Error {
+  constructor() {
+    super('Only club admins see this');
+    this.name = 'AdminOnlyError';
+  }
+}
+
+/**
  * What the admin pages need from the club API. Every entity is the shared wire type from
  * @huntclub/shared (never a local copy). api/admin.ts implements it over the shared
  * typed client (createClubApiClient).
@@ -114,7 +126,7 @@ export interface ClubApi {
    * which the club lookup already loads: no extra call. Null when they have no club.
    */
   getMyMembership(): Promise<Member | null>;
-  /** The club's invites, used or not (for Needs you on My club). */
+  /** Admins: the club's invites, used or not (for Needs you on My club). AdminOnlyError else. */
   listInvites(): Promise<readonly Invite[]>;
   createInvite(request: InviteCreate): Promise<Invite>;
   /** Admins: revokes an unused invite; its QR code no longer lets anyone join. */
@@ -141,6 +153,7 @@ export interface ClubApi {
   createZone(zone: ZoneCreate): Promise<Zone>;
   updateZone(id: string, patch: ZoneUpdate): Promise<Zone>;
   deleteZone(id: string): Promise<void>;
+  /** Admins: the club's plan (null: none yet). AdminOnlyError for anyone else. */
   getSubscription(): Promise<Subscription | null>;
   /** Admins: whether the club's next Checkout starts with the free trial (once per club and creator). */
   getTrialAvailable(): Promise<boolean>;

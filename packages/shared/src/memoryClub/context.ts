@@ -27,9 +27,14 @@ export interface ClubContext {
 export const myMembership = ({ data, userId }: ClubContext): Member | undefined =>
   data.members.find((m) => m.userId === userId);
 
-/** As the club API: only the club's admins change it; anyone else is refused (403). */
+/**
+ * As the club API: only the club's admins change it (and read its plan and invites); anyone else
+ * is refused (403): `no_club_access` off its roster, `forbidden` a member who is not an admin.
+ */
 export function requireAdmin(context: ClubContext): void {
-  if (myMembership(context)?.role !== 'admin') throw new ClubApiRequestError('forbidden', 403);
+  const role = myMembership(context)?.role;
+  if (!role) throw new ClubApiRequestError('no_club_access', 403);
+  if (role !== 'admin') throw new ClubApiRequestError('forbidden', 403);
 }
 
 /** The club, or the club service's 404 once there is none (deleted, or not made yet). */

@@ -99,6 +99,6 @@ describe('free trial: once per club and per creating account', () => {
 
   it('only admins ask or take it', async () => {
     await expectCode(w.data.trialAvailable(w.as('max'), w.club('Oak Ridge')), 'forbidden');
-    await expectCode(w.data.claimTrial(w.as('nora'), w.club('Other Camp')), 'forbidden');
+    await expectCode(w.data.claimTrial(w.as('nora'), w.club('Other Camp')), 'no_club_access');
   });
 });

@@ -18,8 +18,9 @@ import { NoClubAccessError, type ClubApi } from './types';
  * else the first club the signed-in person administers, else their first club (GET /me/clubs).
  * Every call is about that club. The choice is keyed to the signed-in account (the session's
  * Cognito sub), so after a sign-out another account never inherits it; forgetUser() drops it on
- * sign-out. A 403 on the club, Leave club and Delete club drop the choice and fall back to the
- * account's other clubs (NoClubAccessError after a 403 when it has none).
+ * sign-out. A no_club_access refusal, Leave club and Delete club drop the choice and fall back to
+ * the account's other clubs (NoClubAccessError when it has none). The club's plan and invites
+ * are read only for its admins (AdminOnlyError for anyone else, with no call).
  */
 export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'user'>): ClubApi {
   const choice = new ClubChoice(client, session);
@@ -141,7 +142,7 @@ function clubCalls(client: ClubApiClient, choice: ClubChoice) {
         client.resetClubKey(id, { channelKey: newClubChannelKey(defaultRandom) }),
       );
     },
-    listInvites: () => choice.withClub((id) => client.listInvites(id)),
+    listInvites: () => choice.adminRead((id) => client.listInvites(id)),
     searchAddress: (address) => choice.withClub((id) => client.geocodeAddress(id, address)),
     ...placeCalls(client, choice),
   } satisfies Partial<ClubApi>;
@@ -178,10 +179,10 @@ function billingAndOperatorCalls(client: ClubApiClient, choice: ClubChoice) {
       ).url;
     },
     getSubscription: async () =>
-      (await choice.withClub((id) => client.getSubscription(id))).subscription,
+      (await choice.adminRead((id) => client.getSubscription(id))).subscription,
     // An API from before the field always gave the trial.
     getTrialAvailable: async () =>
-      (await choice.withClub((id) => client.getSubscription(id))).trialAvailable ?? true,
+      (await choice.adminRead((id) => client.getSubscription(id))).trialAvailable ?? true,
     openBillingPortal: async () =>
       (await choice.changeClub((id) => client.openBillingPortal(id))).url,
     isOperator: async () => (await client.getOperatorStatus()).operator,
