@@ -20,13 +20,13 @@ import {
   checkedInRadio,
   zonedRadio,
 } from '../../test-utils/checkInFixtures';
-import { renderCheckIn } from '../../test-utils/checkInScreen';
+import { renderCheckIn, showCheckIn } from '../../test-utils/checkInScreen';
 import { activateSlide, slideNames } from '../../test-utils/slideGesture';
 import { placePhone } from '../../test-utils/fakeMapLibre';
 import { resetPhoneSettings } from '../../test-utils/fakePhoneSettings';
 import { asPhone, asPhoneGranted } from '../../test-utils/platform';
-import { useCheckInActions, type CheckInRadio } from '../CheckInRadio';
-import { BACK_TO_MAP, WHERE_ARE_YOU_HUNTING } from '../CheckInHeader';
+import { useCheckInActions } from '../CheckInRadio';
+import { BACK_TO_MAP } from '../CheckInHeader';
 
 jest.mock(
   '@maplibre/maplibre-react-native',
@@ -51,16 +51,12 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-async function show(radio: CheckInRadio | null, props = {}) {
-  await renderCheckIn(radio, props);
-  await screen.findByText(WHERE_ARE_YOU_HUNTING);
-}
 const pick = (mode: RegExp) => fireEvent.press(screen.getByRole('radio', { name: mode }));
 
 describe('Check In: what each mode sends', () => {
   it('Right here, named: the pin where the phone is and the name typed', async () => {
     const radio = checkInRadio('party');
-    await show(radio);
+    await showCheckIn(radio);
     await pick(/^Right here/);
     await fireEvent.changeText(screen.getByLabelText('Name this spot (optional)'), 'Big oak');
     await activateSlide('Slide to check in');
@@ -71,7 +67,7 @@ describe('Check In: what each mode sends', () => {
 
   it('In a zone: the zone picked, named on the slide', async () => {
     const radio = checkInRadio('club');
-    await show(radio);
+    await showCheckIn(radio);
     await pick(/^In a zone/);
     await fireEvent.press(await screen.findByRole('radio', { name: 'North 40' }));
     await activateSlide('Slide to check in at North 40');
@@ -82,7 +78,7 @@ describe('Check In: what each mode sends', () => {
 
   it('In a zone picks the zone the phone is in, until another is picked', async () => {
     const { radio } = zonedRadio();
-    await show(radio);
+    await showCheckIn(radio);
     await pick(/^In a zone/);
     expect(await screen.findByRole('radio', { name: 'Creek Bottom' })).toBeSelected();
     await activateSlide('Slide to check in at Creek Bottom');
@@ -94,21 +90,21 @@ describe('Check In: what each mode sends', () => {
 
 describe('Check In: around the slide', () => {
   it('with no radio, offers pairing in place of the slide', async () => {
-    await show(null);
+    await showCheckIn(null);
     expect(screen.getByText(radioCopy.needsRadio.checkIn)).toBeTruthy();
     expect(slideNames()).toEqual([]);
   });
 
   it('Back to the map closes it', async () => {
     const onClose = jest.fn();
-    await show(checkInRadio('party'), { onClose });
+    await showCheckIn(checkInRadio('party'), { onClose });
     await fireEvent.press(screen.getByRole('button', { name: BACK_TO_MAP }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('runs onCheckedIn after a check-in, never after a change of mode', async () => {
     const onCheckedIn = jest.fn();
-    await show(checkInRadio('party'), { onCheckedIn });
+    await showCheckIn(checkInRadio('party'), { onCheckedIn });
     await pick(/^On the move/);
     await activateSlide('Slide to check in');
     expect(onCheckedIn).toHaveBeenCalledTimes(1);
@@ -126,7 +122,7 @@ describe('Check In: around the slide', () => {
 describe('Check In: the club layer', () => {
   it("says the club's map is behind beside the stands and zones only", async () => {
     jest.mocked(useClubMapBehind).mockReturnValue(true);
-    await show(checkInRadio('club'));
+    await showCheckIn(checkInRadio('club'));
     expect(screen.getByText(clubCopy.section.mapBehind)).toBeTruthy();
     await pick(/^In a zone/);
     expect(screen.getByText(clubCopy.section.mapBehind)).toBeTruthy();
@@ -140,7 +136,7 @@ describe('Check In: the club layer', () => {
       .mocked(useClubOrNull)
       .mockReturnValue({ radioClub: { clubId: 'club-1' }, setShowExact } as never);
     const privacy = new LocationPrivacy({ policy: 'zone' });
-    await show({
+    await showCheckIn({
       ...checkInRadio('club'),
       sharing: { privacy, share: null, policyWaiting: false, current: null, on: () => () => {} },
     });
@@ -169,14 +165,14 @@ describe('Check In: the words after a send', () => {
     [new CheckInError('Check out first'), 'Check out first'],
     [new Error('boom'), SOMETHING_WENT_WRONG],
   ] as const)('%o: %s', async (answer, words) => {
-    await show(answering(answer as DeliveryResult | Error));
+    await showCheckIn(answering(answer as DeliveryResult | Error));
     await pick(/^On the move/);
     await act(() => activateSlide('Slide to check in'));
     expect(await screen.findByText(words)).toBeTruthy();
   });
 
   it('says it is sending until the radio answers', async () => {
-    await show(checkInRadio('party'));
+    await showCheckIn(checkInRadio('party'));
     await pick(/^On the move/);
     await activateSlide('Slide to check in');
     expect(screen.getByText('Sending your check-in…')).toBeTruthy();
@@ -191,7 +187,7 @@ describe('Check In: Right here needs a precise fix', () => {
       .spyOn(PermissionsAndroid, 'check')
       .mockImplementation(async (permission) => permission === P.ACCESS_COARSE_LOCATION);
     const request = jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue('denied');
-    await show(checkInRadio('party'));
+    await showCheckIn(checkInRadio('party'));
     await pick(/^Right here/);
     expect(request).toHaveBeenCalledWith(P.ACCESS_FINE_LOCATION);
     expect(screen.getByRole('button', { name: 'Slide to check in' })).toBeDisabled();
@@ -200,7 +196,7 @@ describe('Check In: Right here needs a precise fix', () => {
 
   it('Android, precise location allowed: ready to slide', async () => {
     asPhoneGranted('android');
-    await show(checkInRadio('party'));
+    await showCheckIn(checkInRadio('party'));
     await pick(/^Right here/);
     expect(screen.getByRole('button', { name: 'Slide to check in' })).toBeEnabled();
   });
@@ -212,7 +208,7 @@ describe('Check In: Right here needs a precise fix', () => {
     asPhone('ios');
     jest.mocked(locationAccuracy).mockResolvedValue('reduced');
     jest.mocked(requestFullAccuracy).mockResolvedValue(answer);
-    await show(checkInRadio('party'));
+    await showCheckIn(checkInRadio('party'));
     await pick(/^Right here/);
     expect(requestFullAccuracy).toHaveBeenCalled();
     expect(
@@ -244,7 +240,7 @@ describe('Check In: Right here when the phone refuses to answer', () => {
     ],
   ])('%s: the spinner stops and the slide waits for a fix', async (_name, phoneFails) => {
     phoneFails();
-    await show(checkInRadio('party'));
+    await showCheckIn(checkInRadio('party'));
     await pick(/^Right here/);
     expect(screen.queryByText('Getting your location…')).toBeNull();
     expect(screen.getByText('Waiting for your location')).toBeTruthy();

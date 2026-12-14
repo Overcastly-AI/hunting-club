@@ -50,6 +50,11 @@ export const HUNTER_NAMES: ReadonlyMap<number, string> = new Map([
   [0x3000, 'Ruth K.'],
 ]);
 
+/** Sam and Ruth (HUNTER_NAMES), by node. */
+export const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
+/** Sam, checked in sharing zone only in Creek Bottom (Creek Stand, Oak Ridge and CHECK_IN_HERE). */
+export const SAM_ZONE_ONLY = { node: SAM, share: 'zone' as const, zoneId: CREEK_BOTTOM };
+
 /**
  * Who is in the club's stands as heard over the mesh (the board's open check-ins), named from
  * HUNTER_NAMES; `hear` puts in what the board has now and tells the screens, as CheckInBoard does.

@@ -8,18 +8,18 @@ import {
   CLUB_STANDS,
   CLUB_ZONES,
   CREEK_BOTTOM,
-  HUNTER_NAMES,
   MY_NODE,
   NORTH_40,
   heardOccupancy,
+  RUTH,
+  SAM,
+  SAM_ZONE_ONLY,
 } from '../../test-utils/checkInFixtures';
 
 // CLUB_ZONES: Creek Bottom holds Creek Stand (taken in the club's list) and Oak Ridge; North 40
 // holds Pond Box. A zone-only CheckIn names the zone, never a stand.
-const [SAM, RUTH] = [...HUNTER_NAMES.keys()] as [number, number];
 const { nameOf } = heardOccupancy();
 const club = { stands: CLUB_STANDS, zones: CLUB_ZONES };
-const samZoneOnly = { node: SAM, share: 'zone' as const, zoneId: CREEK_BOTTOM };
 const stands = (checkIns: Parameters<typeof withOccupancy>[1], me?: number) =>
   withOccupancy(CLUB_STANDS, checkIns, nameOf, CLUB_ZONES, me).map((s) => [
     s.name,
@@ -62,12 +62,12 @@ describe('withOccupancy', () => {
 
 describe('occupied zones under Zone only (owner rule 2026-12-08)', () => {
   it("takes every stand in a zone-only hunter's zone, with no name on it", () => {
-    expect(stands([samZoneOnly])).toEqual([
+    expect(stands([SAM_ZONE_ONLY])).toEqual([
       ['Pond Box', false, undefined],
       ['Creek Stand', true, 'Dale B.'],
       ['Oak Ridge', true, undefined],
     ]);
-    expect(openClubStands(CLUB_STANDS, [samZoneOnly], CLUB_ZONES).map((s) => s.name)).toEqual([
+    expect(openClubStands(CLUB_STANDS, [SAM_ZONE_ONLY], CLUB_ZONES).map((s) => s.name)).toEqual([
       'Pond Box',
     ]);
   });
@@ -86,14 +86,14 @@ describe('occupied zones under Zone only (owner rule 2026-12-08)', () => {
   });
 
   it('never takes a zone from us for our own zone-only check-in', () => {
-    const mine = { ...samZoneOnly, node: MY_NODE };
+    const mine = { ...SAM_ZONE_ONLY, node: MY_NODE };
     expect(occupiedZones([mine], MY_NODE).size).toBe(0);
     expect(stands([mine], MY_NODE)[2]).toEqual(['Oak Ridge', false, undefined]);
   });
 
   it('refuses a stand, the zone or a spot in an occupied zone, naming who is there', () => {
     const refused = (draft: Parameters<typeof takenZone>[0]) =>
-      takenZone(draft, club, [samZoneOnly], nameOf, MY_NODE);
+      takenZone(draft, club, [SAM_ZONE_ONLY], nameOf, MY_NODE);
     const creek = {
       zoneId: CREEK_BOTTOM,
       name: 'Creek Bottom',
