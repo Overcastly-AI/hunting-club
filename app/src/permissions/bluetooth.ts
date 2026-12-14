@@ -1,9 +1,10 @@
-import { Linking, PermissionsAndroid, Platform, type Permission } from 'react-native';
+import { PermissionsAndroid, Platform, type Permission } from 'react-native';
 import BleManager, { BleState } from 'react-native-ble-manager';
 
-import { bluetoothAuthorization, isLocationEnabled } from '../../modules/phone-settings';
+import { bluetoothAuthorization } from '../../modules/phone-settings';
 import { bleRunning, ensureBleStarted } from '../radio/bleManager';
-import { askPermission, type PermissionCopy } from './askPermission';
+import { askPermission, type PermissionCopy, type SystemAnswer } from './askPermission';
+import { locationSwitchOff } from './locationSwitch';
 import { PERMISSION_FIXES, PERMISSION_REASONS } from './reasons';
 
 /**
@@ -79,13 +80,18 @@ async function androidGranted(): Promise<boolean> {
   return true;
 }
 
-async function androidRequest(): Promise<boolean> {
-  const results = await PermissionsAndroid.requestMultiple(
-    androidBluetoothPermissions(androidApiLevel()).map((r) => r.permission),
-  );
-  return androidBluetoothPermissions(androidApiLevel()).every(
-    (r) => !r.required || results[r.permission] === PermissionsAndroid.RESULTS.GRANTED,
-  );
+/**
+ * Android's prompt(s). A required one refused with "Don't ask again" (or refused twice, or by
+ * policy) is refused for good: only Settings changes it. Refused only this time: Android asks again
+ * next time, so the app does not send the hunter to Settings.
+ */
+async function androidRequest(): Promise<SystemAnswer> {
+  const requests = androidBluetoothPermissions(androidApiLevel());
+  const results = await PermissionsAndroid.requestMultiple(requests.map((r) => r.permission));
+  const required = requests.filter((r) => r.required).map((r) => results[r.permission]);
+  const { GRANTED, NEVER_ASK_AGAIN } = PermissionsAndroid.RESULTS;
+  if (required.every((result) => result === GRANTED)) return true;
+  return required.includes(NEVER_ASK_AGAIN) ? false : 'askAgain';
 }
 
 /**
@@ -159,15 +165,17 @@ function iosAnswered(): Promise<void> {
 }
 
 /**
- * Whether the app may use Bluetooth now, found without ever asking: `ask` when iOS has not asked
- * on this phone yet (the app explains first, then asks), `denied` when it was refused or taken
- * back in Settings (only Settings changes it). Android counts any Nearby devices (Android 12+) or
- * location (older) refusal as denied: Settings always fixes it.
+ * Whether the app may use Bluetooth now, found without ever asking: `ask` when the phone may still
+ * show its prompt (the app explains first, then asks), `denied` when iOS says it was refused or
+ * taken back in Settings (only Settings changes it). Android can't say, without asking, whether
+ * Nearby devices (Android 12+) or location (older) was never asked, reset by Android for an
+ * unused app, or refused for good, so not allowed there is `ask`, as iOS's not determined: the
+ * ask shows Android's prompt, and offers Settings only when Android won't (androidRequest).
  */
 export type BluetoothAccess = 'granted' | 'denied' | 'ask';
 
 export async function bluetoothAccess(): Promise<BluetoothAccess> {
-  if (Platform.OS === 'android') return (await androidGranted()) ? 'granted' : 'denied';
+  if (Platform.OS === 'android') return (await androidGranted()) ? 'granted' : 'ask';
   const authorization = bluetoothAuthorization();
   if (authorization === 'notDetermined') return 'ask';
   if (authorization) return authorization === 'granted' ? 'granted' : 'denied';
@@ -203,18 +211,7 @@ export async function ensureBluetoothPermission(): Promise<BluetoothReadiness> {
  * Linking to a remembered radio needs no search, so only finding radios checks it.
  */
 export function searchNeedsLocationSwitch(): boolean {
-  return (
-    Platform.OS === 'android' &&
-    androidApiLevel() < ANDROID_NEARBY_DEVICES_API &&
-    isLocationEnabled() === false
-  );
-}
-
-const ANDROID_LOCATION_SETTINGS = 'android.settings.LOCATION_SOURCE_SETTINGS';
-
-/** The phone's Location switch in Settings (Android); the app's own page if that won't open. */
-export function openLocationSettings(): void {
-  Linking.sendIntent(ANDROID_LOCATION_SETTINGS).catch(() => Linking.openSettings());
+  return androidApiLevel() < ANDROID_NEARBY_DEVICES_API && locationSwitchOff();
 }
 
 /** For tests only. */

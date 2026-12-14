@@ -93,9 +93,10 @@ export interface NodeRecord {
   /** Unix seconds, from the radio or the last packet heard (the phone's clock when the radio has no time). */
   lastHeard?: number;
   /**
-   * When this phone last received the node's position, phone clock in ms. The map dates a
-   * position by this: a radio with no GPS or clock sends positions with no time, and another
-   * radio's clock can be off.
+   * When the node's last position was taken, phone clock in ms: when this phone received it, or
+   * the time in it when that is older (an old fix sent or relayed late; @huntclub/shared
+   * positionTakenAt). The map dates a position by this: a radio with no GPS or clock sends
+   * positions with no time, and another radio's clock can be off.
    */
   positionAt?: number;
   /**

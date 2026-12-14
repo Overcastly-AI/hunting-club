@@ -2,6 +2,8 @@ import { NO_RADIO_PAIRED } from '@huntclub/shared';
 
 import { PERMISSION_FIXES } from '../permissions/reasons';
 
+const FORGET_RADIO = 'Forget this radio';
+
 /**
  * Every word the radio screens show, in one place. Plain language for hunters:
  * no channels, keys, presets or regions (CLAUDE.md).
@@ -39,7 +41,16 @@ export const radioCopy = {
     ],
     needed: 'Your phone and radio need to pair again.',
     openSettings: 'Open Bluetooth settings',
-    forgetHere: 'Forget this radio',
+    forgetHere: FORGET_RADIO,
+    /**
+     * Asked before forgetting a radio that could not be told to stop sharing where it is (checked
+     * in, the radio out of reach): a forgotten radio keeps its settings.
+     */
+    stillSharing: {
+      title: `${FORGET_RADIO}?`,
+      body: 'Check out first, or this radio keeps sharing where it is.',
+      forget: 'Forget anyway',
+    },
   },
   /**
    * The shared "Pair your radio" block (NeedsRadio) on screens that need a radio: why each one

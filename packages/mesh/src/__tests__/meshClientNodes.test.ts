@@ -78,6 +78,41 @@ describe('two radios over the air', () => {
   });
 });
 
+describe('two radios over the air: when a position was taken', () => {
+  const MINUTE_S = 60;
+  /** Bob's radio hears a POSITION_APP from Alice carrying `time` (Unix seconds, 0: none). */
+  async function heardPosition(time: number) {
+    const { bobRadio, bob } = await pair();
+    bobRadio.injectData(
+      ALICE,
+      Portnums.PortNum.POSITION_APP,
+      toBinary(
+        Mesh.PositionSchema,
+        create(Mesh.PositionSchema, { latitudeI: 445000000, longitudeI: -932500000, time }),
+      ),
+    );
+    await tick();
+    return bob.nodes.get(ALICE)!;
+  }
+  const nowS = () => Math.floor(Date.now() / 1000);
+
+  it('an old fix sent late is dated by its own time, decoded from the packet', async () => {
+    const taken = nowS() - 30 * MINUTE_S;
+    const node = await heardPosition(taken);
+    expect(node.position?.time).toBe(taken);
+    expect(node.positionAt).toBe(taken * 1000);
+  });
+
+  it('no time, ordinary skew or a clock ahead: dated when this phone heard it', async () => {
+    for (const time of [0, nowS() - 20, nowS() + 24 * 60 * MINUTE_S]) {
+      const before = Date.now();
+      const node = await heardPosition(time);
+      expect(node.positionAt).toBeGreaterThanOrEqual(before);
+      expect(node.positionAt).toBeLessThanOrEqual(Date.now());
+    }
+  });
+});
+
 describe('two radios over the air', () => {
   it("a forgotten position stays forgotten when the radio's node list comes again (privacy audit)", async () => {
     const { bobRadio, bob } = await pair();

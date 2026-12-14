@@ -21,6 +21,7 @@ import type { PartyMember, PartyStore, StoredParty } from './partyStore';
 import {
   CLUB_PARTY_CHANNEL,
   PartyError,
+  type ApplyProfileOptions,
   type PartyMemberView,
   type PartyServiceEvents,
   type PartyServiceOptions,
@@ -80,13 +81,14 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
    * (nothing when the radio matches): the saved party's channels (after the club's, in a club),
    * else the club's alone, else the channels the radio has. Run at every connect and at check-in
    * and check-out (which only switches the hunt channel's position sharing, with no reboot).
-   * Not exclusive: the radio client runs settings changes one at a time.
+   * Not exclusive: the radio client runs settings changes one at a time. `sharingLocation`
+   * overrides what the check-in says (ApplyProfileOptions).
    */
-  async applyProfile(): Promise<void> {
+  async applyProfile(opts: ApplyProfileOptions = {}): Promise<void> {
     const party = this.party;
-    if (party) return this.provision(decodeJoinUrl(party.joinLink).channelSet);
-    if (this.clubChannelSet) return this.provision(this.clubChannelSet, { alone: true });
-    return this.provision(null);
+    if (party) return this.provision(decodeJoinUrl(party.joinLink).channelSet, opts);
+    if (this.clubChannelSet) return this.provision(this.clubChannelSet, { ...opts, alone: true });
+    return this.provision(null, opts);
   }
 
   /** True when the radio already carries applyProfile's profile. */
@@ -95,12 +97,12 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
   }
 
   /**
-   * What applyProfile would write now: nothing, a lone set_channel for position sharing (no
-   * reboot), or a settings transaction (a reboot).
+   * What applyProfile (with the same options) would write now: nothing, a lone set_channel for
+   * position sharing (no reboot), or a settings transaction (a reboot).
    */
-  profileWrite(): ProvisioningWrite {
+  profileWrite(opts: ApplyProfileOptions = {}): ProvisioningWrite {
     const party = this.party;
-    const sharing = { sharingLocation: this.sharingLocation };
+    const sharing = { sharingLocation: opts.sharingLocation ?? this.sharingLocation };
     if (party) {
       const under = this.clubChannelSet;
       return radioProfileWrite(this.ctx.client, decodeJoinUrl(party.joinLink).channelSet, {
@@ -176,13 +178,13 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
   /** Party channels go on the radio (after the club's, in a club); `alone` writes just this set. */
   protected async provision(
     channelSet: ChannelSet | null,
-    opts: { alone?: boolean } = {},
+    opts: ApplyProfileOptions & { alone?: boolean } = {},
   ): Promise<void> {
     const under = opts.alone || !channelSet ? undefined : this.clubChannelSet;
     try {
       await applyChannelSet(this.ctx.client, channelSet, {
         // Asked at every write: a retry puts on whether we share then.
-        sharingLocation: this.sharingLocation,
+        sharingLocation: opts.sharingLocation ?? this.sharingLocation,
         ...(under ? { under } : {}),
       });
     } catch (error) {

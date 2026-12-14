@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import { bluetoothAuthorization, isLocationEnabled } from '../../../modules/phone-settings';
 import { answerAlerts } from '../../test-utils/alerts';
@@ -108,12 +108,36 @@ describe('bluetoothAccess (never asks)', () => {
     await expect(bluetoothAccess()).resolves.toBe('denied');
   });
 
-  it('Android: Nearby devices refused is denied (Settings fixes it)', async () => {
+  it('Android: Nearby devices not allowed (never asked, or reset) is ask, as iOS not determined', async () => {
     asPhone('android', 34);
     const check = jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
-    await expect(bluetoothAccess()).resolves.toBe('denied');
+    await expect(bluetoothAccess()).resolves.toBe('ask');
     check.mockResolvedValue(true);
     await expect(bluetoothAccess()).resolves.toBe('granted');
+  });
+});
+
+describe('ensureBluetoothPermission (Android, the system prompt)', () => {
+  const { DENIED, GRANTED, NEVER_ASK_AGAIN } = PermissionsAndroid.RESULTS;
+  const { askTitle, deniedTitle } = BLUETOOTH_PERMISSION_COPY;
+  type Answers = Awaited<ReturnType<typeof PermissionsAndroid.requestMultiple>>;
+  // Refused once, Android asks again next time: Settings only once it won't (Don't ask again).
+  it.each([
+    [GRANTED, 'granted', [askTitle]],
+    [DENIED, 'denied', [askTitle]],
+    [NEVER_ASK_AGAIN, 'denied', [askTitle, deniedTitle]],
+  ] as const)('explains, then Android’s prompt: %s is %s', async (answer, readiness, titles) => {
+    asPhone('android', 34);
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined).mockClear();
+    const alerts = answerAlerts((title) =>
+      title === askTitle ? PERMISSION_BUTTONS.continue : PERMISSION_BUTTONS.openSettings,
+    );
+    const answers = Object.fromEntries(names(34).map((p) => [p, answer]));
+    jest.spyOn(PermissionsAndroid, 'requestMultiple').mockResolvedValue(answers as Answers);
+    await expect(ensureBluetoothPermission()).resolves.toBe(readiness);
+    expect(alerts.mock.calls.map((c) => c[0])).toEqual(titles);
+    expect(settings).toHaveBeenCalledTimes(titles.length - 1);
   });
 });
 

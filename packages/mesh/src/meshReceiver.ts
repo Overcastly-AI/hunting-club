@@ -4,6 +4,7 @@
  * sent (a direct message settles on the destination's own ack); traceroute answers.
  */
 import { fromBinary } from '@bufbuild/protobuf';
+import { SECOND_MS, positionTakenAt } from '@huntclub/shared';
 import { Mesh, Portnums } from './protobufs';
 import { PORT } from './codec/ports';
 import { BROADCAST_ADDR, PUBLIC_KEY_BYTES } from './codec/radio';
@@ -111,7 +112,8 @@ export abstract class MeshReceiver extends MeshLink {
     if (!position) return;
     this.updateNode(p.from, (n) => {
       n.position = position;
-      n.positionAt = this.now();
+      // An old fix sent or relayed late is dated by its own time, never as heard just now.
+      n.positionAt = positionTakenAt(position.time * SECOND_MS, this.now());
     });
     // Heard live: kept again (the map decides whether to draw it).
     this.positionForgottenAt.delete(p.from);

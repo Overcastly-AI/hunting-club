@@ -62,6 +62,18 @@ describe('askPermission', () => {
 });
 
 describe('askPermission', () => {
+  it('refused only this time (the system asks again next time): no Settings', async () => {
+    const alerts = answerAlerts(PERMISSION_BUTTONS.continue);
+    jest.mocked(Linking.openSettings).mockClear();
+
+    await expect(askPermission({ copy: COPY, request: async () => 'askAgain' })).resolves.toBe(
+      false,
+    );
+
+    expect(titles(alerts)).toEqual(['Ask title']);
+    expect(Linking.openSettings).not.toHaveBeenCalled();
+  });
+
   it('uses plain words on every button', () => {
     expect(Object.values(PERMISSION_BUTTONS)).toEqual([
       'Continue',

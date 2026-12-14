@@ -14,7 +14,11 @@
  * - While checked in, the phone also shares its own GPS fix (a stock POSITION_APP broadcast on
  *   the hunt channel) whenever the radio has no fresh GPS fix of its own: a radio without GPS,
  *   or one still looking for satellites. Our radio takes that fix as its own position, so it
- *   keeps going out on the radio's schedule too.
+ *   keeps going out on the radio's schedule too. Only a fresh fix goes (the position freshness
+ *   rule, isFreshAt): a phone hands over its last cached fix however old, and an old spot sent
+ *   now would read as where the hunter is.
+ * - Forgetting the radio while it shares (release): sharing comes off it first, so a radio left
+ *   behind never goes on broadcasting where it is.
  *
  * Coordinates are never logged.
  */
@@ -26,17 +30,19 @@ import {
   type ProvisioningWrite,
   type Unsubscribe,
 } from '@huntclub/mesh';
+import { isFreshAt } from '@huntclub/shared';
 import { CORE_CONFIG, SECOND_MS, type RetrySchedule } from './config';
 import type { CheckInController } from './checkIn';
 import { resolveContext, type CoreContext, type ResolvedContext } from './context';
+import type { ApplyProfileOptions } from './partyTypes';
 import { helpRetryDelay } from './retry';
 
 export interface LocationShareOptions {
   checkIns: CheckInController;
   /** Puts the radio profile for the current sharing state on the radio (PartyService.applyProfile). */
-  applyProfile: () => Promise<unknown>;
+  applyProfile: (opts?: ApplyProfileOptions) => Promise<unknown>;
   /** What applyProfile would write now (PartyService.profileWrite). */
-  profileWrite: () => ProvisioningWrite;
+  profileWrite: (opts?: ApplyProfileOptions) => ProvisioningWrite;
   /** Retries of a failed sharing write. Default CORE_CONFIG.sharingRetry. */
   retry?: Partial<RetrySchedule>;
   /** The phone's current GPS fix, or null (location not allowed, no fix). Must never prompt. */
@@ -66,6 +72,8 @@ export class LocationShare {
   private retryTimer?: Timer;
   private failures = 0;
   private disposed = false;
+  /** Sharing is coming off the radio for good (release): nothing of ours turns it back on. */
+  private released = false;
 
   constructor(ctx: CoreContext, opts: LocationShareOptions) {
     this.ctx = resolveContext(ctx);
@@ -108,14 +116,39 @@ export class LocationShare {
     this.failures = 0;
     this.syncRadio();
     this.stopTimer();
-    if (!on) return;
+    if (!on || this.released) return;
     void this.shareFix();
     this.schedule();
+  }
+
+  /**
+   * The radio is about to be forgotten: takes position sharing off it (precision 0 on every
+   * channel, whatever the check-in says) and waits until the radio has it. Meanwhile no sharing
+   * write or fix of ours goes to it. Resolves false, and sharing carries on as before, when the
+   * radio is not ready or did not take the write: it may still be sharing.
+   */
+  async release(): Promise<boolean> {
+    if (this.disposed || !this.ctx.client.isReady) return false;
+    // Nothing shares on the radio now: nothing to write.
+    if (this.opts.profileWrite({ sharingLocation: false }) === 'none') return true;
+    this.released = true;
+    this.stopTimer();
+    this.stopRetry();
+    const off = await this.opts.applyProfile({ sharingLocation: false }).then(
+      () => true,
+      () => false,
+    );
+    if (!off && !this.disposed) {
+      this.released = false;
+      this.onSharing(this.opts.checkIns.sharingLocation);
+    }
+    return off;
   }
 
   /** Brings the radio to what is wanted now: one write at a time, the latest wins. */
   private syncRadio(): void {
     this.stopRetry();
+    if (this.released) return;
     if (this.writing) {
       this.writeAgain = true;
       return;
@@ -132,7 +165,7 @@ export class LocationShare {
         () => false,
         () => true,
       );
-    } while (this.writeAgain && !this.disposed);
+    } while (this.writeAgain && !this.disposed && !this.released);
     this.writing = false;
     if (this.disposed) return;
     if (!failed) {
@@ -148,7 +181,7 @@ export class LocationShare {
    */
   private retryLater(): void {
     const { client, timers } = this.ctx;
-    if (!client.isReady || this.opts.profileWrite() !== 'precision') return;
+    if (this.released || !client.isReady || this.opts.profileWrite() !== 'precision') return;
     this.failures++;
     this.retryTimer = timers.setTimeout(
       () => {
@@ -178,13 +211,16 @@ export class LocationShare {
     this.timer = undefined;
   }
 
-  /** Sends the phone's fix, unless the radio has a fresh GPS fix of its own. */
+  /** Sends the phone's fresh fix, unless the radio has a fresh GPS fix of its own. */
   private async shareFix(): Promise<void> {
-    const { client } = this.ctx;
+    const { client, now } = this.ctx;
     if (!this.opts.phoneFix || !client.isReady || this.radioHasFreshGps()) return;
     const fix = await this.opts.phoneFix().catch(() => null);
-    // Checked out (or the radio went away) while the phone looked for a fix: send nothing.
-    if (!fix || !this.opts.checkIns.sharingLocation || !client.isReady) return;
+    // An old cached fix is never shared as live.
+    if (!fix || !isFreshAt(fix.time, now())) return;
+    // Checked out (or the radio went away, or is being forgotten) while the phone looked for a
+    // fix: send nothing.
+    if (!this.opts.checkIns.sharingLocation || !client.isReady || this.released) return;
     client.sendPosition(fix, { channel: HUNT_CHANNEL_INDEX });
   }
 

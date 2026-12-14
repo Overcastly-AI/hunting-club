@@ -52,6 +52,25 @@ export function classifyFreshness(
   return 'faded';
 }
 
+/**
+ * Whether a position taken or heard at `at` still says where someone is now: fresh by the one
+ * position rule (a solid ring). Only such a fix is ever shared as live.
+ */
+export function isFreshAt(at: number, now: number): boolean {
+  return classifyFreshness(positionAge(at, now)) === 'fresh';
+}
+
+/**
+ * When a position heard at `heardAt` (this phone's clock) was taken, given the time the sender put
+ * in it (`sentAt`, ms on its clock; 0 or undefined: none, a radio with no clock). Never later than
+ * heard: a sent time more than CLOCK_SKEW_TOLERANCE_MS before it is an old fix sent or relayed
+ * late, so the position is that old; within it (ordinary skew) or ahead of us, it is the heard
+ * time. A far-off clock that is not ours can only make a position look older, never live.
+ */
+export function positionTakenAt(sentAt: number | undefined, heardAt: number): number {
+  return sentAt && heardAt - sentAt > CLOCK_SKEW_TOLERANCE_MS ? sentAt : heardAt;
+}
+
 /** A short form for the screen ("2 min") and a spoken form for screen readers ("2 minutes"). */
 export type Wording = { short: string; spoken: string };
 

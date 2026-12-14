@@ -1,6 +1,6 @@
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
-
+import type { SafetyStore } from '@huntclub/core';
 import type { ChannelSet } from '@huntclub/mesh';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 
 import { BoardRadioContext } from '../board/BoardRadio';
 import { ChatRadioContext } from '../chat/ChatRadio';
@@ -10,6 +10,7 @@ import { HarvestRadioContext } from '../harvest/HarvestRadio';
 import { mapDataStore, type MapDataStore } from '../map/dataSource';
 import { PartyRadioContext } from '../party/PartyRadio';
 import { SafetyRadioContext } from '../safety/SafetyRadio';
+import { forgetRadio } from './forgetRadio';
 import type { RadioController } from './RadioController';
 import type { RadioControllerDeps, RadioSnapshot } from './radioLink';
 import type { RadioServices } from './RadioServices';
@@ -19,14 +20,21 @@ import {
   useRadioController,
   useRadioServices,
   useServiceViews,
+  useServicesOptions,
   type RadioSetup,
 } from './useRadioServices';
 
 export type RadioContextValue = RadioSnapshot &
   Pick<
     RadioController,
-    'pair' | 'reconnect' | 'allowBluetooth' | 'forget' | 'setOwner' | 'signalOf' | 'checkSignal'
-  >;
+    'pair' | 'reconnect' | 'allowBluetooth' | 'setOwner' | 'signalOf' | 'checkSignal'
+  > & {
+    /**
+     * Forgets the radio, never leaving it sharing where it is (forgetRadio): resolves true once
+     * forgotten, false when the hunter kept it.
+     */
+    forget: () => Promise<boolean>;
+  };
 
 const RadioContext = createContext<RadioContextValue | null>(null);
 
@@ -78,10 +86,11 @@ export function RadioProvider({
   ...deps
 }: Props) {
   const controller = useRadioController(deps);
-  const services = useRadioServices(controller, { deps, serviceOptions, club, hiddenClubChannels });
+  const options = useServicesOptions({ deps, serviceOptions, club, hiddenClubChannels });
+  const services = useRadioServices(controller, options);
   const views = useServiceViews(services);
   useMapFeed(views.mapRadio, mapStore, services?.names, deps.away);
-  const value = useRadioValue(controller);
+  const value = useRadioValue(controller, services, options.safetyStore);
   return (
     <RadioContexts value={value} services={services} views={views}>
       {children}
@@ -90,7 +99,11 @@ export function RadioProvider({
 }
 
 /** The link's state with the controller's actions, as useRadio gives them. */
-function useRadioValue(controller: RadioController): RadioContextValue {
+function useRadioValue(
+  controller: RadioController,
+  services: RadioServices | null,
+  safetyStore: SafetyStore | undefined,
+): RadioContextValue {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   return useMemo<RadioContextValue>(
     () => ({
@@ -98,12 +111,12 @@ function useRadioValue(controller: RadioController): RadioContextValue {
       pair: controller.pair,
       reconnect: controller.reconnect,
       allowBluetooth: controller.allowBluetooth,
-      forget: controller.forget,
+      forget: () => forgetRadio({ controller, services, safetyStore }),
       setOwner: controller.setOwner,
       signalOf: controller.signalOf,
       checkSignal: controller.checkSignal,
     }),
-    [snapshot, controller],
+    [snapshot, controller, services, safetyStore],
   );
 }
 

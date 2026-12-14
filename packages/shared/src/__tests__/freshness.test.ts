@@ -8,8 +8,10 @@ import {
   describeAge,
   describeFreshness,
   formatDuration,
+  isFreshAt,
   pluralize,
   positionAge,
+  positionTakenAt,
 } from '../freshness';
 
 const NOW = Date.parse('2026-11-30T19:00:00Z');
@@ -30,6 +32,35 @@ describe('positionAge', () => {
   it('never goes negative when a timestamp is ahead of the phone clock', () => {
     expect(positionAge(1_000, 500)).toBe(0);
     expect(positionAge(500, 1_000)).toBe(500);
+  });
+});
+
+describe('isFreshAt', () => {
+  it('is the fresh band of the position rule: under 2 min, a fix from ahead counts as now', () => {
+    expect(isFreshAt(NOW - FRESHNESS_THRESHOLDS_MS.fresh + 1, NOW)).toBe(true);
+    expect(isFreshAt(NOW - FRESHNESS_THRESHOLDS_MS.fresh, NOW)).toBe(false);
+    expect(isFreshAt(NOW - HOUR_MS, NOW)).toBe(false);
+    expect(isFreshAt(NOW + 30 * SECOND_MS, NOW)).toBe(true);
+  });
+});
+
+describe('positionTakenAt', () => {
+  it('no time in it (a radio with no clock): when it was heard', () => {
+    expect(positionTakenAt(undefined, NOW)).toBe(NOW);
+    expect(positionTakenAt(0, NOW)).toBe(NOW);
+  });
+
+  it('an old fix sent or relayed late is as old as its own time says, never live', () => {
+    expect(positionTakenAt(NOW - 30 * MINUTE_MS, NOW)).toBe(NOW - 30 * MINUTE_MS);
+    expect(positionTakenAt(NOW - CLOCK_SKEW_TOLERANCE_MS - 1, NOW)).toBe(
+      NOW - CLOCK_SKEW_TOLERANCE_MS - 1,
+    );
+  });
+
+  it('ordinary skew, or a clock ahead of ours, is when it was heard (never newer)', () => {
+    expect(positionTakenAt(NOW - CLOCK_SKEW_TOLERANCE_MS, NOW)).toBe(NOW);
+    expect(positionTakenAt(NOW - 20 * SECOND_MS, NOW)).toBe(NOW);
+    expect(positionTakenAt(NOW + DAY_MS, NOW)).toBe(NOW);
   });
 });
 

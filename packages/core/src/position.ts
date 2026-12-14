@@ -26,9 +26,9 @@ export function nodeFix(node: PositionedNode): LatLon | undefined {
 
 /**
  * The node's GPS position and when it was heard (ms); undefined with no fix or no time for it.
- * When this phone heard the position (its own clock: no skew, and set even when the sender's radio
- * has no clock and sends time 0), else the time in the position, else when the radio last heard
- * the node.
+ * When this phone heard the position, or the older time in it (NodeRecord.positionAt: this
+ * phone's clock, and set even when the sender's radio has no clock and sends time 0), else the
+ * time in the position, else when the radio last heard the node.
  */
 export function nodePosition(node: PositionedNode): (LatLon & { heardAt: number }) | undefined {
   const fix = nodeFix(node);

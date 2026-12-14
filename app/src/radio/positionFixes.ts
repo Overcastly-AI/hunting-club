@@ -1,5 +1,5 @@
 import type { LatLon, MeshClient, PhonePosition } from '@huntclub/mesh';
-import { classifyFreshness, positionAge } from '@huntclub/shared';
+import { isFreshAt } from '@huntclub/shared';
 
 import { nodePosition } from '../map/meshMapData';
 import type { RadioServicesOptions } from './radioServicesOptions';
@@ -28,11 +28,10 @@ export class PositionFixes {
 
   /**
    * A fix taken at `at` still says where we are: the one freshness rule for positions
-   * (@huntclub/shared freshness.ts, a fresh ring on the map).
+   * (@huntclub/shared isFreshAt, a fresh ring on the map).
    */
   private isFresh(at: number): boolean {
-    const now = this.options.now?.() ?? Date.now();
-    return classifyFreshness(positionAge(at, now)) === 'fresh';
+    return isFreshAt(at, this.options.now?.() ?? Date.now());
   }
 
   /** Our radio's own position record, however old (under Zone only nothing refreshes it). */

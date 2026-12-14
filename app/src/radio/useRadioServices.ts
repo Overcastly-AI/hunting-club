@@ -44,7 +44,12 @@ type ServicesInput = {
 };
 
 /** The services' options: fixed at mount, with the club and hidden channels as they are now. */
-function useServicesOptions({ deps, serviceOptions, club, hiddenClubChannels }: ServicesInput) {
+export function useServicesOptions({
+  deps,
+  serviceOptions,
+  club,
+  hiddenClubChannels,
+}: ServicesInput) {
   const [baseOptions] = useState<RadioServicesOptions>(() => ({
     ...DEFAULT_SERVICES_OPTIONS,
     // One store for every services this provider builds (the app gives SQLite's).
@@ -69,11 +74,10 @@ function useServicesOptions({ deps, serviceOptions, club, hiddenClubChannels }: 
  */
 export function useRadioServices(
   controller: RadioController,
-  input: ServicesInput,
+  options: RadioServicesOptions,
 ): RadioServices | null {
-  const options = useServicesOptions(input);
   const [services, setServices] = useState<RadioServices | null>(null);
-  const linkKey = clubLinkKey(input.club);
+  const linkKey = clubLinkKey(options.club);
 
   // The options the next services start from (read when a radio link comes or the club link
   // changes); set before the effect below runs.

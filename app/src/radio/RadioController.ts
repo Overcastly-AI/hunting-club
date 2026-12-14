@@ -52,7 +52,8 @@ export class RadioController extends Emitter<{ change: RadioSnapshot; client: Me
 
   /**
    * Reconnects to the remembered radio, if any, once Bluetooth is allowed (never asking: a refusal
-   * shows as `permissionDenied`, iOS not yet asked as `permissionNeeded`). Call once on launch.
+   * shows as `permissionDenied`, one the phone may still ask for as `permissionNeeded`). Call once
+   * on launch.
    */
   async init(): Promise<void> {
     this.offAway ??=

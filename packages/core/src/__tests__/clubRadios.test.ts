@@ -56,8 +56,8 @@ async function clubMembers() {
       });
       const share = new LocationShare(p.ctx, {
         checkIns: p.checkIns,
-        applyProfile: () => partyService.applyProfile(),
-        profileWrite: () => partyService.profileWrite(),
+        applyProfile: (opts) => partyService.applyProfile(opts),
+        profileWrite: (opts) => partyService.profileWrite(opts),
         phoneFix: async () => ({ ...fix, time: Date.now() }),
       }).start();
       return { ...p, fix, party: partyService, share };
