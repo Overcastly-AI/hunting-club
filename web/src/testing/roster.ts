@@ -1,6 +1,7 @@
 // Driving the Roster's invite Dialog in tests.
 import { fireEvent, screen, within } from '@testing-library/react';
 import { CREATE_INVITE, INVITE_TITLE } from '../components/inviteCopy';
+import { sampleData } from './fakeClubApi';
 
 /** Opens the roster's invite Dialog from the header (which makes nothing until asked). */
 export async function openInvite() {
@@ -14,3 +15,6 @@ export async function createInviteLink() {
   fireEvent.click(within(dialog).getByRole('button', { name: CREATE_INVITE }));
   return dialog;
 }
+
+/** The full-screen Club QR sheet, once it shows. */
+export const clubQrSheet = () => screen.findByRole('dialog', { name: sampleData().club!.name });

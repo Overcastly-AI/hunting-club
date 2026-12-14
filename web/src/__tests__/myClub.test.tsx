@@ -29,7 +29,7 @@ import {
 } from '../club/myClubCopy';
 import { renderSignedIn } from '../testing/app';
 import { needsYou } from '../testing/needsYou';
-import { atTime } from '../testing/clock';
+import { atTime, iso } from '../testing/clock';
 import { asMember, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
 import { ground, openAddMenu } from '../testing/mapPointer';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
@@ -38,8 +38,6 @@ import { groundLoaded, liveGround, styleTiles } from '../testing/fakeGround';
 import { packProtocol, packSource, packTiles } from '../map/packProtocol';
 import { slot } from '../map/slots';
 import { creditOf, shownCredit } from '../testing/credit';
-
-const iso = (ms: number) => new Date(ms).toISOString();
 
 /** The conditions strip's cells as "Label value" (in `root`: the card the top pill drops). */
 const strip = (root: HTMLElement) =>
@@ -53,7 +51,7 @@ const stands = ground;
 const clubFeatures = (id: string) =>
   (liveGround()!.style.sources[id]!.data as { features: unknown[] }).features;
 
-describe('My club', () => {
+describe('My club: what needs the admin', () => {
   it('lists what needs the admin, most urgent first, each with the page that deals with it', async () => {
     const data = sampleData();
     const now = Date.now();
@@ -84,6 +82,19 @@ describe('My club', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Needs you 4' })).toBeTruthy();
   });
 
+  it('shows nothing to do when nothing needs the admin', async () => {
+    const data = sampleData();
+    await renderSignedIn({ ...data, mapPacks: data.mapPacks.filter((p) => p.status === 'ready') });
+    const empty = await screen.findByRole('heading', { level: 3, name: NEEDS_YOU_EMPTY.title });
+    expect(
+      empty.closest('[data-slot="empty"]')!.querySelector('[data-slot="empty-media"] svg'),
+    ).toBeTruthy();
+    expect(screen.getByText(NEEDS_YOU_EMPTY.line)).toBeTruthy();
+    expect(await needsYou()).toEqual([]);
+  });
+});
+
+describe('My club: an empty map', () => {
   it('offers an admin the draw tool when there is no property, and that nothing else needs them', async () => {
     const data = sampleData();
     await renderSignedIn({ ...data, properties: [], zones: [], stands: [] });
@@ -120,18 +131,9 @@ describe('My club', () => {
       { text: expect.stringMatching(/^Draw your property line/), to: 'In the app' },
     ]);
   });
+});
 
-  it('shows nothing to do when nothing needs the admin', async () => {
-    const data = sampleData();
-    await renderSignedIn({ ...data, mapPacks: data.mapPacks.filter((p) => p.status === 'ready') });
-    const empty = await screen.findByRole('heading', { level: 3, name: NEEDS_YOU_EMPTY.title });
-    expect(
-      empty.closest('[data-slot="empty"]')!.querySelector('[data-slot="empty-media"] svg'),
-    ).toBeTruthy();
-    expect(screen.getByText(NEEDS_YOU_EMPTY.line)).toBeTruthy();
-    expect(await needsYou()).toEqual([]);
-  });
-
+describe('My club: today at the property', () => {
   it('reads out sunrise, sunset and the overdue alert time at the property, never shooting hours, and no wind or temperature', async () => {
     atTime('2026-11-30T20:36:00Z');
     await renderSignedIn();
@@ -175,7 +177,9 @@ describe('My club', () => {
     ).toBe(DOWNLOAD_PATH);
     expect(within(section).queryByRole('listitem')).toBeNull();
   });
+});
 
+describe('My club: its map pack', () => {
   it("draws the club's ready map pack under the plan, read from its own origin", async () => {
     const data = sampleData();
     const pack = data.mapPacks.find(
@@ -218,7 +222,9 @@ describe('My club', () => {
       localStorage.removeItem(LAYERS_STORAGE_KEY); // the Topo choice is remembered
     }
   });
+});
 
+describe('My club: the map', () => {
   it('draws the plan alone when the pack cannot be read (offline)', async () => {
     vi.stubGlobal(
       'fetch',
