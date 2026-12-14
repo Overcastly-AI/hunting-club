@@ -40,7 +40,9 @@ describe('DedupCache', () => {
     d.clear();
     expect(d.size).toBe(0);
   });
+});
 
+describe('DedupCache', () => {
   it('prunes expired entries as new ones arrive', () => {
     let t = 0;
     const d = new DedupCache({ ttlMs: 10, maxEntries: 100, now: () => t });

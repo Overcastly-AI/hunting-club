@@ -9,7 +9,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "lint": "eslint . --max-warnings 47",
+    "lint": "eslint . --max-warnings 0",
     "test": "jest",
     "test:integration": "jest -c jest.integration.config.cjs --runInBand"
   },

@@ -47,7 +47,9 @@ describe('ToRadio / FromRadio codec', () => {
     expect(p.payloadVariant.case).toBe('decoded');
     expect([...(p.payloadVariant.value as Mesh.Data).payload]).toEqual([1, 2]);
   });
+});
 
+describe('ToRadio / FromRadio codec', () => {
   it('builds a direct packet on port 314 with want_ack', () => {
     const p = decodeToRadio(
       encodePacket({
@@ -84,7 +86,9 @@ describe('ToRadio / FromRadio codec', () => {
     expect(() => buildDataPacket({ ...direct, to: me, payload: full }, me)).not.toThrow();
     expect(() => buildDataPacket({ id: 1, portnum: 1, payload: full }, me)).not.toThrow();
   });
+});
 
+describe('ToRadio / FromRadio codec', () => {
   it("a text's byte limit always fits a packet, the direct one after its encryption", () => {
     expect(TEXT_MAX_BYTES.group).toBeLessThanOrEqual(MAX_DATA_PAYLOAD_BYTES);
     expect(TEXT_MAX_BYTES.group).toBeLessThanOrEqual(MAX_TEXT_CHARS);
@@ -125,7 +129,9 @@ describe('ToRadio / FromRadio codec', () => {
     const b = decodeFromRadio(Uint8Array.of(0x08, 0x07, ...unknown));
     expect(b?.id).toBe(7);
   });
+});
 
+describe('ToRadio / FromRadio codec', () => {
   it('returns undefined for bytes that are not protobuf', () => {
     expect(
       decodeFromRadio(
