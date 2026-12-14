@@ -135,7 +135,7 @@ describe('two radios over the air', () => {
 
 describe('two radios over the air', () => {
   it('drops duplicate rebroadcasts of the same packet', async () => {
-    const { air, alice, bob } = await pair({ duplicates: 3 });
+    const { air, alice, bob } = await pair({ air: { duplicates: 3 } });
     const atBob = collect(bob, 'text');
     alice.sendText('one');
     await tick(300);
@@ -217,7 +217,7 @@ describe('two radios over the air', () => {
   it.each(sentTwice.map((m) => [AppMessageType[m.type], m] as const))(
     'carries a %s and de-duplicates a re-send by message id',
     async (_name, message) => {
-      const { alice, bob } = await pair({ duplicates: 1 });
+      const { alice, bob } = await pair({ air: { duplicates: 1 } });
       const atBob = collect(bob, 'appMessage');
       const repeats = collect(bob, 'appMessageRepeat');
       const first = alice.sendAppMessage(message);
@@ -236,7 +236,7 @@ describe('two radios over the air', () => {
   );
 
   it('sends a shared shape to one node, like a direct text, and de-duplicates a re-send', async () => {
-    const { alice, bob } = await pair({ duplicates: 1 });
+    const { alice, bob } = await pair({ air: { duplicates: 1 } });
     const atBob = collect(bob, 'appMessage');
     const repeats = collect(bob, 'appMessageRepeat');
     const pin: AppMessage = {

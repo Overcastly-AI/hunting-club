@@ -1,18 +1,18 @@
 // The safety store keeps our answer to an Ask for a Hand that has not got out yet.
 
 import { AppMessageType, HelpAnswer } from '@huntclub/mesh';
-import { createClient, seededRandom, tick } from '@huntclub/mesh/testing';
+import { createClient, seededRandom, tick, type FakeAir } from '@huntclub/mesh/testing';
 import { HOUR_MS, MINUTE_MS } from '../config';
 import { MemorySafetyStore } from '../safetyStore';
 import { packetsOnAir, party } from '../testing/party';
 
 import { fakeTimersFromT0 } from '../testing/clock';
 
-import { type Air, bobAsks, bobEnds, safety } from '../testing/safetyStoreFixtures';
+import { bobAsks, bobEnds, safety } from '../testing/safetyStoreFixtures';
 
 fakeTimersFromT0();
 
-const replies = (air: Air) => packetsOnAir(air, AppMessageType.HelpReply);
+const replies = (air: FakeAir) => packetsOnAir(air, AppMessageType.HelpReply);
 
 /**
  * Bob asks; Alice answers "Coming" but her radio can't get it out (no neighbour heard it
@@ -43,7 +43,7 @@ async function answeredThenGone() {
 }
 
 /** Every copy so far is one packet and one message: receivers keep the first, drop the rest. */
-const oneAnswer = (air: Air, packetId: number) => {
+const oneAnswer = (air: FakeAir, packetId: number) => {
   expect(new Set(replies(air).map((c) => c.packetId))).toEqual(new Set([packetId]));
   expect(new Set(replies(air).map((c) => c.message.id)).size).toBe(1);
 };

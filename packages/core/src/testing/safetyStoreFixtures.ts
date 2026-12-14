@@ -1,6 +1,7 @@
 // Set-up shared by core's safety store tests. Not for production code.
 
 import { AppMessageType } from '@huntclub/mesh';
+import type { FakeAir } from '@huntclub/mesh/testing';
 import { CheckInController } from '../checkIn';
 import { CheckInBoard } from '../checkInBoard';
 import { HelpRequester } from '../help';
@@ -9,7 +10,7 @@ import type { HeardFilter, PartyOfPacket } from '../heardIn';
 import { OverdueMonitor } from '../overdue';
 import { ReceiptService } from '../receipts';
 import { SafetyKeeper, type SafetyStore } from '../safetyStore';
-import { HOME, fixedSun, onAir, party, type Phone } from './party';
+import { HOME, fixedSun, onAir, type Phone } from './party';
 
 /**
  * One phone's safety services, as RadioServices builds them for each radio link or club, kept in
@@ -80,12 +81,10 @@ export const bobEnds = (bob: Phone, ackedId: number, id = 78) =>
   });
 
 /** Receipts Alice's phone sent for message `id`. */
-export const receiptsFrom = (air: Air, alice: Phone, id: number) =>
+export const receiptsFrom = (air: FakeAir, alice: Phone, id: number) =>
   onAir(air, AppMessageType.Receipt).filter(
     (r) => r.sender === alice.client.myNodeNum && r.ackedId === id,
   );
-
-export type Air = Awaited<ReturnType<typeof party>>['air'];
 
 /** `store`, read only once `answer()` is called (a slow phone store). */
 export function slow(store: SafetyStore) {

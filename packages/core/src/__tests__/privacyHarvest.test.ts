@@ -1,7 +1,7 @@
 // Location privacy of harvest shares under Zone only.
 
 import { AppMessageType, CheckInMode, LOCATION_SHARE_CODES } from '@huntclub/mesh';
-import { tick } from '@huntclub/mesh/testing';
+import { tick, type FakeAir } from '@huntclub/mesh/testing';
 import type { ZoneWhere } from '../placement';
 import { HarvestSharer, type HarvestToShare } from '../harvest';
 import { HOME, onAir, settle } from '../testing/party';
@@ -34,7 +34,7 @@ const sharer = (p: Club['alice']) =>
   new HarvestSharer(p.ctx, { privacy: p.privacy, checkIns: p.checkIns, zoneOf });
 
 /** Every pin, stand id and position that left Alice's phone, from the air itself. */
-const exactOnAir = (air: Club['air'], from: number) => ({
+const exactOnAir = (air: FakeAir, from: number) => ({
   positions: positionsFrom(air, from),
   pins: onAir(air, AppMessageType.HarvestShare).filter((m) => m.pin || m.standId).length,
 });

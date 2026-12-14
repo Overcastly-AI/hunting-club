@@ -45,7 +45,12 @@ export async function connectedClient(
 /** Several radios on one FakeAir, each with a ready client (tuples keep their length). */
 export async function connectedMesh<const T extends readonly FakeRadioOptions[]>(
   radios: T,
-  opts: { air?: FakeAirOptions; client?: Partial<MeshClientOptions> } = {},
+  opts: {
+    air?: FakeAirOptions;
+    client?: Partial<MeshClientOptions>;
+    /** Runs once the radios are on the air and have swapped node info, before the phones connect. */
+    beforeConnect?: (radios: { [K in keyof T]: FakeRadio }) => void;
+  } = {},
 ): Promise<{
   air: FakeAir;
   radios: { [K in keyof T]: FakeRadio };
@@ -54,6 +59,7 @@ export async function connectedMesh<const T extends readonly FakeRadioOptions[]>
   const air = new FakeAir(opts.air);
   const fakeRadios = radios.map((r) => new FakeRadio(r));
   air.attach(...fakeRadios);
+  opts.beforeConnect?.(fakeRadios as { [K in keyof T]: FakeRadio });
   const clients = fakeRadios.map((r) => createClient(r, opts.client));
   for (const c of clients) await c.connect();
   await tick();

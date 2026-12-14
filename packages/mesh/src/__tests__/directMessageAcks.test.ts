@@ -10,7 +10,8 @@ import { queueRejection, routingProblem } from '../delivery';
 
 import { fakeTimers } from '../testing/timers';
 
-import { ALICE, BOB, TEXT_GAP, pair, sendDirect } from '../testing/directMessageFixtures';
+import { TEXT_GAP, sendDirect } from '../testing/directMessageFixtures';
+import { ALICE, BOB, pair } from '../testing/meshClientFixtures';
 
 fakeTimers();
 

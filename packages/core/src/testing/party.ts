@@ -4,7 +4,7 @@
  */
 import type { CalendarDay, SunApi } from '@huntclub/shared';
 import { connectedMesh, NODES, seededRandom, tick } from '@huntclub/mesh/testing';
-import type { FakeAirOptions, FakeRadio, FakeRadioOptions } from '@huntclub/mesh/testing';
+import type { FakeAir, FakeAirOptions, FakeRadio, FakeRadioOptions } from '@huntclub/mesh/testing';
 import {
   HUNTCLUB_PORT,
   generatePartyChannelSet,
@@ -16,7 +16,6 @@ import {
   type MeshClient,
   type MeshClientOptions,
 } from '@huntclub/mesh';
-import type { FakeAir } from '@huntclub/mesh/testing';
 import { CheckInController } from '../checkIn';
 import type { CheckInOptions } from '../openCheckIn';
 import { CheckInBoard } from '../checkInBoard';
@@ -78,7 +77,7 @@ export async function party(
     client?: Partial<MeshClientOptions>;
     radio?: Partial<FakeRadioOptions>;
   } = {},
-): Promise<{ phones: Phone[]; air: Awaited<ReturnType<typeof connectedMesh>>['air'] }> {
+): Promise<{ phones: Phone[]; air: FakeAir }> {
   const nodes = [NODES.alice, NODES.bob, NODES.carol, NODES.dave].slice(0, opts.size ?? 3);
   const mesh = await connectedMesh(
     nodes.map((nodeNum) =>

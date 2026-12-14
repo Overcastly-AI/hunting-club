@@ -15,6 +15,7 @@ import {
   STOCK_POSITION_CONFIG,
   collect,
   tick,
+  type FakeAir,
 } from '@huntclub/mesh/testing';
 import { LocationShare, LOCATION_SHARE_INTERVAL_MS } from '../locationShare';
 import { PartyService } from '../partyService';
@@ -127,7 +128,7 @@ async function dmAndChat(a: ClubMember, b: ClubMember) {
 }
 
 /** Check-in: A's position reaches B (radio without GPS: the phone's fix). */
-async function checkInShares(air: ClubParty['air'], a: ClubMember, b: ClubMember) {
+async function checkInShares(air: FakeAir, a: ClubMember, b: ClubMember) {
   const writesBefore = a.radio.adminLog.length;
   a.checkIns.checkIn({ mode: CheckInMode.Moving });
   await tick(2_000);
@@ -156,12 +157,7 @@ async function checkInShares(air: ClubParty['air'], a: ClubMember, b: ClubMember
 }
 
 /** Check-out: nothing more. */
-async function checkOutStops(
-  air: ClubParty['air'],
-  phones: ClubMember[],
-  a: ClubMember,
-  b: ClubMember,
-) {
+async function checkOutStops(air: FakeAir, phones: ClubMember[], a: ClubMember, b: ClubMember) {
   a.checkIns.checkOut();
   await tick(2_000);
   expect(b.board.get(a.client.myNodeNum)).toBeUndefined();
