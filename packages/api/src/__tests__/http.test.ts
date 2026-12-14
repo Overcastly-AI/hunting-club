@@ -8,6 +8,8 @@ import {
   lazyHandler,
   methodOf,
   missingEnv,
+  NOT_CONFIGURED_MESSAGE,
+  notConfiguredResponse,
   rawBody,
   type FunctionUrlEvent,
 } from '../http';
@@ -51,6 +53,27 @@ describe('Function URL plumbing', () => {
     expect(bearerToken(event)).toBe('abc');
     expect(bearerToken({ headers: { authorization: 'Basic abc' } })).toBeUndefined();
     expect(bearerToken({})).toBeUndefined();
+  });
+});
+
+describe('notConfiguredResponse', () => {
+  const respond = (message: string) => jsonResponse(503, { message });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete process.env.HTTP_TEST_SET;
+  });
+
+  it('logs the missing names server side and answers without them', () => {
+    const spy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    process.env.HTTP_TEST_SET = 'x';
+    expect(notConfiguredResponse(['HTTP_TEST_SET'], respond)).toBeUndefined();
+    expect(spy).not.toHaveBeenCalled();
+    const res = notConfiguredResponse(['HTTP_TEST_SET', 'HTTP_TEST_UNSET'], respond);
+    expect(res).toEqual(respond(NOT_CONFIGURED_MESSAGE));
+    expect(res?.body).not.toContain('HTTP_TEST');
+    expect(loggedEvents(spiedLines(spy))).toEqual([
+      { level: 'error', msg: 'not configured', missing: ['HTTP_TEST_UNSET'] },
+    ]);
   });
 });
 

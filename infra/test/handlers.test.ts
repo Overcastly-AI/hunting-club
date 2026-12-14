@@ -8,6 +8,7 @@ import {
   secretParameterName,
   secretParameterEnvVar,
 } from '../config';
+import { type FunctionUrlResult, NOT_CONFIGURED_MESSAGE } from '@huntclub/api';
 import { API_PATHS, apiPath } from '@huntclub/shared';
 import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import { fetchedUrl } from '@huntclub/shared/testing';
@@ -25,7 +26,23 @@ afterEach(() => {
   process.env = { ...saved };
   jest.restoreAllMocks();
 });
-beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => undefined));
+/** The server's log lines (console.log, silenced). */
+let logged: jest.SpyInstance;
+beforeEach(() => {
+  logged = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+});
+
+/** A public 503 that names nothing; the unset variables are named in the server's log only. */
+function expectNotConfigured(res: FunctionUrlResult, missing: readonly string[]) {
+  expect(res.statusCode).toBe(503);
+  expect(JSON.parse(res.body).error).toEqual({
+    code: 'not_configured',
+    message: NOT_CONFIGURED_MESSAGE,
+  });
+  for (const name of missing) expect(res.body).not.toContain(name);
+  const lines = logged.mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)) as unknown);
+  expect(lines).toContainEqual(expect.objectContaining({ msg: 'not configured', missing }));
+}
 
 function wireEnv() {
   process.env[API_ENV.envName] = 'dev';
@@ -71,15 +88,10 @@ describe('club-api entry', () => {
     expect(census).not.toHaveBeenCalled();
   });
 
-  it('answers 503 and names what is missing when misconfigured', async () => {
+  it('answers 503 when misconfigured, naming what is missing in its log only', async () => {
     wireEnv();
     delete process.env[API_ENV.userPoolId];
-    const res = await clubApi(request('/me/clubs'));
-    expect(res.statusCode).toBe(503);
-    expect(JSON.parse(res.body).error).toEqual({
-      code: 'not_configured',
-      message: `missing ${API_ENV.userPoolId}`,
-    });
+    expectNotConfigured(await clubApi(request('/me/clubs')), [API_ENV.userPoolId]);
   });
 });
 
@@ -97,15 +109,10 @@ describe('site-forms entry', () => {
     expect(JSON.parse(res.body).error.code).toBe('invalid');
   });
 
-  it('answers 503 and names what is missing when misconfigured', async () => {
+  it('answers 503 when misconfigured, naming what is missing in its log only', async () => {
     wireEnv();
     delete process.env[API_ENV.tableName];
-    const res = await siteForms(post('{}'));
-    expect(res.statusCode).toBe(503);
-    expect(JSON.parse(res.body).error).toEqual({
-      code: 'not_configured',
-      message: `missing ${API_ENV.tableName}`,
-    });
+    expectNotConfigured(await siteForms(post('{}')), [API_ENV.tableName]);
   });
 });
 
@@ -119,15 +126,14 @@ describe('stripe-webhook entry', () => {
     expect(JSON.parse(res.body).error.code).toBe('invalid');
   });
 
-  it('answers 503 and names what is missing when misconfigured', async () => {
+  it('answers 503 when misconfigured, naming what is missing in its log only', async () => {
     wireEnv();
     delete process.env[API_ENV.tableName];
     delete process.env[secretParameterEnvVar('stripeWebhookSecret')];
-    const res = await stripeWebhook(request('/', { 'stripe-signature': 't=1,v1=x' }));
-    expect(res.statusCode).toBe(503);
-    expect(JSON.parse(res.body).error.message).toBe(
-      `missing ${API_ENV.tableName}, ${secretParameterEnvVar('stripeWebhookSecret')}`,
-    );
+    expectNotConfigured(await stripeWebhook(request('/', { 'stripe-signature': 't=1,v1=x' })), [
+      API_ENV.tableName,
+      secretParameterEnvVar('stripeWebhookSecret'),
+    ]);
   });
 });
 

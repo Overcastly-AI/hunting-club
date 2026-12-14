@@ -13,7 +13,7 @@ import {
   lazyHandler,
   mapPackFileStore,
   mapPackStarter,
-  missingEnv,
+  notConfiguredResponse,
   parseStripePrices,
   readSecureParameter,
   type FunctionUrlEvent,
@@ -88,7 +88,8 @@ const run = lazyHandler(() =>
 );
 
 export const handler = async (event: FunctionUrlEvent) => {
-  const missing = missingEnv(REQUIRED_ENV);
-  if (missing.length > 0) return errorResponse('not_configured', `missing ${missing.join(', ')}`);
-  return run(event);
+  const misconfigured = notConfiguredResponse(REQUIRED_ENV, (message) =>
+    errorResponse('not_configured', message),
+  );
+  return misconfigured ?? run(event);
 };
