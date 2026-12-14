@@ -2,20 +2,38 @@ export * from './config';
 export * from './context';
 export * from './party';
 export * from './checkIn';
+export * from './placement';
+export * from './memberCheckIn';
+export * from './openCheckIn';
+export * from './checkInBoard';
 export * from './heardIn';
 export * from './position';
 export * from './privacy';
 export * from './zonePresence';
 export * from './overdue';
+export {
+  nodeLocation,
+  overdueAt,
+  type OverdueEvent,
+  type OverdueEvents,
+  type OverdueOptions,
+  type OverdueState,
+  type SelfPromptEvent,
+} from './overdueRules';
 export * from './retry';
 export * from './help';
+export * from './helpState';
 export * from './helpInbox';
+export { helpHeard, type HeardHelp, type HelpInboxEvents, type HelpInboxState } from './heardHelp';
+export type { PendingHelpReply } from './helpReplies';
 export * from './helpAnswers';
 export * from './receipts';
 export * from './channelHeard';
 export * from './partyStore';
 export * from './partyService';
+export * from './partyTypes';
 export * from './safetyStore';
+export * from './safetySnapshot';
 export * from './radioChannels';
 export * from './locationShare';
 // Sun times and position freshness are defined once in @huntclub/shared (the web

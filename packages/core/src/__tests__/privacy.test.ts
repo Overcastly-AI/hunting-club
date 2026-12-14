@@ -13,7 +13,9 @@ import {
 } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
 import { POLICY_WIDENED_NOTICE } from '@huntclub/shared';
-import { positionShown, type CheckInOptions, type Placement, type ZoneWhere } from '../checkIn';
+import type { Placement, ZoneWhere } from '../placement';
+import { positionShown } from '../memberCheckIn';
+import type { CheckInOptions } from '../openCheckIn';
 import { CORE_CONFIG, MINUTE_MS, SECOND_MS } from '../config';
 import { HarvestSharer, type HarvestToShare } from '../harvest';
 import { HelpRequester } from '../help';

@@ -7,7 +7,8 @@ import {
 } from '@huntclub/mesh';
 import { collect, seededRandom, tick } from '@huntclub/mesh/testing';
 import { FREE_PARTY_MAX_MEMBERS, PartyFullError } from '../party';
-import { PartyError, PartyService, SOLO_CHANNEL_NAME } from '../partyService';
+import { PartyService } from '../partyService';
+import { PartyError, SOLO_CHANNEL_NAME } from '../partyTypes';
 import { MemoryPartyStore } from '../partyStore';
 import { applyChannelSet } from '../radioChannels';
 import { MINUTE_MS } from '../config';

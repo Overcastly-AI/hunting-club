@@ -16,13 +16,9 @@
  */
 import { AppMessageType, randomUint32, type TimerHandle, type Unsubscribe } from '@huntclub/mesh';
 import { CORE_CONFIG, type CoreConfig } from './config';
-import {
-  sameZoneWhere,
-  zoneWhereFields,
-  type CheckInController,
-  type OpenCheckIn,
-  type ZoneWhere,
-} from './checkIn';
+import type { CheckInController } from './checkIn';
+import { sameZoneWhere, zoneWhereFields, type ZoneWhere } from './placement';
+import type { OpenCheckIn } from './openCheckIn';
 import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
 
 export interface ZonePresenceOptions {

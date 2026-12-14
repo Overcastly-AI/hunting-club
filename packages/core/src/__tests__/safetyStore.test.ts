@@ -1,6 +1,7 @@
 import { AppMessageType, CheckInMode, HelpAnswer } from '@huntclub/mesh';
 import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
-import { CheckInBoard, CheckInController } from '../checkIn';
+import { CheckInController } from '../checkIn';
+import { CheckInBoard } from '../checkInBoard';
 import { CORE_CONFIG, HOUR_MS, KEPT_SAFETY_RECORDS, MINUTE_MS } from '../config';
 import { unixSeconds } from '../context';
 import { HelpRequester } from '../help';
@@ -16,13 +17,8 @@ import { answerOf } from '../helpAnswers';
 import { OverdueMonitor } from '../overdue';
 import { PartyService } from '../partyService';
 import { ReceiptService } from '../receipts';
-import {
-  MemorySafetyStore,
-  SafetyKeeper,
-  parseSafetySnapshot,
-  type SafetySnapshot,
-  type SafetyStore,
-} from '../safetyStore';
+import { MemorySafetyStore, SafetyKeeper, type SafetyStore } from '../safetyStore';
+import { parseSafetySnapshot, type SafetySnapshot } from '../safetySnapshot';
 import {
   FailingPartyStore,
   HOME,

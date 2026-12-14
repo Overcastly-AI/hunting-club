@@ -8,7 +8,7 @@
  */
 import type { AppMessageEvent } from '@huntclub/mesh';
 
-import type { PartyView } from './partyService';
+import type { PartyView } from './partyTypes';
 
 /** Heard on no party's channel: a club's, or while in no party. */
 export const NO_PARTY = '';

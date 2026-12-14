@@ -1,6 +1,9 @@
 import { AppMessageType, CheckInMode, LOCATION_SHARE_CODES, type MeshClient } from '@huntclub/mesh';
 import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
-import { CheckInBoard, CheckInController, CheckInError, type Placement } from '../checkIn';
+import { CheckInController } from '../checkIn';
+import type { Placement } from '../placement';
+import { CheckInError } from '../openCheckIn';
+import { CheckInBoard } from '../checkInBoard';
 import { CORE_CONFIG } from '../config';
 import { RADIO_NOT_CONNECTED } from '../context';
 import { HOUR_MS, MINUTE_MS } from '../config';

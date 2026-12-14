@@ -17,7 +17,9 @@ import {
   type MeshClientOptions,
 } from '@huntclub/mesh';
 import type { FakeAir } from '@huntclub/mesh/testing';
-import { CheckInBoard, CheckInController, type CheckInOptions } from '../checkIn';
+import { CheckInController } from '../checkIn';
+import type { CheckInOptions } from '../openCheckIn';
+import { CheckInBoard } from '../checkInBoard';
 import { CORE_CONFIG } from '../config';
 import { MemoryPartyStore, type StoredParty } from '../partyStore';
 import { DeliveryTracker, ReceiptService, type ReceiptPolicy } from '../receipts';

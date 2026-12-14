@@ -1,8 +1,9 @@
 import { AppMessageType, CheckInMode } from '@huntclub/mesh';
 import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
-import { CheckInBoard } from '../checkIn';
+import { CheckInBoard } from '../checkInBoard';
 import { CORE_CONFIG } from '../config';
-import { OverdueMonitor, nodeLocation, overdueAt, type OverdueOptions } from '../overdue';
+import { OverdueMonitor } from '../overdue';
+import { nodeLocation, overdueAt, type OverdueOptions } from '../overdueRules';
 import { HOUR_MS, MINUTE_MS, SECOND_MS } from '../config';
 import { HOME, T0, fixedSun, onAir, party, type Phone } from '../testing/party';
 

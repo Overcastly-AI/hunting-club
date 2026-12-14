@@ -5,9 +5,10 @@ import { AppMessageType, CheckInMode, Protobufs, generatePartyChannelSet } from 
 
 const { Channel } = Protobufs;
 import { seededRandom, tick } from '@huntclub/mesh/testing';
-import { CheckInBoard } from '../checkIn';
+import { CheckInBoard } from '../checkInBoard';
 import { NO_PARTY, heardInParty } from '../heardIn';
-import { CLUB_PARTY_CHANNEL, PartyService } from '../partyService';
+import { PartyService } from '../partyService';
+import { CLUB_PARTY_CHANNEL } from '../partyTypes';
 import { MemoryPartyStore } from '../partyStore';
 import { applyChannelSet } from '../radioChannels';
 import { T0, party, settle } from '../testing/party';

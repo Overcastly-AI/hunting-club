@@ -8,7 +8,7 @@
  * sends an old spot.
  */
 import type { LatLon, NodeRecord } from '@huntclub/mesh';
-import type { MemberCheckIn } from './checkIn';
+import type { MemberCheckIn } from './memberCheckIn';
 import { SECOND_MS, SENDER_CLOCK_SKEW_MS } from './config';
 
 /** The fields of a node record a position is read from (MeshClient's NodeRecord fits). */
