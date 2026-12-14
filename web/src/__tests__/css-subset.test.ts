@@ -5,7 +5,7 @@ import { renameClasses, shortClassNames, markupOf, subsetCss } from '../../css-s
 const keep = (css: string, html: string, roots: string[] = []) =>
   subsetCss([css], markupOf(html, roots)).css[0];
 
-describe('the first paint stylesheet subset', () => {
+describe('the first paint stylesheet subset: what it keeps', () => {
   it('keeps a rule only when the markup has every class, element and attribute it names', () => {
     const html = '<div class="a" data-slot="card"><span class="b"></span></div>';
     expect(
@@ -41,7 +41,9 @@ describe('the first paint stylesheet subset', () => {
       ),
     ).toBe(kept);
   });
+});
 
+describe('the first paint stylesheet subset: states, attributes and tokens', () => {
   it('drops interaction states and the pseudo-elements of controls it never draws', () => {
     const html = '<button class="a"></button>';
     expect(
@@ -85,7 +87,9 @@ describe('the first paint stylesheet subset', () => {
       ),
     ).toBe('.a{display:flex;color:red}');
   });
+});
 
+describe('the first paint stylesheet subset: at-rules and markup', () => {
   it('keeps @font-face and statements whole, and filters inside @layer, @media and @supports', () => {
     expect(keep('/*! licence */@layer theme, base;@font-face{font-family:A}', '')).toBe(
       '/*! licence */@layer theme, base;@font-face{font-family:A}',
@@ -117,7 +121,9 @@ describe('the first paint stylesheet subset', () => {
     expect(markup.attributes.has('hidden')).toBe(true);
     expect(markup.rootAttributes.has('data-theme')).toBe(true);
   });
+});
 
+describe('the first paint stylesheet subset: short class names', () => {
   it("gives the markup's classes short names in its markup and its rules, and no other", () => {
     const html =
       '<div class="flex gap-4"><span class="flex w-1/2 size-4"></span><b class="p-2"></b></div>';

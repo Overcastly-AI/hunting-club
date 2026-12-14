@@ -20,20 +20,20 @@ import { isLoading, useAsync } from '../components/useAsync';
 import { SignedInUserContext, signOutAndForget } from '../signedInUser';
 import { fakeClubClient } from '../testing/fakeClubApi';
 
-describe('the cache of club data (useAsync cache, stale-while-revalidate)', () => {
-  const ME = { userId: 'user-1', email: 'me@example.com' };
-  const signedIn =
-    (user: typeof ME | undefined = ME) =>
-    ({ children }: { children: ReactNode }) => (
-      <SignedInUserContext.Provider value={user}>{children}</SignedInUserContext.Provider>
-    );
-  /** A load the test answers itself. */
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    const promise = new Promise<T>((r) => (resolve = r));
-    return { promise, resolve };
-  }
+const ME = { userId: 'user-1', email: 'me@example.com' };
+const signedIn =
+  (user: typeof ME | undefined = ME) =>
+  ({ children }: { children: ReactNode }) => (
+    <SignedInUserContext.Provider value={user}>{children}</SignedInUserContext.Provider>
+  );
+/** A load the test answers itself. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
 
+describe('the cache of club data (useAsync cache, stale-while-revalidate): stale-while-revalidate', () => {
   it('shows what the query last loaded at once, then the fresh value', async () => {
     const first = renderHook(
       () => useAsync(() => Promise.resolve('Big Oak'), [], { cache: QUERIES.members }),
@@ -80,7 +80,9 @@ describe('the cache of club data (useAsync cache, stale-while-revalidate)', () =
     );
     expect(result.current).toMatchObject({ status: 'ready', value: 'Creek Stand', loadedAt: 2000 });
   });
+});
 
+describe('the cache of club data (useAsync cache, stale-while-revalidate): per account and club', () => {
   it('never shows one account’s data to another, or to no one', () => {
     writeCached(queryKey(ME.userId, QUERIES.members), 'Big Oak');
     const other = renderHook(
@@ -123,7 +125,9 @@ describe('the cache of club data (useAsync cache, stale-while-revalidate)', () =
     expect(readCached(refusedKey)).toBeUndefined();
     expect(readCached(queryKey(ME.userId, QUERIES.members))?.value).toBe('Cedar roster');
   });
+});
 
+describe('the cache of club data (useAsync cache, stale-while-revalidate): invalidation', () => {
   it('is not used without a cache name: the page loads as before', () => {
     writeCached(queryKey(ME.userId, QUERIES.members), 'Big Oak');
     const { result } = renderHook(() => useAsync(() => new Promise(() => {}), []), {
