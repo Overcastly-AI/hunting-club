@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
-import { Button, ListRow, TextField } from '../../ui';
+import { Button, ListRow, LiveText, TextField } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
 
 type Props = {
@@ -66,13 +66,11 @@ export function PlaceSearchPlate(props: Props) {
       {findLand ? <Text style={styles.line}>{FIND_YOUR_LAND.line}</Text> : null}
       <SearchRow search={search} />
       {search.busy ? (
-        <Text accessibilityLiveRegion="polite" style={styles.status}>
-          {PLACE_SEARCH_WORDS.searching}
-        </Text>
+        <LiveText style={styles.status}>{PLACE_SEARCH_WORDS.searching}</LiveText>
       ) : message ? (
-        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.status}>
+        <LiveText accessibilityRole="alert" style={styles.status}>
           {message}
-        </Text>
+        </LiveText>
       ) : null}
       {results.length ? <PlaceResults results={results} onPick={props.onPick} /> : null}
       {findLand ? <UseMyLocation {...props} /> : null}
@@ -175,9 +173,9 @@ function UseMyLocation({ locating, locationNote, onUseLocation }: Props) {
         onPress={onUseLocation}
       />
       {locationNote ? (
-        <Text accessibilityRole="alert" style={styles.status}>
+        <LiveText accessibilityRole="alert" style={styles.status}>
           {locationNote}
-        </Text>
+        </LiveText>
       ) : null}
     </View>
   );

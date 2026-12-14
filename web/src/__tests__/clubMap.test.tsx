@@ -16,7 +16,7 @@ import { PACK_UNREADABLE } from '../map/MapControls';
 import { CLUB_LAYER_IDS } from '../map/clubLayers';
 import { SAMPLE_PLAN } from '../map/sampleProperty';
 import { haloText } from '../map/classes';
-import { markerAt as markerOf, translateOf } from '../testing/mapPointer';
+import { markerAt as markerOf, stubPointerEvents, translateOf } from '../testing/mapPointer';
 import { slot } from '../map/slots';
 import { fetchRangeReader } from '@huntclub/pmtiles/reader';
 import { packProtocol, packTiles } from '../map/packProtocol';
@@ -218,6 +218,8 @@ describe('the club map', () => {
 });
 
 describe('stands close together (standGroups, as in the app)', () => {
+  // A tap on the map closes the picker: its pointer, with the fields jsdom's drops.
+  stubPointerEvents();
   /** Two stands a few metres apart (Big Oak Ladder and Field Blind) and one well away. */
   const OAK = { ...WEST, id: 'oak', name: 'Big Oak Ladder' };
   const BLIND = { ...EAST, id: 'blind', name: 'Field Blind', lon: -89.99995, lat: 40.00003 };
@@ -227,26 +229,69 @@ describe('stands close together (standGroups, as in the app)', () => {
     laidOutAt(852, 393);
     const onStandSelect = vi.fn();
     render(
-      <ClubMap zones={[]} stands={[OAK, BLIND, FAR]} label="Close" onStandSelect={onStandSelect} />,
+      <ClubMap
+        zones={[]}
+        stands={[OAK, BLIND, FAR]}
+        label="Close"
+        onStandSelect={onStandSelect}
+        interactive
+      />,
     );
     const stand = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) });
     return { onStandSelect, stand };
   }
 
+  /** A pointer's click on a stand: the browser focuses it (tabIndex -1), then the click. */
+  function tap(element: HTMLElement) {
+    element.focus();
+    fireEvent.click(element, { detail: 1 });
+  }
+
+  const picker = () => screen.queryByRole('dialog', { name: STAND_PICKER.title });
+
   it('asks which stand on a tap where their 48 px targets overlap, a 48 px row each', () => {
     const { onStandSelect, stand } = draw();
     // Field Blind is drawn over Big Oak Ladder: a tap on either asks.
-    fireEvent.click(stand(BLIND.name), { detail: 1 });
+    tap(stand(BLIND.name));
     expect(onStandSelect).not.toHaveBeenCalled();
-    const picker = screen.getByRole('dialog', { name: STAND_PICKER.title });
-    const rows = within(picker).getAllByRole('button');
+    const shown = picker()!;
+    const rows = within(shown).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual([OAK.name, BLIND.name]);
     // A 48 px row each (h-hit), on every pointer.
     for (const row of rows) expect(row.classList.contains('h-hit')).toBe(true);
     expect(document.activeElement).toBe(rows[0]);
+    // A dialog over the map: the rest is out of reach while it is open.
+    expect(shown.getAttribute('aria-modal')).toBe('true');
     fireEvent.click(rows[0]!);
     expect(onStandSelect).toHaveBeenCalledWith(OAK);
     expect(screen.queryByRole('dialog', { name: STAND_PICKER.title })).toBeNull();
+    // Focus goes back to the stand that opened it (audit 2026-12-13), not lost to the page.
+    expect(document.activeElement).toBe(stand(BLIND.name));
+  });
+
+  it('gives focus back to its stand on Esc and on a tap on the map, and keeps Tab inside', () => {
+    const { stand } = draw();
+    tap(stand(OAK.name));
+    const rows = within(picker()!).getAllByRole('button');
+    // Tab from the last row comes round to the first; Shift+Tab from the first, to the last.
+    rows.at(-1)!.focus();
+    fireEvent.keyDown(rows.at(-1)!, { key: 'Tab' });
+    expect(document.activeElement).toBe(rows[0]);
+    fireEvent.keyDown(rows[0]!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(rows.at(-1));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(picker()).toBeNull();
+    expect(document.activeElement).toBe(stand(OAK.name));
+
+    tap(stand(OAK.name));
+    expect(picker()).not.toBeNull();
+    fireEvent.pointerDown(document.querySelector(slot('ground'))!, {
+      clientX: 20,
+      clientY: 20,
+      pointerId: 1,
+    });
+    expect(picker()).toBeNull();
+    expect(document.activeElement).toBe(stand(OAK.name));
   });
 
   it('closes on Esc, and opens a stand on its own at once', () => {

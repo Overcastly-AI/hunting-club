@@ -123,6 +123,7 @@ export function AttachMenu({
         spoken={shapeCopy.attachSpoken(peerName)}
         onPress={onToggle}
         disabled={disabled}
+        expanded={attaching}
       />
       {attaching ? <AttachChoices peerName={peerName} compose={compose} /> : null}
     </View>

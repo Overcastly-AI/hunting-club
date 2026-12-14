@@ -10,7 +10,11 @@ export const SLIDE_TO_CHECK_OUT = 'Slide to check out';
 
 type Props = { radio: CheckInRadio | null; visible: boolean; onClose: () => void };
 
-/** Check Out from the map: the same slide-to-confirm as the Check In screen. */
+/**
+ * Check Out from the map: the same slide-to-confirm as the Check In screen, which it follows in
+ * staying open while the check-out goes: it closes once sent, and a radio that did not send it is
+ * said (and read out) here, with the slide to try again.
+ */
 export function CheckOutSheet({ radio, visible, onClose }: Props) {
   const styles = useStyles();
   const { checkOut, status } = useCheckInActions(radio);
@@ -19,9 +23,7 @@ export function CheckOutSheet({ radio, visible, onClose }: Props) {
       <Text style={styles.body}>Your party stops seeing where you are once you check out.</Text>
       <SlideToConfirm
         label={SLIDE_TO_CHECK_OUT}
-        onConfirm={() => {
-          if (checkOut()) onClose();
-        }}
+        onConfirm={() => void checkOut(onClose)}
         disabled={!radio}
         disabledReason="Connect your radio to check out."
       />
