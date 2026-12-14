@@ -182,27 +182,23 @@ const CREEK =
   'M520 380C640 470 760 540 850 640S960 800 1060 850S1260 930 1340 1010S1500 1120 1620 1240';
 const POWERLINE_CUT = 'M540 1260L1780 330';
 
-/**
- * The aerial as a standalone SVG document, with `club`'s property line and zones drawn on it.
- * Marker positions and labels are the page's: they share this picture's px coordinates.
- */
-export function aerialSvg(club: AerialClub): string {
-  const { width: W, height: H } = AERIAL_WORLD;
-  const P = AERIAL_PAINTS;
-  const pond = blob(1290, 606, 30, 0.22, 21, 0.8);
-  const pines = [
-    blob(430, 560, 190, 0.2, 31, 0.8),
-    path([
-      [866, 934],
-      [1046, 926],
-      [1052, 1026],
-      [962, 1030],
-      [872, 992],
-    ]),
-    blob(1650, 560, 170, 0.18, 33, 0.75),
-    blob(1500, 1200, 200, 0.2, 35, 0.7),
-    blob(240, 1150, 210, 0.2, 36, 0.8),
-  ];
+/** The stands of pine: masks over the pine canopy. */
+const pineStands = () => [
+  blob(430, 560, 190, 0.2, 31, 0.8),
+  path([
+    [866, 934],
+    [1046, 926],
+    [1052, 1026],
+    [962, 1030],
+    [872, 992],
+  ]),
+  blob(1650, 560, 170, 0.18, 33, 0.75),
+  blob(1500, 1200, 200, 0.2, 35, 0.7),
+  blob(240, 1150, 210, 0.2, 36, 0.8),
+];
+
+/** Faint contour rings round five rises. */
+function contourRings(): string {
   let contours = '';
   for (const [cx, cy, seed] of [
     [930, 520, 9],
@@ -213,8 +209,15 @@ export function aerialSvg(club: AerialClub): string {
   ] as const) {
     for (let k = 1; k <= 7; k++) contours += blob(cx, cy, k * 34, 0.18, seed, 0.85);
   }
+  return contours;
+}
+
+/** The picture's filters and the pines' mask. */
+function aerialDefs(pines: readonly string[]): string {
+  const { width: W, height: H } = AERIAL_WORLD;
+  const P = AERIAL_PAINTS;
   const whole = `x="0" y="0" width="${W}" height="${H}" filterUnits="userSpaceOnUse"`;
-  const defs =
+  return (
     canopy(
       'a-hardwood',
       4,
@@ -238,13 +241,19 @@ export function aerialSvg(club: AerialClub): string {
     `<feBlend in="light" in2="SourceGraphic" mode="soft-light" result="lit"/><feComposite in="lit" in2="SourceGraphic" operator="arithmetic" k1="0" k2="0.85" k3="0.15" k4="0"/></filter>` +
     `<filter id="a-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>` +
     `<filter id="a-softer" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="16"/></filter>` +
-    `<mask id="a-pines"><g filter="url(#a-soft)" fill="${P.light}">${pines.map((d) => `<path d="${d}"/>`).join('')}</g></mask>`;
+    `<mask id="a-pines"><g filter="url(#a-soft)" fill="${P.light}">${pines.map((d) => `<path d="${d}"/>`).join('')}</g></mask>`
+  );
+}
 
-  const stroke = (paint: string, width: number, extra = '') =>
-    `fill="none" stroke="${paint}" stroke-width="${width}"${extra ? ` ${extra}` : ''}`;
-  // The fields lie flat on top of the hill shading, so its lit noise never ripples their rows.
-  const fields = AERIAL_FIELDS.map(field).join('');
-  const terrain =
+const stroke = (paint: string, width: number, extra = '') =>
+  `fill="none" stroke="${paint}" stroke-width="${width}"${extra ? ` ${extra}` : ''}`;
+
+/** The ground under the hill shading: canopy, creek and cut, the yard, contours, water, roads. */
+function terrain(): string {
+  const { width: W, height: H } = AERIAL_WORLD;
+  const P = AERIAL_PAINTS;
+  const pond = blob(1290, 606, 30, 0.22, 21, 0.8);
+  return (
     `<rect width="${W}" height="${H}" fill="${P.ground}"/>` +
     `<rect width="${W}" height="${H}" filter="url(#a-hardwood)"/>` +
     `<rect width="${W}" height="${H}" filter="url(#a-pine)" mask="url(#a-pines)"/>` +
@@ -252,14 +261,18 @@ export function aerialSvg(club: AerialClub): string {
     `<path ${stroke(P.bottom, 54, 'stroke-opacity="0.5"')} filter="url(#a-softer)" d="${CREEK}"/>` +
     `<path ${stroke(P.cut, 24, 'stroke-opacity="0.8"')} d="${POWERLINE_CUT}"/>` +
     `<ellipse fill="${P.yard}" cx="1052" cy="470" rx="30" ry="22"/><path fill="${P.roof}" d="M1040 460h18v12h-18zM1064 472h9v8h-9z"/>` +
-    `<path ${stroke(P.contour, 1, 'stroke-opacity="0.12"')} d="${contours}"/>` +
+    `<path ${stroke(P.contour, 1, 'stroke-opacity="0.12"')} d="${contourRings()}"/>` +
     `<path ${stroke(P.water, 5, 'stroke-linecap="round"')} d="${CREEK}"/>` +
     `<path ${stroke(P.waterRim, 6)} d="${pond}"/><path fill="${P.water}" d="${pond}"/>` +
     `<path ${stroke(P.roadEdge, 9, 'stroke-opacity="0.6"')} d="${ROAD}"/><path ${stroke(P.road, 5)} d="${ROAD}"/>` +
-    `<path ${stroke(P.track, 2.4, 'stroke-opacity="0.75"')} d="${TRACK}"/>`;
+    `<path ${stroke(P.track, 2.4, 'stroke-opacity="0.75"')} d="${TRACK}"/>`
+  );
+}
 
+/** The club's zones (dashed, washed) and its property line over them. */
+function clubInk(club: AerialClub): string {
   const { line, inner, zone } = CLUB_INK;
-  const clubInk =
+  return (
     club.zones
       .map(
         (z) =>
@@ -267,10 +280,20 @@ export function aerialSvg(club: AerialClub): string {
       )
       .join('') +
     `<path fill="none" stroke="${boundary.stroke}" stroke-width="${line.width}" stroke-linejoin="round" d="${path(club.line)}"/>` +
-    `<path fill="none" stroke="${boundary.innerLine}" stroke-width="${inner.width}" stroke-linejoin="round" d="${path(club.line)}"/>`;
+    `<path fill="none" stroke="${boundary.innerLine}" stroke-width="${inner.width}" stroke-linejoin="round" d="${path(club.line)}"/>`
+  );
+}
 
+/**
+ * The aerial as a standalone SVG document, with `club`'s property line and zones drawn on it.
+ * Marker positions and labels are the page's: they share this picture's px coordinates.
+ */
+export function aerialSvg(club: AerialClub): string {
+  const { width: W, height: H } = AERIAL_WORLD;
+  // The fields lie flat on top of the hill shading, so its lit noise never ripples their rows.
+  const fields = AERIAL_FIELDS.map(field).join('');
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    `<defs>${defs}</defs><g filter="url(#a-relief)">${terrain}</g>${fields}${clubInk}</svg>`
+    `<defs>${aerialDefs(pineStands())}</defs><g filter="url(#a-relief)">${terrain()}</g>${fields}${clubInk(club)}</svg>`
   );
 }
