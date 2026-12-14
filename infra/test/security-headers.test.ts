@@ -20,9 +20,9 @@ const directives = (csp: string) =>
     }),
   );
 
-describe('Content-Security-Policy', () => {
-  const csp = directives(contentSecurityPolicy(dev));
+const csp = directives(contentSecurityPolicy(dev));
 
+describe('Content-Security-Policy', () => {
   it("lets the site's forms post to the site-forms Function URL once it is deployed, and scripts stay 'self'", () => {
     const formsUrl = 'https://forms123.lambda-url.us-east-1.on.aws';
     const withForms = directives(
@@ -57,7 +57,9 @@ describe('Content-Security-Policy', () => {
     // Its worker is our own file (setWorkerUrl), never a blob: or another host.
     expect(csp['worker-src']).toEqual(["'self'"]);
   });
+});
 
+describe('Content-Security-Policy', () => {
   it('allows map tiles from our one tile host, and nowhere else', () => {
     // The tile host mirrors every upstream (the aerial, elevation, vectors, glyphs, PAD-US) and
     // serves the contours: mapLayers.test and mapStyle.test hold every style URL to it.

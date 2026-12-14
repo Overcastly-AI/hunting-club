@@ -65,7 +65,9 @@ describe('site and admin routing (CloudFront Function)', () => {
   it('serves Privacy and Terms from the public site, at the paths the stores link to', () => {
     for (const uri of Object.values(LEGAL_PATHS)) expect(servedAs(uri)).toBe(`${uri}/index.html`);
   });
+});
 
+describe('site and admin routing (CloudFront Function)', () => {
   it('redirects old and guessable addresses with a 301', () => {
     for (const [from, to] of Object.entries(REDIRECTS)) expect(redirectOf(from)).toBe(to);
     expect(redirectOf('/index.html')).toBe('/');

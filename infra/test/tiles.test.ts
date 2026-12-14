@@ -76,7 +76,9 @@ describe('tile host', () => {
       expect(b.AllowedMethods).toEqual(['GET', 'HEAD']);
     },
   );
+});
 
+describe('tile host', () => {
   it('serves our TileJSON copy and our archives (contours, public land) from the bucket', () => {
     const tileJson = behavior(`/${OPENFREEMAP_TILEJSON.key}`);
     expect(isBucket(originOf(tileJson))).toBe(true);
@@ -101,7 +103,9 @@ describe('tile host', () => {
       },
     });
   });
+});
 
+describe('tile host', () => {
   it('never lists the bucket: private, read through CloudFront with s3:GetObject only', () => {
     t.hasResourceProperties('AWS::S3::Bucket', {
       BucketName: tileBucketName(dev),
@@ -135,7 +139,9 @@ describe('tile host', () => {
     expect(isBucket(originOf(config.DefaultCacheBehavior))).toBe(true);
     expect((config as { DefaultRootObject?: string }).DefaultRootObject).toBeUndefined();
   });
+});
 
+describe('tile host', () => {
   it('runs nothing at the edge: no CloudFront Functions, no Lambda@Edge', () => {
     t.resourceCountIs('AWS::CloudFront::Function', 0);
     for (const b of [config.DefaultCacheBehavior, ...config.CacheBehaviors]) {
@@ -165,7 +171,9 @@ describe('tile host', () => {
       }),
     });
   });
+});
 
+describe('tile host', () => {
   it('refreshes the TileJSON copy every hour, allowed to write only that key', () => {
     t.hasResourceProperties('AWS::Events::Rule', { ScheduleExpression: 'rate(1 hour)' });
     t.hasResourceProperties('AWS::IAM::Policy', {
@@ -199,7 +207,9 @@ describe('tile host', () => {
     });
     expect(fns[mirror]!.Properties.Timeout).toBe(TILEJSON_TIMEOUT.toSeconds());
   });
+});
 
+describe('tile host', () => {
   it("lets only this repo's dev environment upload our archives, only under their prefixes", () => {
     t.hasResourceProperties('AWS::IAM::Role', {
       RoleName: tileUploadRoleName(dev),

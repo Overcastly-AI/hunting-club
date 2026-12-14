@@ -243,34 +243,41 @@ async function joinBlocks(args: string[]): Promise<void> {
   for (const [, close] of readers) close();
 }
 
-/** The commands, by name (see the file header). */
-const COMMANDS: Record<string, (args: string[]) => void | Promise<void>> = {
-  // For the workflow's $GITHUB_OUTPUT: build=true when the coverage's archive is not up.
-  status: async () => console.log(await archiveStatus(CONTOUR_ARCHIVE)),
-  plan,
-  build,
-  join: joinBlocks,
-  // An archive the style and the pack builder can read: vector, the zooms, a line at --at.
-  verify: (args) =>
-    verifyArchive(
-      option(args, 'file'),
-      STYLE_TILES.contours,
-      CONTOURS.sourceLayer,
-      option(args, 'at', CHECK_AT),
-      console.log,
-    ),
-  // For the workflow's $GITHUB_OUTPUT: where the build goes and who may put it there.
-  target: (args) => console.log(uploadTarget(CONTOUR_ARCHIVE, args[0])),
-};
-
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  const handler = command !== undefined && Object.hasOwn(COMMANDS, command) && COMMANDS[command];
-  if (!handler)
-    throw new Error(
-      'usage: contours.ts status|plan|build|join|verify|target (see the file header)',
-    );
-  await handler(args);
+  switch (command) {
+    case 'status': {
+      // For the workflow's $GITHUB_OUTPUT: build=true when the coverage's archive is not up.
+      console.log(await archiveStatus(CONTOUR_ARCHIVE));
+      return;
+    }
+    case 'plan':
+      return plan(args);
+    case 'build':
+      return build(args);
+    case 'join':
+      return joinBlocks(args);
+    case 'verify': {
+      // An archive the style and the pack builder can read: vector, the zooms, a line at --at.
+      await verifyArchive(
+        option(args, 'file'),
+        STYLE_TILES.contours,
+        CONTOURS.sourceLayer,
+        option(args, 'at', CHECK_AT),
+        console.log,
+      );
+      return;
+    }
+    case 'target': {
+      // For the workflow's $GITHUB_OUTPUT: where the build goes and who may put it there.
+      console.log(uploadTarget(CONTOUR_ARCHIVE, args[0]));
+      return;
+    }
+    default:
+      throw new Error(
+        'usage: contours.ts status|plan|build|join|verify|target (see the file header)',
+      );
+  }
 }
 
 main().catch((error: unknown) => {
