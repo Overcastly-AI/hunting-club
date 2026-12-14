@@ -14,6 +14,7 @@ import type { RandomSource } from '../random';
 import { base64Encode, base64UrlDecode, base64UrlEncode } from '@huntclub/shared';
 import { encodeUtf8 } from '../runtime';
 import { ChannelUrlError } from './channelUrlError';
+import { assertHuntChannel, BAD_KEY_LENGTH } from './joinLinkSchema';
 import { parseQuery } from './query';
 import { DEFAULT_HOP_LIMIT } from './radio';
 
@@ -22,14 +23,10 @@ export type ChannelSettings = Channel.ChannelSettings;
 export type LoRaConfig = Config.Config_LoRaConfig;
 
 export const MESHTASTIC_URL_PREFIX = 'https://meshtastic.org/e/';
-/** Firmware: channel names must be under 12 bytes. */
-export const MAX_CHANNEL_NAME_BYTES = 11;
 /** A radio holds up to 8 channels (index 0 = PRIMARY, 1-7 = SECONDARY). */
 export const MAX_CHANNELS = 8;
 /** PSK lengths firmware accepts: none, 1-byte shorthand, AES-128, AES-256. */
 export const VALID_PSK_LENGTHS: readonly number[] = [0, 1, 16, 32];
-/** Why a channel key of any other length is refused (a join link or a radio plan). */
-export const BAD_KEY_LENGTH = 'Channel key has an invalid length';
 /** We always generate AES-256 keys (same length as club keys). */
 export const PARTY_PSK_BYTES = CHANNEL_KEY_BYTES;
 export const PARTY_CHANNEL_NAME = 'Party';
@@ -64,6 +61,7 @@ export function decodeChannelSet(bytes: Uint8Array): ChannelSet {
 }
 
 export { ChannelUrlError };
+export { assertHuntChannel, BAD_KEY_LENGTH, MAX_CHANNEL_NAME_BYTES } from './joinLinkSchema';
 
 /** A ChannelSet from its URL parameter (base64url), checked as firmware would take it. */
 export function decodeChannelSetParam(b64: string): ChannelSet {
@@ -135,19 +133,6 @@ export function channelSetWithKey(
     settings: [{ psk, name }],
     loraConfig: defaultLoRaConfig(opts.region, opts.modemPreset),
   });
-}
-
-/**
- * Throws unless `settings` is a channel we put on a radio: a name firmware takes (under 12
- * bytes) and a private AES-256 key. Never the public default key (the 1-byte shorthand) or no
- * key at all, so a join link can never put a party or club on an open channel. Stock channel
- * links (Advanced settings) are read with every length firmware accepts instead.
- */
-export function assertHuntChannel(settings: Pick<ChannelSettings, 'name' | 'psk'>): void {
-  if (encodeUtf8(settings.name).length > MAX_CHANNEL_NAME_BYTES) {
-    throw new ChannelUrlError(`Channel name must be at most ${MAX_CHANNEL_NAME_BYTES} bytes`);
-  }
-  if (settings.psk.length !== PARTY_PSK_BYTES) throw new ChannelUrlError(BAD_KEY_LENGTH);
 }
 
 /**

@@ -49,6 +49,11 @@ export const partyCopy = {
     /** Offered with alreadyInParty: leaves your party, then joins the one just scanned. */
     leaveAndJoin: 'Leave and join this one',
     full: (max: number) => `That party is full. A party has room for ${max} hunters.`,
+    /** Asked after a Party QR code is read, before the radio changes (JoinConfirmation). */
+    confirmTitle: 'Join this party?',
+    confirmBody: (max: number) =>
+      `Your radio joins this party. Up to ${max} hunters share the map once checked in, party chat and Ask for a Hand.`,
+    confirmJoin: 'Join party',
     notACode: `That isn’t a Party QR code from ${APP_NAME}. Try scanning again.`,
     failed: 'Could not join the party. Check your radio is connected and try again.',
   },
@@ -73,6 +78,12 @@ export const partyCopy = {
     title: 'Party QR code',
     body: `Friends scan this in ${APP_NAME} to join your party.`,
     imageLabel: 'Party QR code for friends to scan',
+    /**
+     * Under the code: it is the party's key (said without the word: CLAUDE.md), and a photo of
+     * it lets anyone in.
+     */
+    keepPrivate:
+      'Anyone with this code can join your party and read its chat. Show it only to friends you hunt with, and don’t post screenshots of it.',
     full: (max: number) =>
       `Your party is full, so the QR code is hidden. A party has room for ${max} hunters.`,
   },

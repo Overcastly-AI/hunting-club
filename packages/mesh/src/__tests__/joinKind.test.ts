@@ -10,7 +10,7 @@ import pkg from '../../package.json';
 const channelSet = channelSetWithKey(new Uint8Array(32).fill(7));
 const TARGETS: JoinTarget[] = [
   { kind: 'party', partyId: 'p-3f9a' },
-  { kind: 'club', clubId: 'club-1', inviteToken: 'inv 1/2' },
+  { kind: 'club', clubId: 'club-1', inviteToken: 'inv-1' },
 ];
 
 function webFragment(target: JoinTarget): string {

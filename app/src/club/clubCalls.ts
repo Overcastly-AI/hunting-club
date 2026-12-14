@@ -29,6 +29,7 @@ import {
   saveRadioClubId,
   updateAdminClubKeys,
 } from './store';
+import { dropClubKeyChanges } from './clubSecrets';
 
 export type ClubCallContext = {
   api: ClubApiClient | undefined;
@@ -68,13 +69,15 @@ export async function callClub(
 
 /**
  * Ends these clubs on this phone as a sync does when taken off a roster (markClubLeft): their
- * radio links stay, free; the admin radio keys for them are forgotten.
+ * radio links stay, free; the admin radio keys for them are forgotten, and any code held for them
+ * (its invite would join the club again).
  */
 async function endClubsHere(db: SqlDatabase, secrets: SecureStorage, clubIds: readonly string[]) {
   for (const clubId of clubIds) await markClubLeft(db, clubId);
   await updateAdminClubKeys(secrets, (keys) => {
     for (const clubId of clubIds) delete keys[clubId];
   });
+  await dropClubKeyChanges(secrets, clubIds);
 }
 
 /** Delete account on the club service, then its clubs end here and the phone signs out. */

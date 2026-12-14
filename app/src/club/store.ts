@@ -39,6 +39,7 @@ export {
 export {
   loadAdminClubKeys,
   loadClubJoinLinks,
+  loadClubKeyChanges,
   saveClubJoinLink,
   updateAdminClubKeys,
 } from './clubSecrets';

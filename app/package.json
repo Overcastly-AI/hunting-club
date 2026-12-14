@@ -52,7 +52,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 201",
+    "lint": "eslint . --max-warnings 199",
     "test": "jest"
   },
   "private": true,

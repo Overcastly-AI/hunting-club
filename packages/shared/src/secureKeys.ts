@@ -23,6 +23,12 @@ export const SECURE_KEYS = {
    */
   clubAdminKeys: 'club.adminKeys',
   /**
+   * A Club QR code scanned for a club already on this phone under another radio key (JSON: club
+   * id to the link and the roster name it was scanned with). Held, never on the radio, until the
+   * club redeems its invite online; then it replaces that club's link. App keystore.
+   */
+  clubKeyChanges: 'club.keyChanges',
+  /**
    * Web admin only: the Cognito refresh token, in localStorage, so a reload, deep link or
    * invite link keeps the admin signed in (owner decision 2026-11-26). Cleared on sign-out.
    */

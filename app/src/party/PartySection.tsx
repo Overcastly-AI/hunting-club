@@ -186,6 +186,7 @@ function PartyQr({ service }: { service: PartyService }) {
             <View style={styles.code}>
               <QrCode value={link} size={PARTY_QR_SIZE} accessibilityLabel={qr.imageLabel} />
             </View>
+            <Text style={styles.body}>{qr.keepPrivate}</Text>
           </>
         ) : (
           <Alert variant="info">{qr.full(FREE_PARTY_MAX_MEMBERS)}</Alert>
