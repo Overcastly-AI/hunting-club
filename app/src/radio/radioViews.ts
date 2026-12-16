@@ -122,8 +122,9 @@ export function linkViews(
     audience,
     names,
     groupSize: (segment) => {
-      // The party segment of a party (free, or inside a club): the others in it (a radio
-      // refused as over capacity was heard, but is never a member).
+      // The party segment of a party (free, or inside a club): the others in it now (a radio
+      // refused as over capacity was heard, but is never a member; one gone quiet no longer
+      // counts: PartyView.size).
       const party = s.party.current;
       if (segment === 'party' && party) return party.size - 1;
       // Otherwise the radios heard on its channel lately (never the whole node DB).

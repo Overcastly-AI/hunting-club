@@ -19,6 +19,8 @@ export type PartyErrorCode =
   | 'radio-rejected'
   | 'region-unset'
   | 'busy'
+  /** Remove from party is only for a member whose radio has gone quiet (PARTY_MEMBER_GONE_MS). */
+  | 'member-still-heard'
   /** In a club whose channels this phone doesn't have: the Club QR code must be scanned first. */
   | 'club-channels-missing';
 
@@ -39,15 +41,20 @@ export interface PartyMemberView extends PartyMember {
   batteryLevel?: number;
   /** When that reading arrived (phone clock, ms). */
   batteryAt?: number;
+  /**
+   * Heard within PARTY_MEMBER_GONE_MS: counts toward the cap and the party's size. A member who
+   * has gone stays on the list until heard again (counted again while there is room) or removed.
+   */
+  isCurrent: boolean;
 }
 
 export interface PartyView {
   id: string;
   role: StoredParty['role'];
   joinedAt: number;
-  /** Other members (not us), never more than the cap allows. */
+  /** Other members (not us): the current ones never more than the cap allows, then any gone. */
   members: PartyMemberView[];
-  /** People in the party, including us. */
+  /** People in the party now, including us: gone members are left out (isCurrent). */
   size: number;
   /** No one else may join (size ≥ the cap): hide the QR code. */
   isFull: boolean;

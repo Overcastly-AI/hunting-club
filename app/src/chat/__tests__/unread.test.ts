@@ -69,18 +69,22 @@ describe('the unread store’s first unread', () => {
     expect(unread.list()).toEqual([expect.objectContaining({ conversation: DALE, count: 1 })]);
     expect(unread.total()).toBe(1);
   });
+});
 
+describe('the unread store’s first unread', () => {
   it('forgetting only an old party’s chat keeps the party’s newer texts, and their unread', () => {
     const { chat, unread } = setup();
     chat.add(incomingText(PARTY, 1, 100));
     chat.add(incomingText(PARTY, 2, 300));
     chat.forget(PARTY, 200);
     expect(chat.getSnapshot().map((i) => i.at)).toEqual([300]);
-    // Its first unread went: it counts again from the next text.
-    expect(unread.list()).toEqual([]);
+    // The old party's text went; the newer one is still unread, and now the first.
+    expect(unread.list()).toEqual([
+      { conversation: PARTY, count: 1, firstId: 'text:8192:2', firstAt: 300 },
+    ]);
     chat.add(incomingText(PARTY, 3, 400));
     chat.forget(PARTY, 200);
-    expect(unread.list()).toEqual([expect.objectContaining({ conversation: PARTY, count: 1 })]);
+    expect(unread.list()).toEqual([expect.objectContaining({ conversation: PARTY, count: 2 })]);
   });
 });
 

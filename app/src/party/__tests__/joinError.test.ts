@@ -1,6 +1,7 @@
 import { PartyError, PartyFullError } from '@huntclub/core';
 import { ChannelUrlError } from '@huntclub/mesh';
 
+import { radioCopy } from '../../radio/copy';
 import { partyCopy } from '../copy';
 import { joinErrorText, startErrorText } from '../joinError';
 
@@ -20,5 +21,12 @@ describe('joinErrorText', () => {
     expect(joinErrorText(noClubKey)).toBe(partyCopy.clubCodeFirst);
     expect(startErrorText(noClubKey)).toBe(partyCopy.clubCodeFirst);
     expect(startErrorText(new PartyError('radio-rejected', 'no'))).toBe(partyCopy.step.failed);
+  });
+
+  it('sends a radio with no region to Advanced radio settings, in the radio status’s words', () => {
+    const noRegion = new PartyError('region-unset', 'no');
+    expect(joinErrorText(noRegion)).toBe(radioCopy.setup.needsSetting);
+    expect(startErrorText(noRegion)).toBe(radioCopy.setup.needsSetting);
+    expect(radioCopy.setup.needsSetting).toMatch(/Advanced radio settings/);
   });
 });
