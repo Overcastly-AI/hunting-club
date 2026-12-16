@@ -3,6 +3,7 @@
 // both say and refuse the same things. The 3-club limit is CLUBS_PER_USER_MAX.
 import { ClubCreateRequestSchema, type ClubCreateRequest } from './api';
 import { ClubApiRequestError } from './apiClient';
+import { deviceTimeZone, isTimeZone } from './clock';
 import { CLUB_DETAILS_PROBLEMS, CLUB_SETTINGS } from './clubSettings';
 import { errorText, NO_CONNECTION } from './errorCopy';
 import { textProblem } from './fields';
@@ -58,6 +59,12 @@ const CREATE_PROBLEMS: Record<ClubCreateField, string> = {
   'admin.initials': INITIALS_PROBLEM,
 };
 
+/** The creating admin's device zone, the new club's until an admin changes it (Club settings). */
+function creatorTimeZone(): { timeZone?: string } {
+  const zone = deviceTimeZone();
+  return zone && isTimeZone(zone) ? { timeZone: zone } : {};
+}
+
 /**
  * The form checked by the request schema (the server checks the same): the request to send, or
  * what each refused field says, in the form's order.
@@ -68,7 +75,7 @@ export function checkClubCreate(
   | { ok: true; request: ClubCreateRequest }
   | { ok: false; problems: Partial<Record<ClubCreateField, string>> } {
   const parsed = ClubCreateRequestSchema.safeParse({
-    club: { name: draft.name },
+    club: { name: draft.name, ...creatorTimeZone() },
     admin: { displayName: draft.displayName, initials: draft.initials },
   });
   if (parsed.success) return { ok: true, request: parsed.data };

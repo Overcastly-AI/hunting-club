@@ -26,6 +26,7 @@ import {
   polygonSchema,
   regionSchema,
   singleLineText,
+  timeZoneSchema,
   userIdSchema,
 } from './fields';
 
@@ -66,6 +67,11 @@ const clubEditable = {
    * Zone only only once every member's app knows it (membersBehindForZoneOnly).
    */
   locationPolicy: LocationPolicySchema,
+  /**
+   * The IANA time zone the club's days are counted in (clubTimeZone): harvest days, seasons and
+   * weekly counts, wherever the admin reading them is. Admins set it (Club settings).
+   */
+  timeZone: timeZoneSchema,
 };
 
 /**
@@ -83,6 +89,8 @@ export const ClubSchema = z.object({
   // Clubs stored before Milestone 17 have none: they share exact locations, as they did
   // (clubLocationPolicy).
   locationPolicy: clubEditable.locationPolicy.optional(),
+  // Clubs stored before club time zones have none: the reader's own zone (clubTimeZone).
+  timeZone: clubEditable.timeZone.optional(),
   acreage: z.number().min(0).optional(),
   boundary: polygonSchema.optional(),
   createdBy: userIdSchema.optional(),
@@ -101,12 +109,14 @@ export const ClubCreateSchema = z.strictObject({
   region: clubEditable.region.default('US'),
   overdueGraceMinutes: clubEditable.overdueGraceMinutes.default(30),
   locationPolicy: clubEditable.locationPolicy.default(DEFAULT_LOCATION_POLICY),
+  // The creating admin's device zone (checkClubCreate); an admin changes it in Club settings.
+  timeZone: clubEditable.timeZone.optional(),
 });
 
 export type ClubCreate = z.input<typeof ClubCreateSchema>;
 
 /**
- * Admin: the club's name, region or overdue grace (PATCH /clubs/:clubId). `boundary` is what
+ * Admin: the club's name, region, overdue grace or time zone (PATCH /clubs/:clubId). `boundary` is what
  * app versions from before properties send for the property line: the club API saves it as the
  * club's first property's line (or its first property), by the same rule (propertyProblem).
  */

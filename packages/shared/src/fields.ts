@@ -1,6 +1,7 @@
 // Field-level validation rules reused by the entity schemas in club.ts.
 // Each limit is defined once here; the schemas only compose them.
 import { z } from 'zod';
+import { isTimeZone } from './clock';
 import { SHAPE_LIMITS } from './limits';
 
 /** Largest unsigned 32-bit integer: Meshtastic node numbers and stand/zone mesh ids. */
@@ -129,6 +130,15 @@ export type Polygon = z.infer<typeof polygonSchema>;
 
 /** Meshtastic LoRa region code, e.g. 'US'. */
 export const regionSchema = z.string().regex(/^[A-Z0-9_]{2,12}$/);
+/** The longest IANA time zone name kept (the longest real one is about 30 characters). */
+export const TIME_ZONE_MAX = 64;
+/** Why a time zone was refused: in the rule's words, as the club API says it. */
+export const TIME_ZONE_PROBLEM = 'Pick a time zone from the list.';
+/** A club's IANA time zone ("America/Chicago"), checked with Intl (clock.ts isTimeZone). */
+export const timeZoneSchema = z
+  .string()
+  .max(TIME_ZONE_MAX)
+  .refine(isTimeZone, { message: TIME_ZONE_PROBLEM });
 export const planIdSchema = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/);
 export const stripeEventIdSchema = z.string().regex(/^evt_[A-Za-z0-9_]+$/);
 export const inviteTokenSchema = z

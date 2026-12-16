@@ -34,3 +34,28 @@ export function deviceTimeZone(): string | null {
     return null;
   }
 }
+
+/** An IANA zone's shape ("America/Chicago", "UTC"): never a bare offset such as "+01:00". */
+const IANA_ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
+
+/** Whether `name` is an IANA time zone this runtime's Intl knows (no time zone library). */
+export function isTimeZone(name: string): boolean {
+  if (!IANA_ZONE_NAME.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** This device's time zone, else UTC where it cannot be read: a day is always a real calendar day. */
+export const localTimeZone = (): string => deviceTimeZone() ?? 'UTC';
+
+/**
+ * The time zone a club's days are counted in (harvest days, seasons, weeks): the club's own, so an
+ * admin away from the club sees the days its hunters did. A club saved before club time zones has
+ * none: this device's, as before.
+ */
+export const clubTimeZone = (club: { timeZone?: string | undefined } | null | undefined): string =>
+  club?.timeZone ?? localTimeZone();

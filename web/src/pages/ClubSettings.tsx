@@ -27,6 +27,7 @@ import { listRow } from '../shell/listRow';
 import { pageHref } from '../shell/routes';
 import { useMyMembership } from '../signedInUser';
 import { ClubDetailsCard } from './ClubDetailsCard';
+import { ClubTimeZone } from './ClubTimeZone';
 import { DangerZone } from './DangerZone';
 import { LocationSharing } from './LocationSharing';
 import { SettingsCard, type SettingsDetails } from './settingsCard';
@@ -45,7 +46,7 @@ export const rosterSummary = (members: readonly Member[]) =>
  * Club settings (UI Director, 2026-12-11): everything about the club itself in one column, so an
  * admin finds it from the sidebar, the club switcher, My club's Edit club or the phone's More
  * sheet. Its details (name, radio region, overdue alert), the property line (edited on the map),
- * Location sharing, Club QR codes, the roster and plan at a glance with the Club ID for support
+ * Location sharing, the club's time zone, Club QR codes, the roster and plan at a glance with the Club ID for support
  * (admins), and the danger zone at the
  * bottom: Reset club key, Leave club and Delete club.
  */
@@ -118,6 +119,7 @@ function SettingsColumn(
         admin={admin}
         onSaved={props.onSaved}
       />
+      <ClubTimeZone api={props.api} club={club} admin={admin} onSaved={props.onSaved} />
       {admin ? <ClubCodes api={props.api} /> : null}
       {admin || details.members || details.subscription !== undefined ? (
         <ClubSummary {...props} />

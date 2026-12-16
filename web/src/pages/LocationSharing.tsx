@@ -110,7 +110,7 @@ export function LocationSharing(props: LocationSharingProps) {
   return (
     <SettingsCard
       title={LOCATION_SHARING_TITLE}
-      {...(props.admin ? { description: CLUB_SETTINGS.locationSharing.savesAtOnce } : {})}
+      {...(props.admin ? { description: CLUB_SETTINGS.savesAtOnce } : {})}
     >
       {props.admin ? (
         <ChoiceGroup

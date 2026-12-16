@@ -3,7 +3,6 @@ import { joinMeta } from '@huntclub/design';
 import {
   HARVEST_SEX_LABELS,
   HARVEST_SEXES,
-  localDay,
   pluralize,
   type Harvest,
   type HarvestReport,
@@ -12,8 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@huntclub/ui/component
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
 import { ClipboardList } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
-import { formatDay, TIME_ZONE } from '../format';
-import { nameOf, type ClubHarvests } from './harvestData';
+import { formatDay } from '../format';
+import { harvestDay, nameOf, type ClubHarvests } from './harvestData';
 import { NO_HARVESTS, SEASON_AT_A_GLANCE } from './harvestsCopy';
 
 type Names = (userId: string) => string;
@@ -113,7 +112,7 @@ interface HarvestRow {
 const harvestRows = (report: HarvestReport, data: ClubHarvests, names: Names): HarvestRow[] =>
   report.harvests.map((h) => ({
     harvest: h,
-    day: localDay(h.harvestedAt, TIME_ZONE),
+    day: harvestDay(data, h),
     species: h.species.trim(),
     hunter: names(h.userId),
     place: nameOf(data.stands, h.standId) || nameOf(data.zones, h.areaId),

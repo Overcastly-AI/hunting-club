@@ -6,14 +6,15 @@ import {
   DATE_PROBLEMS,
   defaultSeason,
   localDay,
+  localTimeZone,
   SEASON_BOUNDS,
   seasonName,
   seasonOf,
 } from '@huntclub/shared';
 import { fireEvent, screen } from '@testing-library/react';
+import { onTestFinished } from 'vitest';
 import type { WebClubServices } from '../cloud';
 import * as download from '../download';
-import { TIME_ZONE } from '../format';
 import {
   CUSTOM_RANGE,
   EXPORT_CSV,
@@ -26,6 +27,7 @@ import {
   SEASON_DATES,
 } from '../pages/harvestsCopy';
 import { renderSignedIn, servicesFor, settled, signInAt } from '../testing/app';
+import { SAMPLE_TIME_ZONE } from '../testing/clock';
 import { fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import { statCells } from '../testing/stats';
 import { tableRows } from '../testing/tables';
@@ -116,8 +118,41 @@ describe('exporting the season, and offline', () => {
   });
 });
 
+describe("harvest days in the club's time zone", () => {
+  // An admin away from the club (here in Berlin, the club in Illinois): days are the club's.
+  it("counts days in the club's time zone, not the admin's: Jan 31 23:30 Central stays Jan 31", async () => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const save = vi.spyOn(download, 'saveFile').mockImplementation(() => undefined);
+    const data = sampleData();
+    data.club = { ...data.club!, timeZone: SAMPLE_TIME_ZONE };
+    const lateNight = { ...data.harvests.find((h) => h.shared)!, id: crypto.randomUUID() };
+    // 23:30 on 31 January in Chicago: already 1 February (06:30) in Berlin and in UTC.
+    data.harvests.push({
+      ...lateNight,
+      species: 'Coyote',
+      harvestedAt: '2027-02-01T05:30:00.000Z',
+    });
+    await openHarvests(data);
+    // Still in the 2026–27 season, which closes on 31 January.
+    await expectHarvestCount(6);
+    const harvests = tableRows(screen.getByRole('table', { name: 'Harvests in the season' }));
+    expect(harvests.filter((r) => r.includes('Coyote'))).toEqual([
+      expect.arrayContaining(['January 31, 2027', 'Coyote']),
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    const lines = save.mock.calls[0]![1].split('\r\n');
+    expect(lines.filter((l) => l.includes('Coyote'))).toEqual([
+      expect.stringMatching(/^2027-01-31,Coyote,/),
+    ]);
+    save.mockRestore();
+  });
+});
+
 // Harvests by season preset (UI Director 2026-11-29).
-const today = localDay(new Date().toISOString(), TIME_ZONE);
+const today = localDay(new Date().toISOString(), localTimeZone());
 const current = Number(defaultSeason(today).from.slice(0, 4));
 const seasonField = () => screen.findByLabelText<HTMLSelectElement>('Season');
 

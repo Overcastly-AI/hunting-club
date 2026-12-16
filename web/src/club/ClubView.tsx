@@ -1,4 +1,5 @@
 import { THEME_ATTRIBUTE } from '@huntclub/design';
+import { clubTimeZone } from '@huntclub/shared';
 import { PortalTheme } from '@huntclub/ui/lib/portalTheme';
 import { isLoading } from '../components/useAsync';
 import { clubPanel, clubViewGrid } from '../map/classes';
@@ -83,6 +84,7 @@ export function ClubView(props: ClubViewProps) {
             zones={view.loaded.zones}
             harvests={view.loaded.harvests}
             members={view.loaded.members}
+            timeZone={clubTimeZone(view.places.club)}
             onEdit={view.canDraw ? view.editor.startStand : undefined}
           />
         </PortalTheme.Provider>

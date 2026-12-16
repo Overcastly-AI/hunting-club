@@ -162,7 +162,7 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 
 | Table | Key fields | Notes |
 |---|---|---|
-| clubs | id, name, region, overdue grace minutes, location policy (`exact` or `zone`, default `exact`), created by | The club's acreage is the sum of its properties' (derived, never stored). `boundary` and `acreage` are gone: read once by the properties migration |
+| clubs | id, name, region, overdue grace minutes, location policy (`exact` or `zone`, default `exact`), time zone (optional IANA name, checked with Intl; set from the creating admin's device, admins change it in Club settings), created by | Harvest days, seasons, weekly counts and the CSV on the web are in the club's time zone (a club without one: the reader's own). The club's acreage is the sum of its properties' (derived, never stored). `boundary` and `acreage` are gone: read once by the properties migration |
 | properties | id, mesh id, club id, name, boundary (GeoJSON), acreage, active, updated at | One or more per club; replaces `clubs.boundary`. Acreage defaults to the drawn line's (`shapeAcres`); the admin may type the deeded figure. Each has its own map pack. Mesh id as stands |
 | club_secrets | club id, channel key, key version | Admins only |
 | club_members | club id, user id, display name, initials, role (admin, member, guest), node ID, expires at | Guests expire |

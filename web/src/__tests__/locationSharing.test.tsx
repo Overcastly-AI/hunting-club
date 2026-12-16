@@ -5,6 +5,7 @@ import {
   CLUB_SETTINGS,
   LOCATION_POLICY_LABELS,
   LOCATION_POLICY_SET_BY_ADMIN,
+  LOCATION_SHARING_TITLE,
   RESET_CLUB_KEY,
   ZONE_ONLY_RESET_PROMPT,
   zoneOnlyWaitsFor,
@@ -61,7 +62,8 @@ describe('Location sharing (Milestone 17): setting Zone only', () => {
       expect((await zoneChoice()).getAttribute('aria-checked')).toBe('true'),
     );
     // It saves the moment it is picked: said under the heading, and toasted (one save model).
-    expect(screen.getByText(CLUB_SETTINGS.locationSharing.savesAtOnce)).toBeTruthy();
+    const section = screen.getByRole('region', { name: LOCATION_SHARING_TITLE });
+    expect(within(section).getByText(CLUB_SETTINGS.savesAtOnce)).toBeTruthy();
     expect(
       await screen.findByText(CLUB_SETTINGS.locationSharing.saved(LOCATION_POLICY_LABELS.zone)),
     ).toBeTruthy();
