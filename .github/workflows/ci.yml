@@ -95,7 +95,10 @@ jobs:
     timeout-minutes: 15
     services:
       dynamodb:
-        image: amazon/dynamodb-local:3.3.2
+        # Amazon ECR Public (verified publisher "AWS DynamoDB"), the same image as Docker Hub's
+        # amazon/dynamodb-local:3.3.2 (same digest) without Docker Hub's anonymous pull limit (429s).
+        # packages/club-data/README.md "Tests" runs this image locally; bump both together.
+        image: public.ecr.aws/aws-dynamodb-local/aws-dynamodb-local:3.3.2
         ports:
           - 8000:8000
     steps:
