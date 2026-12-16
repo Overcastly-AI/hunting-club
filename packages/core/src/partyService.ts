@@ -119,11 +119,13 @@ export class PartyService extends PartyLeaving {
 
   /**
    * The link for the Party QR code, or null when there is no party or it is
-   * full (spec: the QR code stops being shown). Contains the channel key.
+   * full (spec: the QR code stops being shown). Inside a club it pins the club's
+   * frequency slot (shareable). Contains the channel key.
    */
   qrLink(form: JoinLinkForm = 'app'): string | null {
     if (!this.party || !canJoinParty(this.sizeOf(this.party), this.maxMembers)) return null;
-    return encodeJoinUrl(decodeJoinUrl(this.party.joinLink), { form });
+    const { channelSet, target } = decodeJoinUrl(this.party.joinLink);
+    return encodeJoinUrl({ channelSet: this.shareable(channelSet), target }, { form });
   }
 
   /** Starts a new party: a fresh channel with a random 256-bit key, applied to our radio. */
@@ -157,6 +159,9 @@ export class PartyService extends PartyLeaving {
       }
       if (this.party?.id === parsed.target.partyId) return this.view(this.party);
       this.assertCanEnterParty();
+      // In a club, a party on another frequency is never joined (the scan says so first).
+      const refusal = this.joinRefusal(link);
+      if (refusal) throw refusal;
       await this.provision(parsed.channelSet);
       const view = await this.enter({
         id: parsed.target.partyId,

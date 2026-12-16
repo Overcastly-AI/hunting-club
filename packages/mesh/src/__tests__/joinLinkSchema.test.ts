@@ -1,7 +1,7 @@
 /**
  * A join link puts its channels and LoRa settings on the radio, so only what our own builders make
- * is read (joinLinkSchema.ts): one AES-256 channel on a known preset at its own frequency slot,
- * and short URL-safe ids. Anything else is ChannelUrlError, which the app shows as "not a code".
+ * is read (joinLinkSchema.ts): one AES-256 channel on a known preset at its own frequency slot
+ * (or, for a party, a pinned slot a radio can have), and short URL-safe ids. Anything else is ChannelUrlError, which the app shows as "not a code".
  */
 import { create } from '@bufbuild/protobuf';
 import { base64UrlEncode } from '@huntclub/shared';
@@ -16,6 +16,7 @@ import {
   type ChannelSet,
 } from '../codec/channelUrl';
 import { JOIN_ID_MAX, JOIN_INVITE_MAX } from '../codec/joinLinkSchema';
+import { MAX_FREQUENCY_SLOT } from '../frequencySlot';
 import { decodeJoinUrl, encodeJoinUrl, type JoinTarget } from '../codec/joinUrl';
 import { AppOnly, Config } from '../protobufs';
 import { seededRandom } from '../testing/seededRandom';
@@ -63,6 +64,9 @@ describe('join links our builders make', () => {
     ['an Exact club', clubChannelSet(newClubChannelKey(random)), { ...CLUB, policy: 'exact' }],
     ['a Zone only club', clubChannelSet(newClubChannelKey(random)), { ...CLUB, policy: 'zone' }],
     ['an older club code', clubChannelSet(newClubChannelKey(random)), CLUB],
+    // A party started inside a club pins the club's slot for friends outside it.
+    ['a club party pinned to the club’s slot', withLora({ channelNum: 92 }), PARTY],
+    ['a party at the last slot a radio has', withLora({ channelNum: MAX_FREQUENCY_SLOT }), PARTY],
   ];
 
   it.each(links)('round-trips %s in both forms', (_name, channelSet, target) => {
@@ -94,13 +98,24 @@ describe('a join link that would move the radio somewhere else', () => {
     ['a custom modem', withLora({ usePreset: false, bandwidth: 500, spreadFactor: 7 })],
     ['an unknown preset', withLora({ modemPreset: 99 as Config.Config_LoRaConfig_ModemPreset })],
     ['its own frequency', withLora({ overrideFrequency: 915.5 })],
-    ['another frequency slot', withLora({ channelNum: 7 })],
+    ['a slot no radio has', withLora({ channelNum: MAX_FREQUENCY_SLOT + 1 })],
     ['an AES-128 key', withShortKey()],
   ])('is refused with %s', (_name, channelSet) => {
     const error = refusal(() => decodeJoinUrl(rawLink(channelSet)));
     expect(error).toBeInstanceOf(ChannelUrlError);
     expect(error.message).not.toContain(base64UrlEncode(KEY).slice(0, 8));
   });
+});
+
+it('refuses a club code that pins a frequency slot (only a party carries one)', () => {
+  const pinned = rawLink(
+    withLora({ channelNum: 7 }),
+    `club=${CLUB.clubId}&invite=${CLUB.inviteToken}`,
+  );
+  expect(refusal(() => decodeJoinUrl(pinned))).toBeInstanceOf(ChannelUrlError);
+  expect(() => encodeJoinUrl({ channelSet: withLora({ channelNum: 7 }), target: CLUB })).toThrow(
+    ChannelUrlError,
+  );
 });
 
 describe('join link ids', () => {
@@ -133,7 +148,8 @@ describe('join link ids', () => {
   });
 
   it('is never built around channels the parser would refuse', () => {
-    expect(() => encodeJoinUrl({ channelSet: withLora({ channelNum: 3 }), target: PARTY })).toThrow(
+    const unreachable = withLora({ channelNum: MAX_FREQUENCY_SLOT + 1 });
+    expect(() => encodeJoinUrl({ channelSet: unreachable, target: PARTY })).toThrow(
       ChannelUrlError,
     );
   });

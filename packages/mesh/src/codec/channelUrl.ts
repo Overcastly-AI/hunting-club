@@ -7,7 +7,7 @@
  *
  * Channel keys are secrets: never log a ChannelSet, URL or PSK.
  */
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+import { clone, create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { CHANNEL_KEY_BYTES } from '@huntclub/shared';
 import { AppOnly, Channel, Config } from '../protobufs';
 import type { RandomSource } from '../random';
@@ -170,6 +170,23 @@ export function defaultLoRaConfig(
     txPower: 0,
     channelNum: 0,
   });
+}
+
+/**
+ * `cs`'s channels on the LoRa settings `lora` (default: its own), pinned to frequency slot `slot`
+ * (1-based, frequencySlot.ts; 0: the slot the primary channel's name picks). Never log the
+ * result: it holds the key.
+ */
+export function channelSetAtSlot(
+  cs: ChannelSet,
+  slot: number,
+  lora: LoRaConfig | undefined = cs.loraConfig,
+): ChannelSet {
+  if (!lora) throw new ChannelUrlError('Channel set has no radio settings');
+  const out = clone(AppOnly.ChannelSetSchema, cs);
+  out.loraConfig = clone(Config.Config_LoRaConfigSchema, lora);
+  out.loraConfig.channelNum = slot;
+  return out;
 }
 
 /**

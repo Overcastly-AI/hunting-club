@@ -7,6 +7,7 @@ import { create } from '@bufbuild/protobuf';
 import { Admin, Channel, Config, Mesh } from '../protobufs';
 import { RADIO_TX_QUEUE_SIZE, nodeId } from '../codec/radio';
 import { MAX_CHANNELS, defaultLoRaConfig, type ChannelSettings } from '../codec/channelUrl';
+import { frequencySlot } from '../frequencySlot';
 import type { LinkStatus, Transport, Unsubscribe } from '../transport';
 import {
   FIRMWARE_MAX_HOP_LIMIT,
@@ -167,18 +168,21 @@ export abstract class FakeRadioState implements Transport {
     return this.config.position as Config.Config_PositionConfig;
   }
 
-  /** What decides whether two radios can hear each other: region, modem and frequency slot. */
+  /**
+   * What decides whether two radios can hear each other: region, modem and frequency slot. The
+   * slot is firmware's own (frequencySlot): a pinned channel_num and the slot a primary channel's
+   * name picks are the same frequency when they are the same number.
+   */
   get airSlot(): string {
     const l = this.lora;
     const primary = this.channels.find((c) => c?.role === Channel.Channel_Role.PRIMARY);
     const modem = l.usePreset
       ? `p${l.modemPreset}`
       : `c${l.bandwidth}/${l.spreadFactor}/${l.codingRate}`;
+    const name = primary?.settings?.name ?? '';
     const slot = l.overrideFrequency
       ? `f${l.overrideFrequency}`
-      : l.channelNum
-        ? `n${l.channelNum}`
-        : `h${primary?.settings?.name || (l.usePreset ? `preset${l.modemPreset}` : '')}`;
+      : `s${frequencySlot(l, name) ?? `${l.channelNum}/${name}`}`;
     return `${l.region}/${modem}/${slot}`;
   }
 

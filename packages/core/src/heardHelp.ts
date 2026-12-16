@@ -8,6 +8,7 @@ import type { MemberCheckIn } from './memberCheckIn';
 import type { HelpRef, HelpResponse } from './helpAnswers';
 import type { Heard } from './heardIn';
 import type { PendingHelpReply } from './helpReplies';
+import type { ReplyRoute } from './replyRoute';
 
 /** Another hunter's Ask for a Hand, as it first arrived. */
 export interface HeardHelp {
@@ -36,6 +37,11 @@ export interface HeardHelp {
   endedAt?: number;
   /** The party it was heard in (heardIn.ts); absent in one kept before it was. */
   party?: string;
+  /**
+   * How our answer goes back (its channel, or the asker alone for a direct message); absent in
+   * one kept before it was (channel 0, to everyone).
+   */
+  replyRoute?: ReplyRoute;
 }
 
 /** A request as something heard (heardIn.ts): about its sender. */

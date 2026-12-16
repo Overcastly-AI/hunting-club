@@ -1,7 +1,15 @@
 // Parties inside a club (spec "Free vs Club": whole-club chat plus parties): the party
 // is a secondary channel next to the club's primary, which it never disturbs, and has
 // no size cap. Four club members over FakeAir.
-import { AppMessageType, CheckInMode, Protobufs, generatePartyChannelSet } from '@huntclub/mesh';
+import {
+  AppMessageType,
+  CheckInMode,
+  Protobufs,
+  decodeJoinUrl,
+  encodeJoinUrl,
+  frequencySlot,
+  generatePartyChannelSet,
+} from '@huntclub/mesh';
 
 const { Channel } = Protobufs;
 import { seededRandom, tick } from '@huntclub/mesh/testing';
@@ -10,7 +18,7 @@ import { NO_PARTY, heardInParty } from '../heardIn';
 import { PartyService } from '../partyService';
 import { CLUB_PARTY_CHANNEL } from '../partyTypes';
 import { MemoryPartyStore } from '../partyStore';
-import { applyChannelSet } from '../radioChannels';
+import { applyChannelSet, radioSlotFor } from '../radioChannels';
 import { T0, party, settle } from '../testing/party';
 
 beforeEach(() => jest.useFakeTimers({ now: T0 }));
@@ -19,15 +27,39 @@ afterEach(() => jest.useRealTimers());
 const CLUB = generatePartyChannelSet({ random: seededRandom(0xc1ab), name: 'Club' });
 const clubKey = CLUB.settings[0]!.psk;
 
-/** Four hunters whose radios already carry the club channel as primary. */
-async function clubMembers() {
+/**
+ * Hunters whose radios already carry the club channel as primary: four, or three and (`outside`)
+ * a friend's radio outside the club, on its own channel.
+ */
+async function clubPhones(withFriend: boolean) {
   const { phones } = await party({ size: 4, separateChannels: true });
+  const friend = withFriend ? phones.pop()! : undefined;
   for (const p of phones) await settle(applyChannelSet(p.client, CLUB));
-  return phones.map((p) => ({
+  const members = phones.map((p) => ({
     ...p,
     party: new PartyService(p.ctx, { store: new MemoryPartyStore(), clubChannelSet: CLUB }),
   }));
+  const outside = friend && {
+    ...friend,
+    party: new PartyService(friend.ctx, { store: new MemoryPartyStore() }),
+  };
+  return { members, outside };
 }
+
+const clubMembers = async () => (await clubPhones(false)).members;
+
+/** Three club members and a friend outside the club. */
+async function clubAndFriend() {
+  const { members, outside } = await clubPhones(true);
+  return { a: members[0]!, b: members[1]!, outside: outside! };
+}
+
+/** A free party's Party QR code, started outside any club (its own frequency). */
+const freePartyLink = () =>
+  encodeJoinUrl({
+    channelSet: generatePartyChannelSet({ random: seededRandom(0xf4ee) }),
+    target: { kind: 'party', partyId: 'free1' },
+  });
 
 it('creates and joins a club party on a secondary channel; the club channel stays primary', async () => {
   const [a, b, c, d] = await clubMembers();
@@ -125,4 +157,76 @@ it('refuses to start or join a party in a club whose channels this phone lacks (
   // Nothing was written: the club keeps the primary channel.
   expect(b!.radio.channels[0]!.settings!.psk).toEqual(clubKey);
   expect(noKey.current).toBeNull();
+});
+
+describe('a friend outside the club in a club party (the club’s frequency)', () => {
+  it('pins the club’s slot in the Party QR code: the friend’s radio joins on it and is heard', async () => {
+    const { a, outside } = await clubAndFriend();
+    await settle(a.party.create());
+    const link = decodeJoinUrl(a.party.qrLink()!);
+    // US LongFast: "Club" picks slot 92, a free party's "Party" slot 6 (firmware's own hash).
+    expect(radioSlotFor(a.client, CLUB)).toBe(92);
+    expect(link.channelSet.loraConfig!.channelNum).toBe(92);
+
+    await settle(outside.party.join(a.party.qrLink()!));
+    expect(outside.radio.lora.channelNum).toBe(92);
+    expect(outside.radio.airSlot).toBe(a.radio.airSlot);
+    // Heard both ways: each roster has the other.
+    expect(outside.party.current?.size).toBe(2);
+    expect(a.party.current?.members.map((m) => m.node)).toEqual([outside.client.myNodeNum]);
+    // The friend's own Party QR code keeps the club's slot for the next friend.
+    expect(decodeJoinUrl(outside.party.qrLink()!).channelSet.loraConfig!.channelNum).toBe(92);
+  });
+
+  it('puts the friend’s radio back on the default slot when they leave', async () => {
+    const { a, outside } = await clubAndFriend();
+    await settle(a.party.create());
+    await settle(outside.party.join(a.party.qrLink()!));
+    await settle(outside.party.leave());
+    expect(outside.radio.lora.channelNum).toBe(0);
+    expect(outside.radio.airSlot).not.toBe(a.radio.airSlot);
+  });
+
+  it('keeps a club member’s radio on the club’s slot (nothing pinned)', async () => {
+    const [a, b] = await clubMembers();
+    await settle(a!.party.create());
+    await settle(b!.party.join(a!.party.qrLink()!));
+    for (const h of [a!, b!]) expect(h.radio.lora.channelNum).toBe(0);
+    expect(frequencySlot(b!.radio.lora, 'Club')).toBe(92);
+  });
+});
+
+describe('PartyService.joinRefusal (a scanned Party QR code, before the radio changes)', () => {
+  it('refuses a free party in a club: it is on another frequency', async () => {
+    const [a] = await clubMembers();
+    expect(a!.party.joinRefusal(freePartyLink())).toMatchObject({
+      name: 'PartyError',
+      code: 'outside-club',
+    });
+  });
+
+  it('takes a club party (this club’s or a friend’s pinned to it), and anything outside a club', async () => {
+    const { a, b, outside } = await clubAndFriend();
+    await settle(a.party.create());
+    expect(b.party.joinRefusal(a.party.qrLink()!)).toBeNull();
+    await settle(outside.party.join(a.party.qrLink()!));
+    expect(b.party.joinRefusal(outside.party.qrLink()!)).toBeNull();
+    expect(outside.party.joinRefusal(freePartyLink())).toBeNull();
+  });
+
+  it('is enforced by join(): the radio and the saved party stay as they were', async () => {
+    const [a] = await clubMembers();
+    const before = a!.radio.adminLog.length;
+    await expect(settle(a!.party.join(freePartyLink()))).rejects.toMatchObject({
+      name: 'PartyError',
+      code: 'outside-club',
+    });
+    expect(a!.radio.adminLog).toHaveLength(before);
+    expect(a!.party.current).toBeNull();
+  });
+
+  it('leaves a code that is no party’s to join', async () => {
+    const [a] = await clubMembers();
+    expect(a!.party.joinRefusal('https://example.com/menu')).toBeNull();
+  });
 });

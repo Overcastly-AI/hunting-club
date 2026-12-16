@@ -78,9 +78,10 @@ describe('direct messages between two phones', () => {
 });
 
 describe('direct messages between two phones', () => {
-  it('when Sam’s radio is on another group: Sam gets it, but Jake sees no answer and can try again', async () => {
+  it('when Sam’s radio is on another group: Sam gets it, and his receipt comes back to Jake alone', async () => {
     // Same channel name (so the same frequency slot) with another key: Sam's radio hears Jake's
-    // radio, reads only its public-key direct message, and answers on a key Jake's cannot read.
+    // radio and reads only its public-key direct message. Sam's receipt goes back the same way (a
+    // direct message to Jake), not on Sam's own channel, which Jake's radio cannot read.
     const { jake, sam } = await twoPhones((_, b) => {
       b.channels[0]!.settings!.psk = new Uint8Array(32).fill(9);
     });
@@ -89,9 +90,7 @@ describe('direct messages between two phones', () => {
     });
     await wait(5_000);
     expect(conversationItems(sam.chat.getSnapshot(), directConversation(A))).toHaveLength(1);
-    expect(deliveryText(mineIn(jake.chat.getSnapshot())!)).toBe(
-      SEND_PROBLEM_TEXT['no-answer'].direct,
-    );
+    expect(deliveryText(mineIn(jake.chat.getSnapshot())!)).toBe('Delivered');
   });
 });
 

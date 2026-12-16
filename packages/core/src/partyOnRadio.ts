@@ -6,7 +6,9 @@
  * members get an `overCapacity` event.
  */
 import {
+  ChannelUrlError,
   Emitter,
+  channelSetAtSlot,
   decodeJoinUrl,
   type ChannelSet,
   type HeardEvent,
@@ -32,6 +34,7 @@ import {
   applyChannelSet,
   radioHasChannelSet,
   radioProfileWrite,
+  radioSlotFor,
 } from './radioChannels';
 
 export class PartyOnRadio extends Emitter<PartyServiceEvents> {
@@ -120,6 +123,37 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
   setClubChannelSet(channelSet: ChannelSet): void {
     if (!this.clubChannelSet) throw new Error('A party outside a club has no club channels');
     this.clubChannelSet = channelSet;
+  }
+
+  /**
+   * Why this phone can't join the party a scanned code names, said before anything changes on the
+   * radio. In a club, our radio stays on the club's frequency (the party goes next to the club's
+   * channel), so a party on another one (a free party: its own) could never hear us, nor we it.
+   * Null: it may join, or the code is no party's (join says why).
+   */
+  joinRefusal(link: string): PartyError | null {
+    const club = this.clubChannelSet;
+    const party = club && partyChannelSet(link);
+    if (!club || !party) return null;
+    const ours = radioSlotFor(this.ctx.client, club);
+    const theirs = radioSlotFor(this.ctx.client, party);
+    // Not known (a band the slot table doesn't cover): joined as before.
+    if (ours === null || theirs === null) return null;
+    const samePreset = party.loraConfig?.modemPreset === club.loraConfig?.modemPreset;
+    if (ours === theirs && samePreset) return null;
+    return new PartyError('outside-club', 'In a club, a party starts from this phone');
+  }
+
+  /**
+   * The party's channels as its Party QR code carries them. A free party's as they are (its own
+   * frequency). A party inside a club on the club's radio settings, pinned to the club's slot, so a
+   * friend's radio outside the club joins on the club's frequency (and goes back to its own when
+   * it leaves: a new free channel never pins one).
+   */
+  protected shareable(channelSet: ChannelSet): ChannelSet {
+    const club = this.clubChannelSet;
+    if (!club) return channelSet;
+    return channelSetAtSlot(channelSet, radioSlotFor(this.ctx.client, club) ?? 0, club.loraConfig);
   }
 
   /** True when the radio already holds the saved party's channel at its slot (or there is none). */
@@ -247,5 +281,17 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
    */
   protected sizeOf(p: StoredParty, now = this.ctx.now()): number {
     return p.members.filter((m) => isCurrentMember(m.lastHeard, now)).length + 1;
+  }
+}
+
+/** The channels of the party a code names; undefined for a club's code or one that isn't ours. */
+function partyChannelSet(link: string): ChannelSet | undefined {
+  try {
+    const parsed = decodeJoinUrl(link);
+    return parsed.target.kind === 'party' ? parsed.channelSet : undefined;
+  } catch (error) {
+    // Not a code from the app: join refuses it with its own reason.
+    if (error instanceof ChannelUrlError) return undefined;
+    throw error;
   }
 }

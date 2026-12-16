@@ -5,9 +5,10 @@ import { scannedClubLink } from '../../club/openJoinClub';
 import { JOIN_ROUTE } from '../../club/routes';
 import { JOIN_CONFIRM_CANCEL } from '../../components/JoinConfirmation';
 import { ensureCameraPermission } from '../../permissions/camera';
-import { clubJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
+import { clubJoinUrl, clubPartyJoinUrl, partyJoinUrl } from '../../test-utils/joinLinks';
 import { scanWith } from '../../test-utils/fakeQrScanner';
-import { inParty, renderParty } from '../../test-utils/partyFixtures';
+import { inClub, inParty, renderParty } from '../../test-utils/partyFixtures';
+import { PHONE_OSES, asPhone } from '../../test-utils/platform';
 import { RADIO_B } from '../../test-utils/radioFixtures';
 import { partyCopy } from '../copy';
 import { SCAN_ROW_LABEL, ScanCodeRow } from '../ScanCodeRow';
@@ -27,6 +28,7 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
   jest.useRealTimers();
   jest.mocked(router.push).mockClear();
+  jest.restoreAllMocks();
 });
 
 const copy = partyCopy.scan;
@@ -119,5 +121,31 @@ describe('ScanCodeRow (Club tab)', () => {
     expect(ensureCameraPermission).toHaveBeenCalled();
     expect(screen.queryByText(copy.hint)).toBeNull();
     expect(screen.getByRole('button', { name: SCAN_ROW_LABEL })).toBeEnabled();
+  });
+});
+
+describe('ScanCodeRow (Club tab), in a club', () => {
+  it.each(PHONE_OSES)(
+    '%s: refuses a friend’s party started outside the club, in plain words, radio untouched',
+    async (os) => {
+      asPhone(os);
+      const { radio } = await renderParty(<ScanCodeRow />, { services: inClub() });
+      const before = radio.adminLog.length;
+      await scanWith(SCAN_ROW_LABEL, partyJoinUrl());
+
+      expect(await screen.findByText(copy.outsideClub)).toBeTruthy();
+      expect(copy.outsideClub).not.toMatch(/frequen|channel|key|slot|preset|region/i);
+      expect(screen.queryByText(copy.confirmTitle)).toBeNull();
+      expect(radio.adminLog).toHaveLength(before);
+      expect(router.push).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(PHONE_OSES)('%s: asks before joining a party from the club', async (os) => {
+    asPhone(os);
+    await renderParty(<ScanCodeRow />, { services: inClub() });
+    await scanWith(SCAN_ROW_LABEL, clubPartyJoinUrl());
+    expect(await screen.findByText(copy.confirmTitle)).toBeTruthy();
+    expect(screen.queryByText(copy.outsideClub)).toBeNull();
   });
 });

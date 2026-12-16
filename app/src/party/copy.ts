@@ -46,6 +46,11 @@ export const partyCopy = {
     joined: 'You are in the party. Your party sees you on the map once you check in.',
     needsRadio: 'Pair your radio first to join a party, then scan the Party QR code again.',
     alreadyInParty: 'You are already in a party. Leave it to join this one.',
+    /**
+     * In a club, a friend's party started outside it (PartyService.joinRefusal): the club member
+     * starts the party instead. No frequency, channel or key words (CLAUDE.md).
+     */
+    outsideClub: `You’re in a club, so start the party from your phone and have them scan your Party QR code on ${QR_TAB}.`,
     /** Offered with alreadyInParty: leaves your party, then joins the one just scanned. */
     leaveAndJoin: 'Leave and join this one',
     full: (max: number) => `That party is full. A party has room for ${max} hunters.`,
