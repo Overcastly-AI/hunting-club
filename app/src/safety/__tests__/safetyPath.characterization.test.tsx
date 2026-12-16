@@ -39,7 +39,10 @@ function radioWith() {
     ...safetyRadio(),
     help,
     overdue,
-    client: { nodes: new Map([[DALE, { num: DALE, user: { longName: 'Dale' } }]]) },
+    client: {
+      ...safetyRadio().client,
+      nodes: new Map([[DALE, { num: DALE, user: { longName: 'Dale' } }]]),
+    },
   } as unknown as SafetyRadio;
   return { radio, help, overdue };
 }

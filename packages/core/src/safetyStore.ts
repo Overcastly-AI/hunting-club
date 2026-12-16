@@ -183,7 +183,8 @@ export class SafetyKeeper {
       board.restore(saved.board.checkIns, saved.board.checkOuts);
     }
     if (saved.helpInbox?.group === group) {
-      // Receipted when first heard: heard again now, not receipted twice.
+      // Receipted when first heard: no second receipt within the repeat window, and a retry
+      // after it gets one, as before the relaunch (a receipt can be lost).
       for (const { sender, id } of helpInbox.restore(saved.helpInbox)) {
         receipts.alreadyAnswered(sender, id);
       }

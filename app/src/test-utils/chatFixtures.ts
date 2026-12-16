@@ -9,6 +9,7 @@ import {
   type SendOptions,
   type SharedShapeData,
 } from '@huntclub/mesh';
+import { sentHandle } from '@huntclub/mesh/testing';
 
 import type { ChatRadio } from '../chat/ChatRadio';
 import { connectChat } from '../chat/chatReceive';
@@ -46,17 +47,11 @@ export class FakeChatClient extends Emitter<MeshClientEvents> {
   };
   sendText = (body: string, opts?: SendOptions) => {
     this.sent.push({ text: body, opts });
-    return {
-      id: opts?.id ?? 100 + this.sent.length,
-      result: Promise.resolve<DeliveryResult>(this.results.shift() ?? { status: 'sent' }),
-    };
+    return sentHandle(this.results.shift(), opts?.id ?? 100 + this.sent.length);
   };
   sendAppMessage = (message: AppMessage, opts?: SendOptions) => {
     this.sentApp.push({ message, opts });
-    return {
-      id: opts?.id ?? 500 + this.sentApp.length,
-      result: Promise.resolve<DeliveryResult>(this.results.shift() ?? { status: 'sent' }),
-    };
+    return sentHandle(this.results.shift(), opts?.id ?? 500 + this.sentApp.length);
   };
   fire<K extends keyof MeshClientEvents>(event: K, payload: MeshClientEvents[K]) {
     this.emit(event, payload);

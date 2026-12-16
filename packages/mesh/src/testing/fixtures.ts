@@ -4,6 +4,7 @@
  * Tests that use them must run with Jest fake timers (`tick`).
  */
 import { MeshClient, type MeshClientOptions } from '../MeshClient';
+import type { DeliveryResult, SendHandle } from '../meshClientTypes';
 import type { Emitter } from '../emitter';
 import { decodeToRadio } from '../codec/radio';
 import {
@@ -21,6 +22,17 @@ export const NODES: Readonly<{ alice: number; bob: number; carol: number; dave: 
   carol: 0xca401003,
   dave: 0xda7e0004,
 };
+
+/**
+ * A fake client's send: the link took it at once (written), and it settles with `result` (a
+ * promise the test settles later, or a result now).
+ */
+export function sentHandle(
+  result: DeliveryResult | Promise<DeliveryResult> = { status: 'sent' },
+  id = 1,
+): SendHandle {
+  return { id, result: Promise.resolve(result), written: Promise.resolve(true) };
+}
 
 /** Advances Jest fake timers and flushes microtasks. */
 export const tick = (ms = 0): Promise<void> => jest.advanceTimersByTimeAsync(ms);

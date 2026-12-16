@@ -11,7 +11,7 @@ import { radioCopy } from '../../radio/copy';
 import { NeedsRadio } from '../../radio/ui/NeedsRadio';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 import { Alert, Button, LiveText, Sheet } from '../../ui';
-import { useHelpState, useSafetyRadio } from '../hooks';
+import { useHelpState, useRadioLinked, useSafetyRadio } from '../hooks';
 import { hunterName } from '../SafetyRadio';
 import { HELP_NOT_STARTED, helpProgress } from '../wording';
 
@@ -26,7 +26,9 @@ type Props = { visible: boolean; onClose: () => void };
  *
  * The slide never crashes the app: before the radio links (just relaunched, off or out of range)
  * the request is kept on the phone and its progress says so calmly; it goes out once the radio
- * links. Anything else that stops it is caught and said plainly, with the slide still there.
+ * links. A copy counts as sent only once it left the phone, and while the radio is not linked the
+ * progress says the next try waits for it. Anything else that stops it is caught and said plainly,
+ * with the slide still there.
  */
 export function AskForHandSheet({ visible, onClose }: Props) {
   const styles = useStyles();
@@ -84,8 +86,9 @@ function useAskForHand() {
   const radio = useSafetyRadio();
   const state = useHelpState();
   const audience = radio?.audience ?? 'party';
+  const radioLinked = useRadioLinked();
   const progress = state
-    ? helpProgress(state, (node: number) => hunterName(radio, node), audience)
+    ? helpProgress(state, (node: number) => hunterName(radio, node), audience, radioLinked)
     : null;
   // Sharing zone only: said before it goes, since our exact location goes out while it is open.
   const sharing = useLocationSharing(useContext(CheckInRadioContext));

@@ -221,6 +221,12 @@ export interface SendHandle {
   id: number;
   /** Settles once; never rejects. */
   result: Promise<DeliveryResult>;
+  /**
+   * True once the link handed the packet to our radio (it left the phone); false when it settled
+   * without that (cancelled, or never written). Settles once; never rejects. A packet queued while
+   * the link is down stays unsettled here until the link takes it.
+   */
+  written: Promise<boolean>;
 }
 
 export interface SendOptions {

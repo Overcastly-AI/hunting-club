@@ -34,6 +34,19 @@ export function useHelpState(): HelpState | null {
   });
 }
 
+/**
+ * Whether our radio can take a copy now (its client is ready): false with no radio, or while the
+ * link is down or being set up. Kept current.
+ */
+export function useRadioLinked(): boolean {
+  const radio = useSafetyRadio();
+  const subscribe = useCallback(
+    (onChange: () => void) => (radio ? radio.client.on('state', onChange) : noRadio()),
+    [radio],
+  );
+  return useSyncExternalStore(subscribe, () => radio?.client.state === 'ready');
+}
+
 type Inbox = SafetyRadio['helpInbox'];
 /** `helpInbox.all` returns fresh copies each call; keep the last list so snapshots stay stable. */
 const lastHeard = new WeakMap<Inbox, readonly HeardHelp[]>();

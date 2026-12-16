@@ -19,7 +19,13 @@ type HeadlessTaskRegistry = Pick<typeof AppRegistry, 'registerHeadlessTask'>;
  * (JavaTimerManager) stops firing setTimeout and setInterval once the activity pauses, unless a
  * HeadlessJS task is running, and the foreground service alone only keeps the process alive. So
  * the send queue's pacing, retries, receipts, overdue checks, location sharing and the link's own
- * reconnect backoff would all stall in a locked pocket, while iOS keeps running them.
+ * reconnect backoff would all stall in a locked pocket.
+ *
+ * iOS has no such thing. Under the bluetooth-central background mode the app is suspended soon
+ * after it leaves the screen, and its timers stop with it; iOS wakes it for a few seconds on each
+ * Bluetooth event from the radio (a packet, a link drop or reconnect), when timers that fell due
+ * may fire late or not at all. So what must not wait on a timer also runs on those events: an Ask
+ * for a Hand's retries (core Retrier) send a due copy on any packet or link change.
  *
  * Registers one task (call once, at app start) that stays open until the service stops: the
  * service starts it after startForeground succeeds (with no timeout) and finishes it in

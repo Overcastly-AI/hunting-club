@@ -127,7 +127,7 @@ async function askForHandIsSeen(phoneA: Phone): Promise<void> {
   await waitFor(() => {
     const state = safetyA.help.current!;
     const nameOfA = (node: number) => nameOf(phoneA.contexts.chat!, node);
-    expect(helpProgress(state, nameOfA, 'party').title).toBe(`Seen by ${RADIO_B.longName}`);
+    expect(helpProgress(state, nameOfA, 'party', true).title).toBe(`Seen by ${RADIO_B.longName}`);
   });
 }
 

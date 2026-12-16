@@ -57,6 +57,8 @@ export abstract class MeshDelivery extends MeshClientCore {
     this.emit('queueStatus', { free: qs.free, maxlen: qs.maxlen });
     const item = this.awaitingQueueStatus.get(qs.meshPacketId);
     if (item) {
+      // The radio answered for it, so it has it (even if the write's own callback is still due).
+      item.markWritten(true);
       this.awaitingQueueStatus.delete(item.id);
       if (item.timer !== undefined) this.timers.clearTimeout(item.timer);
       item.timer = undefined;
@@ -101,6 +103,7 @@ export abstract class MeshDelivery extends MeshClientCore {
    * admin request to our radio settles as sent, since its Routing reply never comes either.
    */
   protected acceptWritten(item: Outgoing): void {
+    item.markWritten(true);
     this.awaitingQueueStatus.delete(item.id);
     if (item.timer !== undefined) this.timers.clearTimeout(item.timer);
     item.timer = undefined;
@@ -129,7 +132,23 @@ export abstract class MeshDelivery extends MeshClientCore {
     item.timer = undefined;
     this.awaitingAck.delete(item.id);
     this.awaitingQueueStatus.delete(item.id);
+    // Settled before the link took it (cancelled, or part of a failed settings transaction); a
+    // packet already written stays written.
+    item.markWritten(false);
     item.resolve(result);
+  }
+
+  /**
+   * Takes back a packet still waiting on the phone to be written (not yet handed to the link): it
+   * never goes, and settles as cancelled. False when it is being written or already went.
+   */
+  withdraw(packetId: number): boolean {
+    const index = this.queue.findIndex((i) => i.id === packetId);
+    if (index < 0) return false;
+    const [item] = this.queue.splice(index, 1) as [Outgoing];
+    this.log('tx.withdrawn', { id: item.id });
+    this.finish(item, { status: 'cancelled' });
+    return true;
   }
 
   protected cancelAll(): void {
