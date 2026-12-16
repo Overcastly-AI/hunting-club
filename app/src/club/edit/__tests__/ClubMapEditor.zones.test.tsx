@@ -26,11 +26,13 @@ import { loadOutbox } from '../../outbox';
 import { openMapCross } from '../ShapeTools';
 import { editCopy } from '../copy';
 
+import { fakeClockHooks } from '../../../test-utils/fakeClock';
 import { fakeYourLocationHooks } from '../../../test-utils/fakeYourLocation';
 import {
   fromMenu,
   type LonLat,
   mapReady,
+  NOW,
   openEditor,
   ON_HOME,
   PLOT,
@@ -39,6 +41,7 @@ import {
   SQUARE,
   tapMap,
   VIEW,
+  warmEditorHooks,
 } from '../../../test-utils/clubMapEditor';
 
 jest.mock(
@@ -54,6 +57,8 @@ jest.mock(
   () => jest.requireActual('../../../test-utils/fakeYourLocation').fakeYourLocationModule,
 );
 fakeYourLocationHooks();
+fakeClockHooks(NOW);
+warmEditorHooks();
 
 const PLOT_ROW = EDIT_MENU.edit(PLOT.name);
 
