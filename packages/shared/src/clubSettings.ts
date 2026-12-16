@@ -61,13 +61,26 @@ export const CLUB_SETTINGS = {
     open: 'Make a Club QR code',
   },
   /**
-   * Location sharing saves the moment a choice is picked (the page's one other save model,
-   * Club details' Save, is a form): said under its heading, and toasted when it lands.
+   * Location sharing and Time zone save the moment a choice is picked (the page's other save
+   * model, Club details' Save, is a form): said under each heading, and toasted when it lands.
    */
+  savesAtOnce: 'Saves as soon as you pick one.',
   locationSharing: {
-    savesAtOnce: 'Saves as soon as you pick one.',
     saved: (label: string) => `Location sharing set to ${label}.`,
     failed: errorText('Could not change location sharing.'),
+  },
+  /**
+   * The club's time zone (web Club settings, admins): the clock its harvest days, seasons and
+   * weekly counts follow, wherever the admin reading them is (clubTimeZone).
+   */
+  timeZone: {
+    title: 'Time zone',
+    label: "Club's time zone",
+    hint: "Harvest days, seasons and weekly counts follow the club's clock, wherever you open this page.",
+    /** A club saved before club time zones: its days follow the reader's own zone until one is picked. */
+    notSet: (browser: string) => `Not set yet. Days follow this computer's time zone, ${browser}.`,
+    saved: (label: string) => `Time zone set to ${label}.`,
+    failed: errorText('Could not change the time zone.'),
   },
   /** The club at a glance: one card, a row to Members and a row to Billing. */
   summary: {

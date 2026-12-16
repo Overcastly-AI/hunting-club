@@ -139,6 +139,7 @@ describe('Club settings: the page', () => {
       words.title,
       CLUB_SETTINGS.propertyLine.title,
       LOCATION_SHARING_TITLE,
+      CLUB_SETTINGS.timeZone.title,
       RESET_CLUB_KEY.section,
       CLUB_SETTINGS.summary.title,
       CLUB_SETTINGS.dangerZone,

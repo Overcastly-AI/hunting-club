@@ -87,6 +87,19 @@ describe('clubs and roster', () => {
     ).toBe(400);
   });
 
+  it("time zone: an admin sets the club's, validated; a member cannot", async () => {
+    const path = `/clubs/${oak()}`;
+    expect(
+      (await call('PATCH', path, { as: 'ada', body: { timeZone: 'America/Chicago' } })).body,
+    ).toMatchObject({ timeZone: 'America/Chicago' });
+    expect((await call('PATCH', path, { as: 'ada', body: { timeZone: '+01:00' } })).status).toBe(
+      400,
+    );
+    expect(
+      (await call('PATCH', path, { as: 'max', body: { timeZone: 'America/Denver' } })).status,
+    ).toBe(403);
+  });
+
   it('location policy: admins only; Zone only refused (409) while a member runs an older app', async () => {
     const path = `/clubs/${oak()}`;
     expect(

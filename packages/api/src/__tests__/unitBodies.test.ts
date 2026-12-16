@@ -9,6 +9,7 @@ import {
   ONE_OUTLINE,
   PropertyUpdateSchema,
   TEXT_PROBLEMS,
+  TIME_ZONE_PROBLEM,
 } from '@huntclub/shared';
 import { NOT_ONE_LINE_NAMES, NOT_ONE_OUTLINE_SHAPES } from '@huntclub/shared/testing';
 import { type ClubData, validate } from '@huntclub/club-data';
@@ -26,19 +27,18 @@ afterEach(() => log.mockRestore());
 /** The club API over `data` (no database), with any token accepted and no Stripe. */
 const unitApi = (data: ClubData) => createClubApi(unitDeps(data));
 
-describe('club API request validation (before any club data is read)', () => {
-  // Never reached: every request below is refused first.
-  const api = unitApi({} as ClubData);
-  const post = async (rawBody: string) => {
-    const res = await api(
-      urlEvent('POST', API_PATHS.clubs, { rawBody, headers: { authorization: 'Bearer t' } }),
-    );
-    return { status: res.statusCode, body: JSON.parse(res.body) as { error: unknown } };
-  };
-  const club = { club: { name: 'Oak Ridge' }, admin: { displayName: 'Ada', initials: 'AD' } };
+/** POST /clubs over club data never reached: every request sent with it is refused first. */
+async function postClub(rawBody: string) {
+  const res = await unitApi({} as ClubData)(
+    urlEvent('POST', API_PATHS.clubs, { rawBody, headers: { authorization: 'Bearer t' } }),
+  );
+  return { status: res.statusCode, body: JSON.parse(res.body) as { error: unknown } };
+}
+const newClub = { club: { name: 'Oak Ridge' }, admin: { displayName: 'Ada', initials: 'AD' } };
 
+describe('club API request validation (before any club data is read)', () => {
   it('refuses a body that is not JSON with 400 invalid, not 500', async () => {
-    expect(await post('{nope')).toEqual({
+    expect(await postClub('{nope')).toEqual({
       status: 400,
       body: { error: { code: 'invalid', message: 'body is not JSON' } },
     });
@@ -46,12 +46,12 @@ describe('club API request validation (before any club data is read)', () => {
 
   it('names the field it refuses, and never echoes an unknown one', async () => {
     const sent = '<script>alert(1)</script>';
-    const extra = await post(JSON.stringify({ ...club, [sent]: true }));
+    const extra = await postClub(JSON.stringify({ ...newClub, [sent]: true }));
     expect(extra).toEqual({
       status: 400,
       body: { error: { code: 'invalid', message: 'unknown field' } },
     });
-    const long = await post(JSON.stringify({ ...club, club: { name: 'x'.repeat(81) } }));
+    const long = await postClub(JSON.stringify({ ...newClub, club: { name: 'x'.repeat(81) } }));
     expect(long).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } });
     // The log line has the route and status only, never the body.
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/script|Oak Ridge/);
@@ -60,11 +60,25 @@ describe('club API request validation (before any club data is read)', () => {
 
   it('refuses a club name with a line break or control character in the rule’s words', async () => {
     for (const name of NOT_ONE_LINE_NAMES) {
-      expect(await post(JSON.stringify({ ...club, club: { name } }))).toEqual({
+      expect(await postClub(JSON.stringify({ ...newClub, club: { name } }))).toEqual({
         status: 400,
         body: { error: { code: 'invalid', message: TEXT_PROBLEMS.singleLine } },
       });
     }
+  });
+});
+
+describe('club time zone at the boundary', () => {
+  it('refuses a club time zone Intl does not know, in the rule’s words', async () => {
+    for (const timeZone of ['+01:00', 'Mars/Olympus_Mons']) {
+      expect(
+        await postClub(JSON.stringify({ ...newClub, club: { name: 'Oak Ridge', timeZone } })),
+      ).toEqual({ status: 400, body: { error: { code: 'invalid', message: TIME_ZONE_PROBLEM } } });
+    }
+    const notText = await postClub(
+      JSON.stringify({ ...newClub, club: { name: 'Oak Ridge', timeZone: 7 } }),
+    );
+    expect(JSON.stringify(notText.body)).toMatch(/"message":"club\.timeZone: /);
   });
 });
 

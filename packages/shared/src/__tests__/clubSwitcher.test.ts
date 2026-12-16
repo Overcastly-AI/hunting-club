@@ -1,4 +1,5 @@
 import { ClubApiRequestError } from '../apiClient';
+import { localTimeZone } from '../clock';
 import { NO_CONNECTION } from '../errorCopy';
 import {
   checkClubCreate,
@@ -29,6 +30,28 @@ describe('checkClubCreate', () => {
       ok: true,
       request: { club: { name: 'Willow Creek' }, admin: { displayName: 'Dale Morgan' } },
     });
+  });
+
+  it("starts the club in the creating admin's own time zone", () => {
+    const checked = checkClubCreate({ name: 'Willow Creek', displayName: 'Dale', initials: 'DM' });
+    expect(checked.ok && checked.request.club.timeZone).toBe(localTimeZone());
+  });
+
+  it('leaves the zone out where the device cannot say it (the club reads in its readers’ zones)', () => {
+    const read = jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+    read.mockImplementation(() => {
+      throw new RangeError('no time zone');
+    });
+    try {
+      const checked = checkClubCreate({
+        name: 'Willow Creek',
+        displayName: 'Dale',
+        initials: 'DM',
+      });
+      expect(checked.ok && 'timeZone' in checked.request.club).toBe(false);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it('says what each refused field needs, in the form order', () => {

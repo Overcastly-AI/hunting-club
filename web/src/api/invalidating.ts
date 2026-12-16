@@ -13,6 +13,7 @@ const {
   mapPacks,
   billing,
   compPlans,
+  harvests,
 } = QUERIES;
 
 /** What the club and its name show in: the page, the shell's switcher and breadcrumb, My club. */
@@ -24,7 +25,8 @@ const CLUB_NAME = [club, shell, myClubs, clubDetails] as const;
  */
 export const MUTATION_TOUCHES = {
   createClub: CLUB_NAME,
-  updateClub: CLUB_NAME,
+  // The club's time zone sets the Harvests page's days (loadClubHarvests).
+  updateClub: [...CLUB_NAME, harvests],
   leaveClub: CLUB_NAME,
   deleteClub: CLUB_NAME,
   // The property line sets the club's acres and what a map pack covers.

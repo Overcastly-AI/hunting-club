@@ -4,6 +4,7 @@ import {
   defaultSeason,
   harvestReport,
   localDay,
+  localTimeZone,
   memberNames,
   recentSeasons,
   seasonOf,
@@ -17,7 +18,6 @@ import type { ClubApi } from '../api/types';
 import { QUERIES } from '../components/queryCache';
 import { isOffline, useAsync, type AsyncState } from '../components/useAsync';
 import { saveFile } from '../download';
-import { TIME_ZONE } from '../format';
 import { harvestCsv, loadClubHarvests, type ClubHarvests } from './harvestData';
 import { CUSTOM_RANGE, EXPORT_UNAVAILABLE } from './harvestsCopy';
 
@@ -26,7 +26,8 @@ const SEASONS_OFFERED = 5;
 
 /** The Season picker and the dates' Popover: a preset, or the admin's own range. */
 export function useSeasonChoice() {
-  const today = localDay(new Date().toISOString(), TIME_ZONE);
+  // The preset on screen before the club loads: this browser's today (a day apart at most).
+  const today = localDay(new Date().toISOString(), localTimeZone());
   const [season, setSeason] = useState<Season>(() => defaultSeason(today));
   const [custom, setCustom] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -83,7 +84,8 @@ export function useHarvests(api: ClubApi) {
   // until the fresh load lands, and a load that fails offline keeps the last value and its time.
   const loadedAt = club.status === 'ready' ? (club.loadedAt ?? null) : null;
   const report = useMemo(
-    () => (data && !rangeProblem ? harvestReport(data.harvests, season, TIME_ZONE) : null),
+    // In the club's time zone: a late-night harvest stays on its day, in its season and week.
+    () => (data && !rangeProblem ? harvestReport(data.harvests, season, data.timeZone) : null),
     [data, season, rangeProblem],
   );
   const names = useMemo(() => memberNames(data?.members ?? []), [data]);

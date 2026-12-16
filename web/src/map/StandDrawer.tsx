@@ -48,6 +48,8 @@ export function StandDrawer(props: {
   zones?: readonly Zone[] | undefined;
   harvests?: readonly Harvest[] | undefined;
   members?: readonly Member[] | undefined;
+  /** The club's time zone (clubTimeZone): a harvest's day is where the club is. */
+  timeZone: string;
   /** Admins: Edit stand, which closes it and opens the stand editor on the map. */
   onEdit?: ((stand: Stand) => void) | undefined;
 }) {
@@ -132,7 +134,12 @@ function StandDetails(props: Parameters<typeof StandDrawer>[0] & { stand: Stand 
           Edit stand
         </Button>
       ) : null}
-      <RecentHarvests stand={stand} harvests={props.harvests} members={props.members} />
+      <RecentHarvests
+        stand={stand}
+        harvests={props.harvests}
+        members={props.members}
+        timeZone={props.timeZone}
+      />
     </>
   );
 }
@@ -141,6 +148,7 @@ function RecentHarvests(props: {
   stand: Stand;
   harvests?: readonly Harvest[] | undefined;
   members?: readonly Member[] | undefined;
+  timeZone: string;
 }) {
   const id = useId();
   const recent = props.harvests ? recentStandHarvests(props.harvests, props.stand.id) : undefined;
@@ -165,7 +173,7 @@ function RecentHarvests(props: {
               <div className="min-w-0 flex-1">
                 <p className="m-0 text-body font-medium">{h.species.trim()}</p>
                 <p className="m-0 text-small text-muted-foreground">
-                  {formatLocalDay(h.harvestedAt)}, {name(h.userId)}
+                  {formatLocalDay(h.harvestedAt, props.timeZone)}, {name(h.userId)}
                 </p>
               </div>
               <span className="text-small text-muted-foreground">{HARVEST_SEX_LABELS[h.sex]}</span>

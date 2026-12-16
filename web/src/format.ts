@@ -1,20 +1,18 @@
-import { deviceTimeZone, formatLongDate, formatLongDay } from '@huntclub/shared/clock';
+import { formatLongDate, formatLongDay, localTimeZone } from '@huntclub/shared/clock';
 import { localDay } from '@huntclub/shared/harvestReport';
 
 /** "August 1, 2027" from an ISO date (the shared formatter, also used for legal dates). */
 export const formatDate = formatLongDate;
 
-/**
- * The admin's own time zone: harvest days and weeks are local calendar days. UTC where the
- * browser cannot say (as formatDate's days are), so a day is always a real calendar day.
- */
-export const TIME_ZONE = deviceTimeZone() ?? 'UTC';
-
 /** "November 15, 2026" from a calendar day, YYYY-MM-DD (no time zone shift). */
 export const formatDay = formatLongDay;
 
-/** "November 15, 2026": the admin's local calendar day of an instant (a harvest's date). */
-export const formatLocalDay = (iso: string) => formatDay(localDay(iso, TIME_ZONE));
+/**
+ * "November 15, 2026": the calendar day of an instant in a time zone. A harvest's is its club's
+ * (clubTimeZone), wherever the admin is; else this browser's (the operator's messages).
+ */
+export const formatLocalDay = (iso: string, timeZone = localTimeZone()) =>
+  formatDay(localDay(iso, timeZone));
 
 /** "Nov 1" (or "Nov 1, 2026" `withYear`) from a calendar day, YYYY-MM-DD: a range's ends. */
 export const formatShortDay = (day: string, withYear = false) =>

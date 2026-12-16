@@ -73,6 +73,29 @@ describe('clubs', () => {
   });
 });
 
+describe('club time zone', () => {
+  it("an admin sets the club's time zone (an IANA name), kept with the club; a member cannot", async () => {
+    expect((await w.data.getClub(SERVICE, oak())).timeZone).toBeUndefined();
+    const club = await w.data.updateClub(w.as('ada'), oak(), { timeZone: 'America/Chicago' });
+    expect(club.timeZone).toBe('America/Chicago');
+    expect((await w.data.getClub(w.as('max'), oak())).timeZone).toBe('America/Chicago');
+    await expectCode(w.data.updateClub(w.as('ada'), oak(), { timeZone: 'Central' }), 'invalid');
+    await expectCode(
+      w.data.updateClub(w.as('max'), oak(), { timeZone: 'America/Denver' }),
+      'forbidden',
+    );
+    expect((await w.data.getClub(SERVICE, oak())).timeZone).toBe('America/Chicago');
+  });
+
+  it('a new club keeps the time zone it was created with', async () => {
+    const club = await w.data.createClub(SERVICE, {
+      club: { name: 'Cedar Bend', timeZone: 'America/New_York' },
+      admin: { userId: w.user('cal'), ...profile('cal') },
+    });
+    expect((await w.data.getClub(SERVICE, club.id)).timeZone).toBe('America/New_York');
+  });
+});
+
 describe('clubs', () => {
   it('judges an old app’s line before anything else: a refused one leaves the name unchanged', async () => {
     // A good shape, but it would leave Home Farm's zone (North 40) outside its line.
