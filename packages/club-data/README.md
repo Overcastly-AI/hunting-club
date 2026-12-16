@@ -139,12 +139,13 @@ TTL deletion is lazy (it can lag by days), so expiry is always checked in code; 
 ```sh
 npm test -w @huntclub/club-data                      # unit tests (policy matrix, table definition)
 
-docker run --rm -p 8000:8000 amazon/dynamodb-local:3.3.2
+docker run --rm -p 8000:8000 public.ecr.aws/aws-dynamodb-local/aws-dynamodb-local:3.3.2
 npm run test:db -w @huntclub/club-data               # every rule against DynamoDB Local
 ```
 
 `DYNAMODB_ENDPOINT` overrides `http://localhost:8000`. Each test file creates and drops its own
-table. CI runs both (`.github/workflows/ci.yml`, job "Club data (DynamoDB Local)").
+table. CI runs both (`.github/workflows/ci.yml`, job "Club data (DynamoDB Local)") on the same
+image; it comes from Amazon ECR Public because Docker Hub rate-limits anonymous pulls.
 
 ### Ported pgTAP tests
 
