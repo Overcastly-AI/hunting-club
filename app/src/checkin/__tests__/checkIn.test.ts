@@ -1,4 +1,4 @@
-import { propertyLinePolygon } from '@huntclub/shared';
+import { formatClockTime, HOUR_MS, propertyLinePolygon } from '@huntclub/shared';
 import { CORE_CONFIG, type CheckInController } from '@huntclub/core';
 import { CheckInMode } from '@huntclub/mesh';
 
@@ -145,6 +145,15 @@ describe('overdueNote', () => {
 
   it('never mentions legal shooting hours, first light or last light', () => {
     expect(overdueNote(nov30, HERE, 30, 'party').text).not.toMatch(/shooting|legal|light/i);
+  });
+
+  it('states the no-sunset rule where the sun neither sets nor rises (70°N, midwinter)', () => {
+    const dec21 = new Date(2026, 11, 21, 10, 0).getTime();
+    const note = overdueNote(dec21, { lat: 70, lon: 25 }, 30, 'club');
+    expect(note.time).toBe(formatClockTime(new Date(dec21 + 12 * HOUR_MS)));
+    expect(note.text).toBe(
+      `If you haven’t checked out by ${note.time}, club members get an overdue alert. That is 12 hours after you check in: the sun doesn’t set here today.`,
+    );
   });
 });
 

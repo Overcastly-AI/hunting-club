@@ -4,7 +4,15 @@
 // destination exists, and points the File it was called on at the new place.
 import { DISK_SPACE_MARGIN_BYTES, NotEnoughSpaceError } from '../../storage/diskSpace';
 import { failNextMoveTo, fakeDisk, fakeServer, fakeSpace } from '../../test-utils/fakeFileSystem';
-import { appMapPackFiles, BadMapPackError, clubMapPackFile } from '../mapPackFiles';
+import { CONTOUR_ARCHIVE } from '@huntclub/shared';
+
+import {
+  appMapPackFiles,
+  BadMapPackError,
+  clubMapPackFile,
+  clubPackExtractFile,
+} from '../mapPackFiles';
+import { clubMapPackFileName, clubPackExtractFileName } from '../mapPacks';
 
 jest.mock(
   'expo-file-system',
@@ -24,7 +32,13 @@ const serve = (url: string, body = pmtiles(url)) => {
   fakeServer.set(url, body);
   return body.length;
 };
-const download = (url: string, size = serve(url)) => appMapPackFiles.download(url, PACK, size);
+const archiveFile = (url: string, sizeBytes = serve(url)) => ({
+  name: clubMapPackFileName(PACK),
+  url,
+  sizeBytes,
+});
+const download = (url: string, size?: number) => appMapPackFiles.download([archiveFile(url, size)]);
+const saved = (id = PACK) => appMapPackFiles.exists([clubMapPackFileName(id)]);
 
 beforeEach(() => {
   fakeDisk.clear();
@@ -36,7 +50,7 @@ beforeEach(() => {
 it('saves a new pack under its own name, leaving nothing else behind', async () => {
   await download('https://maps/v1');
   expect([...fakeDisk]).toEqual([[archive(), pmtiles('https://maps/v1')]]);
-  expect(appMapPackFiles.exists(PACK)).toBe(true);
+  expect(saved()).toBe(true);
 });
 
 it('replaces a rebuilt pack with the new archive', async () => {
@@ -76,7 +90,7 @@ describe('a download that is not the archive listed is refused, and the old pack
   });
 
   it('a failed download leaves no .part', async () => {
-    await expect(appMapPackFiles.download('https://maps/gone', PACK, 10)).rejects.toThrow();
+    await expect(download('https://maps/gone', 10)).rejects.toThrow();
     expect([...fakeDisk]).toEqual([[archive(), pmtiles('https://maps/v1')]]);
   });
 });
@@ -88,7 +102,7 @@ it('refuses a download with too little room for it and the margin, fetching noth
   expect([...fakeDisk]).toEqual([]);
   fakeSpace.free = size + DISK_SPACE_MARGIN_BYTES;
   await download('https://maps/v1', size);
-  expect(appMapPackFiles.exists(PACK)).toBe(true);
+  expect(saved()).toBe(true);
 });
 
 describe('tidy at startup', () => {
@@ -107,5 +121,61 @@ describe('tidy at startup', () => {
     fakeDisk.set(`${archive('kept')}.part`, pmtiles('new, unchecked'));
     await appMapPackFiles.tidy(new Set(['kept']));
     expect([...fakeDisk]).toEqual([[archive('kept'), pmtiles('k')]]);
+  });
+});
+
+describe("a pack's extracts, beside its archive", () => {
+  const contours = () => clubPackExtractFile(PACK, CONTOUR_ARCHIVE).uri;
+  const extractFile = (url: string, sizeBytes = serve(url)) => ({
+    name: clubPackExtractFileName(PACK, CONTOUR_ARCHIVE),
+    url,
+    sizeBytes,
+  });
+
+  it('saves each one with the archive, and removes them together', async () => {
+    await appMapPackFiles.download([archiveFile('https://maps/v1'), extractFile('https://c/v1')]);
+    expect(new Map(fakeDisk)).toEqual(
+      new Map([
+        [archive(), pmtiles('https://maps/v1')],
+        [contours(), pmtiles('https://c/v1')],
+      ]),
+    );
+    expect(
+      appMapPackFiles.exists([
+        clubMapPackFileName(PACK),
+        clubPackExtractFileName(PACK, CONTOUR_ARCHIVE),
+      ]),
+    ).toBe(true);
+    await appMapPackFiles.remove(PACK);
+    expect([...fakeDisk]).toEqual([]);
+  });
+
+  it('moves nothing into place when one is not the archive listed', async () => {
+    await download('https://maps/v1');
+    const page = '<html>Sign in</html>';
+    serve('https://c/v2', page);
+    await expect(
+      appMapPackFiles.download([
+        archiveFile('https://maps/v2'),
+        extractFile('https://c/v2', page.length),
+      ]),
+    ).rejects.toThrow(BadMapPackError);
+    expect([...fakeDisk]).toEqual([[archive(), pmtiles('https://maps/v1')]]);
+  });
+});
+
+describe("tidy and a pack's extracts", () => {
+  it("keeps them with their pack's archive, and clears an unlisted pack's", async () => {
+    fakeDisk.set(archive('kept'), pmtiles('k'));
+    fakeDisk.set(clubPackExtractFile('kept', CONTOUR_ARCHIVE).uri, pmtiles('kc'));
+    fakeDisk.set(clubPackExtractFile('gone', CONTOUR_ARCHIVE).uri, pmtiles('gc'));
+    fakeDisk.set(`${clubPackExtractFile('kept', CONTOUR_ARCHIVE).uri}.part`, 'half');
+    await appMapPackFiles.tidy(new Set(['kept']));
+    expect(new Map(fakeDisk)).toEqual(
+      new Map([
+        [archive('kept'), pmtiles('k')],
+        [clubPackExtractFile('kept', CONTOUR_ARCHIVE).uri, pmtiles('kc')],
+      ]),
+    );
   });
 });

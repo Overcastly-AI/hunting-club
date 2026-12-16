@@ -18,7 +18,7 @@ import {
   type LayerChoices,
 } from './mapLayers';
 import type { BasemapBase, BasemapLayerId } from './mapStyleChoice';
-import { TILE_SERVICES, tileZoomOf, USGS_TILE_SIZE, type Bounds, type TileServiceId } from './maps';
+import { TILE_SERVICES, type TileServiceId } from './maps';
 import { TILE_HOST } from './tileHost';
 import {
   type MapStyle,
@@ -28,14 +28,19 @@ import {
   RED_LIGHT_VEIL,
   TILT,
   TILT_HIDDEN_LAYERS,
-  clubPackSourceId,
   grainSource,
   sourceSpec,
   styleGlyphs,
   stylePalette,
 } from './mapStyleKit';
-import { GRAIN_SOURCE, imageryPaint } from './mapStyleGround';
+import { GRAIN_SOURCE } from './mapStyleGround';
 import { partLayers } from './mapStyleOverlays';
+import {
+  catalogLayerId,
+  packLayers,
+  withPackExtracts,
+  type PackExtractLayer,
+} from './mapStylePacks';
 
 export * from './mapStyleThumbs';
 
@@ -60,6 +65,15 @@ export {
 
 export { FOREST_PARK_CLASSES, GRAIN_SOURCE } from './mapStyleGround';
 
+export {
+  catalogLayerId,
+  clubPackSource,
+  PACK_EXTRACT_SOURCE,
+  packExtractSource,
+  type ClubPackExtent,
+  type PackExtractLayer,
+} from './mapStylePacks';
+
 export { CONTOUR_LABEL_ZOOM, PUBLIC_LAND_COLOR } from './mapStyleOverlays';
 
 export type MapStyleOptions = {
@@ -70,6 +84,12 @@ export type MapStyleOptions = {
    * (app: the file).
    */
   clubPacks?: readonly MapStyleSource[];
+  /**
+   * The club packs' extracts of our hosted archives (the contours, public land), each read from
+   * where this surface saved it (app: the file), drawn within its pack where the style draws
+   * that overlay (`withPackExtracts`).
+   */
+  packExtracts?: readonly PackExtractLayer[];
   /**
    * Where the tiles are read from: the tile host (TILE_HOST, the default; the web), or null for
    * each upstream host (the app: its saved offline areas are keyed by those URLs). Our own
@@ -85,48 +105,6 @@ const groundLayer = (palette: BasemapPalette): MapStyleLayer => ({
   id: 'ground',
   type: 'background',
   paint: { 'background-color': palette.ground },
-});
-
-/** The club's map packs (none without any), their sources added to `sources`. */
-function packLayers(
-  palette: BasemapPalette,
-  clubPacks: readonly MapStyleSource[] | undefined,
-  sources: Record<string, MapStyleSource>,
-  opacity = 1,
-): MapStyleLayer[] {
-  return (clubPacks ?? []).map((pack, i) => {
-    const id = clubPackSourceId(i);
-    sources[id] = pack;
-    return { id, type: 'raster', source: id, paint: imageryPaint(palette, opacity) };
-  });
-}
-
-/** Where a club map pack covers and how deep (the pack record, or what the phone saved of it). */
-export type ClubPackExtent = {
-  readonly bounds: Bounds;
-  readonly minZoom: number;
-  readonly maxZoom: number;
-};
-
-/**
- * A club map pack as a raster source: `at` is how this surface reads the archive (the app: the
- * file, `url: pmtiles://file...`; the web: its own pmtiles protocol over same-origin range
- * reads, `tiles`). Drawn only within its bounds and zooms, credited as its basemap is. The pack's
- * zooms are map zooms; the source's are the tile zooms its archive holds (`tileZoomOf`), so
- * MapLibre asks only for tiles the pack has: none above them, and overzooms past the deepest.
- */
-export const clubPackSource = (
-  pack: ClubPackExtent,
-  at: { url: string } | { tiles: string[] },
-  attribution: string,
-): MapStyleSource => ({
-  type: 'raster',
-  ...at,
-  tileSize: USGS_TILE_SIZE,
-  minzoom: tileZoomOf(pack.minZoom),
-  maxzoom: tileZoomOf(pack.maxZoom),
-  bounds: [...pack.bounds],
-  attribution,
 });
 
 /**
@@ -177,10 +155,13 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
   // The terrain reads the elevation as a source of its own (`tiltSpec`).
   const services = styleSources(choices);
   const ctx: PartContext = { palette, source: (id) => TILE_SERVICES[id].source };
-  const parts = mapDraws(choices).map((draw) => ({ draw, layers: partLayers(draw, ctx) }));
   const sources: Record<string, MapStyleSource> = Object.fromEntries(
     services.map((id) => [TILE_SERVICES[id].source, sourceSpec(TILE_SERVICES[id], tileHost)]),
   );
+  const parts = mapDraws(choices).map((draw) => ({
+    draw,
+    layers: withPackExtracts(draw, ctx, partLayers(draw, ctx), options.packExtracts, sources),
+  }));
   // The elevation grain reads the elevation tiles as a picture (`hillshadePart`).
   if (parts.some((p) => p.layers.under.some((l) => l.source === GRAIN_SOURCE)))
     sources[GRAIN_SOURCE] = grainSource(tileHost);
@@ -202,7 +183,7 @@ export function buildMapStyle(choices: LayerChoices, options: MapStyleOptions): 
     ...veil,
     ...lines.flatMap((p) => p.layers.under),
     ...parts.flatMap((p) => p.layers.names),
-  ].filter((l) => !tilted || !TILT_HIDDEN_LAYERS.includes(l.id));
+  ].filter((l) => !tilted || !TILT_HIDDEN_LAYERS.includes(catalogLayerId(l.id)));
   const usesGlyphs = layers.some((l) => l.type === 'symbol');
   return {
     version: 8,

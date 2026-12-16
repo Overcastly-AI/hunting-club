@@ -1,4 +1,4 @@
-import { SUN, overdueAt } from '@huntclub/core';
+import { NO_SUNSET_OVERDUE_HOURS, SUN, overdueAt, sunsetDeadline } from '@huntclub/core';
 import type { LatLon } from '@huntclub/mesh';
 
 import { formatClockTime } from '@huntclub/shared';
@@ -6,7 +6,8 @@ import { OVERDUE_ALERT_TEXT, type Audience } from '../domain/audience';
 
 /**
  * When the overdue alert goes out for a check-in at `place` (sunset plus the grace time, from
- * core; or the extension, if later). Undefined while the phone does not know where.
+ * core, or with no sunset there the no-sunset hours; or the extension, if later). Undefined while
+ * the phone does not know where.
  */
 export function overdueTime(
   checkedInAt: number,
@@ -21,9 +22,11 @@ export function overdueTime(
 export type OverdueNote = { text: string; time: string | null };
 
 /**
- * The plain line above the slider: when an overdue alert would go out (sunset plus the grace
- * time, from core), "If you haven’t checked out by 5:08 PM, club members get an overdue alert.
- * That is sunset plus 30 minutes." Sunrise and sunset only: never legal shooting hours.
+ * The plain line above the slider: when an overdue alert would go out (core's sunsetDeadline),
+ * "If you haven’t checked out by 5:08 PM, club members get an overdue alert. That is sunset plus
+ * 30 minutes." Where the sun neither sets nor rises that day, the rule it really follows: "That is
+ * 12 hours after you check in: the sun doesn’t set here today." Sunrise and sunset only: never
+ * legal shooting hours.
  */
 export function overdueNote(
   checkedInAt: number,
@@ -31,17 +34,21 @@ export function overdueNote(
   graceMinutes: number,
   audience: Audience,
 ): OverdueNote {
-  const at = overdueTime(checkedInAt, place, graceMinutes);
   const sunsetPlus = `sunset plus ${graceMinutes} minutes`;
-  if (!at) {
+  if (!place) {
     return {
       text: `If you haven’t checked out by ${sunsetPlus}, ${OVERDUE_ALERT_TEXT[audience]}.`,
       time: null,
     };
   }
+  const { at, basis } = sunsetDeadline(checkedInAt, place, graceMinutes, SUN);
   const time = formatClockTime(new Date(at));
+  const rule =
+    basis === 'sunset'
+      ? sunsetPlus
+      : `${NO_SUNSET_OVERDUE_HOURS} hours after you check in: the sun doesn’t set here today`;
   return {
-    text: `If you haven’t checked out by ${time}, ${OVERDUE_ALERT_TEXT[audience]}. That is ${sunsetPlus}.`,
+    text: `If you haven’t checked out by ${time}, ${OVERDUE_ALERT_TEXT[audience]}. That is ${rule}.`,
     time,
   };
 }

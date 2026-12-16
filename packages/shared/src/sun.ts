@@ -61,6 +61,15 @@ export function localCalendarDay(date: Date): CalendarDay {
   return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
 }
 
+/**
+ * The calendar day after `day`: the date stepped by one and normalised through Date.UTC (month
+ * and year ends), never a moment plus 24 hours, which skips a day on a 23-hour spring-forward day.
+ */
+export function nextCalendarDay(day: CalendarDay): CalendarDay {
+  const next = new Date(Date.UTC(day.year, day.month - 1, day.day + 1));
+  return { year: next.getUTCFullYear(), month: next.getUTCMonth() + 1, day: next.getUTCDate() };
+}
+
 /** What overdue and the conditions panel need from the sun. Tests inject fixed times through this. */
 export interface SunApi {
   sunTimes(day: CalendarDay, lat: number, lon: number): SunTimes;

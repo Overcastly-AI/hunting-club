@@ -9,6 +9,7 @@
 // needs no function to rewrite paths, and `viaTileHost` is a plain origin swap. The CDK
 // (infra/src/stacks/tiles-stack.ts) builds one cache behaviour per entry of TILE_MIRRORS.
 
+import type { MapPackReady } from './clubMapPacks';
 import { CONTOUR_ARCHIVE } from './contours';
 import { TILE_SERVICES, type StyleTilesId } from './maps';
 import { PUBLIC_LAND_ARCHIVE } from './publicLand';
@@ -28,6 +29,31 @@ export const ARCHIVE_SERVICES = {
 /** The style's tile services that are one of our hosted archives (above). */
 export type ArchiveServiceId = keyof typeof ARCHIVE_SERVICES;
 export const HOSTED_ARCHIVES: readonly HostedArchive[] = Object.values(ARCHIVE_SERVICES);
+
+/**
+ * The field of a ready club map pack that holds the size of its extract of each hosted archive
+ * (hostedArchivePackKey): the builder fills it, and the phone saves each one listed with the pack.
+ */
+export const PACK_EXTRACT_BYTES = {
+  contours: 'contoursBytes',
+  publicLand: 'publicLandBytes',
+} as const satisfies Record<ArchiveServiceId, keyof MapPackReady>;
+
+/** One extract a ready club map pack carries: its hosted archive and its size in bytes. */
+export type PackExtract = { id: ArchiveServiceId; archive: HostedArchive; sizeBytes: number };
+
+/**
+ * The extracts a ready club map pack carries: each hosted archive whose size it lists above zero
+ * (none where the archive does not reach the property, and on packs built before extracts).
+ */
+export function packExtracts(
+  pack: Pick<MapPackReady, (typeof PACK_EXTRACT_BYTES)[ArchiveServiceId]>,
+): PackExtract[] {
+  return (Object.keys(PACK_EXTRACT_BYTES) as ArchiveServiceId[]).flatMap((id) => {
+    const sizeBytes = pack[PACK_EXTRACT_BYTES[id]] ?? 0;
+    return sizeBytes > 0 ? [{ id, archive: ARCHIVE_SERVICES[id], sizeBytes }] : [];
+  });
+}
 
 /** What one look at the tile host found (`checkTileHost`). */
 export type TileHostCheck = {

@@ -2,7 +2,7 @@
   "app": {
     "lines": 94,
     "branches": 89,
-    "functions": 91,
+    "functions": 92,
     "statements": 93,
     "files": {
       "src/checkin/CheckInHeader.tsx": {

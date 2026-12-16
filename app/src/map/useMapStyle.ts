@@ -11,7 +11,7 @@ import { useSurfaceThemes } from './mapStyleTheme';
 /**
  * A map's style for its layer choices in its theme (the chosen style's own, Night Scout or Red
  * light, else the app's: shared `mapTheme`) (shared mapStyle.ts via `mapStyle`),
- * rebuilt only when the choices, the packs (by pack id and box) or the theme change, so MapLibre restyles only then
+ * rebuilt only when the choices, the packs (by pack id, box and extracts) or the theme change, so MapLibre restyles only then
  * (issue 235: the layers over it keep their keys); and whether it is light paper (Hunt Topo by day),
  * where the club's lines take their stronger stroke; and the theme, which the club's marks on
  * the map draw in too (`MapStyleThemeProvider`).
@@ -23,11 +23,12 @@ export function useMapStyle(
   const theme = mapTheme(choices.styleTheme, useThemeName());
   const key = JSON.stringify(choices);
   const packsKey = JSON.stringify(
-    clubPacks.map(({ packId, bounds, minZoom, maxZoom }) => ({
+    clubPacks.map(({ packId, bounds, minZoom, maxZoom, extracts }) => ({
       packId,
       bounds,
       minZoom,
       maxZoom,
+      extracts,
     })),
   );
   const style = useMemo(
