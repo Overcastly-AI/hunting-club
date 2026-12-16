@@ -58,9 +58,11 @@ database failure: 500 (Stripe retries). Permanent data problems: 200 with `outco
 
 ```sh
 npm test -w @huntclub/api                       # unit
-docker run --rm -p 8000:8000 amazon/dynamodb-local:3.3.2
 npm run test:db -w @huntclub/api                # handlers end to end on DynamoDB Local
 ```
+
+`test:db` needs DynamoDB Local on `localhost:8000`: start it as in
+[`packages/club-data/README.md`](../club-data/README.md#tests).
 
 No network: tokens come from a local test user pool (`src/testing/jwt.ts`, JWKS preloaded into
 the verifier), webhook signatures from Stripe's own `generateTestHeaderString`, and Stripe API
