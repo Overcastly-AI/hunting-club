@@ -1,6 +1,7 @@
 import { AppMessageType, CheckInMode } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
-import { overdueAt } from '../overdueRules';
+import { NO_SUNSET_OVERDUE_HOURS, overdueAt, sunsetDeadline } from '../overdueRules';
+import { SUN, type CalendarDay } from '@huntclub/shared';
 import { HOUR_MS, MINUTE_MS, SECOND_MS } from '../config';
 import { HOME, T0, fixedSun, onAir, party } from '../testing/party';
 
@@ -36,12 +37,6 @@ describe('overdueAt', () => {
     expect(overdueAt(T0, HOME, 30, sun, T0 + HOUR_MS)).toBe(DEADLINE);
   });
 
-  it('is undefined when the sun does not set or rise, unless extended', () => {
-    expect(overdueAt(T0, HOME, 30, fixedSun(23, 'polarDay'))).toBeUndefined();
-    expect(overdueAt(T0, HOME, 30, fixedSun(23, 'polarNight'))).toBeUndefined();
-    expect(overdueAt(T0, HOME, 30, fixedSun(23, 'polarDay'), T0 + HOUR_MS)).toBe(T0 + HOUR_MS);
-  });
-
   it('passes the place to the sun calculation', () => {
     const calls: [number, number][] = [];
     const spy = {
@@ -53,6 +48,52 @@ describe('overdueAt', () => {
     };
     overdueAt(T0, { lat: 45.5, lon: -93.1 }, 30, spy);
     expect(calls).toEqual([[45.5, -93.1]]);
+  });
+});
+
+describe('overdueAt with no sunset, and across a clock change', () => {
+  const sun = fixedSun();
+
+  it('with no sunset (polar day or night), is the check-in plus the no-sunset hours', () => {
+    const noSunset = T0 + NO_SUNSET_OVERDUE_HOURS * HOUR_MS;
+    expect(overdueAt(T0, HOME, 30, fixedSun(23, 'polarDay'))).toBe(noSunset);
+    expect(overdueAt(T0, HOME, 30, fixedSun(23, 'polarNight'))).toBe(noSunset);
+    expect(overdueAt(T0, HOME, 30, fixedSun(23, 'polarDay'), noSunset + HOUR_MS)).toBe(
+      noSunset + HOUR_MS,
+    );
+  });
+
+  // Northern Norway (70 and 71 degrees north), with the real sun calculation: the midsummer
+  // sun never sets there, the midwinter sun never rises.
+  it.each([
+    ['polar day at 70°N', 70, Date.UTC(2026, 5, 21, 10)],
+    ['polar day at 71°N', 71, Date.UTC(2026, 5, 21, 10)],
+    ['polar night at 70°N', 70, Date.UTC(2026, 11, 21, 10)],
+    ['polar night at 71°N', 71, Date.UTC(2026, 11, 21, 10)],
+  ])('alerts 12 hours after check-in in %s', (_, lat, checkedInAt) => {
+    const place = { lat, lon: 25 };
+    expect(sunsetDeadline(checkedInAt, place, 30, SUN)).toEqual({
+      at: checkedInAt + 12 * HOUR_MS,
+      basis: 'noSunset',
+    });
+    expect(overdueAt(checkedInAt, place, 30, SUN)).toBe(checkedInAt + 12 * HOUR_MS);
+  });
+
+  it("steps to the next calendar day's sunset on the spring-forward night", () => {
+    // Central time (the shared fixture HOME, Minnesota): clocks go forward at 2 AM on Sunday
+    // 8 March 2026, a 23-hour day. A night hunt checked in at 11:30 PM on Saturday is due at
+    // Sunday's sunset, not Monday's (Saturday 11:30 PM plus 24 hours is already Monday).
+    const centralDay = (d: Date): CalendarDay => {
+      const [month, day, year] = d
+        .toLocaleDateString('en-US', { timeZone: 'America/Chicago' })
+        .split('/')
+        .map(Number);
+      return { year: year!, month: month!, day: day! };
+    };
+    const central = { ...sun, localCalendarDay: centralDay };
+    const saturdayNight = Date.UTC(2026, 2, 8, 5, 30); // 11:30 PM CST, 7 March
+    const sundaySunset = Date.UTC(2026, 2, 8, 23); // the fixture's sunset on 8 March
+    expect(overdueAt(saturdayNight, HOME, 30, central)).toBe(sundaySunset + 30 * MINUTE_MS);
   });
 });
 

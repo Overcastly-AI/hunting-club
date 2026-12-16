@@ -4,17 +4,45 @@
  * monitor's events, options and what it keeps (the keys it remembers alerts by: overdueKeys.ts).
  */
 import type { LatLon, MeshClient } from '@huntclub/mesh';
-import type { SunApi } from '@huntclub/shared';
+import { nextCalendarDay, type SunApi } from '@huntclub/shared';
 import type { CheckInController } from './checkIn';
 import type { CheckInBoard } from './checkInBoard';
-import { DAY_MS, MINUTE_MS, type CoreConfig } from './config';
+import { HOUR_MS, MINUTE_MS, type CoreConfig } from './config';
 import { nodeFix, outingPosition, type Outing } from './position';
 
 /**
- * When a check-in becomes overdue: the first sunset + grace after the
- * check-in time at the given place, or the hunter's extension (`until`) if
- * later. Undefined when neither is known (no sunset in polar day/night and
- * no extension).
+ * With no sunset to count from (polar day or night at the place, coordinator decision
+ * 2026-12-16), a check-in is overdue this many hours after it, so an alert still goes out.
+ */
+export const NO_SUNSET_OVERDUE_HOURS = 12;
+
+/** What a deadline counts from: sunset plus the grace time, or the check-in (no sunset). */
+export type OverdueBasis = 'sunset' | 'noSunset';
+
+/**
+ * A check-in's deadline before any extension: the first sunset + grace after the check-in time at
+ * the place, today's or (a night hunt, checked in after tonight's) the next calendar day's; with
+ * no sunset on the day it counts from, the check-in time plus NO_SUNSET_OVERDUE_HOURS.
+ */
+export function sunsetDeadline(
+  checkedInAt: number,
+  place: LatLon,
+  graceMinutes: number,
+  sun: SunApi,
+): { at: number; basis: OverdueBasis } {
+  const today = sun.localCalendarDay(new Date(checkedInAt));
+  for (const day of [today, nextCalendarDay(today)]) {
+    const times = sun.sunTimes(day, place.lat, place.lon);
+    if (times.kind !== 'normal') break;
+    const at = times.sunset.getTime() + graceMinutes * MINUTE_MS;
+    if (at > checkedInAt) return { at, basis: 'sunset' };
+  }
+  return { at: checkedInAt + NO_SUNSET_OVERDUE_HOURS * HOUR_MS, basis: 'noSunset' };
+}
+
+/**
+ * When a check-in becomes overdue: its deadline (sunsetDeadline), or the hunter's extension
+ * (`until`) if later.
  */
 export function overdueAt(
   checkedInAt: number,
@@ -22,18 +50,9 @@ export function overdueAt(
   graceMinutes: number,
   sun: SunApi,
   until?: number,
-): number | undefined {
-  let deadline: number | undefined;
-  for (let dayOffset = 0; dayOffset <= 1 && deadline === undefined; dayOffset++) {
-    const day = sun.localCalendarDay(new Date(checkedInAt + dayOffset * DAY_MS));
-    const times = sun.sunTimes(day, place.lat, place.lon);
-    if (times.kind !== 'normal') break;
-    const at = times.sunset.getTime() + graceMinutes * MINUTE_MS;
-    // Checked in after this evening's deadline (a night hunt): use tomorrow's.
-    if (at > checkedInAt) deadline = at;
-  }
-  if (until === undefined) return deadline;
-  return deadline === undefined ? until : Math.max(deadline, until);
+): number {
+  const { at } = sunsetDeadline(checkedInAt, place, graceMinutes, sun);
+  return until === undefined ? at : Math.max(at, until);
 }
 
 export interface OverdueEvent {

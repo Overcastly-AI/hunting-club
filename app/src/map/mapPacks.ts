@@ -1,5 +1,10 @@
 import type { LatLon } from '@huntclub/mesh';
-import { baseService, TILE_SERVICES, type BasemapLayerId } from '@huntclub/shared';
+import {
+  baseService,
+  TILE_SERVICES,
+  type ArchiveServiceId,
+  type BasemapLayerId,
+} from '@huntclub/shared';
 
 import type { SqlDatabase } from '../db/types';
 import type { Bounds } from './tiles';
@@ -103,13 +108,24 @@ export async function deleteMapPack(db: SqlDatabase, id: string): Promise<void> 
   await db.runAsync(`DELETE FROM map_packs WHERE id = ?`, id);
 }
 
-/** What a saved map needs for the no-signal rule: its tiles' source and its box (the club's too). */
-type SavedArea = Pick<MapPack, 'source' | 'bounds'> & { status?: MapPackStatus };
+/**
+ * What a saved map needs for the no-signal rule: its tiles' source and its box (the club's too,
+ * with the hosted archives it carries extracts of).
+ */
+type SavedArea = Pick<MapPack, 'source' | 'bounds'> & {
+  status?: MapPackStatus;
+  extracts?: readonly ArchiveServiceId[];
+};
+
+/** Whether a saved map draws `source`: its own tiles, or an extract it carries (a club pack's). */
+const draws = (area: SavedArea, source: string) =>
+  area.source === source || (area.extracts ?? []).some((id) => TILE_SERVICES[id].source === source);
 
 /**
  * The one rule for what works with no signal on this phone: the boxes saved here that draw
- * `source` (a basemap's or a cached overlay's tiles), each finished downloaded area of it and the
- * club's map packs of it (one per property). A download still running or failed never counts.
+ * `source` (a basemap's or a cached overlay's tiles, or one of our hosted archives), each finished
+ * downloaded area of it and the club's map packs of it or with an extract of it (one per
+ * property). A download still running or failed never counts.
  */
 export function savedAreasOf(
   source: string,
@@ -117,7 +133,7 @@ export function savedAreasOf(
   clubPacks: readonly SavedArea[] = [],
 ): Bounds[] {
   return [...clubPacks, ...packs]
-    .filter((pack: SavedArea) => pack.source === source)
+    .filter((pack) => draws(pack, source))
     .filter((pack) => pack.status === undefined || pack.status === 'complete')
     .map((pack) => pack.bounds);
 }

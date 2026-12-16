@@ -116,7 +116,8 @@ describe('the layer picker model', () => {
       NEEDS_SIGNAL_BADGE,
     ]);
     expect(layerBadge(OVERLAY_LAYERS.hunters, false)).toBe(OFFLINE_BADGE);
-    // A cached overlay reads Offline once its own tiles are saved; an export never does.
+    // A cached overlay reads Offline once its own tiles are saved; one of our archives (public
+    // land) once a club pack's extract of it is.
     const rows = layerPicker(choices, {
       surface: 'app',
       saved: (id) => id === 'dem' || id === 'publicLand',
@@ -126,7 +127,7 @@ describe('the layer picker model', () => {
     expect([badge('hillshade'), badge('water'), badge('publicLand')]).toEqual([
       OFFLINE_BADGE,
       NEEDS_SIGNAL_BADGE,
-      NEEDS_SIGNAL_BADGE,
+      OFFLINE_BADGE,
     ]);
   });
 

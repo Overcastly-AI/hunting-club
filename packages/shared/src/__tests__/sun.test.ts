@@ -1,5 +1,5 @@
 import { MINUTE_MS } from '../time';
-import { localCalendarDay, sunTimes } from '../sun';
+import { localCalendarDay, nextCalendarDay, sunTimes } from '../sun';
 
 function expectNear(actual: Date, expectedIso: string, toleranceMinutes = 2) {
   const diff = Math.abs(actual.getTime() - Date.parse(expectedIso));
@@ -53,6 +53,31 @@ describe('localCalendarDay', () => {
       year: 2026,
       month: 11,
       day: 30,
+    });
+  });
+});
+
+describe('nextCalendarDay', () => {
+  it('steps the date, across month and year ends and a leap day', () => {
+    expect(nextCalendarDay({ year: 2026, month: 3, day: 7 })).toEqual({
+      year: 2026,
+      month: 3,
+      day: 8,
+    });
+    expect(nextCalendarDay({ year: 2026, month: 11, day: 30 })).toEqual({
+      year: 2026,
+      month: 12,
+      day: 1,
+    });
+    expect(nextCalendarDay({ year: 2026, month: 12, day: 31 })).toEqual({
+      year: 2027,
+      month: 1,
+      day: 1,
+    });
+    expect(nextCalendarDay({ year: 2028, month: 2, day: 28 })).toEqual({
+      year: 2028,
+      month: 2,
+      day: 29,
     });
   });
 });

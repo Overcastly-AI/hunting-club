@@ -7,6 +7,7 @@ import { PUBLIC_LAND_MANAGERS } from '../publicLand';
 import {
   DEFAULT_LAYER_CHOICES,
   NEEDS_SIGNAL_BADGE,
+  OFFLINE_BADGE,
   OPACITY_STEP_VALUES,
   OVERLAY_IDS,
   OVERLAY_LAYERS,
@@ -41,18 +42,19 @@ import { creditLine, mapCredits } from '../mapCredit';
 const layer = OVERLAY_LAYERS.publicLand;
 
 describe('public land', () => {
-  it('is a free, live-only USGS PAD-US overlay in Hunting, at Medium', () => {
+  it('is a free USGS PAD-US overlay in Hunting, at Medium, offline with a club pack', () => {
     expect(layer).toMatchObject({
       group: 'hunting',
       label: 'Public land',
       sourceLine: 'USGS PAD-US',
-      offline: 'live-only',
+      offline: 'club-pack',
       plan: 'free',
       web: true,
       defaultOn: false,
       defaultOpacity: 'medium',
     });
-    expect(layerBadge(layer, true, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
+    expect(layerBadge(layer, true, 'app', false)).toBe(OFFLINE_BADGE);
+    expect(layerBadge(layer, false, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layer.info.source).toBe(
       `USGS Gap Analysis Project, PAD-US 4.0 (public domain), tiled by ${APP_NAME}`,
     );

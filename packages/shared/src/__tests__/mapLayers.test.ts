@@ -123,10 +123,10 @@ describe('the map layer catalog', () => {
       return [id, layer.group, OVERLAY_SERVICES[id], layer.offline];
     });
     expect(entries).toEqual([
-      ['publicLand', 'hunting', 'publicLand', 'live-only'],
+      ['publicLand', 'hunting', 'publicLand', 'club-pack'],
       ['hillshade', 'terrain', 'dem', 'pack'],
       ['water', 'hunting', 'vectors', 'pack'],
-      ['contours', 'terrain', 'contours', 'live-only'],
+      ['contours', 'terrain', 'contours', 'club-pack'],
       ['roads', 'hunting', 'vectors', 'pack'],
       ['labels', 'hunting', 'vectors', 'pack'],
     ]);
@@ -135,13 +135,14 @@ describe('the map layer catalog', () => {
     expect(OVERLAY_LAYERS.contours.label).toBe('Contours');
     expect(OVERLAY_LAYERS.contours.label).toBe(TILE_SERVICES.contours.label);
     expect(savedServices(OVERLAY_LAYERS.contours)).toEqual([]);
-    // With no signal, our archives badge Needs signal even where everything is saved; cached
-    // ones Offline once saved.
-    expect(layerBadge(OVERLAY_LAYERS.publicLand, true, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
+    // Our archives badge Offline where a club pack's extract of them is saved, else Needs signal
+    // with no signal; cached ones Offline once saved.
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, true, 'app', false)).toBe(OFFLINE_BADGE);
+    expect(layerBadge(OVERLAY_LAYERS.publicLand, false, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layerBadge(OVERLAY_LAYERS.hillshade, true, 'app', false)).toBe(OFFLINE_BADGE);
     expect(layerBadge(OVERLAY_LAYERS.hillshade, false, 'app', false)).toBe(NEEDS_SIGNAL_BADGE);
     expect(layerInfoLines(OVERLAY_LAYERS.publicLand).find((l) => l.term === 'Offline')!.text).toBe(
-      'No. It needs signal.',
+      'Where the club map is saved on the phone. Elsewhere it needs signal.',
     );
   });
 });

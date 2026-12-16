@@ -16,13 +16,14 @@ import {
 } from '@huntclub/pmtiles';
 import { pool } from '@huntclub/shared/promised';
 import {
+  ARCHIVE_SERVICES,
+  type ArchiveServiceId,
   BASEMAPS,
-  CONTOUR_ARCHIVE,
   CONTOURS,
   hostedArchivePackKey,
   MAP_PACK_LIMITS,
+  PACK_EXTRACT_BYTES,
   PUBLIC_LAND,
-  PUBLIC_LAND_ARCHIVE,
   PUBLIC_LAND_FIELDS,
   STYLE_TILES,
   TILE_FETCH_POLICY,
@@ -200,21 +201,20 @@ async function buildArchive(build: MapPackBuild, deps: MapPackBuilderDeps): Prom
 }
 
 /**
- * The hosted archives (tileOrigin.ts HostedArchive) a club pack carries an extract of, beside its
- * own archive: each one's tile service (its zooms), the pack field its size goes in, and the
- * vector layers the extract's metadata names.
+ * The hosted archives a club pack carries an extract of, beside its own archive: each one's tile
+ * service (its zooms), its size's pack field (the phone reads it too) and its vector layers.
  */
 export const PACK_EXTRACTS = {
   contours: {
-    archive: CONTOUR_ARCHIVE,
+    archive: ARCHIVE_SERVICES.contours,
     service: STYLE_TILES.contours,
-    bytesField: 'contoursBytes',
+    bytesField: PACK_EXTRACT_BYTES.contours,
     vectorLayers: [{ id: CONTOURS.sourceLayer, fields: { [CONTOURS.field]: 'Number' } }],
   },
   publicLand: {
-    archive: PUBLIC_LAND_ARCHIVE,
+    archive: ARCHIVE_SERVICES.publicLand,
     service: STYLE_TILES.publicLand,
-    bytesField: 'publicLandBytes',
+    bytesField: PACK_EXTRACT_BYTES.publicLand,
     vectorLayers: [
       {
         id: PUBLIC_LAND.sourceLayer,
@@ -223,7 +223,7 @@ export const PACK_EXTRACTS = {
     ],
   },
 } as const satisfies Record<
-  string,
+  ArchiveServiceId,
   {
     archive: HostedArchive;
     service: TileService;

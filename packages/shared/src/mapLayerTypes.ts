@@ -42,10 +42,11 @@ export const OPACITY_STEP_LABELS: Record<OpacityStep, string> = {
 
 /**
  * How a layer works with no signal: `pack` once saved on the phone (a downloaded area or the
- * club's map pack), `live-only` never, `on-device` always (it comes over the mesh or is kept on
- * the phone).
+ * club's map pack), `club-pack` only within a club map pack saved on the phone (its extract of one
+ * of our hosted archives: a phone's own download cannot save it), `on-device` always (it comes
+ * over the mesh or is kept on the phone).
  */
-export type LayerOffline = 'pack' | 'live-only' | 'on-device';
+export type LayerOffline = 'pack' | 'club-pack' | 'on-device';
 
 /** Who gets it. Everything over the mesh is free forever. */
 export type LayerPlan = 'free' | 'club';
