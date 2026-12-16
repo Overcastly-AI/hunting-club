@@ -88,6 +88,20 @@ ALTER TABLE chat_messages ADD COLUMN send_problem TEXT;
 `;
 
 /**
+ * Each conversation's read mark (chat/unread.ts): the time of its newest message when it was last
+ * shown, so unread counts survive a relaunch. Every conversation saved before counts as read up to
+ * its newest message, as the app then counted only what arrived while it ran.
+ */
+export const chatReads = `
+CREATE TABLE chat_reads (
+  conversation TEXT PRIMARY KEY,
+  last_read_at INTEGER NOT NULL
+);
+INSERT INTO chat_reads (conversation, last_read_at)
+  SELECT conversation, MAX(at) FROM chat_messages GROUP BY conversation;
+`;
+
+/**
  * A received text as long as a packet carries (audit: one over 200 characters was silently not
  * saved). Stock Meshtastic clients may send up to a whole packet, MAX_DATA_PAYLOAD_BYTES (a
  * character is at least one byte, so a body that fits a packet fits the CHECK). Our own texts

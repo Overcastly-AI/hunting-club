@@ -78,6 +78,17 @@ export const partyCopy = {
     slideToLeave: 'Slide to leave party',
     leaveFailed: 'Could not leave the party. Check your radio is connected and try again.',
     left: 'You left the party.',
+    /** Left on the phone, while the radio was away or did not take it (PartyService.leavePending). */
+    leftRadioLater:
+      'You left the party. Your radio finishes leaving it the next time it connects to this phone.',
+    /** A member whose radio has gone quiet (PARTY_MEMBER_GONE_MS) no longer counts. */
+    gone: (hours: number) => `Not heard for over ${hours} hours, so not counted in your party`,
+    remove: 'Remove from party',
+    removeLabel: (name: string) => `Remove ${name} from party`,
+    removeTitle: (name: string) => `Remove ${name} from your party?`,
+    removeBody: (name: string) =>
+      `This takes ${name} off your list. If their radio is heard again while your party has room, they’re back in it.`,
+    removeFailed: 'Could not remove them from your party. Try again.',
   },
   qr: {
     title: 'Party QR code',

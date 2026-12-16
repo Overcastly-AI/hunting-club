@@ -1,4 +1,4 @@
-// Upgrades that remake the chat history table (migration 36), on SQLite.
+// Upgrades that remake the chat history table (migration 37), on SQLite.
 
 import { MAX_DATA_PAYLOAD_BYTES, MAX_TEXT_CHARS } from '@huntclub/mesh';
 
@@ -12,10 +12,10 @@ const insertText = `INSERT INTO chat_messages
   (kind, sender, message_id, conversation, body, at, mine, send_state, send_problem)
   VALUES ('text', 1, ?, 'group:party', ?, ?, 1, 'failed', 'too-long')`;
 
-describe('migration 36: received texts as long as a packet carries', () => {
+describe('migration 37: received texts as long as a packet carries', () => {
   it('keeps every row and its send problem, and takes a text a stock client sent at full length', async () => {
     const db = createTestDatabase();
-    await migrate(db, migrations.slice(0, 35));
+    await migrate(db, migrations.slice(0, 36));
     db.raw.prepare(insertText).run(1, 'a'.repeat(MAX_TEXT_CHARS), 5);
     // Before: a text over 200 characters was refused (and INSERT OR IGNORE dropped it silently).
     expect(() => db.raw.prepare(insertText).run(2, 'b'.repeat(MAX_TEXT_CHARS + 1), 6)).toThrow(
@@ -38,7 +38,7 @@ describe('migration 36: received texts as long as a packet carries', () => {
   });
 });
 
-describe('chat history after migration 36', () => {
+describe('chat history after migration 37', () => {
   it('keeps a received text as long as a packet carries (a stock client’s, over our 200)', async () => {
     const history = sqliteChatHistory(await createMigratedTestDatabase());
     const long: TextItem = {

@@ -28,6 +28,12 @@ export interface StoredParty {
   channelIndex: number;
   /** Other members heard on the party channel (not us). */
   members: PartyMember[];
+  /**
+   * We left this party, but our radio may still hold its channels (it was not linked, or did not
+   * take the change): the next radio setup moves it off them, then the party is cleared
+   * (PartyService.leave). Never shown as the current party.
+   */
+  leaving?: true;
 }
 
 export interface PartyStore {

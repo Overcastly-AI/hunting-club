@@ -54,7 +54,7 @@ Build a phone app that pairs over Bluetooth with low-cost Meshtastic LoRa radios
 
 **MVP:** the full free version, plus club setup, stands and zones, check-in, the clubhouse board and Stripe checkout. Harvest reports and safety warnings come after the field test.
 
-**Party limit:** the 3-person cap is enforced by the app (party QR codes stop being shown and the app refuses to join a full party). It is a soft limit: someone with a stock Meshtastic client and the key could still listen on the channel. That's acceptable.
+**Party limit:** the 3-person cap is enforced by the app (party QR codes stop being shown and the app refuses to join a full party). It is a soft limit: someone with a stock Meshtastic client and the key could still listen on the channel. That's acceptable. A member whose radio has not been heard for 9 h (three NodeInfo periods, `PARTY_MEMBER_GONE_MS` in `packages/core/src/party.ts`) has gone: every phone leaves them out of the cap, the party's size and "Delivered to N of M", and they come back if heard again while there is room. **Remove from party** takes a gone member off the list; it is offered only for gone members, so every phone keeps the same cap. Leave party always leaves on the phone; if the radio is away or refuses the change, the left party is kept as a pending leave and the radio moves off its channels at the next connect.
 
 **Out of scope for v1:** legal shooting hours, 911 or SOS calling over the mesh, trail-camera integration, marketplaces or social feeds, and custom radio firmware (stock Meshtastic firmware only).
 

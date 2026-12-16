@@ -214,6 +214,17 @@ describe('PartyService.joinRefusal (a scanned Party QR code, before the radio ch
     expect(outside.party.joinRefusal(freePartyLink())).toBeNull();
   });
 
+  it('is enforced by join(): the radio and the saved party stay as they were', async () => {
+    const [a] = await clubMembers();
+    const before = a!.radio.adminLog.length;
+    await expect(settle(a!.party.join(freePartyLink()))).rejects.toMatchObject({
+      name: 'PartyError',
+      code: 'outside-club',
+    });
+    expect(a!.radio.adminLog).toHaveLength(before);
+    expect(a!.party.current).toBeNull();
+  });
+
   it('leaves a code that is no party’s to join', async () => {
     const [a] = await clubMembers();
     expect(a!.party.joinRefusal('https://example.com/menu')).toBeNull();

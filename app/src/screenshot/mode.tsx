@@ -19,6 +19,7 @@ import { BoardRadioContext } from '../board/BoardRadio';
 import { ChatRadioContext } from '../chat/ChatRadio';
 import type { ChatOpening } from '../chat/ChatScreen';
 import { chatStore } from '../chat/chatStore';
+import { unreadStore } from '../chat/unread';
 import { directConversation } from '../chat/model';
 import { shapeOverlay } from '../chat/shapeOverlay';
 import { CheckInRadioContext } from '../checkin/CheckInRadio';
@@ -267,7 +268,11 @@ export function startScreenshotMode() {
   LogBox.ignoreAllLogs(true);
   const now = Date.now();
   const mapData = standInMapData(now);
-  for (const item of screenshotChat(now)) chatStore.add(item);
+  const chat = screenshotChat(now);
+  for (const item of chat) chatStore.add(item);
+  // The sample chat was read on this phone: no unread badge in the shots.
+  new Set(chat.map((item) => item.conversation)).forEach((c) => unreadStore.view(c));
+  unreadStore.view(null);
   return {
     initDatabase: screenshotDatabase,
     clubServices: screenshotClubServices(),

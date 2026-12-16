@@ -18,7 +18,7 @@ import {
 import { CORE_CONFIG, type CoreConfig } from './config';
 import { resolveContext, type CoreContext, type ResolvedContext } from './context';
 import { NO_PARTY, type PartyOfPacket } from './heardIn';
-import { FREE_PARTY_MAX_MEMBERS, canJoinParty } from './party';
+import { FREE_PARTY_MAX_MEMBERS, canJoinParty, isCurrentMember } from './party';
 import type { PartyMember, PartyStore, StoredParty } from './partyStore';
 import {
   CLUB_PARTY_CHANNEL,
@@ -179,26 +179,45 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
     // radio that knows ours, party or not: it never proves the sender is on the party channel.
     if (e.pkiEncrypted) return;
     const t = this.ctx.now();
-    const existing = party.members.find((m) => m.node === e.from);
-    if (existing) {
-      existing.lastHeard = t;
+    const member = party.members.find((m) => m.node === e.from);
+    if (member && isCurrentMember(member.lastHeard, t)) {
+      member.lastHeard = t;
       const saved = this.lastSaved.get(e.from) ?? 0;
       if (t - saved >= this.config.lastHeardSaveMs) this.persist(e.from, t);
       return;
     }
-    const refused = this.refused.find((m) => m.node === e.from);
-    if (refused) {
-      refused.lastHeard = t;
-      return;
+    // New, back after going quiet, or refused before: a member while there is room now. Decided
+    // from who is current, never from who was heard first, so every phone gives the same answer.
+    if (canJoinParty(this.sizeOf(party), this.maxMembers)) return this.admit(party, e.from, t);
+    this.refuse(party, e.from, t);
+  }
+
+  /** `node` heard on the party channel with room for it: a (current) member again, saved. */
+  private admit(party: StoredParty, node: number, t: number): void {
+    const member = party.members.find((m) => m.node === node);
+    const refused = this.refused.find((m) => m.node === node);
+    this.refused = this.refused.filter((m) => m !== refused);
+    if (member) member.lastHeard = t;
+    else party.members.push({ node, firstHeard: refused?.firstHeard ?? t, lastHeard: t });
+    this.persist(node, t);
+    this.emit('change', this.view(party));
+  }
+
+  /**
+   * `node` heard on the party channel with no room: on the refused list, never a member (a member
+   * back after going quiet comes off the list while the party is full). Existing members are told
+   * once per radio.
+   */
+  private refuse(party: StoredParty, node: number, t: number): void {
+    const gone = party.members.find((m) => m.node === node);
+    const refused = this.refused.find((m) => m.node === node);
+    if (refused) refused.lastHeard = t;
+    if (gone) {
+      party.members = party.members.filter((m) => m !== gone);
+      this.persist(node, t);
     }
-    const heard = { node: e.from, firstHeard: t, lastHeard: t };
-    if (canJoinParty(this.sizeOf(party), this.maxMembers)) {
-      party.members.push(heard);
-      this.persist(e.from, t);
-      this.emit('change', this.view(party));
-      return;
-    }
-    this.refused.push(heard);
+    if (refused && !gone) return;
+    if (!refused) this.refused.push({ node, firstHeard: gone?.firstHeard ?? t, lastHeard: t });
     const view = this.view(party);
     this.emit('change', view);
     this.emit('overCapacity', view);
@@ -228,7 +247,8 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
   }
 
   protected view(p: StoredParty): PartyView {
-    const size = this.sizeOf(p);
+    const now = this.ctx.now();
+    const size = this.sizeOf(p, now);
     const named = (m: PartyMember): PartyMemberView => {
       const node = this.ctx.client.nodes.get(m.node);
       const name = node?.user?.longName;
@@ -238,13 +258,16 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
         ...(name ? { name } : {}),
         ...(batteryLevel !== undefined ? { batteryLevel } : {}),
         ...(node?.deviceMetricsAt !== undefined ? { batteryAt: node.deviceMetricsAt } : {}),
+        isCurrent: isCurrentMember(m.lastHeard, now),
       };
     };
+    // Current members first (as heard), then those gone.
+    const members = p.members.map(named).sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
     return {
       id: p.id,
       role: p.role,
       joinedAt: p.joinedAt,
-      members: p.members.map(named),
+      members,
       size,
       isFull: !canJoinParty(size, this.maxMembers),
       refused: this.refused.map(named),
@@ -252,8 +275,12 @@ export class PartyOnRadio extends Emitter<PartyServiceEvents> {
     };
   }
 
-  protected sizeOf(p: StoredParty): number {
-    return p.members.length + 1;
+  /**
+   * People in the party now, us included: the members heard within PARTY_MEMBER_GONE_MS. The one
+   * count for the cap (joining, the QR code, a radio heard), the size and "Delivered to N of M".
+   */
+  protected sizeOf(p: StoredParty, now = this.ctx.now()): number {
+    return p.members.filter((m) => isCurrentMember(m.lastHeard, now)).length + 1;
   }
 }
 
