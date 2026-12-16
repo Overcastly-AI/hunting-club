@@ -57,6 +57,7 @@ export function safety(
     helpInbox.dispose();
     receipts.stop();
     board.dispose();
+    checkIns.dispose();
   };
   return { checkIns, board, help, helpInbox, overdue, keeper, dispose };
 }

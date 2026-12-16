@@ -3,7 +3,7 @@
  * core services. Shared by every core test file.
  */
 import type { CalendarDay, SunApi } from '@huntclub/shared';
-import { connectedMesh, NODES, seededRandom, tick } from '@huntclub/mesh/testing';
+import { connectedMesh, createClient, NODES, seededRandom, tick } from '@huntclub/mesh/testing';
 import type { FakeAir, FakeAirOptions, FakeRadio, FakeRadioOptions } from '@huntclub/mesh/testing';
 import {
   HUNTCLUB_PORT,
@@ -110,21 +110,39 @@ export async function party(
   return { phones, air: mesh.air };
 }
 
+/**
+ * `p` on a new radio link that has not linked yet (a relaunch, Reconnect or a permission change,
+ * with the radio off or out of range): no node number until `client.connect()`. Its packet ids
+ * are new ones (as a real phone's are), so the other radios never drop one as a repeat.
+ */
+export function unlinked(p: Phone, seed = 1): Phone {
+  const client = createClient(p.radio, { random: seededRandom(p.radio.nodeNum + seed) });
+  return { ...p, client, ctx: { client, random: seededRandom(seed) } };
+}
+
 /** Start time used by tests: 2026-11-26 14:00 UTC (sunset in fixedSun() is 23:00 UTC). */
 export const T0 = Date.UTC(2026, 10, 26, 14);
+
+/** Every app message that went over the air, decoded, with its packet id, in order. */
+function appPacketsOnAir(air: FakeAir): { packetId: number; message: AppMessage }[] {
+  return air.log
+    .filter((p) => Number(p.data.portnum) === HUNTCLUB_PORT)
+    .map((p) => ({ packetId: p.id, message: decodeAppMessage(p.data.payload) }));
+}
+
+/** Every app message that went over the air, decoded, in order. */
+export const appMessagesOnAir = (air: FakeAir): AppMessage[] =>
+  appPacketsOnAir(air).map((p) => p.message);
 
 /** App messages of one type that went over the air, decoded, with their packet ids, in order. */
 export function packetsOnAir<T extends AppMessageType>(
   air: FakeAir,
   type: T,
 ): { packetId: number; message: Extract<AppMessage, { type: T }> }[] {
-  return air.log
-    .filter((p) => Number(p.data.portnum) === HUNTCLUB_PORT)
-    .map((p) => ({ packetId: p.id, message: decodeAppMessage(p.data.payload) }))
-    .filter(
-      (p): p is { packetId: number; message: Extract<AppMessage, { type: T }> } =>
-        p.message.type === type,
-    );
+  return appPacketsOnAir(air).filter(
+    (p): p is { packetId: number; message: Extract<AppMessage, { type: T }> } =>
+      p.message.type === type,
+  );
 }
 
 /** App messages of one type that went over the air, decoded, in order. */

@@ -3,8 +3,9 @@
  *
  * - CheckInController: our own check-in. One open check-in at a time; the
  *   mode can change without checking out; each check-in or mode change sends
- *   a CheckIn app message, check-out sends CheckOut. Location is shared only
- *   while checked in, or while our Ask for a Hand is open (`sharingLocation`). A club place
+ *   a CheckIn app message, check-out sends CheckOut, each through the safety outbox
+ *   (safetyOutbox.ts): done on the phone at once, kept until it goes out. Location is shared
+ *   only while checked in, or while our Ask for a Hand is open (`sharingLocation`). A club place
  *   that gets a new mesh id (renumber) is announced again under it.
  * - Location privacy: what the check-in shares (openCheckIn.ts).
  * - CheckInBoard (checkInBoard.ts): everyone else's open check-ins.
@@ -26,9 +27,10 @@ import {
   type CoreContext,
   type ResolvedContext,
 } from './context';
+import { SafetyOutbox } from './safetyOutbox';
 import { CORE_CONFIG, MINUTE_MS } from './config';
 import { LocationPrivacy } from './privacy';
-import { endedByCheckOut, type OwnCheckOut } from './memberCheckIn';
+import { checkOutMessage, endedByCheckOut, type OwnCheckOut } from './memberCheckIn';
 import {
   CLUB_ONLY_MODES,
   placementProblem,
@@ -53,8 +55,8 @@ export class CheckInController extends Emitter<CheckInEvents> {
   readonly privacy: LocationPrivacy;
   private readonly zoneOf: CheckInOptions['zoneOf'];
   private open: OpenCheckIn | null = null;
-  /** Waiting for the radio to announce a renumbered check-in (renumber). */
-  private offReady: Unsubscribe | undefined;
+  /** Our CheckIn, CheckOut and HelpEnded until each goes out (HelpRequester shares it). */
+  readonly outbox: SafetyOutbox;
   private readonly offPrivacy: Unsubscribe;
   /** What `locationSharing` said last. */
   private sharing = false;
@@ -67,6 +69,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
     this.clubModes = opts.clubModes ?? false;
     this.privacy = opts.privacy ?? new LocationPrivacy();
     this.zoneOf = opts.zoneOf;
+    this.outbox = new SafetyOutbox(this.ctx);
     this.offPrivacy = this.privacy.on('change', () => this.followPrivacy());
   }
 
@@ -136,15 +139,16 @@ export class CheckInController extends Emitter<CheckInEvents> {
    */
   checkIn(placement: Placement): SendHandle {
     this.validate(placement);
-    return this.send(placement, undefined);
+    // validate() makes sure the radio is ready, so it goes now.
+    return this.send(placement, undefined)!;
   }
 
   /**
    * "Still out? Extend": keeps the check-in and mode, and tells the party we
    * expect to be out `minutes` longer, so no one raises an overdue alert
-   * before then.
+   * before then. Done on the phone at once; the CheckIn goes now, or once the radio is ready (null).
    */
-  extend(minutes: number = CORE_CONFIG.overdue.extendMinutes): SendHandle {
+  extend(minutes: number = CORE_CONFIG.overdue.extendMinutes): SendHandle | null {
     if (!this.open) throw new CheckInError('Not checked in');
     return this.send(this.open.placement, this.ctx.now() + minutes * MINUTE_MS);
   }
@@ -156,35 +160,17 @@ export class CheckInController extends Emitter<CheckInEvents> {
    *
    * With no radio link yet (a club sync that lands before the radio is ready, or with the radio
    * out of range) the check-in names the new id at once and is announced under it when the radio
-   * is ready: a club reload never throws for want of a radio (it runs while the app draws).
+   * is ready (the outbox; null): a club reload never throws for want of a radio.
    */
   renumber(ids: MeshIdRenumbering): SendHandle | null {
     const open = this.open;
-    if (!open) return null;
-    const placement = renumberedPlacement(open.placement, ids);
-    if (!placement) return null;
-    if (!this.ctx.client.myNodeNum) {
-      this.open = { ...open, placement };
-      this.emit('change', this.open);
-      this.announceWhenReady();
-      return null;
-    }
-    return this.send(placement, open.until);
-  }
-
-  /** Sends our open check-in again (as it is then) once the radio is ready. */
-  private announceWhenReady(): void {
-    if (this.offReady) return;
-    this.offReady = this.ctx.client.once('ready', () => {
-      this.offReady = undefined;
-      const open = this.open;
-      if (open && this.ctx.client.myNodeNum) this.send(open.placement, open.until);
-    });
+    const placement = open && renumberedPlacement(open.placement, ids);
+    return open && placement ? this.send(placement, open.until) : null;
   }
 
   /** Stops waiting for the radio and following the privacy settings (these services are going). */
   dispose(): void {
-    this.stopWaiting();
+    this.outbox.dispose();
     this.offPrivacy();
   }
 
@@ -198,16 +184,7 @@ export class CheckInController extends Emitter<CheckInEvents> {
     if (open) {
       const { policy, share } = sharingFor(open, this.privacy);
       if (share !== this.share) {
-        if (this.ctx.client.myNodeNum) {
-          this.send(open.placement, open.until);
-        } else {
-          this.open = {
-            ...open,
-            ...sharedFields(open.placement, { policy, share }, open, this.zoneOf),
-          };
-          this.emit('change', this.open);
-          this.announceWhenReady();
-        }
+        this.send(open.placement, open.until);
       } else if (policy !== (open.policy ?? DEFAULT_LOCATION_POLICY)) {
         this.open = { ...open, policy };
         this.emit('change', this.open);
@@ -224,23 +201,19 @@ export class CheckInController extends Emitter<CheckInEvents> {
     this.emit('locationSharing', now);
   }
 
-  private stopWaiting(): void {
-    this.offReady?.();
-    this.offReady = undefined;
-  }
-
-  private send(placement: Placement, until: number | undefined): SendHandle {
-    const { client, random, now } = this.ctx;
-    // This CheckIn says where we are now: a renumbered one waiting for the radio is covered.
-    this.stopWaiting();
+  /**
+   * Our CheckIn at `placement` (and extension `until`), done here at once and kept in the outbox,
+   * where it takes the place of one still waiting: it says where we are now.
+   */
+  private send(placement: Placement, until: number | undefined): SendHandle | null {
+    const { random, now } = this.ctx;
     const t = now();
     const messageId = randomUint32(random);
     const prev = this.open;
     const privacy = sharedFields(placement, sharingFor(prev, this.privacy), prev, this.zoneOf);
-    const head = { id: messageId, sender: client.myNodeNum, time: unixSeconds(t) };
-    const message = checkInMessage(head, placement, privacy);
+    const message = checkInMessage({ id: messageId, time: unixSeconds(t) }, placement, privacy);
     if (until !== undefined) message.until = unixSeconds(until);
-    const handle = client.sendAppMessage(message);
+    const handle = this.outbox.put(message);
     this.open = {
       placement,
       messageId,
@@ -268,23 +241,42 @@ export class CheckInController extends Emitter<CheckInEvents> {
     return true;
   }
 
-  /** Checks out and stops sharing location. */
-  checkOut(): SendHandle {
-    if (!this.open) throw new CheckInError('Not checked in');
-    const { client, random, now } = this.ctx;
-    const out: OwnCheckOut = { checkInId: this.open.messageId, sentAt: unixSeconds(now()) };
-    const handle = client.sendAppMessage({
-      type: AppMessageType.CheckOut,
-      id: randomUint32(random),
-      sender: client.myNodeNum,
-      time: out.sentAt,
-      checkInId: out.checkInId,
-    });
+  /**
+   * Checks out and stops sharing location, done on the phone at once: the CheckOut goes now, or
+   * once the radio is ready (null), and is kept until it goes out. Checked out already with that
+   * CheckOut not out yet (its send failed): Try again sends the same CheckOut again.
+   */
+  checkOut(): SendHandle | null {
+    const open = this.open;
+    if (!open) return this.checkOutAgain();
+    const { random, now } = this.ctx;
+    const out = { id: randomUint32(random), checkInId: open.messageId, sentAt: unixSeconds(now()) };
+    const handle = this.outbox.put(checkOutMessage(out));
+    // The check-in is over: a CheckIn still waiting is no longer news.
+    this.outbox.drop(AppMessageType.CheckIn);
     this.lastOut = out;
     this.open = null;
     this.emit('change', null);
     this.syncSharing();
     return handle;
+  }
+
+  private checkOutAgain(): SendHandle | null {
+    const kept = this.outbox.kept(AppMessageType.CheckOut);
+    if (!kept) throw new CheckInError('Not checked in');
+    return this.outbox.resend(kept);
+  }
+
+  /**
+   * A late OverdueAlert about the check-in our latest CheckOut ended (endedHere): someone missed
+   * it, so it goes again under its message id (phones that heard it drop the copy). OverdueMonitor
+   * limits how often.
+   */
+  repeatCheckOut(): void {
+    const out = this.lastOut;
+    if (!out) return;
+    out.id ??= randomUint32(this.ctx.random);
+    this.outbox.put(checkOutMessage({ ...out, id: out.id }));
   }
 
   private validate(p: Placement): void {

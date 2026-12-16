@@ -24,7 +24,7 @@ import {
   type OverdueOptions,
   type OverdueState,
 } from './overdueRules';
-import { keyOf } from './overdueKeys';
+import { isSelfKey, keyOf, subjectOfKey } from './overdueKeys';
 
 export abstract class OverdueAlerts extends Emitter<OverdueEvents> {
   protected readonly ctx: ResolvedContext;
@@ -40,6 +40,8 @@ export abstract class OverdueAlerts extends Emitter<OverdueEvents> {
    * range): an OverdueAlert can't be sent without one, so each goes once the radio is ready.
    */
   protected readonly unsent = new Map<string, () => void>();
+  /** When our CheckOut last went again for a late alert about the check-in it ended. */
+  private checkOutRepeatedAt = Number.NEGATIVE_INFINITY;
 
   constructor(ctx: CoreContext, opts: OverdueOptions) {
     super();
@@ -53,6 +55,27 @@ export abstract class OverdueAlerts extends Emitter<OverdueEvents> {
 
   protected changed(): void {
     this.emit('state', this.state);
+  }
+
+  /**
+   * Forgets every alert raised, sent or waiting to go about others (with `about`, only about the
+   * hunters it picks): the hunter left the group they are in (a party; core's
+   * SafetyKeeper.leaveGroup). Ours stay: our own check-in decides them (checked out, the prompt
+   * goes; still out, an alert already sent is not sent again).
+   */
+  forgetOthers(about: (node: number) => boolean = () => true): void {
+    const me = this.ctx.client.myNodeNum;
+    const others = (key: string) => !isSelfKey(key, me) && about(subjectOfKey(key));
+    for (const [key, timer] of this.pending) {
+      if (!others(key)) continue;
+      this.ctx.timers.clearTimeout(timer);
+      this.pending.delete(key);
+    }
+    for (const key of this.unsent.keys()) if (others(key)) this.unsent.delete(key);
+    for (const key of this.raised) if (others(key)) this.raised.delete(key);
+    const before = this.alerted.size;
+    for (const key of this.alerted) if (others(key)) this.alerted.delete(key);
+    if (this.alerted.size !== before) this.changed();
   }
 
   // ---- Other members: wait, then one phone alerts ----
@@ -102,6 +125,17 @@ export abstract class OverdueAlerts extends Emitter<OverdueEvents> {
     const waiting = [...this.unsent.values()];
     this.unsent.clear();
     waiting.forEach((send) => send());
+  }
+
+  /**
+   * An alert about a check-in we checked out of: our CheckOut goes again (repeatCheckOut), at most
+   * once per `repeatCheckOutMs` however many phones alert, to save airtime.
+   */
+  protected repeatCheckOut(): void {
+    const t = this.ctx.now();
+    if (t - this.checkOutRepeatedAt < this.config.repeatCheckOutMs) return;
+    this.checkOutRepeatedAt = t;
+    this.opts.checkIns.repeatCheckOut();
   }
 
   protected raise(

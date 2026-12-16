@@ -176,13 +176,22 @@ export function describeDelivery(result: DeliveryResult, sent: string): Exclude<
   }
 }
 
-/** Sends one check-in, extension or check-out. */
-type SendOne = () => { result: Promise<DeliveryResult> };
+/**
+ * Said after "Checked out" or "Extended" done with the radio away (core's safety outbox keeps it):
+ * calm, it is done, and the party hears it once the radio connects.
+ */
+export const SAVED_FOR_RADIO = 'It’s saved on your phone and goes out when your radio connects.';
+
+/**
+ * Sends one check-in, extension or check-out: null when it was done on the phone with the radio
+ * away, and goes out once the radio connects.
+ */
+type SendOne = () => { result: Promise<DeliveryResult> } | null;
 
 /**
  * Check in (or change mode) and check out, with the send status as words. `checkOut` takes what
  * to do once it has gone (the map's Check Out sheet closes then, and stays open to say so when the
- * radio did not send it).
+ * radio did not send it, with the slide to try again: the same check-out goes again).
  */
 export function useCheckInActions(radio: CheckInRadio | null) {
   const [status, setStatus] = useState<SendStatus>(null);
@@ -190,6 +199,10 @@ export function useCheckInActions(radio: CheckInRadio | null) {
   const run = useCallback((send: SendOne, sending: string, sent: string, onSent?: () => void) => {
     try {
       const handle = send();
+      if (!handle) {
+        setStatus({ tone: 'ok', text: `${sent}. ${SAVED_FOR_RADIO}` });
+        return true;
+      }
       setStatus({ tone: 'busy', text: sending });
       void handle.result.then((result) => {
         const status = describeDelivery(result, sent);

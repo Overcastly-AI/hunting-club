@@ -34,6 +34,7 @@ import { onReceipt } from './receipts';
 import { replyTo, responseOf, withLatestAnswer } from './helpAnswers';
 import { CORE_CONFIG, SECOND_MS } from './config';
 import { Retrier } from './retry';
+import { SafetyOutbox } from './safetyOutbox';
 import { helpCheckInFields } from './helpCheckIn';
 import { type HelpEndReason, type HelpOptions, type HelpState, type SavedHelp } from './helpState';
 
@@ -41,6 +42,8 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   private readonly ctx: ResolvedContext;
   private readonly opts: HelpOptions;
   private readonly retrier: Retrier;
+  /** Where our HelpEnded waits until it goes out: our check-ins' (kept with them), else our own. */
+  private readonly outbox: SafetyOutbox;
   private state: HelpState | null = null;
   private note: string | undefined;
   private readonly offs: Unsubscribe[];
@@ -52,6 +55,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     super();
     this.ctx = resolveContext(ctx);
     this.opts = opts;
+    this.outbox = opts.checkIns?.outbox ?? new SafetyOutbox(this.ctx);
     this.retrier = new Retrier(
       this.ctx,
       { ...CORE_CONFIG.help, ...opts.schedule },
@@ -233,7 +237,9 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
 
   /**
    * Ends the request ("I'm OK"), seen or not: stops retrying and, once a copy went out, tells
-   * everyone with one HelpEnded (de-duplicated by its message id) so their phones close it.
+   * everyone with one HelpEnded (de-duplicated by its message id) so their phones close it. Done
+   * on the phone at once: the HelpEnded goes through the safety outbox (now, or once the radio is
+   * ready), kept until it goes out.
    * Receipts and answers still update the state. `reason`, when it ended for something other
    * than "I'm OK" or a check-out, is kept on the state (`endedBy`) for the hunter's note.
    */
@@ -246,12 +252,11 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.retrier.stop();
     this.offReady?.();
     this.offReady = undefined;
-    const { client, random, now } = this.ctx;
-    if (s.attempts > 0 && client.myNodeNum) {
-      client.sendAppMessage({
+    const { random, now } = this.ctx;
+    if (s.attempts > 0) {
+      this.outbox.put({
         type: AppMessageType.HelpEnded,
         id: randomUint32(random),
-        sender: client.myNodeNum,
         time: unixSeconds(now()),
         ackedId: s.id,
       });
@@ -262,6 +267,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   dispose(): void {
     this.retrier.stop();
     this.offReady?.();
+    this.outbox.dispose();
     this.offs.forEach((off) => off());
   }
 

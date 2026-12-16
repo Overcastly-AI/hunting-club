@@ -1,11 +1,11 @@
 import { AppMessageType, CheckInMode, HelpAnswer } from '@huntclub/mesh';
-import { collect, createClient, seededRandom, tick } from '@huntclub/mesh/testing';
+import { collect, tick } from '@huntclub/mesh/testing';
 import { MINUTE_MS } from '../config';
 import { unixSeconds } from '../context';
 import { HelpInbox } from '../helpInbox';
 import { answerOf } from '../helpAnswers';
 import { MemorySafetyStore } from '../safetyStore';
-import { HOME, onAir, party } from '../testing/party';
+import { HOME, onAir, party, unlinked } from '../testing/party';
 
 import { fakeTimersFromT0 } from '../testing/clock';
 
@@ -60,10 +60,7 @@ it('an Ask for a Hand made before the radio linked is kept, survives a relaunch 
   const store = new MemorySafetyStore();
   // Just relaunched with the radio off: services on a link with no node number yet.
   await alice.client.close();
-  const offline = (seed: number) => {
-    const client = createClient(alice.radio);
-    return { ...alice, client, ctx: { client, random: seededRandom(seed) } };
-  };
+  const offline = (seed: number) => unlinked(alice, seed);
   const before = safety(offline(1), store);
   await before.keeper.restored;
   const asked = before.help.ask();

@@ -2,7 +2,7 @@
  * Another member's check-in and check-out as heard over the mesh (CheckInBoard keeps them), and
  * the rules read from them: whether a check-out ended something, whether a position may be drawn.
  */
-import type { CheckInMode, LatLon } from '@huntclub/mesh';
+import { AppMessageType, type CheckInMode, type CheckOut, type LatLon } from '@huntclub/mesh';
 import type { LocationPolicy } from '@huntclub/shared';
 import type { Heard } from './heardIn';
 
@@ -78,8 +78,20 @@ export interface MemberCheckOut {
   party?: string;
 }
 
-/** Our own CheckOut: the check-in it ended and its time (Unix seconds), both always sent. */
-export type OwnCheckOut = Required<Pick<MemberCheckOut, 'checkInId' | 'sentAt'>>;
+/**
+ * Our own CheckOut: the check-in it ended and its time (Unix seconds), both always sent, and its
+ * message id (sent again under it: CheckInController.repeatCheckOut; absent in one kept before it
+ * was).
+ */
+export type OwnCheckOut = Required<Pick<MemberCheckOut, 'checkInId' | 'sentAt'>> & { id?: number };
+
+/** The CheckOut message for our check-out `out` (the safety outbox sends it from our node). */
+export const checkOutMessage = (out: Required<OwnCheckOut>): Omit<CheckOut, 'sender'> => ({
+  type: AppMessageType.CheckOut,
+  id: out.id,
+  time: out.sentAt,
+  checkInId: out.checkInId,
+});
 
 /**
  * Whether check-out `out` ended something of that hunter's (a check-in, or an Ask for a Hand made

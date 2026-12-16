@@ -7,6 +7,7 @@ import {
   CheckInMode,
   HelpAnswer,
   isEncodable,
+  type AppMessage,
   type HelpReply,
 } from '@huntclub/mesh';
 import { isRecord, LOCATION_POLICIES } from '@huntclub/shared';
@@ -18,6 +19,7 @@ import type { HelpRef, HelpResponse } from './helpAnswers';
 import type { HeardHelp, HelpInboxState } from './heardHelp';
 import type { PendingHelpReply } from './helpReplies';
 import type { OverdueState, SelfPromptEvent } from './overdueRules';
+import { OUTBOX_TYPES, type OutboxMessage } from './safetyOutbox';
 
 export interface SafetySnapshot {
   checkIn: OpenCheckIn | null;
@@ -27,6 +29,11 @@ export interface SafetySnapshot {
    * before it was kept.
    */
   checkOut?: OwnCheckOut;
+  /**
+   * Our CheckIn, CheckOut and HelpEnded not out yet (the safety outbox), oldest first. Absent in a
+   * snapshot written before it was kept.
+   */
+  outbox?: OutboxMessage[];
   help: SavedHelp | null;
   overdue: OverdueState;
   /**
@@ -135,7 +142,18 @@ function readOpenCheckIn(value: unknown): OpenCheckIn | null {
 }
 
 const readOwnCheckOut = (value: unknown): OwnCheckOut | undefined =>
-  readRecord<OwnCheckOut>(value, { checkInId: isNumber, sentAt: isNumber });
+  readRecord<OwnCheckOut>(value, { checkInId: isNumber, sentAt: isNumber }, { id: isNumber });
+
+/** Any node: a kept outbox message has no sender, and goes out from our node as it is then. */
+const SOME_NODE = 1;
+
+/** Sent again as it is: only one this build can still put on the air comes back. */
+const readOutboxMessage = (value: unknown): OutboxMessage | undefined =>
+  isRecord(value) &&
+  OUTBOX_TYPES.some((type) => type === value.type) &&
+  isEncodable({ ...value, sender: SOME_NODE } as unknown as AppMessage)
+    ? (value as unknown as OutboxMessage)
+    : undefined;
 
 const readResponse = (value: unknown): HelpResponse | undefined =>
   readRecord<HelpResponse>(
@@ -266,9 +284,11 @@ export function parseSafetySnapshot(raw: unknown): SafetySnapshot | null {
   const board = readBoard(raw.board);
   const helpInbox = readHelpInbox(raw.helpInbox);
   const checkOut = readOwnCheckOut(raw.checkOut);
+  const outbox = listOf(raw.outbox, readOutboxMessage);
   return {
     checkIn: readOpenCheckIn(raw.checkIn),
     ...(checkOut ? { checkOut } : {}),
+    ...(outbox.length ? { outbox } : {}),
     help: readHelp(raw.help),
     overdue: readOverdue(raw.overdue),
     // A board that can't be read belongs to no group: nothing of it comes back.
