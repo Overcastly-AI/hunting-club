@@ -26,12 +26,14 @@ import { MapScreen, type MapScreenProps } from '../map/MapScreen';
 import type { MapData } from '../map/types';
 import { TabBarMapSurface } from '../navigation/tabBarTheme';
 import { heardOccupancy } from './checkInFixtures';
+import { fakeClockHooks } from './fakeClock';
 import { fakeYourLocationHooks } from './fakeYourLocation';
 import { layout } from './mapChromeRects';
 import { NOW, YOUR_FIX, hunterFixture, openStandFixture } from './mapFixtures';
 import { phoneDb, savedMaps, type SavedPack } from './mapScreenModules';
 import { createTestDatabase } from './nodeSqlite';
 import { inTheme } from './themeAudit';
+import { warmUpHooks } from './warmUp';
 
 /** An area downloaded yesterday of the basemap the map opens on, around the tests' map. */
 export const SAVED: SavedPack = {
@@ -41,23 +43,31 @@ export const SAVED: SavedPack = {
   status: 'complete',
 };
 
-/** Each test: a fresh database, your fix, nothing saved, reduce motion, and a fixed day. */
+/** A fresh phone database, every migration applied, under reduce motion. */
+async function freshPhone() {
+  phoneDb.current = createTestDatabase();
+  await migrate(phoneDb.current, migrations);
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+}
+
+/**
+ * The file's Map tab and Layers sheet drawn once before its tests (warmUpHooks); each test: a
+ * fresh database, your fix, nothing saved, reduce motion, and a fixed day.
+ */
 export function mapScreenHooks() {
-  beforeEach(async () => {
-    phoneDb.current = createTestDatabase();
-    await migrate(phoneDb.current, migrations);
+  warmUpHooks(async () => {
+    await freshPhone();
+    const view = await showMap();
+    await openLayers();
+    return view;
   });
+  beforeEach(freshPhone);
   fakeYourLocationHooks(YOUR_FIX);
   beforeEach(() => {
     savedMaps.packs = [];
   });
-  beforeEach(() => {
-    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
-    // A fixed day, so the pill's next time and the overdue alert never hang on when CI runs;
-    // the clock still runs from it, as Testing Library's waits need.
-    jest.useFakeTimers({ now: NOW, advanceTimers: true });
-  });
-  afterEach(() => jest.useRealTimers());
+  // A fixed day, so the pill's next time and the overdue alert never hang on when CI runs.
+  fakeClockHooks(NOW);
 }
 
 /** The mesh, last heard `minutesAgo`. */

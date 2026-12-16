@@ -20,10 +20,12 @@ import {
   BACK_TO_LAYERS,
   RESET_LAYERS,
 } from '@huntclub/shared';
-import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { fireEvent, screen, within } from '@testing-library/react-native';
 import { Alert } from 'react-native';
+import { loadLayerChoices, saveLayerChoices } from '../../db/mapLayers';
 import { num } from '../../test-utils/mapChromeRects';
 import { GROUND } from '../../test-utils/mapFixtures';
+import { phoneDb } from '../../test-utils/mapScreenModules';
 import { showMap, map, footerCredit, openLayers, mapScreenHooks } from '../../test-utils/showMap';
 import { nodeStyle as flat } from '../../test-utils/styles';
 import { sizes } from '../../theme';
@@ -59,9 +61,30 @@ mapScreenHooks();
 const chosen = (name: string) =>
   screen.getByRole('button', { name }).props.accessibilityState.selected as boolean;
 
+/** The layers as the hunter leaves them below: Topo, Hunters off and on again, Stands off. */
+const LEFT = switchOverlay(
+  switchOverlay(
+    switchOverlay(chooseBasemap(DEFAULT_LAYER_CHOICES, 'topo'), 'hunters', false),
+    'hunters',
+    true,
+  ),
+  'stands',
+  false,
+);
+
+/**
+ * The Map tab opened, as after a restart (offline), on the phone holding LEFT, its Layers open. A
+ * restart is the save and this read: each has its own test, so neither draws the Map tab twice.
+ */
+async function openOnLeft() {
+  await saveLayerChoices(phoneDb.current!, LEFT);
+  await showMap();
+  await openLayers();
+}
+
 describe('the Layers sheet', () => {
-  it("keeps the hunter's choices on the phone: a restart (offline) opens as it was left", async () => {
-    const { unmount } = await showMap();
+  it("keeps the hunter's choices on the phone as they are made", async () => {
+    await showMap();
     await openLayers();
     await fireEvent.press(screen.getByRole('button', { name: 'Topo' }));
     await fireEvent.press(screen.getByRole('switch', { name: 'Hunters checked in' }));
@@ -69,11 +92,11 @@ describe('the Layers sheet', () => {
     // The switch turned off goes nowhere; one turned back on is Recent.
     await fireEvent.press(screen.getByRole('switch', { name: 'Hunters checked in' }));
     await fireEvent.press(screen.getByRole('switch', { name: 'Stands' }));
-    await act(async () => {}); // the save lands
-    await unmount();
-    await showMap();
-    await act(async () => {}); // the saved choices are read
-    await openLayers();
+    expect(await loadLayerChoices(phoneDb.current!)).toEqual(LEFT);
+  });
+
+  it('opens as it was left after a restart (offline)', async () => {
+    await openOnLeft();
     expect(chosen('Topo')).toBe(true);
     expect(screen.getByRole('switch', { name: 'Stands' })).toHaveProp('accessibilityState', {
       checked: false,
@@ -82,7 +105,10 @@ describe('the Layers sheet', () => {
     expect(
       screen.getByRole('togglebutton', { name: recentLabel('Hunters checked in') }),
     ).toBeTruthy();
-    // Reset to default puts Hybrid and every switch back.
+  });
+
+  it('puts Hybrid and every switch back with Reset to default', async () => {
+    await openOnLeft();
     await fireEvent.press(screen.getByRole('button', { name: RESET_LAYERS }));
     expect(chosen(BASEMAP_LAYERS[DEFAULT_LAYER_CHOICES.basemap].label)).toBe(true);
     expect(screen.getByRole('switch', { name: 'Stands' })).toHaveProp('accessibilityState', {

@@ -22,6 +22,7 @@ import { useClub } from '../club/ClubProvider';
 import { joinClubFromLink, syncClub } from '../club/sync';
 import { ClubMapEditor, type EditorOpening } from '../club/edit/ClubMapEditor';
 import { openMapCross } from '../club/edit/ShapeTools';
+import { warmUpHooks } from './warmUp';
 
 export const NOW = Date.parse('2026-12-02T12:00:00Z');
 export const PAID = { featuresUntil: '2027-09-01T00:00:00.000Z' };
@@ -85,6 +86,10 @@ export async function openEditor(
   );
   return { db, cloud, onClose, view };
 }
+
+/** The file's editor drawn once before its tests, an admin's on the property (warmUpHooks). */
+export const warmEditorHooks = () =>
+  warmUpHooks(async () => (await openEditor('admin', ON_HOME)).view);
 
 /**
  * The club's stands as the radio has them: the one list the Map tab's open stands and check-in's
