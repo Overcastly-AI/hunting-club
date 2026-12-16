@@ -1,10 +1,10 @@
 // The safety store keeps our answer to an Ask for a Hand that has not got out yet.
 
 import { AppMessageType, HelpAnswer } from '@huntclub/mesh';
-import { createClient, seededRandom, tick, type FakeAir } from '@huntclub/mesh/testing';
+import { tick, type FakeAir } from '@huntclub/mesh/testing';
 import { HOUR_MS, MINUTE_MS } from '../config';
 import { MemorySafetyStore } from '../safetyStore';
-import { packetsOnAir, party } from '../testing/party';
+import { packetsOnAir, party, unlinked } from '../testing/party';
 
 import { fakeTimersFromT0 } from '../testing/clock';
 
@@ -87,8 +87,8 @@ describe('our answer to an Ask for a Hand that has not got out yet', () => {
     expect((await store.load())!.helpInbox!.replying).toHaveLength(1);
     const copiesBefore = replies(air).length;
 
-    const client = createClient(alice.radio);
-    const relinked = { ...alice, client, ctx: { client, random: seededRandom(1) } };
+    const relinked = unlinked(alice);
+    const { client } = relinked;
     const after = safety(relinked, store);
     await after.keeper.restored;
     await tick(1_000);

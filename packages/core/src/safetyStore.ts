@@ -1,6 +1,7 @@
 /**
  * Safety state on the phone (docs/SPEC.md "Local data model": the phone's SQLite database is the
- * source of truth in the field). Our check-in, an Ask for a Hand still waiting to be seen, the
+ * source of truth in the field). Our check-in, our check-out, extension or "I'm OK" not out yet
+ * (the safety outbox), an Ask for a Hand still waiting to be seen, the
  * overdue monitor's "Still out?" prompt and sent alerts, the check-ins the board has heard and
  * others' Ask for a Hand not closed yet (with our answer to one, while it is still being sent) are
  * kept, so a relaunch (the OS killed the app), a new radio link (re-paired, another radio) or a
@@ -179,6 +180,8 @@ export class SafetyKeeper {
     // prompt's time; the check-in before the Ask for a Hand, which carries its place.
     overdue.restore(saved.overdue);
     if (saved.checkOut) checkIns.restoreCheckOut(saved.checkOut);
+    // Before the check-in, whose CheckIn sent since (a policy learned meanwhile) is newer.
+    if (saved.outbox?.length) checkIns.outbox.restore(saved.outbox);
     if (saved.board.group === group) {
       board.restore(saved.board.checkIns, saved.board.checkOuts);
     }
@@ -196,6 +199,7 @@ export class SafetyKeeper {
     const { checkIns, help, overdue, board, helpInbox } = this.opts;
     this.offs = [
       checkIns.on('change', this.save),
+      checkIns.outbox.on('change', this.save),
       help.on('change', this.save),
       overdue.on('state', this.save),
       board.on('change', this.save),
@@ -223,6 +227,7 @@ export class SafetyKeeper {
     return {
       checkIn: checkIns.current,
       ...(checkOut ? { checkOut } : {}),
+      outbox: checkIns.outbox.unsent,
       help: help.saved,
       overdue: overdue.state,
       board: { group, checkIns: board.all, checkOuts: board.checkedOut },
