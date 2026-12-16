@@ -10,11 +10,12 @@ import {
   textProblem,
   type HarvestSex,
 } from '@huntclub/shared';
-import type { HarvestSharer, HarvestToShare, OpenCheckIn } from '@huntclub/core';
+import type { HarvestSharer, HarvestToShare, OpenCheckIn, Placement } from '@huntclub/core';
+import { CheckInMode, type LatLon } from '@huntclub/mesh';
 
 import { AUDIENCES, type Audience } from '../domain/audience';
 import { placeLabel } from '../map/labels';
-import { placeOf } from '../map/place';
+import { placeOf, type PlaceNames } from '../map/place';
 import { type LocalHarvest, type NewHarvest, SHARE_TARGETS, type SharedWith } from './harvests';
 
 /** Quick picks above the species field; any species can be typed. */
@@ -42,18 +43,17 @@ export const yourAudience = (target: Audience) => `your ${SHARE_LABELS[target].t
 
 /**
  * Who a harvest can be shared with now: the party while there is one, and the club while the
- * radio hunts with a club whose plan is on. Neither: it can only stay private.
+ * radio hunts with a club, whatever its plan (the mesh is never paywalled: only the copy for the
+ * club's website waits for the plan, ClubState.uploadHarvest). Neither: it can only stay private.
  */
 export function shareTargets({
   audience,
   hasParty,
-  clubPlanOn,
 }: {
   audience: Audience;
   hasParty: boolean;
-  clubPlanOn: boolean;
 }): readonly Audience[] {
-  return AUDIENCES.filter((t) => (t === 'party' ? hasParty : audience === 'club' && clubPlanOn));
+  return AUDIENCES.filter((t) => (t === 'party' ? hasParty : audience === 'club'));
 }
 
 /** The Log a harvest sheet's choices: Private always, then who it can be shared with. */
@@ -92,19 +92,38 @@ export function draftProblem(draft: HarvestDraft): string | null {
   return null;
 }
 
+/** What logging reads from the radio, when there is one (HarvestRadio). */
+export type HarvestLogRadio = {
+  /** Keeps its property and zone as they are now (a later share sends those). */
+  sharer?: Pick<HarvestSharer, 'whereToKeep'>;
+  /** The club's stand and zone names, for where it was in words. */
+  names?: PlaceNames;
+  /** The freshest local fix (the one a zone-only check-in's zone comes from). */
+  here?: () => LatLon | undefined;
+};
+
+/** Modes whose check-in pin is only where the hunter was then: the animal is where they are now. */
+const PIN_FROM_FIX: ReadonlySet<CheckInMode> = new Set([CheckInMode.Moving, CheckInMode.Zone]);
+
+/** Where it was taken: a stand's or spot's pin, else (on the move, in a zone) the freshest fix. */
+function pinOf(placement: Placement, here: HarvestLogRadio['here']): LatLon | undefined {
+  return (PIN_FROM_FIX.has(placement.mode) ? here?.() : undefined) ?? placement.pin;
+}
+
 /**
- * The record to save: where comes from the open check-in, if any, and with the radio's `sharer`
- * its property and zone are kept as they are now (a later share sends those). Saved private;
- * sharing marks it after it's sent.
+ * The record to save: where comes from the open check-in, if any (named with the club's names),
+ * and with the radio's `sharer` its property and zone are kept as they are now (a later share
+ * sends those). Saved private; sharing marks it after it's sent.
  */
 export function harvestFromDraft(
   draft: HarvestDraft,
   checkIn: OpenCheckIn | null,
   now: number,
-  sharer?: Pick<HarvestSharer, 'whereToKeep'>,
+  radio: HarvestLogRadio = {},
 ): NewHarvest {
   const placement = checkIn?.placement;
   const notes = draft.notes.trim();
+  const pin = placement && pinOf(placement, radio.here);
   const harvest: NewHarvest = {
     species: draft.species.trim(),
     sex: draft.sex,
@@ -112,8 +131,8 @@ export function harvestFromDraft(
     ...(placement
       ? {
           placeMode: placement.mode,
-          placeLabel: placeLabel(placeOf(placement)),
-          ...(placement.pin ? { pin: placement.pin } : {}),
+          placeLabel: placeLabel(placeOf(placement, radio.names)),
+          ...(pin ? { pin } : {}),
           ...('standId' in placement && placement.standId
             ? { standMeshId: placement.standId }
             : {}),
@@ -123,12 +142,14 @@ export function harvestFromDraft(
     sharedWith: 'none',
     harvestedAt: now,
   };
-  const where = sharer?.whereToKeep(harvestToShare(harvest));
+  const where = radio.sharer?.whereToKeep(harvestToShare(harvest));
   return where ? { ...harvest, where } : harvest;
 }
 
 /** What goes over the mesh when a harvest is shared (core trims the note to fit). */
-export function harvestToShare(h: NewHarvest): HarvestToShare {
+export function harvestToShare(
+  h: NewHarvest & Pick<LocalHarvest, 'shareMessageId'>,
+): HarvestToShare {
   return {
     species: h.species,
     sex: h.sex,
@@ -140,5 +161,6 @@ export function harvestToShare(h: NewHarvest): HarvestToShare {
       ...(h.pin ? { pin: h.pin } : {}),
     },
     ...(h.where ? { where: h.where } : {}),
+    ...(h.shareMessageId !== undefined ? { messageId: h.shareMessageId } : {}),
   };
 }

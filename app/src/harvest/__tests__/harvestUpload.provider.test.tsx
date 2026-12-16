@@ -20,6 +20,7 @@ import { CLUB_UPLOAD_LABELS, HarvestList, sharedWithLabel } from '../HarvestList
 import { LOG_A_HARVEST } from '../LogHarvestRow';
 import { SHARE_HARVEST } from '../ShareHarvestSheet';
 import { harvestsChanged } from '../useHarvests';
+import { SAVE_COPY } from '../useSaveHarvest';
 
 let mockDb: SqlDatabase;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
@@ -30,7 +31,8 @@ const PAID = { featuresUntil: '2099-01-01T00:00:00.000Z' };
 async function myHarvests({
   signedIn = true,
   offline = false,
-}: { signedIn?: boolean; offline?: boolean } = {}) {
+  sendStatus = 'sent',
+}: { signedIn?: boolean; offline?: boolean; sendStatus?: 'sent' | 'failed' } = {}) {
   const api = fakeClubApi({ onRoster: true, offline, ...PAID });
   const { db, wrap } = await clubWrapper({
     session: fakeSession(signedIn),
@@ -41,7 +43,7 @@ async function myHarvests({
   const me = { displayName: 'Max', initials: 'MX' };
   await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, Date.now());
   await syncClub(db, fakeClubApi({ onRoster: true, ...PAID }), CLUB_ID, Date.now());
-  const setup = harvestSetup();
+  const setup = harvestSetup({ sendStatus });
   await render(
     wrap(
       <HarvestProviders setup={setup}>
@@ -53,13 +55,15 @@ async function myHarvests({
 }
 
 /** Logs a deer from Log a harvest, shared with `target` ("Club" or "Party"). */
-async function logDeer(target: 'Club' | 'Party') {
+async function logDeer(target: 'Club' | 'Party', said = SAVE_COPY.shared(audienceOf(target))) {
   await fireEvent.press(await screen.findByRole('button', { name: new RegExp(LOG_A_HARVEST) }));
   await fireEvent.press(screen.getByRole('button', { name: /^Deer/ }));
   await fireEvent.press(screen.getByRole('tab', { name: new RegExp(`^${target}`) }));
   await fireEvent.press(screen.getByRole('button', { name: /^Save harvest/ }));
-  await screen.findByText(`Saved and shared with your ${target.toLowerCase()}.`);
+  await screen.findByText(said);
 }
+
+const audienceOf = (target: 'Club' | 'Party') => (target === 'Club' ? 'club' : 'party');
 
 it('uploads a harvest shared with the club at log time; its row says so once the club has it', async () => {
   const { api, db } = await myHarvests();
@@ -68,6 +72,13 @@ it('uploads a harvest shared with the club at log time; its row says so once the
   expect(api.createHarvest.mock.calls[0]![1]).toMatchObject({ species: 'Deer', shared: true });
   expect(await screen.findByText(CLUB_UPLOAD_LABELS.uploaded)).toBeTruthy();
   expect(await loadOutbox(db, ['harvest'])).toEqual([]);
+});
+
+it('queues the club’s copy even when the radio did not send it, and says so', async () => {
+  const { api } = await myHarvests({ sendStatus: 'failed' });
+  await logDeer('Club', SAVE_COPY.clubOnline);
+  await waitFor(() => expect(api.createHarvest).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText(CLUB_UPLOAD_LABELS.uploaded)).toBeTruthy();
 });
 
 it('keeps it waiting for signal with no connection', async () => {

@@ -61,7 +61,15 @@ export interface HarvestToShare {
    * with no place, on the move with no fix, or before the phone kept it.
    */
   where?: ZoneWhere;
+  /**
+   * The HarvestShare message id an earlier try of this share went out under: a retry sends the
+   * same id, so a phone that already has it shows it once (chat de-duplicates on sender and id).
+   */
+  messageId?: number;
 }
+
+/** A share on its way: the send, and the HarvestShare message id it went under (kept for a retry). */
+export type HarvestShareHandle = SendHandle & { messageId: number };
 
 /** A harvest's place as a check-in placement, when it has what its mode needs. */
 function asPlacement(p: HarvestPlace): Placement | undefined {
@@ -179,18 +187,27 @@ export class HarvestSharer {
     return placement && knownZoneWhere(placement, this.zoneOf);
   }
 
-  /** Shares on the given channel (party or club). Throws if the radio isn't connected. */
-  share(harvest: HarvestToShare, channel?: number, choice: HarvestShareChoice = {}): SendHandle {
+  /**
+   * Shares on the given channel (party or club), under the harvest's earlier message id if it has
+   * one, else a new one. Throws if the radio isn't connected.
+   */
+  share(
+    harvest: HarvestToShare,
+    channel?: number,
+    choice: HarvestShareChoice = {},
+  ): HarvestShareHandle {
     const { client, random, now } = this.ctx;
     if (!client.myNodeNum) throw new Error(RADIO_NOT_CONNECTED);
     const zoneOnly = this.sharing(choice) === 'zone';
     const zone = zoneOnly ? this.whereOf(harvest) : undefined;
+    const messageId = harvest.messageId ?? randomUint32(random);
     const message = harvestShareMessage(
       // Zone only, a harvest with no place to put in a zone sends no place at all.
       zoneOnly && !zone ? { ...harvest, placement: {} } : harvest,
-      { id: randomUint32(random), sender: client.myNodeNum, time: unixSeconds(now()) },
+      { id: messageId, sender: client.myNodeNum, time: unixSeconds(now()) },
       zone,
     );
-    return client.sendAppMessage(message, channel === undefined ? {} : { channel });
+    const handle = client.sendAppMessage(message, channel === undefined ? {} : { channel });
+    return { ...handle, messageId };
   }
 }

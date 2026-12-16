@@ -215,6 +215,15 @@ const vectorsByStableTiles = `
 UPDATE map_packs SET status = 'failed' WHERE source = '${TILE_SERVICES.vectors.source}';
 `;
 
+/**
+ * A harvest keeps the HarvestShare message id its first share went out under (harvest audit,
+ * 2026-12-16): a share tried again from My harvests sends the same id, so a phone that already
+ * has it shows it once. Null until it is first shared.
+ */
+const harvestShareMessageId = `
+ALTER TABLE harvests ADD COLUMN share_message_id INTEGER;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -253,4 +262,5 @@ export const migrations: readonly Migration[] = [
   { version: 35, name: 'club map pack extracts', sql: clubMapPackExtracts },
   { version: 36, name: 'chat read marks', sql: chatReads },
   { version: 37, name: 'chat received text length', sql: chatReceivedTextLength },
+  { version: 38, name: 'harvest share message id', sql: harvestShareMessageId },
 ];

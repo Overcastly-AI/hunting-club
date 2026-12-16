@@ -2,13 +2,13 @@
 // only a share sends the zone by default and offers Add exact spot for that one share.
 import { AppMessageType, LOCATION_SHARE_CODES, type AppMessage } from '@huntclub/mesh';
 import { ADD_EXACT_SPOT, type LocationPolicy } from '@huntclub/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 
 import type { SqlDatabase } from '../../db/types';
-import { UNNAMED_STAND } from '../../map/labels';
 import {
   CREEK_BOTTOM,
   CREEK_STAND,
+  CREEK_STAND_NAME,
   HARVEST_PIN as PIN,
   HarvestProviders,
   harvestSetup,
@@ -18,6 +18,8 @@ import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { HarvestSheet } from '../HarvestSheet';
 import { listHarvests } from '../harvests';
 import { SHARE_COPY } from '../ShareChoice';
+import { EMPTY_DRAFT } from '../form';
+import { SAVE_COPY, useSaveHarvest } from '../useSaveHarvest';
 
 let mockDb: SqlDatabase;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
@@ -70,7 +72,8 @@ describe('Log a harvest under Zone only', () => {
     await show(s);
     const share = await shareDeer(s.sent, async () => {
       await fireEvent(screen.getByRole('switch', { name: ADD_EXACT_SPOT }), 'press');
-      expect(screen.getByText(`Your club sees: ${UNNAMED_STAND}`)).toBeTruthy();
+      // Named with the club's names, never "Club stand".
+      expect(screen.getByText(`Your club sees: ${CREEK_STAND_NAME}`)).toBeTruthy();
     });
     expect(share).toMatchObject({ standId: CREEK_STAND, pin: PIN });
     expect(share).not.toHaveProperty('share');
@@ -113,9 +116,12 @@ describe('Log a harvest: who it can be shared with', () => {
     expect(tabs()).toEqual(['Private', 'Party', 'Club']);
   });
 
-  it('offers no Club once the club plan has lapsed', async () => {
-    await show(harvestSetup({ plan: false }));
-    expect(tabs()).toEqual(['Private', 'Party']);
+  it('still offers Club once the club plan has lapsed, and shares over the mesh', async () => {
+    // The mesh is never paywalled: only the club website's copy waits for the plan.
+    const s = harvestSetup({ plan: false });
+    await show(s);
+    expect(tabs()).toEqual(['Private', 'Party', 'Club']);
+    await shareDeer(s.sent);
   });
 
   it('offers no Party without a party', async () => {
@@ -133,5 +139,55 @@ describe('Log a harvest: who it can be shared with', () => {
     expect(await screen.findByText('Saved on this phone. Only you can see it.')).toBeTruthy();
     expect(s.sent).toHaveLength(0);
     expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'none' });
+  });
+});
+
+describe('Log a harvest: Save', () => {
+  const pickDeer = () => fireEvent.press(screen.getByRole('button', { name: /^Deer/ }));
+  const saveButton = () => screen.getByRole('button', { name: /^Save harvest/ });
+
+  it('saves once on a double tap, even when both taps land before a re-render', async () => {
+    const s = harvestSetup();
+    const { result } = await renderHook(
+      () =>
+        useSaveHarvest({
+          draft: { ...EMPTY_DRAFT, species: 'Deer', share: 'club' },
+          setDraft: () => undefined,
+          checkIn: null,
+          radio: s.harvestRadio,
+          share: 'club',
+          problem: null,
+        }),
+      { wrapper: ({ children }) => <HarvestProviders setup={s}>{children}</HarvestProviders> },
+    );
+    await act(() => Promise.all([result.current.save(), result.current.save()]));
+    expect(result.current.status).toEqual({ text: SAVE_COPY.shared('club') });
+    expect(await listHarvests(mockDb)).toHaveLength(1);
+    expect(s.sent.filter((m) => m.type === AppMessageType.HarvestShare)).toHaveLength(1);
+  });
+
+  it('says Saved when the radio is not linked, and that the share did not go out', async () => {
+    const s = harvestSetup({ sendStatus: 'disconnected' });
+    await show(s);
+    await pickDeer();
+    await fireEvent.press(screen.getByRole('tab', { name: /^Club/ }));
+    await fireEvent.press(saveButton());
+    expect(await screen.findByText(SAVE_COPY.notShared)).toBeTruthy();
+    expect(await listHarvests(mockDb)).toEqual([
+      expect.objectContaining({ species: 'Deer', sharedWith: 'none' }),
+    ]);
+    // The form is clear for the next one.
+    expect(screen.getByRole('button', { name: /^Deer/ })).not.toBeSelected();
+  });
+
+  it('says it was not saved when the phone could not keep it', async () => {
+    await show(harvestSetup());
+    await pickDeer();
+    jest.spyOn(mockDb, 'getFirstAsync').mockRejectedValueOnce(new Error('disk full'));
+    await fireEvent.press(saveButton());
+    expect(await screen.findByText(SAVE_COPY.notSaved)).toBeTruthy();
+    // The draft is kept to try again.
+    await fireEvent.press(saveButton());
+    expect(await screen.findByText(SAVE_COPY.private)).toBeTruthy();
   });
 });

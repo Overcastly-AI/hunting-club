@@ -9,7 +9,7 @@ import {
   type OverdueMonitor,
   type PartyService,
 } from '@huntclub/core';
-import type { MeshClient } from '@huntclub/mesh';
+import type { LatLon, MeshClient } from '@huntclub/mesh';
 
 import type { BoardRadio } from '../board/BoardRadio';
 import type { ChatRadio } from '../chat/ChatRadio';
@@ -36,6 +36,8 @@ type ViewServices = {
   party: PartyService;
   audience: Audience;
   names: MapNames;
+  /** Where we are now (RadioServices.here). */
+  here: () => LatLon | undefined;
 };
 
 /**
@@ -134,6 +136,6 @@ export function linkViews(
     segmentOfChannel,
     ...(random ? { random } : {}),
   };
-  const harvestRadio = { sharer: s.sharer, audience, channelOf, names };
+  const harvestRadio = { sharer: s.sharer, audience, channelOf, names, here: () => s.here() };
   return { safetyRadio, chatRadio, harvestRadio };
 }

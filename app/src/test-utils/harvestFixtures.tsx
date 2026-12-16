@@ -15,6 +15,8 @@ import { FakeParty, PARTY_VIEW } from './partyFixtures';
 
 export const HARVEST_PIN = { lat: 46.358, lon: -94.2 };
 export const CREEK_STAND = 41;
+/** The club's name for CREEK_STAND (the radio's names). */
+export const CREEK_STAND_NAME = 'Creek Stand';
 /** Where the phone puts Creek Stand (placeAt in the app): Creek Bottom on North Farm. */
 export const CREEK_BOTTOM: ZoneWhere = { propertyId: 2, zoneId: 9 };
 
@@ -27,18 +29,23 @@ export const clubPlan = (on: boolean): ClubEntitlement => ({
 
 export type HarvestSetup = ReturnType<typeof harvestSetup>;
 
-/** A radio client that records what it sends; with `failed` it sends nothing out. */
-function recordingClient(sendStatus: 'sent' | 'failed') {
+/**
+ * A radio client that records what it sends; with `failed` it sends nothing out, with
+ * `disconnected` it has no radio linked yet (core's share throws).
+ */
+function recordingClient(sendStatus: 'sent' | 'failed' | 'disconnected') {
   const sent: AppMessage[] = [];
   const client = {
-    myNodeNum: 0x1234,
+    myNodeNum: sendStatus === 'disconnected' ? 0 : 0x1234,
     sendAppMessage: (message: AppMessage) => {
       if (sendStatus === 'sent') sent.push(message);
-      return sentHandle(
-        sendStatus === 'sent'
-          ? { status: 'sent' }
-          : { status: 'failed', code: 0, reason: 'WRITE_FAILED', problem: 'radio' },
-      );
+      return sendStatus === 'sent'
+        ? sentHandle({ status: 'sent' })
+        : sentHandle(
+            { status: 'failed', code: 0, reason: 'WRITE_FAILED', problem: 'radio' },
+            1,
+            false,
+          );
     },
   } as unknown as MeshClient;
   return { client, sent };
@@ -46,8 +53,9 @@ function recordingClient(sendStatus: 'sent' | 'failed') {
 
 /**
  * Checked in at Creek Stand (a club, or a free party), with the real sharer over a radio that
- * records sends (`sendStatus` 'failed' sends nothing out). By default in a club whose plan is
- * on, with a party; `party: false` has none, `plan: false` a lapsed plan.
+ * records sends (`sendStatus` 'failed' sends nothing out, 'disconnected' has no radio linked).
+ * By default in a club whose plan is on, with a party; `party: false` has none, `plan: false` a
+ * lapsed plan.
  */
 export function harvestSetup({
   policy = 'exact',
@@ -62,7 +70,7 @@ export function harvestSetup({
   audience?: Audience;
   party?: boolean;
   plan?: boolean;
-  sendStatus?: 'sent' | 'failed';
+  sendStatus?: 'sent' | 'failed' | 'disconnected';
 } = {}) {
   const privacy = new LocationPrivacy({ policy, showExact });
   const { client, sent } = recordingClient(sendStatus);
@@ -88,7 +96,10 @@ export function harvestSetup({
     ),
     audience,
     channelOf: (target) => (target === 'club' ? 0 : 1),
-    names: { zone: (id) => (id === CREEK_BOTTOM.zoneId ? 'Creek Bottom' : undefined) },
+    names: {
+      stand: (id) => (id === CREEK_STAND ? CREEK_STAND_NAME : undefined),
+      zone: (id) => (id === CREEK_BOTTOM.zoneId ? 'Creek Bottom' : undefined),
+    },
   };
   const partyService = new FakeParty(party ? PARTY_VIEW : null);
   const entitlement = audience === 'club' ? clubPlan(plan) : null;

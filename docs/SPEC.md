@@ -427,7 +427,7 @@ The app helps hunters look out for each other; it is not an emergency service. A
 
 - Your location is shared only while you're checked in, and only as precisely as the club's location policy allows: Exact location, or Zone only (the property and zone, never a point, unless you choose Show my exact location or your Ask for a Hand is open). Check-out sends one CheckOut; every phone that hears it takes you off the map and out of your stand, and remembers it, so a check-in or position from before it (a slow relay, a radio replaying its queue) never puts you back.
 - Keep only last-known positions; no location history.
-- Harvests are private by default; sharing (party or club) is a per-harvest choice.
+- Harvests are private by default; sharing (party or club) is a per-harvest choice. Sharing with the club over the mesh works whatever the club's plan (the mesh is never paywalled); only the copy sent to the club API for the web's Harvests page needs the plan on. This reverses the 2026-12-11 UAT decision that offered Club only while the plan was on (coordinator, 2026-12-16).
 - Free users have no account; nothing about them is stored on our servers.
 - Mesh messages are encrypted with the party or club key. Never log keys or message bodies.
 
