@@ -47,6 +47,15 @@ export class PositionFixes {
     return fix && this.isFresh(fix.at) ? fix : undefined;
   }
 
+  /**
+   * Where we are now for where a check-in or harvest is: our radio's fresh fix, else the freshest
+   * the phone found (never waited for). None: no fix yet.
+   */
+  here(): LatLon | undefined {
+    const fix = this.ownFix() ?? this.last;
+    return fix && { lat: fix.lat, lon: fix.lon };
+  }
+
   /** The freshest position we have, however old: the radio's record or the phone's last fix. */
   latestFix(): Fix | undefined {
     return freshest(this.radioFix(), this.last);

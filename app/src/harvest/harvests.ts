@@ -39,6 +39,8 @@ export type LocalHarvest = {
   sharedAt?: number;
   /** Its upload to the club (signed-in members of a club with its plan on): none otherwise. */
   clubUpload?: ClubUpload;
+  /** The HarvestShare message id its first share went out under: a retry sends it again. */
+  shareMessageId?: number;
   harvestedAt: number;
 };
 
@@ -62,6 +64,7 @@ type Row = {
   shared_with: SharedWith;
   shared_at: number | null;
   club_upload: ClubUpload | null;
+  share_message_id: number | null;
   harvested_at: number;
 };
 
@@ -90,6 +93,7 @@ function fromRow(r: Row): LocalHarvest {
     sharedWith: r.shared_with,
     ...opt('sharedAt', r.shared_at),
     ...opt('clubUpload', r.club_upload),
+    ...opt('shareMessageId', r.share_message_id),
     harvestedAt: r.harvested_at,
   };
 }
@@ -99,7 +103,7 @@ const SQL_UUID = `lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) 
   substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) ||
   substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))`;
 
-export type NewHarvest = Omit<LocalHarvest, 'id' | 'clubUpload'>;
+export type NewHarvest = Omit<LocalHarvest, 'id' | 'clubUpload' | 'shareMessageId'>;
 
 /** Saves a new harvest and returns its id. */
 export async function insertHarvest(db: SqlDatabase, h: NewHarvest, now: number): Promise<string> {
@@ -147,6 +151,19 @@ export async function markShared(
   );
 }
 
+/** Keeps the message id the harvest's first share went out under (a later try reuses it). */
+export async function keepShareMessageId(
+  db: SqlStatements,
+  id: string,
+  messageId: number,
+): Promise<void> {
+  await db.runAsync(
+    'UPDATE harvests SET share_message_id = ? WHERE id = ? AND share_message_id IS NULL',
+    messageId,
+    id,
+  );
+}
+
 /** Notes where the harvest's upload to the club is (clubUpload.ts). */
 export async function markClubUpload(
   db: SqlStatements,
@@ -162,7 +179,7 @@ export async function listHarvests(db: SqlDatabase): Promise<LocalHarvest[]> {
   const rows = await db.getAllAsync<Row>(
     `SELECT id, species, sex, lat, lon, place_mode, place_label, stand_mesh_id, zone_mesh_id,
             where_logged, where_property_mesh_id, where_zone_mesh_id, notes, shared_with, shared_at,
-            club_upload, harvested_at
+            club_upload, share_message_id, harvested_at
      FROM harvests WHERE member_id = ? ORDER BY harvested_at DESC, id`,
     SELF_MEMBER_ID,
   );

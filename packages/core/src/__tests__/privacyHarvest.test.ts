@@ -202,3 +202,21 @@ describe('harvest shares under Zone only', () => {
     });
   });
 });
+
+describe('HarvestSharer message ids', () => {
+  it('sends a retry under the id the first try went out under, so receivers show it once', async () => {
+    const { alice, air } = await club({ policy: 'exact' });
+    const s = sharer(alice);
+    const first = s.share(buck, 0);
+    await settle(first.result);
+    const again = s.share({ ...buck, messageId: first.messageId }, 0);
+    await settle(again.result);
+    expect(again.messageId).toBe(first.messageId);
+    const ids = onAir(air, AppMessageType.HarvestShare).map((m) => m.id);
+    expect(ids).toEqual([first.messageId, first.messageId]);
+    // A new harvest gets a new id.
+    const other = s.share({ ...buck, species: 'Turkey' }, 0);
+    await settle(other.result);
+    expect(other.messageId).not.toBe(first.messageId);
+  });
+});

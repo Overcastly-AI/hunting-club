@@ -101,8 +101,8 @@ const draft = { ...EMPTY_DRAFT, species: 'Deer', sex: 'male' as const };
 async function logHarvest(s: RadioServices, keepWhere = true) {
   const db = await createMigratedTestDatabase();
   const now = Date.now();
-  const sharer = keepWhere ? s.harvestRadio.sharer : undefined;
-  await insertHarvest(db, harvestFromDraft(draft, s.checkIns.current, now, sharer), now);
+  const radio = keepWhere ? s.harvestRadio : undefined;
+  await insertHarvest(db, harvestFromDraft(draft, s.checkIns.current, now, radio), now);
   return db;
 }
 /** Shares it from My harvests (nobody else is on the club channel here: we read the air). */
@@ -189,6 +189,26 @@ describe('Zone only (Location privacy)', () => {
       for (const field of ['share', 'propertyId', 'zoneId']) expect(sent).not.toHaveProperty(field);
     });
   });
+});
+
+describe('a harvest logged away from the check-in pin (harvest audit)', () => {
+  zoneOnlyHooks();
+
+  it.each([
+    ['On the move', { mode: CheckInMode.Moving, pin: HOME } as const, 'On the move'],
+    ['In a zone', { mode: CheckInMode.Zone, zoneId: 7, pin: HOME } as const, 'Creek Bottom'],
+  ])(
+    '%s: its pin is the fresh fix where it was taken, named with the club’s names',
+    async (_, placement, label) => {
+      const { s } = await testServices(zoneClub(), { phoneFix });
+      await clubChannelOf(s);
+      s.checkIns.checkIn(placement);
+      here = { ...EAST };
+      await tick(2 * CORE_CONFIG.zonePresence.fixEveryMs);
+      const [logged] = await listHarvests(await logHarvest(s));
+      expect(logged).toMatchObject({ pin: EAST, placeLabel: label });
+    },
+  );
 });
 
 describe('Zone only (Location privacy)', () => {

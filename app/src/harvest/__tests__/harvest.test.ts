@@ -1,6 +1,5 @@
 import type { HarvestSharer, OpenCheckIn } from '@huntclub/core';
-import { CheckInMode, type DeliveryResult } from '@huntclub/mesh';
-import { sentHandle } from '@huntclub/mesh/testing';
+import { CheckInMode } from '@huntclub/mesh';
 import { NOTES_MAX, SPECIES_MAX, TEXT_PROBLEMS } from '@huntclub/shared';
 import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
 
@@ -15,8 +14,14 @@ import {
   shareChoices,
   shareTargets,
 } from '../form';
-import { shareHarvest, type HarvestRadio } from '../HarvestRadio';
-import { insertHarvest, listHarvests, markShared, type NewHarvest } from '../harvests';
+import type { HarvestRadio } from '../HarvestRadio';
+import {
+  insertHarvest,
+  keepShareMessageId,
+  listHarvests,
+  markShared,
+  type NewHarvest,
+} from '../harvests';
 
 // Compile-time check: core's sharer is what RadioProvider will pass.
 type Fits<T, U extends T> = U;
@@ -80,18 +85,49 @@ describe('harvest form', () => {
   });
 });
 
+describe('harvest form: where it was taken', () => {
+  const FIX = { lat: 40.8, lon: -77.9 };
+  const draft = { ...EMPTY_DRAFT, species: 'Deer' };
+  const openAt = (placement: OpenCheckIn['placement']): OpenCheckIn => ({ ...atStand, placement });
+
+  it('on the move or in a zone, takes the freshest fix, not the check-in pin', () => {
+    const here = () => FIX;
+    for (const placement of [
+      { mode: CheckInMode.Moving, pin: PIN },
+      { mode: CheckInMode.Zone, zoneId: 3, pin: PIN },
+    ] as const) {
+      expect(harvestFromDraft(draft, openAt(placement), NOW, { here }).pin).toEqual(FIX);
+      // No fix yet: the check-in pin is the best there is.
+      expect(
+        harvestFromDraft(draft, openAt(placement), NOW, { here: () => undefined }).pin,
+      ).toEqual(PIN);
+    }
+    // A stand or a spot is where it was taken.
+    expect(harvestFromDraft(draft, atStand, NOW, { here }).pin).toEqual(PIN);
+    const spot = openAt({ mode: CheckInMode.Spot, pin: PIN });
+    expect(harvestFromDraft(draft, spot, NOW, { here }).pin).toEqual(PIN);
+  });
+
+  it('names the place with the club’s names', () => {
+    const names = { stand: (id: number) => (id === 7 ? 'Creek Stand' : undefined) };
+    expect(harvestFromDraft(draft, atStand, NOW, { names }).placeLabel).toBe('Creek Stand');
+    const zone = openAt({ mode: CheckInMode.Zone, zoneId: 3 });
+    const zoneNames = { zone: (id: number) => (id === 3 ? 'Creek Bottom' : undefined) };
+    expect(harvestFromDraft(draft, zone, NOW, { names: zoneNames }).placeLabel).toBe(
+      'Creek Bottom',
+    );
+  });
+});
+
 describe('harvest form', () => {
-  it('offers Party only with a party, and Club only to club members while the plan is on', () => {
-    const targets = (audience: 'party' | 'club', hasParty: boolean, clubPlanOn: boolean) =>
-      shareTargets({ audience, hasParty, clubPlanOn });
-    expect(targets('party', true, false)).toEqual(['party']);
-    expect(targets('party', true, true)).toEqual(['party']);
-    expect(targets('club', true, true)).toEqual(['party', 'club']);
-    expect(targets('club', false, true)).toEqual(['club']);
-    expect(targets('club', true, false)).toEqual(['party']);
-    // Neither a party nor a club plan: nothing to share with, so it can only stay private.
-    expect(targets('party', false, false)).toEqual([]);
-    expect(targets('club', false, false)).toEqual([]);
+  it('offers Party only with a party, and Club to club members whatever the plan (mesh is free)', () => {
+    const targets = (audience: 'party' | 'club', hasParty: boolean) =>
+      shareTargets({ audience, hasParty });
+    expect(targets('party', true)).toEqual(['party']);
+    expect(targets('club', true)).toEqual(['party', 'club']);
+    expect(targets('club', false)).toEqual(['club']);
+    // Neither a party nor a club: nothing to share with, so it can only stay private.
+    expect(targets('party', false)).toEqual([]);
     expect(shareChoices([])).toEqual(['none']);
     expect(shareChoices(['party', 'club'])).toEqual(['none', 'party', 'club']);
   });
@@ -185,66 +221,33 @@ describe('migration 28: harvest zone when logged', () => {
       { ...EMPTY_DRAFT, species: 'Deer', sex: 'male', notes: '8 point' },
       atStand,
       NOW,
-      {
-        whereToKeep: () => where,
-      },
+      { sharer: { whereToKeep: () => where } },
     );
     expect(logged).toEqual({ ...deer, where });
     expect(harvestToShare(logged).where).toEqual(where);
     // Not checked in: no place, so nothing to keep.
     expect(
       harvestFromDraft({ ...EMPTY_DRAFT, species: 'Deer' }, null, NOW, {
-        whereToKeep: () => undefined,
+        sharer: { whereToKeep: () => undefined },
       }),
     ).not.toHaveProperty('where');
   });
 });
 
-describe('shareHarvest', () => {
-  const radio = (result: DeliveryResult, sent: unknown[]) =>
-    ({
-      audience: 'party',
-      channelOf: () => 0,
-      sharer: {
-        share: (h, channel, choice) => {
-          sent.push([h, channel, choice]);
-          return sentHandle(result);
-        },
-        sharing: () => 'exact',
-        whereOf: () => undefined,
-        whereToKeep: () => undefined,
-      },
-    }) satisfies HarvestRadio;
+describe('migration 38: harvest share message id', () => {
+  it('upgrades old harvests with none, and keeps the first id a share went out under', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 37));
+    db.raw
+      .prepare(
+        `INSERT INTO harvests (id, member_id, species, harvested_at, updated_at) VALUES ('old', 'self', 'Deer', 1, 1)`,
+      )
+      .run();
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+    expect((await listHarvests(db))[0]).not.toHaveProperty('shareMessageId');
 
-  it('marks the harvest shared once the radio sent it', async () => {
-    const db = await createMigratedTestDatabase();
-    const id = await insertHarvest(db, deer, NOW);
-    const sent: unknown[] = [];
-    await expect(
-      shareHarvest(radio({ status: 'sent' }, sent), db, { ...deer, id }, 'party', {
-        now: () => NOW,
-      }),
-    ).resolves.toBe(true);
-    expect(sent).toEqual([[harvestToShare(deer), 0, {}]]);
-    expect((await listHarvests(db))[0]).toMatchObject({ sharedWith: 'party', sharedAt: NOW });
-  });
-
-  it('passes Add exact spot on to the sharer for this one share', async () => {
-    const db = await createMigratedTestDatabase();
-    const id = await insertHarvest(db, deer, NOW);
-    const sent: unknown[][] = [];
-    await shareHarvest(radio({ status: 'sent' }, sent), db, { ...deer, id }, 'party', {
-      addExactSpot: true,
-    });
-    expect(sent[0]?.[2]).toEqual({ addExactSpot: true });
-  });
-
-  it('leaves it private when the radio could not send', async () => {
-    const db = await createMigratedTestDatabase();
-    const id = await insertHarvest(db, deer, NOW);
-    await expect(
-      shareHarvest(radio({ status: 'timeout' }, []), db, { ...deer, id }, 'party'),
-    ).resolves.toBe(false);
-    expect((await listHarvests(db))[0]?.sharedWith).toBe('none');
+    await keepShareMessageId(db, 'old', 0xdeadbeef);
+    await keepShareMessageId(db, 'old', 7);
+    expect((await listHarvests(db))[0]?.shareMessageId).toBe(0xdeadbeef);
   });
 });

@@ -24,14 +24,15 @@ export const NODES: Readonly<{ alice: number; bob: number; carol: number; dave: 
 };
 
 /**
- * A fake client's send: the link took it at once (written), and it settles with `result` (a
- * promise the test settles later, or a result now).
+ * A fake client's send: the link took it at once (written; `written` false: it never left the
+ * phone), and it settles with `result` (a promise the test settles later, or a result now).
  */
 export function sentHandle(
   result: DeliveryResult | Promise<DeliveryResult> = { status: 'sent' },
   id = 1,
+  written = true,
 ): SendHandle {
-  return { id, result: Promise.resolve(result), written: Promise.resolve(true) };
+  return { id, result: Promise.resolve(result), written: Promise.resolve(written) };
 }
 
 /** Advances Jest fake timers and flushes microtasks. */

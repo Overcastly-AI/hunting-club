@@ -1,6 +1,6 @@
 // My harvests: Share on a private harvest offers the same Party / Club choice as Log a harvest,
-// the row then says where it actually went, and with no party and no club plan nothing claims
-// it was shared (UAT 2026-12-11).
+// the row then says where it actually went, and with no party and no club nothing claims it was
+// shared (UAT 2026-12-11). A lapsed club plan still shares over the mesh (never paywalled).
 import { AppMessageType } from '@huntclub/mesh';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -80,11 +80,12 @@ describe('My harvests: Share', () => {
     expect(screen.getByText('Sends species, sex and where to your club.')).toBeTruthy();
   });
 
-  it('offers only Party when the club plan has lapsed', async () => {
-    await show(harvestSetup({ plan: false }));
-    await fireEvent.press(shareButton()!);
-    expect(tabs()).toEqual([]);
-    expect(screen.getByText('Sends species, sex and where to your party.')).toBeTruthy();
+  it('still offers Club when the club plan has lapsed, and shares over the mesh', async () => {
+    const s = harvestSetup({ plan: false });
+    await show(s);
+    await shareWith('Club');
+    expect(await screen.findByText(sharedWithLabel('club'))).toBeTruthy();
+    expect(s.sent.filter((m) => m.type === AppMessageType.HarvestShare)).toHaveLength(1);
   });
 
   it('has no Share for a free hunter with no party, so it never claims a share', async () => {
@@ -95,10 +96,10 @@ describe('My harvests: Share', () => {
 });
 
 describe('My harvests: Share', () => {
-  it('has no Share in a club with no party and a lapsed plan', async () => {
+  it('offers Club in a club with no party and a lapsed plan', async () => {
     await show(harvestSetup({ party: false, plan: false }));
-    expect(shareButton()).toBeNull();
-    expect(screen.queryByText(/^Shared with/)).toBeNull();
+    await fireEvent.press(shareButton()!);
+    expect(screen.getByText('Sends species, sex and where to your club.')).toBeTruthy();
   });
 
   it('stays private and says so when the radio did not send it', async () => {

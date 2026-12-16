@@ -211,8 +211,12 @@ export class RadioServices extends Emitter<{ change: void }> {
   private zoneOf(placement: Placement): ZoneWhere | undefined {
     const club = this.current.club;
     if (!club) return undefined;
-    const here = this.fixes.ownFix() ?? this.fixes.last;
-    return placementWhere({ ...club, properties: club.properties ?? [] }, placement, here);
+    return placementWhere({ ...club, properties: club.properties ?? [] }, placement, this.here());
+  }
+
+  /** Where we are now (PositionFixes.here): where our check-in's zone and a harvest's pin are. */
+  here(): LatLon | undefined {
+    return this.fixes.here();
   }
 
   /**

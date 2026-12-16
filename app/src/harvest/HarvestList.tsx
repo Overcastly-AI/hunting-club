@@ -51,7 +51,7 @@ export const sharedLabel = (h: LocalHarvest) =>
 /**
  * My harvests (Club tab): the Log a harvest row, then a row per harvest with who sees it. A
  * private one has a small Share button at its right while there is someone to share it with (a
- * party, or the club while its plan is on, over the radio); it opens the same Party / Club choice
+ * party, or the club the radio hunts with, over the radio); it opens the same Party / Club choice
  * as Log a harvest (ShareHarvestSheet).
  */
 export function HarvestList() {

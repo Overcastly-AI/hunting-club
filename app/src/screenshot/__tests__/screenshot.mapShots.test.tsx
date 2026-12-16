@@ -1,12 +1,7 @@
 // The map shots' prepared state, their captions and chrome coverage, and the Expo dev client
 // found on screen in a dump.
 import { formatCoverage } from '@huntclub/design';
-import {
-  DEFAULT_LAYER_CHOICES,
-  hasClubFeatures,
-  yourClubSees,
-  zoneOccupiedLabel,
-} from '@huntclub/shared';
+import { DEFAULT_LAYER_CHOICES, yourClubSees, zoneOccupiedLabel } from '@huntclub/shared';
 import { APP_NAME } from '@huntclub/shared/app';
 import { SAMPLE_PROPERTY } from '@huntclub/shared/sample';
 
@@ -26,7 +21,7 @@ import {
 import { mapProps, prepareMapShot, standInMapData } from '../mode';
 import { standInChat, standInCheckIn, standInHarvest } from '../standIns';
 import { shareTargets } from '../../harvest/form';
-import { SCREENSHOT_DM, SCREENSHOT_ENTITLEMENT, SCREENSHOT_NOW, screenshotChat } from '../sample';
+import { SCREENSHOT_DM, SCREENSHOT_NOW, screenshotChat } from '../sample';
 import { SCREENSHOT_ZONE_ONLY, screenshotMapData } from '../sampleRadio';
 import { RED_LIGHT_SHOTS } from '../shots';
 import { SCREENSHOT_FRAME, SCREENSHOT_PASSES } from '../passes';
@@ -92,14 +87,8 @@ describe('the shots', () => {
     const chat = standInChat(SCREENSHOT_NOW);
     const harvest = standInHarvest(chat);
     expect(harvest.audience).toBe('club');
-    // The sample club's plan is on (SCREENSHOT_ENTITLEMENT), so Club is offered.
-    expect(
-      shareTargets({
-        audience: harvest.audience,
-        hasParty: false,
-        clubPlanOn: hasClubFeatures(SCREENSHOT_ENTITLEMENT, SCREENSHOT_NOW),
-      }),
-    ).toContain('club');
+    // The radio hunts with the sample club, so Club is offered.
+    expect(shareTargets({ audience: harvest.audience, hasParty: false })).toContain('club');
     expect(harvest.channelOf('party')).toBe(chat.channelOf('party'));
   });
 
