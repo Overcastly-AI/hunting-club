@@ -74,6 +74,14 @@ export type TileService = {
    * read by range (`pmtiles://` before it in a style).
    */
   tileUrl: string;
+  /**
+   * Vectors: a tile template that names no build, which the phone reads instead of the TileJSON.
+   * MapLibre Native keys saved tiles by their template and refreshes a saved TileJSON when it has
+   * signal, so a TileJSON naming a newer weekly build would leave a saved area's tiles (keyed by
+   * the old build) unread: blank with no signal. Under one fixed template a refresh updates the
+   * saved tiles in place. The web reads the TileJSON through the tile host.
+   */
+  stableTileUrl?: string;
   /** The tiles' size in px: 256 for images and elevation, 512 for vectors. */
   tileSize: 256 | 512;
   /**
@@ -98,6 +106,12 @@ export type TileService = {
 };
 
 export type Basemap = TileService & { id: BasemapId };
+
+/**
+ * OpenFreeMap's planet: its TileJSON, and under it each weekly build's tiles and `latest`, its
+ * documented alias for the current build (a build no longer served is served as the current one).
+ */
+const OPENFREEMAP_PLANET = 'https://tiles.openfreemap.org/planet';
 
 const usgsTiles = (service: string) => `${USGS_BASEMAP_ROOT}/${service}/MapServer/tile/{z}/{y}/{x}`;
 
@@ -204,7 +218,8 @@ export const STYLE_TILES: Record<StyleTilesId, TileService & { id: StyleTilesId 
     label: 'Roads, water and names',
     source: 'openfreemap',
     format: 'vector',
-    tileUrl: 'https://tiles.openfreemap.org/planet',
+    tileUrl: OPENFREEMAP_PLANET,
+    stableTileUrl: `${OPENFREEMAP_PLANET}/latest/{z}/{x}/{y}.pbf`,
     tileSize: 512,
     kind: 'cached',
     minTileZoom: 0,
