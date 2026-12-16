@@ -55,7 +55,12 @@ async function samChecksInAndTexts({ air, other }: Hunters) {
 /** What our phone shows: the Ask for a Hand's words, the board's check-ins and the map's hunters. */
 const shownOn = (me: RadioPhone) => ({
   help: () =>
-    helpProgress(me.contexts.safety!.help.current!, (n) => nameOf(me.contexts.chat!, n), 'club'),
+    helpProgress(
+      me.contexts.safety!.help.current!,
+      (n) => nameOf(me.contexts.chat!, n),
+      'club',
+      true,
+    ),
   heard: () => me.contexts.board!.board.all.map((m) => [m.node, m.standId]),
   onMap: () => me.mapStore.getSnapshot().hunters.map((h) => h.id),
 });

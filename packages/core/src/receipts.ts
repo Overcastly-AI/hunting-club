@@ -61,10 +61,8 @@ export class ReceiptService {
   private readonly ctx: ResolvedContext;
   private readonly policy: ReceiptPolicy;
   private readonly buckets = new Map<number, Bucket>();
-  /** Last time we sent a receipt for "sender:messageId". */
+  /** Last time we sent a receipt for "sender:messageId", oldest first. */
   private readonly answered = new Map<string, number>();
-  /** Messages answered before the app was relaunched or the radio linked again: never again. */
-  private readonly answeredBefore = new Set<string>();
   private offs: Unsubscribe[] = [];
   /** Receipts not sent because of the rate limit (for diagnostics). */
   suppressed = 0;
@@ -79,9 +77,10 @@ export class ReceiptService {
   start(): this {
     const { client } = this.ctx;
     this.offs.push(
-      client.on('text', (t) => this.consider(t.from, t.packetId, false)),
-      client.on('appMessage', ({ message }) => this.considerApp(message, false)),
-      client.on('appMessageRepeat', ({ message }) => this.considerApp(message, true)),
+      client.on('text', (t) => this.consider(t.from, t.packetId)),
+      // A sender's retry of a message heard before (de-duplicated by the client) gets one again.
+      client.on('appMessage', ({ message }) => this.considerApp(message)),
+      client.on('appMessageRepeat', ({ message }) => this.considerApp(message)),
     );
     return this;
   }
@@ -93,29 +92,35 @@ export class ReceiptService {
 
   /**
    * A message these services did not hear but this phone already did (core's SafetyKeeper brings
-   * back an Ask for a Hand heard before a relaunch): heard again, it gets no second receipt.
+   * back an Ask for a Hand heard before a relaunch or a new radio link): taken as answered just
+   * now, so a copy heard within `repeatMinMs` gets no second receipt, and a later retry gets one
+   * as usual (receipts go without an ack and can be lost; the sender retries until one arrives).
    */
   alreadyAnswered(sender: number, messageId: number): void {
-    this.answeredBefore.add(receiptKey(sender, messageId));
+    this.markAnswered(receiptKey(sender, messageId), this.ctx.now());
   }
 
-  private considerApp(message: AppMessage, repeat: boolean): void {
-    if (RECEIPTED_TYPES.includes(message.type)) this.consider(message.sender, message.id, repeat);
+  private considerApp(message: AppMessage): void {
+    if (RECEIPTED_TYPES.includes(message.type)) this.consider(message.sender, message.id);
   }
 
-  private consider(sender: number, messageId: number, repeat: boolean): void {
+  /**
+   * At most one receipt per message each `repeatMinMs`, whether a copy comes as a first copy or
+   * a sender's retry: a message answered before these services' client heard it (alreadyAnswered)
+   * comes as a first copy.
+   */
+  private consider(sender: number, messageId: number): void {
     const { client, now } = this.ctx;
     if (sender === client.myNodeNum || sender === 0 || messageId === 0) return;
     const key = receiptKey(sender, messageId);
-    if (this.answeredBefore.has(key)) return;
     const t = now();
     const last = this.answered.get(key);
-    if (last !== undefined && (!repeat || t - last < this.policy.repeatMinMs)) return;
+    if (last !== undefined && t - last < this.policy.repeatMinMs) return;
     if (!this.takeToken(sender, t)) {
       this.suppressed++;
       return;
     }
-    this.answered.set(key, t);
+    this.markAnswered(key, t);
     this.pruneAnswered(t);
     const delay = Math.floor(randomFraction(this.ctx.random) * this.policy.jitterMs);
     this.ctx.timers.setTimeout(() => this.send(messageId), delay);
@@ -136,6 +141,12 @@ export class ReceiptService {
       // A receipt is itself the acknowledgement; don't spend airtime acking it.
       { wantAck: false },
     );
+  }
+
+  /** Kept oldest first, so pruneAnswered can stop at the first one still recent. */
+  private markAnswered(key: string, t: number): void {
+    this.answered.delete(key);
+    this.answered.set(key, t);
   }
 
   private takeToken(sender: number, t: number): boolean {

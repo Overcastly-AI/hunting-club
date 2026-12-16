@@ -1,6 +1,6 @@
 import { AppMessageType, CheckInMode, SharedShapeKind } from '@huntclub/mesh';
 import { collect, tick } from '@huntclub/mesh/testing';
-import { DeliveryTracker } from '../receipts';
+import { DeliveryTracker, ReceiptService } from '../receipts';
 import { CORE_CONFIG } from '../config';
 import { MINUTE_MS } from '../config';
 import { T0, onAir, party } from '../testing/party';
@@ -150,5 +150,41 @@ describe('receipts', () => {
     await tick(10 * MINUTE_MS);
     expect(bob!.receipts.sent).toBe(1);
     tracker.dispose();
+  });
+});
+
+// Safety audit (2026-12-16): a receipt goes without an ack and can be lost, so a phone that
+// relaunched must still receipt an Ask for a Hand it brought back, when the asker retries.
+describe('receipts for a message heard before a relaunch (alreadyAnswered)', () => {
+  /** Bob's phone relaunched: new receipts on a client that never heard Alice's request. */
+  async function relaunched() {
+    const { phones, air } = await party({ size: 2 });
+    const [alice, bob] = phones;
+    bob!.receipts.stop();
+    const receipts = new ReceiptService(bob!.ctx).start();
+    const help = {
+      type: AppMessageType.HelpRequest,
+      id: 0xabd,
+      sender: alice!.client.myNodeNum,
+    } as const;
+    receipts.alreadyAnswered(help.sender, help.id);
+    return { alice: alice!, air, receipts, help };
+  }
+
+  it('a copy heard within the repeat window gets no second receipt', async () => {
+    const { alice, air, receipts, help } = await relaunched();
+    alice.client.sendAppMessage(help);
+    await tick(5000);
+    expect(onAir(air, AppMessageType.Receipt)).toHaveLength(0);
+    receipts.stop();
+  });
+
+  it('a retry after the window gets one, though it reaches the new client as a first copy', async () => {
+    const { alice, air, receipts, help } = await relaunched();
+    await tick(CORE_CONFIG.receipts.repeatMinMs);
+    alice.client.sendAppMessage(help);
+    await tick(5000);
+    expect(onAir(air, AppMessageType.Receipt).map((r) => r.ackedId)).toEqual([help.id]);
+    receipts.stop();
   });
 });

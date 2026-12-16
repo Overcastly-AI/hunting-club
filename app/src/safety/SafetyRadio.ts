@@ -34,7 +34,8 @@ import type { AlertStore, IncomingAlert } from './alerts';
  * Ask for a Hand says to connect a radio.
  */
 export type SafetyRadio = {
-  client: Pick<MeshClient, 'on' | 'sendText' | 'myNodeNum'> & {
+  /** `state`: whether our radio can take a copy now ('ready'), for Ask for a Hand's progress. */
+  client: Pick<MeshClient, 'on' | 'sendText' | 'myNodeNum' | 'state'> & {
     nodes: ReadonlyMap<number, MapNode>;
   };
   help: Pick<HelpRequester, 'ask' | 'cancel' | 'current' | 'on' | 'saved'>;

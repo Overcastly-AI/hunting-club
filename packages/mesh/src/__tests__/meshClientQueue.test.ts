@@ -199,6 +199,58 @@ describe('acks and the send queue', () => {
   });
 });
 
+// Safety audit (2026-12-16): an Ask for a Hand counted a copy as sent while it sat on the phone.
+describe('written: whether a packet left the phone', () => {
+  /** Follows `written` without awaiting it (undefined until it settles). */
+  const follow = (written: Promise<boolean>) => {
+    const seen: { written?: boolean } = {};
+    void written.then((w) => (seen.written = w));
+    return seen;
+  };
+
+  it('settles true once the link takes it, and never for one queued while the link is down', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    failNextWrites(radio, 1, { dropLink: true });
+    const h = client.sendText('x', { wantAck: false });
+    const seen = follow(h.written);
+    await tick(10_000);
+    expect(seen.written).toBeUndefined();
+    radio.restoreLink();
+    await tick(500);
+    expect(seen.written).toBe(true);
+  });
+
+  it('settles false for one cancelled before it was written', async () => {
+    const radio = new FakeRadio({ nodeNum: ALICE });
+    const client = makeClient(radio);
+    const h = client.sendText('queued offline');
+    await client.close();
+    await expect(h.written).resolves.toBe(false);
+  });
+
+  it('withdraw() takes back a packet still on the phone: never written, settled cancelled', async () => {
+    const radio = new FakeRadio({ nodeNum: ALICE });
+    const client = makeClient(radio);
+    const h = client.sendText('changed my mind', { wantAck: false });
+    expect(client.withdraw(h.id)).toBe(true);
+    await expect(h.result).resolves.toEqual({ status: 'cancelled' });
+    await expect(h.written).resolves.toBe(false);
+    await client.connect();
+    await tick(500);
+    expect(radio.sentPackets()).toHaveLength(0);
+  });
+
+  it('withdraw() leaves a packet that went (or one it never queued)', async () => {
+    const { radio, client } = await connected({ nodeNum: ALICE });
+    const h = client.sendText('gone', { wantAck: false });
+    await tick(500);
+    expect(client.withdraw(h.id)).toBe(false);
+    expect(client.withdraw(12345)).toBe(false);
+    await expect(h.written).resolves.toBe(true);
+    expect(radio.sentPackets()).toHaveLength(1);
+  });
+});
+
 describe('logging', () => {
   it('never logs message bodies or channel keys', async () => {
     const lines: string[] = [];

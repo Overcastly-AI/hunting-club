@@ -22,7 +22,11 @@ import {
 } from './sample';
 import { screenshotBoard, screenshotBoardUnder, SCREENSHOT_ZONE_ONLY } from './sampleRadio';
 
-const sent = () => ({ id: 0, result: Promise.resolve({ status: 'sent' as const }) });
+const sent = () => ({
+  id: 0,
+  result: Promise.resolve({ status: 'sent' as const }),
+  written: Promise.resolve(true),
+});
 const never = () => () => undefined;
 
 /** Our open check-in, none until a shot checks in, and who listens for it. */
@@ -157,7 +161,8 @@ export function standInChat(now: number): ChatRadio {
  */
 export function standInSafety(chat: ChatRadio): SafetyRadio {
   return {
-    client: chat.client,
+    // The radio in a shot is linked.
+    client: { ...chat.client, state: 'ready' },
     help: {
       current: null,
       on: never,

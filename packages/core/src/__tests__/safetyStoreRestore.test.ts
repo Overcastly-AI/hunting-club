@@ -97,7 +97,7 @@ it('what the new services started before the store answered wins', async () => {
   after.dispose();
 });
 
-it("brings back others' Ask for a Hand not yet closed, as it first arrived, with no second receipt", async () => {
+it("brings back others' Ask for a Hand not yet closed, as it first arrived, receipting its retries as before", async () => {
   const { phones, air } = await party({ size: 2 });
   const [alice, bob] = phones;
   const store = new MemorySafetyStore();
@@ -122,7 +122,8 @@ it("brings back others' Ask for a Hand not yet closed, as it first arrived, with
   before.dispose();
 
   // Relaunched later: the same request, at the time it first arrived; Bob's retry is not a second
-  // alert and gets no second receipt (however long since the first).
+  // alert. A retry heard right away gets no second receipt; one after the repeat window does
+  // (safety audit 2026-12-16: receipts go without an ack, so Bob may never have had the first).
   await tick(30 * MINUTE_MS);
   const after = safety(alice!, store, 'club-a');
   const changes = collect(after.helpInbox, 'change');
@@ -130,13 +131,14 @@ it("brings back others' Ask for a Hand not yet closed, as it first arrived, with
   expect(after.helpInbox.all).toEqual(heard);
   bobAsks(bob!, 77);
   await tick(5 * MINUTE_MS);
+  expect(receiptsFrom(air, alice!, 77)).toHaveLength(1);
   bobAsks(bob!, 77);
   await tick(5 * MINUTE_MS);
   // Still the one request as it first arrived; only its pin's time follows Bob's latest copy.
   expect(after.helpInbox.all).toEqual([{ ...heard[0], pinAt: expect.any(Number) }]);
   expect(after.helpInbox.all[0]!.pinAt).toBeGreaterThan(heard[0]!.pinAt!);
   expect(changes.every((all) => all.length === 1)).toBe(true);
-  expect(receiptsFrom(air, alice!, 77)).toHaveLength(1);
+  expect(receiptsFrom(air, alice!, 77)).toHaveLength(2);
 
   // A new request from Bob is a new alert, receipted as usual.
   bobAsks(bob!, 78);

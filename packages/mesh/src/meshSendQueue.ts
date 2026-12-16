@@ -56,6 +56,8 @@ export abstract class MeshSendQueue extends MeshDelivery {
     const bytes = encodeToRadio({ payloadVariant: { case: 'packet', value: packet } });
     let resolve!: (r: DeliveryResult) => void;
     const result = new Promise<DeliveryResult>((r) => (resolve = r));
+    let markWritten!: (w: boolean) => void;
+    const written = new Promise<boolean>((r) => (markWritten = r));
     const item: Outgoing = {
       id,
       to,
@@ -63,6 +65,7 @@ export abstract class MeshSendQueue extends MeshDelivery {
       wantAck: (init.wantAck ?? false) || (awaitRouting ?? false),
       portnum: Number(init.portnum),
       resolve,
+      markWritten,
       ...(edit ? { txn: edit.txn, ...(edit.edit ? { edit: edit.edit } : {}) } : {}),
     };
     this.queue.push(item);
@@ -73,7 +76,7 @@ export abstract class MeshSendQueue extends MeshDelivery {
       queued: this.queue.length,
     });
     this.pump();
-    return { id, result };
+    return { id, result, written };
   }
 
   /**
@@ -158,6 +161,7 @@ export abstract class MeshSendQueue extends MeshDelivery {
     this.writing = false;
     this.inFlight = undefined;
     this.writeFailures = 0;
+    item.markWritten(true);
     if (this.linkLosses !== losses && this.awaitingQueueStatus.has(item.id)) {
       // Written as the link dropped (a commit's reboot can drop it and bring it back first).
       this.acceptWritten(item);

@@ -9,9 +9,11 @@ import {
   CheckInMode,
   Emitter,
   type AppMessage,
+  type ClientState,
   type MeshClient,
   type MeshClientEvents,
 } from '@huntclub/mesh';
+import { sentHandle } from '@huntclub/mesh/testing';
 
 import type { MapNode } from '../map/meshMapData';
 import { createAlertStore, type AlertStore } from '../safety/alerts';
@@ -27,18 +29,27 @@ export const NEAR = { lat: 40.795, lon: -77.855 };
 
 export class FakeSafetyClient extends Emitter<MeshClientEvents> {
   myNodeNum = ME;
+  /** Our radio's link: 'ready' unless a test drops it (`link`). */
+  state: ClientState = 'ready';
+  /** Nothing waits on this phone: every send was taken by the radio at once. */
+  withdraw = () => false;
   nodes = new Map<number, MapNode>([[DALE, { num: DALE, user: { longName: 'Dale' } }]]);
   sent: string[] = [];
   /** App messages this phone sent (an answer to an Ask for a Hand). */
   sentApp: AppMessage[] = [];
   sendText = (text: string) => {
     this.sent.push(text);
-    return { id: 1, result: Promise.resolve({ status: 'sent' as const }) };
+    return sentHandle();
   };
   sendAppMessage = (message: AppMessage) => {
     this.sentApp.push(message);
-    return { id: 1, result: Promise.resolve({ status: 'sent' as const }) };
+    return sentHandle();
   };
+  /** The radio link goes to `state` (dropped, or back), as the client says it. */
+  link(state: ClientState) {
+    this.state = state;
+    this.emit('state', state);
+  }
   /**
    * Hears an app message from the mesh (each call is one packet, so twice is a duplicate). With
    * `repeat`, it is another copy of one heard already (a sender retry, de-duplicated by the client).

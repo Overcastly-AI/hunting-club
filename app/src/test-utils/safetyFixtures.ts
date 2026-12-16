@@ -10,7 +10,7 @@ import type { SafetyRadio } from '../safety/SafetyRadio';
 export function safetyRadio(selfPrompt: SelfPromptEvent | null = null): SafetyRadio {
   return {
     audience: 'party',
-    client: { nodes: new Map() },
+    client: { nodes: new Map(), state: 'ready', on: () => () => undefined },
     help: { current: null, on: () => () => undefined, ask: jest.fn(), cancel: jest.fn() },
     overdue: { selfPrompt, on: () => () => undefined },
   } as unknown as SafetyRadio;

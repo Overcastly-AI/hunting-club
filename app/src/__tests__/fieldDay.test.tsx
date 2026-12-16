@@ -189,7 +189,7 @@ async function askForAHand([a, b, c, d]: Phones) {
   expect(d.alerts.getSnapshot()).toEqual([]);
   const helpState = c.contexts.safety!.help.current!;
   const nameOnC = (node: number) => nameOf(c.contexts.chat!, node);
-  expect(helpProgress(helpState, nameOnC, 'party').title).toMatch(
+  expect(helpProgress(helpState, nameOnC, 'party', true).title).toMatch(
     /^Seen by (Jake Smith and Sam Lee|Sam Lee and Jake Smith)$/,
   );
   await act(async () => {

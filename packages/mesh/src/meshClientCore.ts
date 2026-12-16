@@ -33,6 +33,8 @@ export interface Outgoing {
   wantAck: boolean;
   portnum: number;
   resolve: (r: DeliveryResult) => void;
+  /** Settles SendHandle.written (only its first call counts). */
+  markWritten: (written: boolean) => void;
   timer?: TimerHandle;
   /** One begin...commit settings transaction to our radio: its packets go together or not at all. */
   txn?: number;

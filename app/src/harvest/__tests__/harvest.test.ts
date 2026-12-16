@@ -1,5 +1,6 @@
 import type { HarvestSharer, OpenCheckIn } from '@huntclub/core';
 import { CheckInMode, type DeliveryResult } from '@huntclub/mesh';
+import { sentHandle } from '@huntclub/mesh/testing';
 import { NOTES_MAX, SPECIES_MAX, TEXT_PROBLEMS } from '@huntclub/shared';
 import { NOT_ONE_LINE_NAMES } from '@huntclub/shared/testing';
 
@@ -207,7 +208,7 @@ describe('shareHarvest', () => {
       sharer: {
         share: (h, channel, choice) => {
           sent.push([h, channel, choice]);
-          return { id: 1, result: Promise.resolve(result) };
+          return sentHandle(result);
         },
         sharing: () => 'exact',
         whereOf: () => undefined,

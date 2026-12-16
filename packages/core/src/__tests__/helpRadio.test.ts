@@ -36,10 +36,12 @@ describe('Ask for a Hand', () => {
     help.ask();
     await tick(HOUR_MS);
     expect(alice.client.pendingCount).toBe(1);
-    expect(help.current!.attempts).toBe(1);
-    // Link back: the queued copy goes out and the party answers.
+    // Safety audit (2026-12-16): still on the phone, so not "Sent once".
+    expect(help.current!.attempts).toBe(0);
+    // Link back: the queued copy goes out (now counted) and the party answers.
     alice.radio.restoreLink();
     await tick(10_000);
+    expect(help.current!.attempts).toBe(1);
     expect(help.current!.status).toBe('acknowledged');
   });
 

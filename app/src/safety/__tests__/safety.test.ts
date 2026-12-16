@@ -21,6 +21,7 @@ import {
   heardHelpLine,
   helpProgress,
   HELP_ENDED_LEFT_PARTY,
+  HELP_NEXT_WAITS_FOR_RADIO,
   HELP_WAITING_FOR_RADIO,
   incomingAlertText,
   listNames,
@@ -56,22 +57,37 @@ describe('safety wording', () => {
 });
 
 describe('safety wording', () => {
-  it('shows Ask for a Hand progress and who has seen it', () => {
-    expect(helpProgress(help({ attempts: 1 }), nameOf, 'party')).toEqual({
+  it('shows Ask for a Hand progress while it is being sent', () => {
+    expect(helpProgress(help({ attempts: 1 }), nameOf, 'party', true)).toEqual({
       title: 'Asking your party for a hand',
       detail: 'Sent once. It keeps trying until someone sees it.',
     });
-    expect(helpProgress(help({ attempts: 3 }), nameOf, 'club').detail).toMatch(/^Sent 3 times/);
+    expect(helpProgress(help({ attempts: 3 }), nameOf, 'club', true).detail).toMatch(
+      /^Sent 3 times/,
+    );
     // Kept on the phone, waiting for the radio to link: said plainly, never "Sent 0 times".
-    expect(helpProgress(help({ attempts: 0 }), nameOf, 'party')).toEqual({
+    expect(helpProgress(help({ attempts: 0 }), nameOf, 'party', true)).toEqual({
       title: 'Asking your party for a hand',
       detail: HELP_WAITING_FOR_RADIO,
     });
+    // Sent before, and the radio is not linked now: the next try waits for it.
+    expect(helpProgress(help({ attempts: 1 }), nameOf, 'party', false).detail).toBe(
+      `Sent once. ${HELP_NEXT_WAITS_FOR_RADIO}`,
+    );
+    expect(helpProgress(help({ attempts: 0 }), nameOf, 'party', false).detail).toBe(
+      HELP_WAITING_FOR_RADIO,
+    );
+  });
+});
+
+describe('safety wording', () => {
+  it('shows who has seen our Ask for a Hand, their answers and how it ended', () => {
     expect(
       helpProgress(
         help({ status: 'acknowledged', acknowledgedBy: [DALE, 0x3000] }),
         nameOf,
         'party',
+        true,
       ).title,
     ).toBe('Seen by Dale and Sam');
     // Each person's latest answer, once they give one.
@@ -87,9 +103,10 @@ describe('safety wording', () => {
         }),
         nameOf,
         'party',
+        true,
       ).detail,
     ).toBe('Dale is coming. Sam can’t come.');
-    expect(helpProgress(help({ status: 'cancelled' }), nameOf, 'party')).toEqual({
+    expect(helpProgress(help({ status: 'cancelled' }), nameOf, 'party', true)).toEqual({
       title: 'Stopped asking',
       detail: 'Nobody had seen it yet.',
     });
@@ -100,6 +117,7 @@ describe('safety wording', () => {
           help({ status: 'cancelled', endedBy: 'leftParty', acknowledgedBy }),
           nameOf,
           'party',
+          true,
         ),
       ).toEqual({ title: 'Stopped asking', detail: HELP_ENDED_LEFT_PARTY });
     }

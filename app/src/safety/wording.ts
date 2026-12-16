@@ -78,13 +78,31 @@ export const HELP_ENDED_LEFT_PARTY =
 /** The slide could not start an Ask for a Hand (nothing kept): calm, and how to try again. */
 export const HELP_NOT_STARTED = 'That didn’t go through. Slide again to ask for a hand.';
 
+/**
+ * Our Ask for a Hand went out, and the radio is not linked now (out of range, switched off, or the
+ * phone lost Bluetooth): the next copy waits for it.
+ */
+export const HELP_NEXT_WAITS_FOR_RADIO = 'It tries again as soon as your radio links.';
+
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
-/** Our own Ask for a Hand, as a title and a detail line. */
+/**
+ * While it is being sent: how many copies left the phone, and what happens next. None yet (kept
+ * on the phone): waiting for the radio, never "Sent 0 times". `radioLinked`: our radio can take a
+ * copy now.
+ */
+function sendingDetail(attempts: number, radioLinked: boolean): string {
+  if (!attempts) return HELP_WAITING_FOR_RADIO;
+  const next = radioLinked ? 'It keeps trying until someone sees it.' : HELP_NEXT_WAITS_FOR_RADIO;
+  return `Sent ${times(attempts)}. ${next}`;
+}
+
+/** Our own Ask for a Hand, as a title and a detail line. `radioLinked`: our radio is ready. */
 export function helpProgress(
   state: HelpState,
   nameOf: (node: number) => string,
   audience: Audience,
+  radioLinked: boolean,
 ): { title: string; detail: string } {
   const seen = listNames(state.acknowledgedBy.map(nameOf));
   const who = audience === 'club' ? 'club members' : 'your party';
@@ -92,9 +110,7 @@ export function helpProgress(
     case 'sending':
       return {
         title: `Asking ${who} for a hand`,
-        detail: state.attempts
-          ? `Sent ${times(state.attempts)}. It keeps trying until someone sees it.`
-          : HELP_WAITING_FOR_RADIO,
+        detail: sendingDetail(state.attempts, radioLinked),
       };
     case 'acknowledged':
       return {

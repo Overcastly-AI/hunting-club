@@ -1,6 +1,7 @@
 /** Shared fixtures for harvest tests: a hunter checked in at Creek Stand with the real sharer. */
 import { HarvestSharer, LocationPrivacy, type PartyService, type ZoneWhere } from '@huntclub/core';
 import { CheckInMode, type AppMessage, type MeshClient } from '@huntclub/mesh';
+import { sentHandle } from '@huntclub/mesh/testing';
 import type { LocationPolicy } from '@huntclub/shared';
 import type { ReactNode } from 'react';
 
@@ -33,7 +34,11 @@ function recordingClient(sendStatus: 'sent' | 'failed') {
     myNodeNum: 0x1234,
     sendAppMessage: (message: AppMessage) => {
       if (sendStatus === 'sent') sent.push(message);
-      return { id: 1, result: Promise.resolve({ status: sendStatus }) };
+      return sentHandle(
+        sendStatus === 'sent'
+          ? { status: 'sent' }
+          : { status: 'failed', code: 0, reason: 'WRITE_FAILED', problem: 'radio' },
+      );
     },
   } as unknown as MeshClient;
   return { client, sent };
