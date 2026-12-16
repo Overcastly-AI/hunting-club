@@ -216,7 +216,7 @@ describe('migration 29: club map packs by pack id', () => {
       )
       .run();
 
-    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+    await expect(migrate(db, migrations.slice(0, 29))).resolves.toBe(29);
 
     expect(db.raw.prepare('SELECT * FROM club_map_packs').all()).toEqual([
       {
@@ -250,6 +250,26 @@ describe('migration 34: saved vectors by stable tiles', () => {
     expect(db.raw.prepare('SELECT id, status FROM map_packs ORDER BY id').all()).toEqual([
       { id: 'aerial', status: 'complete' },
       { id: 'vectors', status: 'failed' },
+    ]);
+  });
+});
+
+describe('migration 35: club map pack extracts', () => {
+  it('keeps every saved pack, listing no extracts until the next sync saves them', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 34));
+    db.raw
+      .prepare(
+        `INSERT INTO club_map_packs (club_id, property_id, source, pack_id, bounds, min_zoom,
+           max_zoom, size_bytes, built_at, downloaded_at)
+         VALUES ('c', 'p', 'usgs-topo', 'pack-1', '[0,0,1,1]', 8, 15, 10, 'b', 4)`,
+      )
+      .run();
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    expect(db.raw.prepare('SELECT pack_id, extracts FROM club_map_packs').all()).toEqual([
+      { pack_id: 'pack-1', extracts: '[]' },
     ]);
   });
 });

@@ -7,11 +7,13 @@ import { useTileHost } from '@huntclub/shared/useTileHost';
 import { render, screen, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
+import type { LocalClubMapPack } from '../../club/mapPacks';
 import { LayersSheet } from '../components/LayersSheet';
 import type { MapPack } from '../mapPacks';
 import {
   layersSheetChoices,
   layersSheetSaving,
+  localClubPackFixture,
   mapPackFixture,
 } from '../../test-utils/mapFixtures';
 
@@ -46,6 +48,9 @@ async function badges(signal: boolean | null, packs: readonly MapPack[]) {
   );
 }
 
+/** A club map pack of the aerial's tiles (the default basemap's), saved here. */
+const CLUB_PACK = localClubPackFixture({ source: TILE_SERVICES.aerial.source });
+
 const every = (label: string | null) =>
   Object.fromEntries(MAP_STYLES.map((style) => [style.label, label]));
 
@@ -54,6 +59,28 @@ const aerialSavedAnd = (others: string | null) => ({
   ...every(others),
   [MAP_STYLES.find((s) => s.id === 'aerial')!.label]: OFFLINE_BADGE.label,
 });
+
+/** The Contours and Public land rows' badges, with the club pack saved with `extracts`. */
+async function overlayBadges(extracts: LocalClubMapPack['extracts']) {
+  await render(
+    <LayersSheet
+      visible
+      {...layersSheetChoices()}
+      packs={[]}
+      clubPacks={[{ ...CLUB_PACK, extracts }]}
+      progress={{}}
+      saving={layersSheetSaving()}
+      onClose={jest.fn()}
+    />,
+  );
+  return (['contours', 'publicLand'] as const).map((id) => {
+    const line = screen.getByTestId(`layer-second-line-${id}`, { includeHiddenElements: true });
+    const badge = within(line).queryByLabelText(/^(Offline|Needs signal)$/, {
+      includeHiddenElements: true,
+    });
+    return badge ? (badge.props.accessibilityLabel as string) : null;
+  });
+}
 
 const PLATFORMS = ['ios', 'android'] as const;
 const original = Platform.OS;
@@ -94,5 +121,24 @@ describe.each(PLATFORMS)('on %s', (os) => {
       />,
     );
     expect(tileHost).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe.each(PLATFORMS)('club pack extracts on %s', (os) => {
+  beforeEach(() => {
+    Platform.OS = os;
+  });
+
+  it("with no signal: Contours and Public land say Offline with the club pack's extracts", async () => {
+    tileHost.mockReturnValue({ missing: [], signal: false });
+    expect(await overlayBadges(['contours', 'publicLand'])).toEqual([
+      OFFLINE_BADGE.label,
+      OFFLINE_BADGE.label,
+    ]);
+    // A pack built where the public land archive does not reach: that row still needs signal.
+    expect(await overlayBadges(['contours'])).toEqual([
+      OFFLINE_BADGE.label,
+      NEEDS_SIGNAL_BADGE.label,
+    ]);
   });
 });

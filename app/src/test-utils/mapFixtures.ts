@@ -5,6 +5,7 @@ import {
   propertyLinePolygon,
   untilSunset,
 } from '@huntclub/shared';
+import type { LocalClubMapPack } from '../club/mapPacks';
 import type { ClubGround } from '../club/store';
 import type { MapBottomSheetProps } from '../map/components/MapBottomSheet';
 import type { MapPack } from '../map/mapPacks';
@@ -139,3 +140,20 @@ export const GROUND: ClubGround = {
     },
   ],
 };
+
+/** A club map pack saved on this phone: Home Farm's, of USGS topo, with no extracts unless given. */
+export const localClubPackFixture = (over: Partial<LocalClubMapPack> = {}): LocalClubMapPack => ({
+  clubId: 'c1',
+  propertyId: 'home',
+  propertyName: 'Home Farm',
+  source: 'usgs-topo',
+  packId: 'p1',
+  bounds: [-94.1, 45.9, -93.9, 46.1],
+  minZoom: 10,
+  maxZoom: 16,
+  sizeBytes: 48_000_000,
+  builtAt: '2026-11-20T08:00:00.000Z',
+  downloadedAt: 0,
+  extracts: [],
+  ...over,
+});

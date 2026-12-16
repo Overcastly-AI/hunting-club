@@ -22,6 +22,8 @@ const PACK: ClubPackLayer = {
   bounds: [-84.2, 32.7, -84.1, 32.8],
   minZoom: 10,
   maxZoom: 16,
+  // Its contours and public land saved with it: drawn within it from the phone.
+  extracts: ['contours', 'publicLand'],
 };
 
 /** The source types MapLibre Native reads (no web-only kinds). */

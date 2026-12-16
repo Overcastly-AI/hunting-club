@@ -70,7 +70,8 @@ export const NEEDS_SIGNAL_BADGE: LayerBadge = { label: 'Needs signal', tone: 'wa
 
 /**
  * The row's badge in the app: Offline when it works with no signal on this phone (drawn on the
- * phone, or saved there). A layer that must be fetched says Needs signal only while the phone has
+ * phone, or saved there: a downloaded area, or for the contours and public land a club map pack's
+ * extract). A layer that must be fetched says Needs signal only while the phone has
  * none (`signal` false); with signal, or before the first look has answered (null), it has no
  * badge, since it loads as it is (Overcastly Design audit, P0: a warning on 4 of 5 basemaps in
  * the normal, online state). The web admin shows none (null): it is online by nature, and a
@@ -83,8 +84,7 @@ export function layerBadge(
   signal: boolean | null = null,
 ): LayerBadge | null {
   if (surface === 'web') return null;
-  if (layer.offline === 'on-device') return OFFLINE_BADGE;
-  if (layer.offline === 'pack' && saved) return OFFLINE_BADGE;
+  if (layer.offline === 'on-device' || saved) return OFFLINE_BADGE;
   return signal === false ? NEEDS_SIGNAL_BADGE : null;
 }
 
@@ -136,7 +136,10 @@ export type LayerPicker = {
 export type LayerPickerOptions = {
   /** The app or the web admin: the web greys the layers only the app draws. */
   surface: 'app' | 'web';
-  /** Whether a basemap or a cached overlay works offline here (saved on the phone, or the club's pack). */
+  /**
+   * Whether a tile service works offline here: saved on the phone (a downloaded area, the club's
+   * pack) or, for a hosted archive, a club pack's extract of it.
+   */
   saved?: (service: TileServiceId) => boolean;
   /** Overlays this map has nothing for (no club zones drawn): their rows are left out. */
   hidden?: readonly OverlayId[];
@@ -237,8 +240,8 @@ export function layerInfoLines(layer: MapLayer): LayerInfoLine[] {
   const offline =
     layer.offline === 'on-device'
       ? 'Yes. It works with no signal.'
-      : layer.offline === 'live-only'
-        ? 'No. It needs signal.'
+      : layer.offline === 'club-pack'
+        ? 'Where the club map is saved on the phone. Elsewhere it needs signal.'
         : savedServices(layer).length
           ? `Yes, once saved on the phone: about ${formatBytes(bytesPerSquareMile(savedServices(layer)))} per square mile (640 acres).`
           : 'Yes, once saved on the phone.';
