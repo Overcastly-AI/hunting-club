@@ -181,6 +181,9 @@ export function sourceSpec(service: TileService, tileHost: string | null): MapSt
     maxzoom: service.maxTileZoom,
     attribution: serviceCredit(service),
   };
+  // The phone (no tile host) reads the vectors by their build-less template (`stableTileUrl`).
+  if (!tileHost && service.stableTileUrl)
+    return { type: 'vector', tiles: [service.stableTileUrl], ...range };
   const url = viaTileHost(service.tileUrl, tileHost);
   if (service.format === 'vector')
     return { type: 'vector', url: service.kind === 'archive' ? `pmtiles://${url}` : url, ...range };

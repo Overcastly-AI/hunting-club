@@ -15,7 +15,7 @@ import {
 } from '../mapLayers';
 import { serviceCredit, STYLE_TILES, TILE_SERVICES } from '../maps';
 import { PUBLIC_LAND, PUBLIC_LAND_ARCHIVE_URL } from '../publicLand';
-import { OPENFREEMAP_GLYPHS } from '../tileHost';
+import { OPENFREEMAP_GLYPHS, viaTileHost } from '../tileHost';
 import {
   basemapStyle,
   basemapThumbName,
@@ -85,6 +85,24 @@ describe('the map styles', () => {
     expect(Object.keys(vectors.sources)).not.toContain(STYLE_TILES.contours.source);
     expect(vectors.glyphs).toBe(OPENFREEMAP_GLYPHS);
     expect(() => serviceStyle('contours')).toThrow();
+  });
+
+  it("save and draw the vectors under one template that names no weekly build (a saved area's tiles keep their keys)", () => {
+    const template = STYLE_TILES.vectors.stableTileUrl;
+    // OpenFreeMap's documented alias for its current build.
+    expect(template).toMatch(/\/planet\/latest\/\{z\}\/\{x\}\/\{y\}\.pbf$/);
+    const saved = serviceStyle('vectors').sources[STYLE_TILES.vectors.source]!;
+    const drawn = basemapStyle('topo', { theme: 'dark', tileHost: null }).sources[
+      STYLE_TILES.vectors.source
+    ]!;
+    for (const source of [saved, drawn]) {
+      expect(source.tiles).toEqual([template]);
+      expect(source).not.toHaveProperty('url');
+    }
+    // The web still reads OpenFreeMap's TileJSON through the tile host.
+    expect(basemapStyle('topo', { theme: 'dark' }).sources[STYLE_TILES.vectors.source]!.url).toBe(
+      viaTileHost(STYLE_TILES.vectors.tileUrl),
+    );
   });
 });
 

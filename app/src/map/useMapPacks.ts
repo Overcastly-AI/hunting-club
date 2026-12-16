@@ -9,9 +9,13 @@ import {
   type DownloadProgress,
   type DownloadRequest,
 } from './offline';
+import { recordCaught } from '../crash/recordCaught';
 import { useAppDatabase } from '../db/useAppDatabase';
 
-/** Downloaded areas from the local DB, plus live progress for running downloads. */
+/**
+ * Downloaded areas from the local DB, plus live progress for running downloads. Unfinished ones
+ * are picked up first, and the list is read however that went (a failure is recorded).
+ */
 export function useMapPacks() {
   const db = useAppDatabase();
   const [packs, setPacks] = useState<MapPack[]>([]);
@@ -28,7 +32,7 @@ export function useMapPacks() {
   );
 
   useEffect(() => {
-    void resumeDownloads(db, onProgress).then(refresh);
+    void resumeDownloads(db, onProgress).finally(refresh).catch(recordCaught);
   }, [db, onProgress, refresh]);
 
   const start = useCallback(

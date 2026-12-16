@@ -191,8 +191,8 @@ describe('the map styles', () => {
       const [webUrl] = urls({ ...hybrid, sources: { s: web } });
       const [upUrl] = urls({ ...app, sources: { s: upstream } });
       expect(webUrl!.startsWith(`${TILE_HOST}/`)).toBe(true);
-      expect(upUrl).toBe(TILE_SERVICES[id].tileUrl);
-      // The vectors' TileJSON is our copy; every other URL mirrors its upstream path.
+      // The phone reads the vectors by their build-less template; the web, our TileJSON copy.
+      expect(upUrl).toBe(TILE_SERVICES[id].stableTileUrl ?? TILE_SERVICES[id].tileUrl);
       if (id !== 'vectors') expect(upstreamOf(webUrl!)).toBe(upUrl);
     }
   });
