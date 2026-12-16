@@ -22,14 +22,7 @@ import { KEPT_SAFETY_RECORDS, MINUTE_MS } from './config';
 import type { OpenCheckIn } from './openCheckIn';
 import { OverdueAlerts } from './overdueAlerts';
 import { overdueAt, type OverdueState, type SelfPromptEvent } from './overdueRules';
-import {
-  isSelfKey,
-  keyOf,
-  sameDeadline,
-  selfKeyOf,
-  subjectOfKey,
-  type SelfPrompt,
-} from './overdueKeys';
+import { keyOf, sameDeadline, selfKeyOf, type SelfPrompt } from './overdueKeys';
 
 export class OverdueMonitor extends OverdueAlerts {
   private prompt: SelfPrompt | null = null;
@@ -50,9 +43,11 @@ export class OverdueMonitor extends OverdueAlerts {
       }),
       // Extend or check out answers the prompt right away.
       this.opts.checkIns.on('change', () => this.checkSelf(this.ctx.now())),
-      // A new radio link knows our node number only now: alerts waiting for it go, and our own
-      // deadline is checked at once.
+      // A new radio link knows our node number only now: our check-out, extension or "I'm OK"
+      // waiting for it goes first (before an alert from a "Still out?" it answered), then alerts
+      // waiting for it, and our own deadline is checked at once.
       this.ctx.client.on('ready', () => {
+        this.opts.checkIns.outbox.flush();
         this.sendUnsent();
         this.check();
       }),
@@ -96,27 +91,6 @@ export class OverdueMonitor extends OverdueAlerts {
     for (const key of state.alerted) this.alerted.add(key);
     if (!this.prompt && state.selfPrompt) this.restoredPrompt = state.selfPrompt;
     this.check();
-  }
-
-  /**
-   * Forgets every alert raised, sent or waiting to go about others (with `about`, only about the
-   * hunters it picks): the hunter left the group they are in (a party; core's
-   * SafetyKeeper.leaveGroup). Ours stay: our own check-in decides them (checked out, the prompt
-   * goes; still out, an alert already sent is not sent again).
-   */
-  forgetOthers(about: (node: number) => boolean = () => true): void {
-    const me = this.ctx.client.myNodeNum;
-    const others = (key: string) => !isSelfKey(key, me) && about(subjectOfKey(key));
-    for (const [key, timer] of this.pending) {
-      if (!others(key)) continue;
-      this.ctx.timers.clearTimeout(timer);
-      this.pending.delete(key);
-    }
-    for (const key of this.unsent.keys()) if (others(key)) this.unsent.delete(key);
-    for (const key of this.raised) if (others(key)) this.raised.delete(key);
-    const before = this.alerted.size;
-    for (const key of this.alerted) if (others(key)) this.alerted.delete(key);
-    if (this.alerted.size !== before) this.changed();
   }
 
   /** Our current deadline (ms), if computable. */
@@ -262,11 +236,13 @@ export class OverdueMonitor extends OverdueAlerts {
   private onHeard(a: OverdueAlert): void {
     const me = this.ctx.client.myNodeNum;
     // A late alert about a check-in they have since checked out of: they are back, no alarm. One
-    // about ours is history too: never taken for the check-in open now, whose alert is its own.
+    // about ours is history too: never taken for the check-in open now, whose alert is its own;
+    // whoever sent it missed our CheckOut, so it goes again.
     const ended =
       a.subject === me
         ? this.opts.checkIns.endedHere(a.checkInId, a.time)
         : this.opts.board.beforeCheckOut(a.subject, a.checkInId, a.time);
+    if (ended && a.subject === me) this.repeatCheckOut();
     if (ended) return;
     const mine = this.opts.checkIns.current;
     const member = this.opts.board.get(a.subject);

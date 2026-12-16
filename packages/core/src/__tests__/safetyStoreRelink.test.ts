@@ -1,12 +1,12 @@
 // The safety store: a request heard again on a new radio link before the store answered.
 
 import { AppMessageType, HelpAnswer } from '@huntclub/mesh';
-import { createClient, seededRandom, tick } from '@huntclub/mesh/testing';
+import { tick } from '@huntclub/mesh/testing';
 import { HOUR_MS, MINUTE_MS } from '../config';
 import { HelpInbox } from '../helpInbox';
 import { answerOf } from '../helpAnswers';
 import { MemorySafetyStore } from '../safetyStore';
-import { HOME, packetsOnAir, party } from '../testing/party';
+import { HOME, packetsOnAir, party, unlinked } from '../testing/party';
 
 import { fakeTimersFromT0 } from '../testing/clock';
 
@@ -36,9 +36,8 @@ async function heardThenRelinked() {
   before.dispose();
 
   await tick(MINUTE_MS);
-  const client = createClient(alice!.radio);
-  const relinked = { ...alice!, client, ctx: { client, random: seededRandom(1) } };
-  await client.connect();
+  const relinked = unlinked(alice!);
+  await relinked.client.connect();
   const gate = slow(store);
   const after = safety(relinked, gate.store);
   return {

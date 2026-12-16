@@ -49,12 +49,15 @@ export function sharedFields(
   return { policy, share, ...(where ? { where } : {}) };
 }
 
-/** The CheckIn our check-in at `placement` sends, sharing what `privacy` says. */
+/**
+ * The CheckIn our check-in at `placement` sends, sharing what `privacy` says (kept in the safety
+ * outbox, which sends it from our node).
+ */
 export function checkInMessage(
-  head: Pick<CheckIn, 'id' | 'sender' | 'time'>,
+  head: Pick<CheckIn, 'id' | 'time'>,
   placement: Placement,
   privacy: Pick<OpenCheckIn, 'where'> & { share: LocationPolicy },
-): CheckIn {
+): Omit<CheckIn, 'sender'> {
   return {
     type: AppMessageType.CheckIn,
     ...head,

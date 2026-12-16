@@ -73,6 +73,11 @@ export interface CoreConfig {
     alertJitterMs: number;
     /** How often open check-ins are evaluated. */
     checkIntervalMs: number;
+    /**
+     * A late OverdueAlert about a check-in we checked out of (someone missed our CheckOut) sends
+     * our CheckOut again, at most this often, to save airtime.
+     */
+    repeatCheckOutMs: number;
   };
   checkIn: {
     /** A member's CheckIn this soon after their previous one is a mode change in the same outing. */
@@ -118,6 +123,7 @@ export const CORE_CONFIG: Readonly<CoreConfig> = {
     othersDelayMinutes: 12,
     alertJitterMs: MINUTE_MS,
     checkIntervalMs: MINUTE_MS,
+    repeatCheckOutMs: 5 * MINUTE_MS,
   },
   checkIn: { sameOutingMs: 16 * HOUR_MS },
   zonePresence: {
