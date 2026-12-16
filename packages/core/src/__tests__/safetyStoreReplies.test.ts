@@ -36,6 +36,8 @@ async function answeredThenGone() {
       reply: expect.objectContaining({ subject: bob!.client.myNodeNum, ackedId: 77 }),
       packetId: first.id,
       attempts: replies(air).length,
+      // Bob asked the whole party on its channel: the answer goes back there.
+      route: { channel: 0 },
     },
   ]);
   expect(kept[0]!.attempts).toBeGreaterThan(1);

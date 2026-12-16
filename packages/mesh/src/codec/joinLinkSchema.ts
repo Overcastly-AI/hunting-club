@@ -3,12 +3,14 @@
  * hunt channel check every builder of our channels uses, assertHuntChannel). A link is read off a
  * QR code anyone can print, and joining copies its channels and LoRa settings to the radio, so
  * only what our own builders make gets through: one private AES-256 channel on a known preset,
- * the preset's own frequency slot, and short ids. Anything else is not a Hunt Club code.
+ * the channel's own frequency slot (or, for a party started inside a club, the club's slot:
+ * frequencySlot.ts), and short ids. Anything else is not a Hunt Club code.
  *
  * Channel keys are secrets: never log a link, a ChannelSet or a parse result.
  */
 import { CHANNEL_KEY_BYTES, LocationPolicySchema } from '@huntclub/shared';
 import { z } from 'zod';
+import { MAX_FREQUENCY_SLOT } from '../frequencySlot';
 import { Config } from '../protobufs';
 import { encodeUtf8 } from '../runtime';
 import { ChannelUrlError } from './channelUrlError';
@@ -22,6 +24,7 @@ export const BAD_KEY_LENGTH = 'Channel key has an invalid length';
  * group's primary. A club's party goes on as a secondary by the app, never by a code.
  */
 export const JOIN_LINK_CHANNELS = 1;
+const FREQUENCY_SLOT_NOT_VALID = 'Join link has a frequency slot no radio has';
 /** Longest party or club id in a join link (a club id is a 36-character UUID). */
 export const JOIN_ID_MAX = 64;
 /** Longest invite token in a join link (the club API's are 64 hex characters). */
@@ -44,8 +47,9 @@ const huntChannelSchema = z.object({
 });
 
 /**
- * The LoRa settings a link may put on a radio: a known preset at its own frequency slot. A custom
- * modem, a fixed frequency or another slot would move the radio off every other hunter's.
+ * The LoRa settings a link may put on a radio: a known preset, at the channel's own frequency
+ * slot (0) or a pinned one a radio can have. A custom modem or a fixed frequency would move the
+ * radio off every other hunter's.
  */
 const joinLoraSchema = z.object(
   {
@@ -54,7 +58,11 @@ const joinLoraSchema = z.object(
       message: 'Join link has an unknown modem preset',
     }),
     overrideFrequency: z.literal(0, { message: 'Join link must not set a frequency' }),
-    channelNum: z.literal(0, { message: 'Join link must not set a frequency slot' }),
+    channelNum: z
+      .number()
+      .int({ message: FREQUENCY_SLOT_NOT_VALID })
+      .min(0, { message: FREQUENCY_SLOT_NOT_VALID })
+      .max(MAX_FREQUENCY_SLOT, { message: FREQUENCY_SLOT_NOT_VALID }),
   },
   { message: 'Join link has no radio settings' },
 );
@@ -91,7 +99,15 @@ const joinTargetSchema = z.discriminatedUnion('kind', [
 
 export type JoinTarget = z.infer<typeof joinTargetSchema>;
 
-const joinLinkSchema = z.object({ channelSet: joinChannelSetSchema, target: joinTargetSchema });
+/**
+ * Only a party pins a slot: a party started inside a club carries the club's, so a friend's radio
+ * outside the club hunts on the club's frequency (PartyService.qrLink). A club's code never does.
+ */
+const joinLinkSchema = z
+  .object({ channelSet: joinChannelSetSchema, target: joinTargetSchema })
+  .refine((link) => link.target.kind === 'party' || link.channelSet.loraConfig.channelNum === 0, {
+    message: 'Club code must not set a frequency slot',
+  });
 
 /** Throws ChannelUrlError with the first rule broken. Never puts a value in the message. */
 function check(schema: z.ZodType, value: unknown): void {

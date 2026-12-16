@@ -6,7 +6,7 @@ import {
   type StoredParty,
 } from '@huntclub/core';
 import { savedParty } from '@huntclub/core/testing';
-import { Emitter, generatePartyChannelSet } from '@huntclub/mesh';
+import { Emitter, clubChannelSet, generatePartyChannelSet } from '@huntclub/mesh';
 import { FakeRadio, seededRandom } from '@huntclub/mesh/testing';
 import { screen } from '@testing-library/react-native';
 import { useContext, type ReactElement } from 'react';
@@ -14,6 +14,7 @@ import { Text } from 'react-native';
 
 import { PartyRadioContext } from '../party/PartyRadio';
 import type { RadioServicesOptions } from '../radio/radioServicesOptions';
+import { CLUB_CHANNEL_KEY, CLUB_ID } from './fakeClubApi';
 import { REMEMBERED_RADIO } from './radioFixtures';
 import { renderWithRadio } from './renderWithRadio';
 
@@ -36,6 +37,19 @@ export function inParty(
 ): Partial<RadioServicesOptions> & { partyStore: MemoryPartyStore } {
   return { partyStore: new MemoryPartyStore(partyOf(members)), partyConfig: { discoveryMs: 0 } };
 }
+
+/** Radio services for a club member's phone with the club's channels (no party yet). */
+export const inClub = (): Partial<RadioServicesOptions> => ({
+  audience: 'club',
+  partyConfig: { discoveryMs: 0 },
+  club: {
+    clubId: CLUB_ID,
+    graceMinutes: 30,
+    stands: [],
+    zones: [],
+    channelSet: clubChannelSet(CLUB_CHANNEL_KEY),
+  },
+});
 
 /** Our radio has heard of these radios (their names come in its node list). */
 export function radioKnows(radio: FakeRadio, ...others: readonly RadioFixture[]): FakeRadio {

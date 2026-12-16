@@ -83,9 +83,16 @@ export function usePartyScan(onClubCode: (link: string) => void) {
     if (await ensureCameraPermission()) setSheet({ step: 'camera' });
   };
 
-  /** A code was read: a club's goes to club join; a party's is asked about before the radio changes. */
+  /**
+   * A code was read: a club's goes to club join; a party's is asked about before the radio changes,
+   * unless this radio can't join it (in a club, a party started outside it: joinRefusal).
+   */
   const join = async (link: string) => {
     const kind = joinCodeKind(link);
+    if (kind === 'party' && service?.joinRefusal(link)) {
+      setSheet(CLOSED);
+      return party.setError(partyCopy.scan.outsideClub);
+    }
     // Asked only when joining would change the radio: no radio, or in a party already, says so.
     if (kind === 'party' && service && !service.current) return setSheet({ step: 'confirm', link });
     setSheet(CLOSED);

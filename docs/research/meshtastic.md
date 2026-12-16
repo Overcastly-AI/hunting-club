@@ -461,7 +461,8 @@ Check-in and check-out change only the hunt channel's precision: one `set_channe
 
 - Indexes 1–7, role SECONDARY.
 - They share the primary's radio settings: preset, region and frequency.
-- **The primary's name/PSK picks the frequency slot** (`channel_num = 0`). Two parties with different primaries may be on different frequencies and can't hear each other at all.
+- **The primary's name picks the frequency slot** (`channel_num = 0`; its key does not): `djb2(name) % slots + 1`, `slots` = band width / preset bandwidth (firmware 2.7 floors it, 2.8 rounds). US LongFast has 104 slots: "LongFast" is slot 20, "Club" 92, "Party" 6. Two groups with different primary names are on different frequencies and can't hear each other at all. Checked against firmware `RadioInterface.cpp` (v2.7.15, v2.7.26, v2.8.0, v2.8.3); our copy is `packages/mesh/src/frequencySlot.ts`.
+- **A club party's Party QR code pins the club's slot** (`channel_num` = the club's slot), so a radio outside the club (primary "Party") lands on the club's frequency. Firmware 2.8 clears a pinned slot past the band's last one back to 0.
 - **Club:** the club key is the primary and each party is a secondary.
 - **Free party:** the party channel is the primary, per the spec.
 

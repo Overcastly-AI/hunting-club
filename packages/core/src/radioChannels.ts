@@ -10,6 +10,7 @@ import {
   MAX_CHANNELS,
   Protobufs,
   RadioProfileError,
+  frequencySlot,
   planFromChannelSet,
   type ChannelSet,
   type ChannelSettings,
@@ -159,4 +160,17 @@ export function radioHasChannelSet(client: MeshClient, channelSet: ChannelSet, i
   const want = channelSet.settings[0]?.psk;
   const have = client.channels.get(index)?.settings?.psk;
   return !!want && !!have && want.length === have.length && want.every((b, i) => b === have[i]);
+}
+
+/**
+ * The frequency slot our radio hunts on with `channelSet` as its group (its pinned slot, else the
+ * one its primary channel's name picks), in the radio's own region (the set's when the radio has
+ * none yet), as the radio's firmware works it out. Null: not known (mesh frequencySlot).
+ */
+export function radioSlotFor(client: MeshClient, channelSet: ChannelSet): number | null {
+  const group = channelSet.loraConfig;
+  if (!group) return null;
+  const region = client.config.lora?.region || group.region;
+  const name = channelSet.settings[0]?.name ?? '';
+  return frequencySlot({ ...group, region }, name, client.firmwareVersion);
 }

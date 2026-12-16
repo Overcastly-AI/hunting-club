@@ -1,4 +1,4 @@
-import { MAX_TEXT_CHARS } from '@huntclub/mesh';
+import { MAX_DATA_PAYLOAD_BYTES } from '@huntclub/mesh';
 
 import { createMigratedTestDatabase, createTestDatabase } from '../../test-utils/nodeSqlite';
 import { assertMigrationsOrdered, getSchemaVersion, migrate } from '../migrate';
@@ -107,14 +107,14 @@ describe('initial schema constraints', () => {
     expect(() => insert.run('c3', null)).toThrow(/UNIQUE/);
   });
 
-  it('limits chat text bodies to the mesh text limit', async () => {
+  it('limits chat text bodies to what a packet carries', async () => {
     const db = await createMigratedTestDatabase();
     const insert = db.raw.prepare(
       `INSERT INTO chat_messages (kind, sender, message_id, conversation, body, at)
        VALUES ('text', 1, ?, 'group:party', ?, 1)`,
     );
-    insert.run(1, 'a'.repeat(MAX_TEXT_CHARS));
-    expect(() => insert.run(2, 'a'.repeat(MAX_TEXT_CHARS + 1))).toThrow(/CHECK/);
+    insert.run(1, 'a'.repeat(MAX_DATA_PAYLOAD_BYTES));
+    expect(() => insert.run(2, 'a'.repeat(MAX_DATA_PAYLOAD_BYTES + 1))).toThrow(/CHECK/);
     expect(() => insert.run(1, 'again')).toThrow(/UNIQUE|PRIMARY/); // (sender, message id) de-dup
   });
 

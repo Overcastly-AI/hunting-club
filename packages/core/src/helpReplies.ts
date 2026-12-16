@@ -8,6 +8,7 @@
 import { appMessageKey, type HelpReply, type SendHandle, type Unsubscribe } from '@huntclub/mesh';
 import { jsonCopy, type ResolvedContext } from './context';
 import type { HelpRef } from './helpAnswers';
+import type { ReplyRoute } from './replyRoute';
 import { Retrier, type HelpRetrySchedule } from './retry';
 
 /** Our answer to a request, still being sent until the radio acks it. */
@@ -17,11 +18,14 @@ export interface PendingHelpReply {
   packetId: number;
   /** Copies sent so far. */
   attempts: number;
+  /** Where it goes (the request's channel, or the asker alone); absent: channel 0, everyone. */
+  route?: ReplyRoute;
 }
 
 /** An answer being sent: what is kept, and what sends it. */
 interface Replying {
   reply: HelpReply;
+  route?: ReplyRoute;
   /** Set by the first copy, then every copy reuses it. */
   packetId?: number;
   attempts: number;
@@ -56,19 +60,20 @@ export class HelpReplies {
   /** The answers to keep on the phone: those whose first copy went. */
   get pending(): PendingHelpReply[] {
     const replying: PendingHelpReply[] = [];
-    for (const { reply, packetId, attempts } of this.replying.values()) {
-      if (packetId !== undefined) replying.push({ reply: { ...reply }, packetId, attempts });
+    for (const { reply, packetId, attempts, route } of this.replying.values()) {
+      if (packetId === undefined) continue;
+      replying.push({ reply: { ...reply }, packetId, attempts, ...(route ? { route } : {}) });
     }
     return replying;
   }
 
   /**
-   * Starts sending `reply` to request `ref`, in place of an earlier answer to it. Returns the
-   * first copy's send.
+   * Starts sending `reply` to request `ref` on `route`, in place of an earlier answer to it.
+   * Returns the first copy's send.
    */
-  send(ref: HelpRef, reply: HelpReply): SendHandle {
+  send(ref: HelpRef, reply: HelpReply, route?: ReplyRoute): SendHandle {
     this.stop(ref);
-    const replying = this.replier(reply, { attempts: 0 });
+    const replying = this.replier(reply, { attempts: 0, ...(route ? { route } : {}) });
     // The first copy goes now; it is kept from here on.
     replying.retrier.start();
     this.replying.set(appMessageKey(ref), replying);
@@ -85,6 +90,7 @@ export class HelpReplies {
     const replying = this.replier(jsonCopy(kept.reply), {
       packetId: kept.packetId,
       attempts: kept.attempts,
+      ...(kept.route ? { route: kept.route } : {}),
     });
     this.replying.set(key, replying);
     const resend = () => {
@@ -115,12 +121,16 @@ export class HelpReplies {
       reply,
       attempts: kept.attempts,
       ...(kept.packetId !== undefined ? { packetId: kept.packetId } : {}),
+      ...(kept.route ? { route: kept.route } : {}),
     };
     const current = () => this.replying.get(key)?.retrier === retrier;
     const retrier: Retrier = new Retrier(this.ctx, this.schedule, {
       send: () => {
         const id = sending.packetId;
-        const handle = client.sendAppMessage(reply, id === undefined ? {} : { id });
+        const handle = client.sendAppMessage(reply, {
+          ...sending.route,
+          ...(id === undefined ? {} : { id }),
+        });
         sending.packetId = handle.id;
         sending.latest = handle;
         return handle;

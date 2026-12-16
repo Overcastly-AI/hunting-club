@@ -44,6 +44,7 @@ import type { HeardFilter, PartyOfPacket } from './heardIn';
 import type { HelpRetrySchedule } from './retry';
 import { helpHeard, type HeardHelp, type HelpInboxState } from './heardHelp';
 import { HelpBook } from './helpBook';
+import { replyRouteOf, type ReplyRoute } from './replyRoute';
 
 /**
  * A request kept on the phone (`saved`) that these services also hold (`live`: heard again or
@@ -84,7 +85,9 @@ export class HelpInbox extends HelpBook {
     super(ctx, { ...CORE_CONFIG.help, ...schedule });
     const { client } = this.ctx;
     const offs = [
-      client.on('appMessage', (e) => this.hear(e.message, partyOf?.(e))),
+      client.on('appMessage', (e) =>
+        this.hear(e.message, partyOf?.(e), replyRouteOf(e, client.myNodeNum)),
+      ),
       // A retry of a request: only its pin, when fresher.
       client.on('appMessageRepeat', ({ message }) => {
         if (message.type === AppMessageType.HelpRequest) this.freshenPin(message);
@@ -93,11 +96,11 @@ export class HelpInbox extends HelpBook {
     this.off = () => offs.forEach((off) => off());
   }
 
-  private hear(message: AppMessage, party: string | undefined): void {
+  private hear(message: AppMessage, party: string | undefined, route: ReplyRoute): void {
     if (message.sender === this.ctx.client.myNodeNum) return;
     switch (message.type) {
       case AppMessageType.HelpRequest:
-        return this.hearRequest(message, party);
+        return this.hearRequest(message, party, route);
       case AppMessageType.HelpReply:
         return this.hearReply(message);
       case AppMessageType.HelpEnded:
@@ -107,7 +110,7 @@ export class HelpInbox extends HelpBook {
     }
   }
 
-  private hearRequest(message: HelpRequest, party: string | undefined): void {
+  private hearRequest(message: HelpRequest, party: string | undefined, route: ReplyRoute): void {
     // Heard again on a new radio link (its de-duplication starts afresh): only a fresher pin.
     if (this.freshenPin(message)) return;
     const checkIn = this.board.get(message.sender);
@@ -120,6 +123,7 @@ export class HelpInbox extends HelpBook {
       ...(message.note ? { note: message.note } : {}),
       ...(checkIn ? { checkIn: { ...checkIn } } : {}),
       ...(party !== undefined ? { party } : {}),
+      replyRoute: route,
     });
   }
 
@@ -171,7 +175,8 @@ export class HelpInbox extends HelpBook {
 
   /**
    * Answers an open request ("Coming", "Can't come"), or changes the answer: one HelpReply to the
-   * whole group, so the asker and everyone else see it. Ours is the latest, so it replaces our
+   * whole group it came from (its channel), so the asker and everyone else see it, or to the
+   * asker alone when it came to us alone (replyRoute.ts). Ours is the latest, so it replaces our
    * earlier answer here at once, and stops sending the earlier one. Sent again until the radio
    * acks it (see above). Returns the first send, or null for a request not open here.
    */
@@ -188,7 +193,7 @@ export class HelpInbox extends HelpBook {
       ackedId: id,
       answer,
     };
-    const handle = this.replies.send(help, reply);
+    const handle = this.replies.send(help, reply, help.replyRoute);
     help.seen = true;
     this.answered(help, responseOf(reply, now()));
     this.emit('answered', { sender, id });

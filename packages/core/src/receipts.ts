@@ -4,7 +4,9 @@
  * a Text, CheckIn or HelpRequest answers with a tiny Receipt on our port.
  *
  * - ReceiptService sends receipts: de-duplicated per message, rate-limited
- *   per sender with a token bucket, and jittered so phones don't collide.
+ *   per sender with a token bucket, and jittered so phones don't collide. Each goes
+ *   back the way its message came (replyRoute.ts): on its channel, or to its sender
+ *   alone for a direct message.
  * - DeliveryTracker counts "Delivered to N of M" for our own messages.
  */
 import {
@@ -25,6 +27,7 @@ import {
   type ResolvedContext,
 } from './context';
 import { CORE_CONFIG, HOUR_MS, type CoreConfig } from './config';
+import { replyRouteOf, type Arrival, type ReplyRoute } from './replyRoute';
 
 /** Calls `cb` for every Receipt from another node (first copies and repeats). */
 export function onReceipt(client: MeshClient, cb: (receipt: Receipt) => void): Unsubscribe {
@@ -77,10 +80,10 @@ export class ReceiptService {
   start(): this {
     const { client } = this.ctx;
     this.offs.push(
-      client.on('text', (t) => this.consider(t.from, t.packetId)),
+      client.on('text', (t) => this.consider(t.from, t.packetId, this.routeOf(t))),
       // A sender's retry of a message heard before (de-duplicated by the client) gets one again.
-      client.on('appMessage', ({ message }) => this.considerApp(message)),
-      client.on('appMessageRepeat', ({ message }) => this.considerApp(message)),
+      client.on('appMessage', (e) => this.considerApp(e.message, this.routeOf(e))),
+      client.on('appMessageRepeat', (e) => this.considerApp(e.message, this.routeOf(e))),
     );
     return this;
   }
@@ -100,8 +103,12 @@ export class ReceiptService {
     this.markAnswered(receiptKey(sender, messageId), this.ctx.now());
   }
 
-  private considerApp(message: AppMessage): void {
-    if (RECEIPTED_TYPES.includes(message.type)) this.consider(message.sender, message.id);
+  private routeOf(packet: Arrival): ReplyRoute {
+    return replyRouteOf(packet, this.ctx.client.myNodeNum);
+  }
+
+  private considerApp(message: AppMessage, route: ReplyRoute): void {
+    if (RECEIPTED_TYPES.includes(message.type)) this.consider(message.sender, message.id, route);
   }
 
   /**
@@ -109,7 +116,7 @@ export class ReceiptService {
    * a sender's retry: a message answered before these services' client heard it (alreadyAnswered)
    * comes as a first copy.
    */
-  private consider(sender: number, messageId: number): void {
+  private consider(sender: number, messageId: number, route: ReplyRoute): void {
     const { client, now } = this.ctx;
     if (sender === client.myNodeNum || sender === 0 || messageId === 0) return;
     const key = receiptKey(sender, messageId);
@@ -123,10 +130,10 @@ export class ReceiptService {
     this.markAnswered(key, t);
     this.pruneAnswered(t);
     const delay = Math.floor(randomFraction(this.ctx.random) * this.policy.jitterMs);
-    this.ctx.timers.setTimeout(() => this.send(messageId), delay);
+    this.ctx.timers.setTimeout(() => this.send(messageId, route), delay);
   }
 
-  private send(ackedId: number): void {
+  private send(ackedId: number, route: ReplyRoute): void {
     const { client, random, now } = this.ctx;
     if (!client.myNodeNum) return;
     this.sent++;
@@ -139,7 +146,7 @@ export class ReceiptService {
         time: unixSeconds(now()),
       },
       // A receipt is itself the acknowledgement; don't spend airtime acking it.
-      { wantAck: false },
+      { ...route, wantAck: false },
     );
   }
 

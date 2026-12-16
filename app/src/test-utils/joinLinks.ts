@@ -1,4 +1,11 @@
-import { clubChannelSet, encodeJoinUrl, generatePartyChannelSet } from '@huntclub/mesh';
+import {
+  CLUB_CHANNEL_NAME,
+  channelSetAtSlot,
+  clubChannelSet,
+  encodeJoinUrl,
+  frequencySlot,
+  generatePartyChannelSet,
+} from '@huntclub/mesh';
 import { seededRandom } from '@huntclub/mesh/testing';
 import type { LocationPolicy } from '@huntclub/shared';
 
@@ -35,3 +42,13 @@ export const partyJoinUrl = () =>
     channelSet: generatePartyChannelSet({ random: seededRandom(8) }),
     target: { kind: 'party', partyId: 'p1' },
   });
+
+/** A Party QR code from a member of the club (CLUB_CHANNEL_KEY): pinned to the club's slot. */
+export function clubPartyJoinUrl(): string {
+  const club = clubChannelSet(CLUB_CHANNEL_KEY).loraConfig!;
+  const party = generatePartyChannelSet({ random: seededRandom(8) });
+  return encodeJoinUrl({
+    channelSet: channelSetAtSlot(party, frequencySlot(club, CLUB_CHANNEL_NAME)!, club),
+    target: { kind: 'party', partyId: 'p1' },
+  });
+}

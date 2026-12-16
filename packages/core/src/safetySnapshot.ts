@@ -20,6 +20,7 @@ import type { HeardHelp, HelpInboxState } from './heardHelp';
 import type { PendingHelpReply } from './helpReplies';
 import type { OverdueState, SelfPromptEvent } from './overdueRules';
 import { OUTBOX_TYPES, type OutboxMessage } from './safetyOutbox';
+import { isReplyRoute } from './replyRoute';
 
 export interface SafetySnapshot {
   checkIn: OpenCheckIn | null;
@@ -243,6 +244,7 @@ const readHeardHelp = (value: unknown): HeardHelp | undefined => {
       seen: isBoolean,
       endedAt: isNumber,
       party: isString,
+      replyRoute: isReplyRoute,
     },
   );
   if (!help) return undefined;
@@ -251,16 +253,14 @@ const readHeardHelp = (value: unknown): HeardHelp | undefined => {
   return checkIn ? { ...rest, checkIn } : rest;
 };
 
+/** Sent again as it is: only a reply that can still go on the air comes back. */
+const isSendableReply: Check = (reply) =>
+  isRecord(reply) &&
+  reply.type === AppMessageType.HelpReply &&
+  isEncodable(reply as unknown as HelpReply);
+const pendingReplyFields = { packetId: isNumber, attempts: isNumber, reply: isSendableReply };
 const readPendingReply = (value: unknown): PendingHelpReply | undefined =>
-  readRecord<PendingHelpReply>(value, {
-    packetId: isNumber,
-    attempts: isNumber,
-    // Sent again as it is: only a reply that can still go on the air comes back.
-    reply: (reply) =>
-      isRecord(reply) &&
-      reply.type === AppMessageType.HelpReply &&
-      isEncodable(reply as unknown as HelpReply),
-  });
+  readRecord<PendingHelpReply>(value, pendingReplyFields, { route: isReplyRoute });
 
 function readHelpInbox(value: unknown): SafetySnapshot['helpInbox'] {
   if (!isRecord(value) || !isString(value.group)) return undefined;

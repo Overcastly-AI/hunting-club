@@ -20,7 +20,12 @@ export type PartyErrorCode =
   | 'region-unset'
   | 'busy'
   /** In a club whose channels this phone doesn't have: the Club QR code must be scanned first. */
-  | 'club-channels-missing';
+  | 'club-channels-missing'
+  /**
+   * In a club, a party on another frequency (one started outside the club): the club member
+   * starts the party and the friend scans theirs (PartyOnRadio.joinRefusal).
+   */
+  | 'outside-club';
 
 export class PartyError extends Error {
   constructor(
