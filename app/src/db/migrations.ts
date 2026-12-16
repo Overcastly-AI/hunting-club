@@ -5,7 +5,7 @@ import {
   TEXT_SIZE_PREFERENCES,
   THEME_PREFERENCES,
 } from '@huntclub/design';
-import { LOCATION_POLICIES, MEMBER_ROLES } from '@huntclub/shared';
+import { LOCATION_POLICIES, MEMBER_ROLES, TILE_SERVICES } from '@huntclub/shared';
 
 import { sqlList } from './sqlList';
 import {
@@ -200,6 +200,15 @@ ALTER TABLE app_state ADD COLUMN current_club_id TEXT;
 ALTER TABLE groups ADD COLUMN created_by TEXT;
 `;
 
+/**
+ * Saved areas' vectors under one build-less template (offline audit): those saved before were
+ * keyed by the weekly build their TileJSON named, which the map no longer reads, so they would
+ * draw blank with no signal. Each is marked failed (Retry downloads it again; map/offline.ts).
+ */
+const vectorsByStableTiles = `
+UPDATE map_packs SET status = 'failed' WHERE source = '${TILE_SERVICES.vectors.source}';
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -234,5 +243,6 @@ export const migrations: readonly Migration[] = [
   { version: 31, name: 'harvest uploads', sql: harvestUploads },
   { version: 32, name: 'current club', sql: currentClub },
   { version: 33, name: 'club outbox owner', sql: clubOutboxOwner },
-  { version: 34, name: 'club map pack extracts', sql: clubMapPackExtracts },
+  { version: 34, name: 'saved vectors by stable tiles', sql: vectorsByStableTiles },
+  { version: 35, name: 'club map pack extracts', sql: clubMapPackExtracts },
 ];

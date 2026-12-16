@@ -1,4 +1,6 @@
-// Upgrades of the map and club map tables (migrations 2, 19, 25, 26 and 29), on SQLite.
+// Upgrades of the map and club map tables (migrations 2, 19, 25, 26, 29 and 34), on SQLite.
+
+import { TILE_SERVICES } from '@huntclub/shared';
 
 import { createMigratedTestDatabase, createTestDatabase } from '../../test-utils/nodeSqlite';
 import { migrate } from '../migrate';
@@ -233,10 +235,29 @@ describe('migration 29: club map packs by pack id', () => {
   });
 });
 
-describe('migration 34: club map pack extracts', () => {
-  it('keeps every saved pack, listing no extracts until the next sync saves them', async () => {
+describe('migration 34: saved vectors by stable tiles', () => {
+  it('marks failed (for Retry) only the areas whose vectors were saved under a weekly build', async () => {
     const db = createTestDatabase();
     await migrate(db, migrations.slice(0, 33));
+    const insert = db.raw.prepare(
+      `INSERT INTO map_packs (id, bounds, min_zoom, max_zoom, source, status) VALUES (?, '[0,0,1,1]', 8, 14, ?, 'complete')`,
+    );
+    insert.run('vectors', TILE_SERVICES.vectors.source);
+    insert.run('aerial', TILE_SERVICES.aerial.source);
+
+    await expect(migrate(db, migrations)).resolves.toBe(migrations.length);
+
+    expect(db.raw.prepare('SELECT id, status FROM map_packs ORDER BY id').all()).toEqual([
+      { id: 'aerial', status: 'complete' },
+      { id: 'vectors', status: 'failed' },
+    ]);
+  });
+});
+
+describe('migration 35: club map pack extracts', () => {
+  it('keeps every saved pack, listing no extracts until the next sync saves them', async () => {
+    const db = createTestDatabase();
+    await migrate(db, migrations.slice(0, 34));
     db.raw
       .prepare(
         `INSERT INTO club_map_packs (club_id, property_id, source, pack_id, bounds, min_zoom,

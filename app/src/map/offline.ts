@@ -11,6 +11,7 @@ import {
   type TileServiceId,
 } from '@huntclub/shared';
 
+import { recordCaught } from '../crash/recordCaught';
 import type { SqlDatabase } from '../db/types';
 import { ensureRoomFor } from '../storage/diskSpace';
 import { writeDocument } from '../storage/documents';
@@ -39,6 +40,10 @@ import {
  * `serviceStyle`: the aerial, the elevation, or the vector paper with its glyphs)
  * is written to the app's documents folder and referenced by file:// URL. The
  * live map's style uses the same tile URLs, so it hits the downloaded tiles.
+ *
+ * A pack keeps that URL for good, and iOS moves the app's folders when the app is updated, so
+ * each pack records the URL it was made with (`style` in its metadata): one made anywhere else
+ * cannot resume and is started afresh by Retry.
  */
 const STYLE_FOLDER = 'map-styles';
 
@@ -49,6 +54,7 @@ function configure() {
   configured = true;
 }
 
+/** Writes the service's style where this run of the app keeps it; resolves with its URL. */
 function offlineStyleUrl(service: TileServiceId): Promise<string> {
   return writeDocument(
     STYLE_FOLDER,
@@ -87,13 +93,14 @@ function progressFromStatus(status: OfflinePackStatus): MapPackProgress {
  * being inserted) so an early event can never update a row that isn't there yet.
  * An error event is recoverable while the pack is still active (MapLibre keeps trying a tile host
  * that dropped, as when signal comes and goes): only a pack that stopped is marked failed, to be
- * resumed at the next start or with Retry.
+ * resumed at the next start or with Retry (`onStopped` hears of it first).
  */
 function watchPack(
   db: SqlDatabase,
   service: TileServiceId,
   ready: Promise<unknown>,
   onProgress?: (progress: DownloadProgress) => void,
+  onStopped?: () => void,
 ) {
   const progress = async (pack: OfflinePack, status: OfflinePackStatus) => {
     await ready;
@@ -105,6 +112,7 @@ function watchPack(
     await ready;
     const status = await pack.status().catch(() => null);
     if (status?.state === 'active') return;
+    onStopped?.();
     onProgress?.({ packId: pack.id, service, percentage: 0, done: true, failed: true });
     await updateMapPackProgress(db, pack.id, FAILED);
   };
@@ -137,13 +145,14 @@ async function startPack(
   let markReady: () => void = () => undefined;
   const ready = new Promise<void>((resolve) => (markReady = resolve));
   const listeners = watchPack(db, service, ready, onProgress);
+  const style = await offlineStyleUrl(service);
   const pack = await OfflineManager.createPack(
     {
-      mapStyle: await offlineStyleUrl(service),
+      mapStyle: style,
       bounds: area.bounds,
       minZoom: area.minZoom,
       maxZoom: area.maxZoom,
-      metadata: { name: area.name, source: TILE_SERVICES[service].source },
+      metadata: { name: area.name, source: TILE_SERVICES[service].source, style },
     },
     listeners.progress,
     listeners.error,
@@ -198,9 +207,18 @@ export async function deleteDownload(db: SqlDatabase, packId: string): Promise<v
 }
 
 /**
- * Picks up one unfinished download (`getPack`, then `resume`): finished ones are marked
- * complete; one MapLibre no longer knows about (or of a service this build has dropped) is
- * marked failed, and resolves false.
+ * Packs whose resumed download stopped with an error in this run of the app. Resuming them again
+ * would only stop again (most often a style file that is no longer where the pack looks), so
+ * Retry starts them afresh.
+ */
+const stoppedAfterResume = new Set<string>();
+
+/**
+ * Picks up one unfinished download (`getPack`, then `resume`), its style file rewritten first;
+ * finished ones are marked complete. Resolves false, marked failed, for one that cannot resume:
+ * MapLibre no longer knows it, its service is one this build has dropped, it was made with a style
+ * URL other than this run's (iOS moved the app on an update; a pack from before `style` was kept,
+ * whose vectors were saved under a weekly build's tiles), or its last resume stopped with an error.
  */
 async function resumePack(
   db: SqlDatabase,
@@ -208,10 +226,9 @@ async function resumePack(
   onProgress?: (progress: DownloadProgress) => void,
 ): Promise<boolean> {
   const service = tileServiceBySource(row.source)?.id;
-  let pack: OfflinePack;
-  try {
-    pack = await OfflineManager.getPack(row.id);
-  } catch {
+  const pack = await OfflineManager.getPack(row.id).catch(() => null);
+  const style = service ? await offlineStyleUrl(service) : null;
+  if (!pack || !service || pack.metadata.style !== style || stoppedAfterResume.has(row.id)) {
     await updateMapPackProgress(db, row.id, FAILED);
     return false;
   }
@@ -220,11 +237,9 @@ async function resumePack(
     await updateMapPackProgress(db, row.id, progressFromStatus(status));
     return true;
   }
-  if (!service) {
-    await updateMapPackProgress(db, row.id, FAILED);
-    return false;
-  }
-  const listeners = watchPack(db, service, Promise.resolve(), onProgress);
+  const listeners = watchPack(db, service, Promise.resolve(), onProgress, () =>
+    stoppedAfterResume.add(row.id),
+  );
   await OfflineManager.addListener(row.id, listeners.progress, listeners.error);
   await updateMapPackProgress(db, row.id, progressFromStatus(status));
   await pack.resume();
@@ -232,8 +247,27 @@ async function resumePack(
 }
 
 /**
+ * resumePack for one pack, never rejecting: a pack MapLibre refuses (its status, listener or
+ * resume) is marked failed and resolves false, so the next one is still picked up.
+ */
+async function tryResumePack(
+  db: SqlDatabase,
+  row: MapPack,
+  onProgress?: (progress: DownloadProgress) => void,
+): Promise<boolean> {
+  try {
+    return await resumePack(db, row, onProgress);
+  } catch (error) {
+    recordCaught(error);
+    await updateMapPackProgress(db, row.id, FAILED).catch(recordCaught);
+    return false;
+  }
+}
+
+/**
  * After a restart, picks up downloads that did not finish: still running when the app stopped,
- * or failed (signal lost) since. Each resumes where it stopped (resumePack).
+ * or failed (signal lost) since. Each resumes where it stopped (resumePack), each on its own: one
+ * that fails is marked failed and the rest still resume.
  */
 export async function resumeDownloads(
   db: SqlDatabase,
@@ -241,12 +275,12 @@ export async function resumeDownloads(
 ): Promise<void> {
   configure();
   const unfinished = (await listMapPacks(db)).filter((pack) => pack.status !== 'complete');
-  for (const row of unfinished) await resumePack(db, row, onProgress);
+  for (const row of unfinished) await tryResumePack(db, row, onProgress);
 }
 
 /**
- * Retry on a failed download: resumes it where it stopped; one MapLibre lost is started again
- * under a new id, the same area, detail and layer, with room for it checked first.
+ * Retry on a failed download: resumes it where it stopped; one that cannot resume (tryResumePack)
+ * is started again under a new id, the same area, detail and layer, with room for it checked first.
  */
 export async function retryDownload(
   db: SqlDatabase,
@@ -255,7 +289,7 @@ export async function retryDownload(
 ): Promise<void> {
   configure();
   const row = (await listMapPacks(db)).find((pack) => pack.id === packId);
-  if (!row || (await resumePack(db, row, onProgress))) return;
+  if (!row || (await tryResumePack(db, row, onProgress))) return;
   const service = tileServiceBySource(row.source)?.id;
   if (!service) return;
   ensureRoomFor(estimateForLayers(row.bounds, row, [service]).bytes);
