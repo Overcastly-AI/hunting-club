@@ -2,17 +2,19 @@ import { SENDER_CLOCK_SKEW_MS, type PartyView } from '@huntclub/core';
 import { useContext, useEffect } from 'react';
 
 import { sqliteChatHistory } from '../db/chatHistory';
+import { sqliteChatReads } from '../db/chatReads';
 import { PartyRadioContext } from '../party/PartyRadio';
 import { chatStore } from './chatStore';
 import { persistChat } from './history';
 import { groupConversation } from './model';
+import { unreadStore } from './unread';
 import { useAppDatabase } from '../db/useAppDatabase';
 
 const PARTY_CHAT = groupConversation('party');
 
 /**
  * Mounted once with the radio, for the whole app run (onboarding too): loads saved chat history
- * and keeps saving it, and forgets the party's chat, here and on the phone, when the hunter
+ * and the conversations' read marks (unread counts) and keeps saving them, and forgets the party's chat, here and on the phone, when the hunter
  * leaves the party (PartyService 'left'): the next party never sees the last one's texts.
  *
  * At the start (once the saved party is back) the chat of a party left before (while the app was
@@ -23,6 +25,7 @@ export function ChatHistorySync() {
   const db = useAppDatabase();
   const party = useContext(PartyRadioContext);
   useEffect(() => persistChat(chatStore, sqliteChatHistory(db)), [db]);
+  useEffect(() => unreadStore.keep(sqliteChatReads(db)), [db]);
   useEffect(() => {
     if (!party) return;
     let live = true;

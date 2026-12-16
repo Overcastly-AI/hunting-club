@@ -18,7 +18,7 @@ import {
   myProfile,
   pairedRadio,
 } from './schemaBase';
-import { chatHistory, chatSendProblem, chatShapes } from './schemaChat';
+import { chatHistory, chatReads, chatSendProblem, chatShapes } from './schemaChat';
 import {
   clubDetailsOutbox,
   clubMapPackExtracts,
@@ -245,4 +245,5 @@ export const migrations: readonly Migration[] = [
   { version: 33, name: 'club outbox owner', sql: clubOutboxOwner },
   { version: 34, name: 'saved vectors by stable tiles', sql: vectorsByStableTiles },
   { version: 35, name: 'club map pack extracts', sql: clubMapPackExtracts },
+  { version: 36, name: 'chat read marks', sql: chatReads },
 ];

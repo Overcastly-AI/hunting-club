@@ -13,9 +13,11 @@
  *   Meshtastic client with the key can still listen).
  * - The roster comes from live packets on the party channel (`heard`:
  *   node info, check-ins, positions, texts), not the radio's node DB, which
- *   may hold radios from before we joined.
+ *   may hold radios from before we joined. A member not heard for
+ *   PARTY_MEMBER_GONE_MS has gone: the cap leaves it out, and it can be removed.
  * - Leaving moves our radio to a fresh private channel nobody else has, so
- *   positions never fall back to a public channel.
+ *   positions never fall back to a public channel; at the next connect when
+ *   the radio cannot take it at once (partyLeaving.ts).
  */
 import {
   base64UrlEncode,
@@ -25,21 +27,18 @@ import {
   type JoinLinkForm,
 } from '@huntclub/mesh';
 import type { CoreContext } from './context';
-import { PartyFullError, canJoinParty } from './party';
+import { PartyFullError, canJoinParty, isCurrentMember } from './party';
+import { PartyLeaving } from './partyLeaving';
 import type { StoredParty } from './partyStore';
-import { PartyOnRadio } from './partyOnRadio';
 import {
   PARTY_ID_BYTES,
   PartyError,
   PartyRestoreError,
-  SOLO_CHANNEL_NAME,
-  type PartyLeft,
   type PartyServiceOptions,
   type PartyView,
 } from './partyTypes';
 
-export class PartyService extends PartyOnRadio {
-  private busy = false;
+export class PartyService extends PartyLeaving {
   private readonly reportError: (error: PartyRestoreError) => void;
   private settleRestored!: (party: PartyView | null) => void;
   private failRestored!: (error: PartyRestoreError) => void;
@@ -89,7 +88,11 @@ export class PartyService extends PartyOnRadio {
 
   /** The saved party, at this service's slot, as the current one (restore). */
   private async putBack(): Promise<PartyView | null> {
-    const party = await this.store.load();
+    const saved = await this.store.load();
+    // A party we left whose channels our radio may still hold: never current again, and our
+    // radio moves off them at the next radio setup (PartyLeaving).
+    this.leftBehind = saved?.leaving ? saved : null;
+    const party = saved?.leaving ? null : saved;
     if (party && party.channelIndex !== this.partyChannel) {
       party.channelIndex = this.partyChannel;
       // Used at its new slot even when not written: the next save writes it (or the next start).
@@ -168,10 +171,8 @@ export class PartyService extends PartyOnRadio {
       await this.sleep(this.config.discoveryMs);
       const party = this.party!;
       // Everyone we heard: once the party looked full to us, the rest were refused.
-      if (
-        this.maxMembers !== null &&
-        party.members.length + this.refused.length >= this.maxMembers
-      ) {
+      const others = this.sizeOf(party) - 1 + this.refused.length;
+      if (this.maxMembers !== null && !canJoinParty(others, this.maxMembers)) {
         await this.leaveNow({ refused: true });
         throw new PartyFullError(this.maxMembers);
       }
@@ -181,10 +182,31 @@ export class PartyService extends PartyOnRadio {
 
   /**
    * Leaves the party and clears the saved party. Our radio moves to a fresh private
-   * channel, or, inside a club, keeps just the club's channel.
+   * channel, or, inside a club, keeps just the club's channel: at once when it can, else at the
+   * next connect (leavePending).
    */
   async leave(): Promise<void> {
     return this.exclusive(() => this.leaveNow({ refused: false }));
+  }
+
+  /**
+   * Remove from party: takes a member whose radio has gone quiet (not current: not heard for
+   * PARTY_MEMBER_GONE_MS) off the list. Never a current one: removing it on this phone alone would
+   * give this phone a cap the others do not share, and its radio, still heard, would be back at
+   * once. A removed radio heard again joins again while there is room.
+   */
+  async remove(node: number): Promise<void> {
+    const party = this.party;
+    if (!party) throw new PartyError('not-in-party', 'Not in a party');
+    const member = party.members.find((m) => m.node === node);
+    if (!member) return;
+    if (isCurrentMember(member.lastHeard, this.ctx.now())) {
+      throw new PartyError('member-still-heard', 'Their radio is still heard in the party');
+    }
+    party.members = party.members.filter((m) => m !== member);
+    this.lastSaved.delete(node);
+    await this.store.save(party);
+    this.emit('change', this.view(party));
   }
 
   /**
@@ -200,36 +222,16 @@ export class PartyService extends PartyOnRadio {
         await this.provision(decodeJoinUrl(party.joinLink).channelSet);
         return;
       }
-      await this.provision(
-        this.clubChannelSet ??
-          generatePartyChannelSet({ random: this.ctx.random, name: SOLO_CHANNEL_NAME }),
-        { alone: true },
-      );
+      await this.provisionOwn();
+      await this.forgetLeftParty();
     });
   }
 
   // ---- Internals ----
 
-  private async leaveNow({ refused }: Pick<PartyLeft, 'refused'>): Promise<void> {
-    const party = this.party;
-    if (!party) throw new PartyError('not-in-party', 'Not in a party');
-    this.party = null;
-    this.refused = [];
-    this.lastSaved.clear();
-    this.emit('left', { id: party.id, refused });
-    await this.store.clear();
-    this.emit('change', null);
-    if (this.clubChannelSet) {
-      await this.provision(this.clubChannelSet, { alone: true });
-      return;
-    }
-    await this.provision(
-      generatePartyChannelSet({ random: this.ctx.random, name: SOLO_CHANNEL_NAME }),
-    );
-  }
-
   private async enter(party: StoredParty): Promise<PartyView> {
     this.party = party;
+    this.leftBehind = null; // saving the new party replaces the left one
     this.refused = [];
     await this.store.save(party);
     this.emit('change', this.current);
@@ -246,16 +248,5 @@ export class PartyService extends PartyOnRadio {
 
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => this.ctx.timers.setTimeout(resolve, ms));
-  }
-
-  /** One lifecycle operation at a time (create/join/leave all reprogram the radio). */
-  private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.busy) throw new PartyError('busy', 'A party change is already in progress');
-    this.busy = true;
-    try {
-      return await fn();
-    } finally {
-      this.busy = false;
-    }
   }
 }

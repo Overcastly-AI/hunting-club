@@ -19,6 +19,7 @@ import { makeUiStyles, uiText } from '../theme';
 import { Alert, Avatar, Button, ListGroup, ListGroupBody, ListRow, Sheet } from '../ui';
 import { partyCopy } from './copy';
 import { PartyRadioContext } from './PartyRadio';
+import { RemoveMember } from './RemoveMember';
 import { usePartyView } from './usePartyView';
 import { useStartParty } from './useStartParty';
 
@@ -46,7 +47,7 @@ export function PartySection() {
     setMessage(null);
     try {
       await service.leave();
-      setMessage({ text: copy.left, ok: true });
+      setMessage({ text: service.leavePending ? copy.leftRadioLater : copy.left, ok: true });
       return true;
     } catch {
       setError(copy.leaveFailed);
@@ -150,7 +151,7 @@ function PartyMembers({ service }: { service: PartyService }) {
   return (
     <>
       {members.map((member) => (
-        <MemberRow key={member.node} member={member} now={now} />
+        <MemberRow key={member.node} service={service} member={member} now={now} />
       ))}
     </>
   );
@@ -169,8 +170,19 @@ export function memberDetail(member: PartyMemberView, now: number, signal: MeshS
   ]);
 }
 
-/** A member's row: a tap opens how well your radio hears theirs, with Check signal. */
-function MemberRow({ member, now }: { member: PartyMemberView; now: number }) {
+/**
+ * A member's row: a tap opens how well your radio hears theirs, with Check signal. A member whose
+ * radio has gone quiet can be removed from the party under it.
+ */
+function MemberRow({
+  service,
+  member,
+  now,
+}: {
+  service: PartyService;
+  member: PartyMemberView;
+  now: number;
+}) {
   const [signalOpen, setSignalOpen] = useState(false);
   const { signal } = usePersonSignal(member.node, now, member.lastHeard);
   const name = member.name ?? copy.unnamed;
@@ -187,6 +199,7 @@ function MemberRow({ member, now }: { member: PartyMemberView; now: number }) {
         accessibilityHint={radioCopy.meshSignal.rowHint}
         onPress={() => setSignalOpen(true)}
       />
+      {member.isCurrent ? null : <RemoveMember service={service} node={member.node} name={name} />}
       {signalOpen ? (
         <PersonSignalSheet
           node={member.node}

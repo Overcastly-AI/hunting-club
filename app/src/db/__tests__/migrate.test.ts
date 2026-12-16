@@ -8,6 +8,7 @@ import type { Migration } from '../types';
 const EXPECTED_TABLES = [
   'app_state',
   'chat_messages',
+  'chat_reads',
   'check_ins',
   'club_map_packs',
   'groups',

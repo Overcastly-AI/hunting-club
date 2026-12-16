@@ -67,3 +67,17 @@ CREATE INDEX chat_messages_conversation_at ON chat_messages (conversation, at);
 export const chatSendProblem = `
 ALTER TABLE chat_messages ADD COLUMN send_problem TEXT;
 `;
+
+/**
+ * Each conversation's read mark (chat/unread.ts): the time of its newest message when it was last
+ * shown, so unread counts survive a relaunch. Every conversation saved before counts as read up to
+ * its newest message, as the app then counted only what arrived while it ran.
+ */
+export const chatReads = `
+CREATE TABLE chat_reads (
+  conversation TEXT PRIMARY KEY,
+  last_read_at INTEGER NOT NULL
+);
+INSERT INTO chat_reads (conversation, last_read_at)
+  SELECT conversation, MAX(at) FROM chat_messages GROUP BY conversation;
+`;
