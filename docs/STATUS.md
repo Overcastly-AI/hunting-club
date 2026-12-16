@@ -235,6 +235,10 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - A Topo-only club pack supplies no extracts (contours, public land) when the Hybrid basemap is shown (follow-up from #509).
 - Hearing a relayed copy of our own cancelled Ask for a Hand does not rebroadcast HelpEnded: MeshClient drops relayed copies of our own messages (safety audit, not done in #511 or #512).
 - The iOS SQLite backup exclusion (phone-settings `excludeFromBackup`, #493) is Swift code that has never been compiled or run: check it in a dev build. Android device-to-device transfer (Android 12+) is not blocked; that would need data extraction rules.
+- Firmware 2.8 narrow, lite and ham bands and custom modems keep slot 0 in a club party QR and are not refused (#515).
+- A joiner can disagree on the party cap for up to 9 h while a member's radio is off (#514).
+- A club party member silent on the party channel for 9 h drops out of "Delivered to N of M" (#514).
+- Flaky under load: the `mapScreen.layers` restart test and the `ClubMapEditor.zones` test pass alone but sometimes fail in the full app run.
 
 ### Open and blocked (2026-12-12, night)
 
@@ -246,10 +250,14 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - **To verify on device (#503, #504):** an Android dev build that compiles the radio-service Kotlin (`RadioLinkService`, not compiled here); the screen-off steps in `docs/testing/m2-radio-checklist.md` §5, on both iOS and Android. Known gap: no wake lock, so deep Doze may still delay timers between BLE events.
 - **To verify on device (#508, safety audit):** interrupt an area download, update the app, then Retry (iOS); Ask for a Hand retries with the iPhone locked and the mesh quiet.
 - **To verify on device (#511, #512):** iOS, suspended with the link up: does a retry go out on a BLE wake, with enough wake time for the write? iOS: a backgrounded link drop and reconnect, then "I'm OK" while down sends nothing afterwards. Both: check out with no radio, relaunch, link: the CheckOut goes out before any overdue alert.
+- **To verify on device (#514, #515):** a club member's party QR scanned by a stock-firmware radio outside the club: both hear each other on the club frequency. Leave with the radio off, then reconnect: the radio is off the party.
 - **Waiting on others:** Legal: contact-message TTL, "no location history", the visit-counts paragraph (#404). UI Director: "Create club" vs "Start a club"; the footer gap, `FOOTER_GAP.label` 6 px on web vs 4 px in the app (skipped in #480, needs a design call); web Map packs page: since #488 a member sees "Only your club's admins see this" because the page reads the subscription, but members should probably still see the pack list (needs a design call). Product: Profit audit, the `board_enabled` event (we recommend dropping it). Support: the "Sam" persona. CQ: test-relaxation acceptance.
 
 ### Log
 
+- 2026-12-16 **Party and chat audit (coordinator, proactive):** complete. 6 findings, all fixed in #514 and #515:
+  - #514: leave always completes, and a pending leave is repaired at connect; `PARTY_MEMBER_GONE_MS` (9 h) leaves gone members out of the cap, with Remove from party for gone members; unread survives a relaunch (`chat_reads`, migration 36); region-unset advice.
+  - #515: a club party QR pins the club's frequency slot (`frequencySlot.ts`, verified against firmware), so outside friends land on it; a club member scanning a free party is refused on every scan path and in `join()`; receipts and help replies go out on the arrival channel or as a DM; received texts up to 228 bytes (migration 37).
 - 2026-12-16 **Merged:** #511 (safety outbox: check-out, extend and "I'm OK" always succeed locally; CheckIn, CheckOut and HelpEnded are kept durably and sent on ready before overdue checks; retry resends the same CheckOut; hearing an overdue alert about our own ended check-in rebroadcasts our CheckOut, at most every 5 min; SPEC updated); #512 (Ask for a Hand: a copy counts only once written to the radio (`SendHandle.written`); `MeshClient.withdraw` takes back unwritten copies on "I'm OK"; sheet wording follows the link state; `answeredBefore` removed, so receipts resume after a relaunch; `start()` resets the last-send state; retries also fire on radio activity; the iOS keep-alive comment corrected).
 - 2026-12-16 **Merged:** #506 and #507 (dependency minor and patch bumps); #508 (offline areas: each area resumes on its own; iOS update keeps the style URL in the pack metadata and Retry starts fresh; OpenFreeMap build-less `planet/latest` stableTileUrl; migration 34); #509 (club packs: contours and public-land extracts download offline; offline public land inside a pack shows outlines only, as the app has no reliable connectivity signal for the fill; Layers badges count extracts; a deleted second-basemap pack is removed; overdue with no sunset is check-in + 12 h (`NO_SUNSET_OVERDUE_HOURS`); the DST calendar-day fix; migration 35).
 - 2026-12-16 **Map, offline and sunrise audit (coordinator, proactive):** 8 findings; 3 fixed in #508, 4 in #509; 1 not real (`basemapNotSaved` already counts club packs).
