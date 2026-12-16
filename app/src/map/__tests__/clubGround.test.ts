@@ -9,6 +9,7 @@ import { baseOf, DEFAULT_BASEMAP_LAYER } from '../basemaps';
 import { boundsCorners, clubPacksFor, fittedProperties, propertyBounds } from '../clubGround';
 import { boundsAround } from '../geo';
 import type { Bounds } from '../tiles';
+import { localClubPackFixture } from '../../test-utils/mapFixtures';
 
 const LINE = SAMPLE_PROPERTY.boundary;
 const PACK_BOX: Bounds = [-90.1, 39.9, -89.9, 40.1];
@@ -75,20 +76,14 @@ describe('Fit property: all of them, or the one picked', () => {
 });
 
 it("picks the club's map packs for the basemap's tiles, one per property", () => {
-  const pack = (source: string, propertyId = 'home') => ({
-    clubId: 'c1',
-    propertyId,
-    propertyName: propertyId,
-    source,
-    packId: `${propertyId}-${source}`,
-    bounds: PACK_BOX,
-    minZoom: 10,
-    maxZoom: 16,
-    sizeBytes: 1,
-    builtAt: '2026-11-20T08:00:00.000Z',
-    downloadedAt: 0,
-    extracts: [],
-  });
+  const pack = (source: string, propertyId = 'home') =>
+    localClubPackFixture({
+      propertyId,
+      propertyName: propertyId,
+      source,
+      packId: `${propertyId}-${source}`,
+      bounds: PACK_BOX,
+    });
   const ours = BASEMAPS[baseOf(DEFAULT_BASEMAP_LAYER)].source;
   expect(
     clubPacksFor([pack('other'), pack(ours), pack(ours, 'east')], DEFAULT_BASEMAP_LAYER).map(

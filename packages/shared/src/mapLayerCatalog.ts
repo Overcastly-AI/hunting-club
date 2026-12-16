@@ -154,7 +154,7 @@ function drawnOverlays(): Record<DrawnOverlayId, OverlayLayer> {
       kind: 'overlay',
       id,
       ...words,
-      offline: service.kind === 'cached' ? 'pack' : 'live-only',
+      offline: service.kind === 'cached' ? 'pack' : 'club-pack',
       plan: 'free',
       attribution: service.attribution,
       web: true,

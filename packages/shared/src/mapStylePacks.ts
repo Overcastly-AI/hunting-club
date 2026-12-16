@@ -96,11 +96,17 @@ export function packExtractSource(
   };
 }
 
+/** Whether a layer is drawn again from a pack extract: its lines and names, never a fill. */
+const isCopied = (layer: MapStyleLayer) => layer.type !== 'fill';
+
 /**
- * A part's layers (`own`) and, over them, the same layers again read from each club pack extract
- * of a service the part draws, their sources added to `sources`: where a pack covers the map, the
- * part draws from the phone, with no signal too. Where the live archive also loads, the copy
- * draws the same features on top of it.
+ * A part's layers (`own`) and, over them, its lines and names again read from each club pack
+ * extract of a service the part draws, their sources added to `sources`: where a pack covers the
+ * map, the contours and public land's edges draw from the phone, with no signal too. Where the
+ * live archive also loads, a copy draws the same line on the same line, which looks the same. A
+ * fill is never copied (`isCopied`): public land's wash is see-through, and two of it would
+ * darken the pack's whole box, its edge a rectangle on the map, so the wash comes from the live
+ * archive alone.
  */
 export function withPackExtracts(
   draw: MapDraw,
@@ -117,7 +123,7 @@ export function withPackExtracts(
     });
     const copy = (layers: MapStyleLayer[]) =>
       layers
-        .filter((l) => l.source === id)
+        .filter((l) => l.source === id && isCopied(l))
         .map((l) => ({ ...l, id: `${l.id}${EXTRACT_LAYER_SEPARATOR}${id}` }));
     const layers = { under: copy(read.under), names: copy(read.names) };
     if (layers.under.length + layers.names.length > 0) sources[id] = extract.source;

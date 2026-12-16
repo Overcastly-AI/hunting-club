@@ -2,6 +2,7 @@
 // the pack's bounds, the live archives still drawn everywhere else.
 import { DEFAULT_LAYER_CHOICES, switchOverlay } from '../mapLayers';
 import { STYLE_TILES } from '../maps';
+import { PUBLIC_LAND } from '../publicLand';
 import {
   buildMapStyle,
   catalogLayerId,
@@ -58,9 +59,24 @@ describe('club pack extracts in the style', () => {
       expect(style.layers.find((l) => l.id === copy)!.source).toBe(first);
       expect(catalogLayerId(copy)).toBe(id);
     }
-    for (const id of Object.values(PUBLIC_LAND_LAYERS))
-      expect(style.layers.find((l) => l.id === `${id}@${second}`)!.source).toBe(second);
+    // Public land's edges from the extract; its wash from the live archive alone.
+    const edge = style.layers.find((l) => l.id === `${PUBLIC_LAND_LAYERS.edge}@${second}`)!;
+    expect(edge.source).toBe(second);
     expect(new Set(layerIds).size).toBe(style.layers.length);
+  });
+});
+
+describe('club pack extracts in the style, one wash only', () => {
+  it("never draw public land's see-through fill twice inside a pack", () => {
+    const style = buildMapStyle(withLand, { theme: 'dark', packExtracts: extracts });
+    const landFills = style.layers.filter(
+      (l) => l.type === 'fill' && l['source-layer'] === PUBLIC_LAND.sourceLayer,
+    );
+    // One wash, from the live archive: no darker box over the pack, no rectangle edge.
+    expect(landFills.map((l) => [l.id, l.source])).toEqual([
+      [PUBLIC_LAND_LAYERS.fill, STYLE_TILES.publicLand.source],
+    ]);
+    expect(style.layers.filter((l) => l.source === second).map((l) => l.type)).toEqual(['line']);
   });
 });
 
