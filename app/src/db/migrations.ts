@@ -21,6 +21,7 @@ import {
 import { chatHistory, chatSendProblem, chatShapes } from './schemaChat';
 import {
   clubDetailsOutbox,
+  clubMapPackExtracts,
   clubOutbox,
   clubOutboxOwner,
   clubProperties,
@@ -233,4 +234,5 @@ export const migrations: readonly Migration[] = [
   { version: 31, name: 'harvest uploads', sql: harvestUploads },
   { version: 32, name: 'current club', sql: currentClub },
   { version: 33, name: 'club outbox owner', sql: clubOutboxOwner },
+  { version: 34, name: 'club map pack extracts', sql: clubMapPackExtracts },
 ];

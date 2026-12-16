@@ -5,19 +5,23 @@ import type { ThemeName } from '@huntclub/design';
 // The map styles and the layer catalog live in @huntclub/shared (mapStyle.ts, mapLayers.ts),
 // also drawn by the web admin's maplibre-gl.
 import {
+  ARCHIVE_SERVICES,
   BASEMAPS,
   baseOf,
   buildMapStyle,
   chooseBasemap,
   clubPackSource,
   DEFAULT_LAYER_CHOICES,
+  packExtractSource,
   serviceCredit,
+  type ArchiveServiceId,
   type BasemapLayerId,
   type Bounds,
   type LayerChoices,
+  type PackExtractLayer,
 } from '@huntclub/shared';
 
-import { clubMapPackFile } from '../club/mapPackFiles';
+import { clubMapPackFile, clubPackExtractFile } from '../club/mapPackFiles';
 
 export {
   BASEMAPS,
@@ -34,7 +38,22 @@ export type ClubPackLayer = {
   bounds: Bounds;
   minZoom: number;
   maxZoom: number;
+  /** Its extracts saved with it (`clubPackExtractFile(packId, ...)`): the contours, public land. */
+  extracts: readonly ArchiveServiceId[];
 };
+
+/** Each pack's extracts, read from their files on the phone within the pack's bounds. */
+const packExtractLayers = (clubPacks: readonly ClubPackLayer[]): PackExtractLayer[] =>
+  clubPacks.flatMap((pack) =>
+    pack.extracts.map((service) => ({
+      service,
+      source: packExtractSource(
+        pack,
+        service,
+        clubPackExtractFile(pack.packId, ARCHIVE_SERVICES[service]).uri,
+      ),
+    })),
+  );
 
 /**
  * The MapLibre style for a set of layer choices: the shared style catalog (Hunt Hybrid, Hunt
@@ -42,8 +61,9 @@ export type ClubPackLayer = {
  * hosts (`tileHost: null`: the phone's saved offline areas are keyed by those URLs) or the phone's
  * own downloads, and our contours and public land from our tile host (D4: free users may read
  * tiles there, and call nothing else of ours), with the club's map pack right above the base
- * where it covers the map. MapLibre Native reads the pack straight from the file
- * (pmtiles://), so it works with no signal. The club's areas, property line, stands, names and
+ * where it covers the map, and within each pack the contours and public land from its extracts
+ * saved with it. MapLibre Native reads them straight from the files (pmtiles://), so they work
+ * with no signal. The club's areas, property line, stands, names and
  * hunters are added over the style, so they always draw above it.
  */
 export function mapStyle(
@@ -57,6 +77,7 @@ export function mapStyle(
     clubPacks: clubPacks.map((pack) =>
       clubPackSource(pack, { url: `pmtiles://${clubMapPackFile(pack.packId).uri}` }, credit),
     ),
+    packExtracts: packExtractLayers(clubPacks),
     tileHost: null,
   }) as unknown as StyleSpecification;
 }

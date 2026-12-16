@@ -18,6 +18,7 @@ it('says when the club map was downloaded and how big it is', () => {
     sizeBytes: 48_000_000,
     builtAt: '2026-11-20T08:00:00.000Z',
     downloadedAt,
+    extracts: [],
   };
   expect(clubPackText(pack)).toBe(
     `Downloaded ${formatShortDate(new Date(downloadedAt))} · ${formatBytes(48_000_000)}`,

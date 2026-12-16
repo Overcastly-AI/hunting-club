@@ -87,6 +87,7 @@ it("picks the club's map packs for the basemap's tiles, one per property", () =>
     sizeBytes: 1,
     builtAt: '2026-11-20T08:00:00.000Z',
     downloadedAt: 0,
+    extracts: [],
   });
   const ours = BASEMAPS[baseOf(DEFAULT_BASEMAP_LAYER)].source;
   expect(

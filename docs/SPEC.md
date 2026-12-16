@@ -416,7 +416,7 @@ The app helps hunters look out for each other; it is not an emergency service. A
 
 - Ask for a Hand sends a HelpRequest to your party or club with your current exact location (not just your stand, spot or zone), and retries until at least one person acknowledges it. **It always shares your exact location while it is open, whatever the club's location policy**: under Zone only the phone says so before it sends, and the radio shares positions until the request ends (see "Location privacy"). The first copy goes immediately, never waiting for GPS, with the freshest position the phone has; later copies carry a fresher fix. Receivers keep the freshest pin heard (still one alert) and show its age ("Location: 12 min ago").
 - Everyone who hears it can answer "I'm coming" or "Can't come" (HelpReply), from the alert or later from the map, and change the answer while the request is open; the latest answer from a person wins. The asker sees each person's latest answer and ends the request ("I'm OK, stop asking", a HelpEnded), which takes its pin off every phone that hears it.
-- The overdue alert fires at sunset plus the grace time (club: admin-set; default 30 minutes). Never use legal shooting hours.
+- The overdue alert fires at sunset plus the grace time (club: admin-set; default 30 minutes). Never use legal shooting hours. Where the sun does not set that day (polar day or night), it fires 12 hours after the check-in (coordinator decision, 2026-12-16), and the check-in note says so.
 - If the mesh is down, say so plainly ("No radios heard for 15 min"); never show stale positions as live.
 - Include a plain note in settings: for emergencies, call 911 from your phone if you have service.
 - Safety features never depend on payment status or internet.

@@ -7,12 +7,16 @@ import {
   buildMapStyle,
   chooseBasemap,
   clubPackSource,
+  CONTOUR_ARCHIVE,
+  PACK_EXTRACT_SOURCE,
+  packExtractSource,
+  PUBLIC_LAND_ARCHIVE,
   DEFAULT_LAYER_CHOICES,
   switchOverlay,
   serviceCredit,
 } from '@huntclub/shared';
 
-import { clubMapPackFile } from '../../club/mapPackFiles';
+import { clubMapPackFile, clubPackExtractFile } from '../../club/mapPackFiles';
 import { CLUB_PACK_SOURCE, BASEMAPS, basemapStyle, mapStyle } from '../basemaps';
 
 const pack = {
@@ -20,6 +24,7 @@ const pack = {
   bounds: [-94.1, 45.9, -93.9, 46.1] as [number, number, number, number],
   minZoom: 10,
   maxZoom: 16,
+  extracts: [],
 };
 
 it('draws the shared style: Hunt Hybrid by default, in the dark theme unless told', () => {
@@ -62,4 +67,31 @@ it('reads the club pack from the PMTiles file on the phone, right above the base
   expect(basemapStyle('topo', [pack]).sources[CLUB_PACK_SOURCE]).toMatchObject({
     attribution: serviceCredit(BASEMAPS.topo),
   });
+});
+
+it('draws the contours and public land within a pack from its extracts on the phone', () => {
+  const withLand = switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true);
+  const style = mapStyle(withLand, [{ ...pack, extracts: ['contours', 'publicLand'] }]);
+  const contours = clubPackExtractFile('p1', CONTOUR_ARCHIVE).uri;
+  expect(contours).toBe(new File(Paths.document, 'club-map-packs', 'p1.contours.pmtiles').uri);
+  expect(style.sources[`${PACK_EXTRACT_SOURCE}-1`]).toEqual(
+    packExtractSource(pack, 'contours', contours),
+  );
+  expect(style.sources[`${PACK_EXTRACT_SOURCE}-2`]).toEqual(
+    packExtractSource(pack, 'publicLand', clubPackExtractFile('p1', PUBLIC_LAND_ARCHIVE).uri),
+  );
+  // A pack saved with none draws them from the live archives only.
+  expect(mapStyle(withLand, [pack])).toEqual(
+    buildMapStyle(withLand, {
+      theme: 'dark',
+      tileHost: null,
+      clubPacks: [
+        clubPackSource(
+          pack,
+          { url: `pmtiles://${clubMapPackFile('p1').uri}` },
+          serviceCredit(BASEMAPS.aerial),
+        ),
+      ],
+    }),
+  );
 });

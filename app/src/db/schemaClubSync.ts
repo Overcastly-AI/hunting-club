@@ -198,3 +198,13 @@ UPDATE pending_club_sync
   WHERE club_id IS NULL
     AND (SELECT COUNT(DISTINCT my_user_id) FROM groups WHERE my_user_id IS NOT NULL) = 1;
 `;
+
+/**
+ * Club map packs bring their extracts of our contours and public land offline (the map-pack audit,
+ * 2026-12-16): each saved pack lists the extracts saved with it (a JSON array of their ids, the
+ * map draws those overlays from them within the pack). Packs saved before list none, and are
+ * downloaded again with their extracts by the next sync (their extract files are missing).
+ */
+export const clubMapPackExtracts = `
+ALTER TABLE club_map_packs ADD COLUMN extracts TEXT NOT NULL DEFAULT '[]';
+`;
