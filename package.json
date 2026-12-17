@@ -16,9 +16,10 @@
     "lint": "npm run lint --workspaces --if-present && npm run lint:scripts && prettier --check .",
     "lint:scripts": "eslint scripts --max-warnings 0",
     "format": "prettier --write .",
-    "test": "npm test --workspaces --if-present",
+    "test": "npm test --workspaces --if-present && npm run test:scripts",
+    "test:scripts": "node --test \"scripts/**/*.test.cjs\"",
     "knip": "knip",
-    "test:coverage": "npm test --workspaces --if-present -- --coverage",
+    "test:coverage": "npm test --workspaces --if-present -- --coverage && npm run test:scripts",
     "synth": "npm run build -w @huntclub/web && npm run build -w @huntclub/site && npm run synth -w @huntclub/infra",
     "smoke": "npm run smoke -w @huntclub/infra --",
     "test:e2e": "npm run build:kit -w @huntclub/web && npm run build -w @huntclub/site && npm run test:e2e -w @huntclub/e2e"
@@ -30,6 +31,7 @@
     "eslint-config-expo": "~58.0.4",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "istanbul-lib-coverage": "3.2.2",
     "knip": "6.55.0",
     "prettier": "^3.10.2",
     "typescript-eslint": "^8.74.0"
