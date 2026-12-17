@@ -7,6 +7,7 @@
 // The SVG uses presentation attributes only (no <style>, no script), so it can be served as a
 // plain image file under the strict CSP. Deterministic: the same picture on every build.
 import { basemapSwatch, boundary, mapPlanColors } from './colors';
+import { n, random } from './svgDrawing';
 
 /** The picture's size in px: 1 px is about 6 ft on the ground. */
 export const AERIAL_WORLD = { width: 2000, height: 1400 } as const;
@@ -52,19 +53,6 @@ const CLUB_INK = {
   zone: { fillOpacity: 0.07, strokeOpacity: 0.8, width: 1.6, dash: '2 6' },
 } as const;
 
-/** Deterministic random numbers, so the picture is the same on every build. */
-function random(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const n = (v: number) => String(Math.round(v * 10) / 10);
 const path = (points: readonly AerialPoint[]) =>
   `M${points.map(([x, y]) => `${x} ${y}`).join('L')}Z`;
 
