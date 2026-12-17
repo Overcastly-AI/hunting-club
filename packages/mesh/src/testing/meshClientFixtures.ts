@@ -1,6 +1,7 @@
 // Set-up shared by MeshClient's tests (direct messages included). Not for production code.
 
 import type { FakeAirOptions, FakeRadio, FakeRadioOptions } from '../transports/FakeTransport';
+import type { MeshLogger } from '../meshClientTypes';
 import { NODES, connectedMesh } from './fixtures';
 
 export const { alice: ALICE, bob: BOB, carol: CAROL } = NODES;
@@ -40,4 +41,10 @@ export async function pair(
     alice: clients[0],
     bob: clients[1],
   };
+}
+
+/** A MeshClient logger that keeps the event names only, in order. */
+export function eventLog(): { events: string[]; log: MeshLogger } {
+  const events: string[] = [];
+  return { events, log: (event) => events.push(event) };
 }

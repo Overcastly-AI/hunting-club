@@ -12,94 +12,174 @@
  * - Drops duplicate packets by (from, packet id), and duplicate app-port
  *   messages by (sender, message id).
  *
+ * It composes collaborators that each own their state: the node DB (nodeDb.ts), the link and
+ * handshake (link.ts), the send queue (sendQueue.ts), settings transactions
+ * (settingsTransaction.ts), radio settings (radioSettings.ts), receiving (receiver.ts) and
+ * traceroutes (tracerouteTracker.ts).
+ *
  * Never logs message bodies or channel keys: the optional logger only gets
  * ids, port numbers, sizes and states.
  */
-import { create, toBinary } from '@bufbuild/protobuf';
-import { Mesh, Portnums } from './protobufs';
-import { BROADCAST_ADDR, PUBLIC_KEY_BYTES, disconnectMessage, heartbeat } from './codec/radio';
-import { HUNTCLUB_PORT, appMessageKey, encodeAppMessage, type AppMessage } from './codec/appPort';
-import { encodeTracerouteRequest } from './codec/traceroute';
-import { randomUint32 } from './random';
-import { encodeUtf8 } from './runtime';
-import type { Unsubscribe } from './transport';
-import { MeshRadioSettings } from './meshRadioSettings';
+import { BROADCAST_ADDR, disconnectMessage } from './codec/radio';
+import type { AppMessage } from './codec/appPort';
+import { Emitter } from './emitter';
+import { defaultRandom, type RandomSource } from './random';
+import { defaultTimers } from './runtime';
+import type { Transport, Unsubscribe } from './transport';
+import type {
+  AdminMessage,
+  CurrentRadioConfig,
+  ProvisioningPlan,
+  ProvisioningWrite,
+} from './provisioning';
+import type { Owner } from './owner';
+import type { ClientContext } from './meshClientContext';
+import type { NodeDb } from './nodeDb';
+import { composeClient, type ClientParts } from './meshClientParts';
+import type { AdminInit, PlanSource } from './radioSettings';
+import { newOutgoing, type SendPacketInit } from './outgoing';
+import { appMessagePacket, nodeInfoPacket, positionPacket, textPacket } from './clientPackets';
 import {
   NODE_INFO_REQUEST_INTERVAL_MS,
-  TRACEROUTE_INTERVAL_MS,
-  TRACEROUTE_TIMEOUT_MS,
-  type TracerouteResult,
+  type ClientState,
+  type MeshClientEvents,
+  type MeshClientOptions,
   type PhonePosition,
   type SendHandle,
   type SendOptions,
-  type MeshClientOptions,
+  type SettingsResult,
+  type TracerouteResult,
 } from './meshClientTypes';
 
 export * from './meshClientTypes';
 
-export class MeshClient extends MeshRadioSettings {
+export class MeshClient extends Emitter<MeshClientEvents> {
+  readonly nodes: NodeDb['nodes'];
+  readonly channels: NodeDb['channels'];
+  /** Config sections by name (device, position, lora, ...). */
+  readonly config: NodeDb['config'];
+  readonly moduleConfig: NodeDb['moduleConfig'];
+
+  private readonly transport: Transport;
+  private readonly random: RandomSource;
+  private readonly context: ClientContext;
+  private readonly parts: ClientParts;
   private subscriptions: Unsubscribe[] = [];
   private readonly nodeInfoRequestedAt = new Map<number, number>();
 
   constructor(opts: MeshClientOptions) {
-    super(opts);
+    super();
+    this.transport = opts.transport;
+    this.random = opts.random ?? defaultRandom;
+    this.context = {
+      timers: opts.timers ?? defaultTimers,
+      now: opts.now ?? (() => Date.now()),
+      log: opts.log ?? (() => {}),
+      emit: (event, payload) => this.emit(event, payload),
+    };
+    this.parts = composeClient(opts, {
+      context: this.context,
+      transport: this.transport,
+      random: this.random,
+      send: (init) => this.sendPacket(init),
+    });
+    ({ nodes: this.nodes, channels: this.channels } = this.parts.db);
+    ({ config: this.config, moduleConfig: this.moduleConfig } = this.parts.db);
+    const { link } = this.parts;
     this.subscriptions.push(
-      this.transport.onStatus((s) => this.handleStatus(s)),
-      this.transport.onFromRadio((b) => this.handleFromRadio(b)),
+      this.transport.onStatus((s) => link.handleStatus(s)),
+      this.transport.onFromRadio((b) => link.handleFromRadio(b)),
     );
   }
 
+  get state(): ClientState {
+    return this.parts.link.state;
+  }
+
+  /** Our radio's node number (0 until my_info arrives). */
+  get myNodeNum(): number {
+    return this.parts.db.myNodeNum;
+  }
+
+  get firmwareVersion(): string | undefined {
+    return this.parts.db.firmwareVersion;
+  }
+
+  get isReady(): boolean {
+    return this.parts.link.state === 'ready';
+  }
+
+  /** Resolves when the client is ready (immediately if it already is). */
+  waitUntilReady(): Promise<void> {
+    if (this.isReady) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.once('ready', () => resolve());
+    });
+  }
+
+  /** Packets waiting to be written to the radio. */
+  get pendingCount(): number {
+    return this.parts.queue.pendingCount;
+  }
+
+  /** Resolves once the radio has taken the last settings commit (SettingsTransaction.settled). */
+  settled(): Promise<void> {
+    return this.parts.settingsTxn.settled();
+  }
+
+  /** Takes back a packet not yet handed to the link (SendQueue.withdraw). */
+  withdraw(packetId: number): boolean {
+    return this.parts.queue.withdraw(packetId);
+  }
+
   async connect(): Promise<void> {
-    if (!this.linkUp) this.setState('connecting');
+    this.parts.link.connecting();
     await this.transport.connect();
   }
 
   /** Sends a clean disconnect to the radio, closes the link and cancels everything pending. */
   async close(): Promise<void> {
-    if (this.linkUp) {
+    if (this.parts.link.isUp) {
       try {
         await this.transport.write(disconnectMessage());
       } catch {
         // Link already gone.
       }
     }
-    this.cancelAll();
-    this.pendingTraceroute?.resolve({ status: 'notSent' });
-    this.closed = true;
-    if (this.rebootTimer !== undefined) this.timers.clearTimeout(this.rebootTimer);
-    this.rebootTimer = undefined;
-    // Settings changes waiting for the radio give up (applySettings sees `closed`).
-    for (const w of this.settleWaiters.splice(0)) w();
+    this.parts.queue.cancelAll();
+    this.parts.traceroutes.cancel();
+    // Settings changes waiting for the radio give up (applySettings sees it closed).
+    this.parts.settings.close();
+    this.parts.settingsTxn.close();
     await this.transport.disconnect();
-    this.linkUp = false;
-    this.clearHandshakeTimer();
-    this.setState('disconnected');
+    this.parts.link.closed();
     for (const off of this.subscriptions) off();
     this.subscriptions = [];
   }
 
   // ---- Sending ----
 
-  sendText(text: string, opts: SendOptions = {}): SendHandle {
-    return this.sendPacket({
-      ...opts,
-      portnum: Portnums.PortNum.TEXT_MESSAGE_APP,
-      payload: encodeUtf8(text),
-      wantAck: opts.wantAck ?? true,
+  /** Low-level send. A random packet id is chosen unless one is given. */
+  sendPacket(init: SendPacketInit): SendHandle {
+    const { item, handle } = newOutgoing(init, {
+      random: this.random,
+      myNodeNum: this.parts.db.myNodeNum,
+      hopLimit: this.parts.db.config.lora?.hopLimit,
     });
+    this.parts.queue.add(item, init.payload.length);
+    return handle;
+  }
+
+  sendText(text: string, opts: SendOptions = {}): SendHandle {
+    return this.sendPacket(textPacket(text, opts));
   }
 
   /** Encodes and sends an app-port message. Spec: app messages request an ack. */
   sendAppMessage(message: AppMessage, opts: SendOptions = {}): SendHandle {
-    const payload = encodeAppMessage(message);
+    const packet = appMessagePacket(message, opts);
     // Our own message must not come back to us as "new" via a relay.
-    this.appDedup.checkAndAdd(appMessageKey(message));
-    return this.sendPacket({
-      ...opts,
-      portnum: HUNTCLUB_PORT,
-      payload,
-      wantAck: opts.wantAck ?? true,
-    });
+    this.parts.receiver.noteSent(message);
+    return this.sendPacket(packet);
   }
 
   /**
@@ -108,19 +188,7 @@ export class MeshClient extends MeshRadioSettings {
    * fixed position) and the mesh hears it at once. Never log the coordinates.
    */
   sendPosition(position: PhonePosition, opts: { channel?: number } = {}): SendHandle {
-    const p = create(Mesh.PositionSchema, {
-      latitudeI: Math.round(position.lat * 1e7),
-      longitudeI: Math.round(position.lon * 1e7),
-      time: Math.floor(position.time / 1000),
-      locationSource: Mesh.Position_LocSource.LOC_EXTERNAL,
-      ...(position.altitude !== undefined ? { altitude: Math.round(position.altitude) } : {}),
-    });
-    return this.sendPacket({
-      portnum: Portnums.PortNum.POSITION_APP,
-      payload: toBinary(Mesh.PositionSchema, p),
-      channel: opts.channel ?? 0,
-      wantAck: false,
-    });
+    return this.sendPacket(positionPacket(position, opts.channel));
   }
 
   /**
@@ -130,38 +198,19 @@ export class MeshClient extends MeshRadioSettings {
    * per node, so use it once when joining, not periodically.
    */
   sendNodeInfo(opts: { channel?: number; wantResponse?: boolean; to?: number } = {}): SendHandle {
-    const user = this.nodes.get(this._myNodeNum)?.user;
+    const user = this.nodes.get(this.myNodeNum)?.user;
     if (!user) throw new Error('Our node info is not known yet (handshake not complete)');
-    return this.sendPacket({
-      portnum: Portnums.PortNum.NODEINFO_APP,
-      payload: toBinary(Mesh.UserSchema, user),
-      channel: opts.channel ?? 0,
-      wantResponse: opts.wantResponse ?? false,
-      ...(opts.to !== undefined ? { to: opts.to } : {}),
-    });
+    return this.sendPacket(nodeInfoPacket(user, opts));
   }
 
-  /**
-   * Forgets the last position heard from `node` (the phone keeps only last-known positions): a
-   * hunter who now shares zone only (docs/SPEC.md "Zone-only messages", receivers). A position
-   * heard later is kept again; the map decides whether to draw it. The radio's node list, handed
-   * over again after a reconnect, never brings back one from before (nodeListPositionKept). Our
-   * own node is never touched.
-   */
+  /** Forgets the last position heard from `node`, a hunter now sharing zone only (nodeDb.ts). */
   forgetPosition(node: number): void {
-    if (node === this._myNodeNum) return;
-    this.positionForgottenAt.set(node, this.now());
-    const n = this.nodes.get(node);
-    if (!n || (!n.position && n.positionAt === undefined)) return;
-    this.updateNode(node, (record) => {
-      delete record.position;
-      delete record.positionAt;
-    });
+    this.parts.db.forgetPosition(node);
   }
 
   /** True when our radio knows `node`'s public key, so it can send it a direct message. */
   hasPublicKey(node: number): boolean {
-    return this.nodes.get(node >>> 0)?.user?.publicKey.length === PUBLIC_KEY_BYTES;
+    return this.parts.db.hasPublicKey(node);
   }
 
   /**
@@ -173,12 +222,12 @@ export class MeshClient extends MeshRadioSettings {
    */
   requestNodeInfo(node: number): SendHandle | undefined {
     const to = node >>> 0;
-    if (!this.isReady || to === this._myNodeNum || to === BROADCAST_ADDR || to === 0) return;
+    if (!this.canAddress(to)) return;
     const last = this.nodeInfoRequestedAt.get(to);
-    const t = this.now();
+    const t = this.context.now();
     if (last !== undefined && t - last < NODE_INFO_REQUEST_INTERVAL_MS) return;
     this.nodeInfoRequestedAt.set(to, t);
-    this.log('tx.nodeInfoRequest', { to });
+    this.context.log('tx.nodeInfoRequest', { to });
     return this.sendNodeInfo({ to, wantResponse: true });
   }
 
@@ -191,48 +240,57 @@ export class MeshClient extends MeshRadioSettings {
    */
   traceroute(node: number): Promise<TracerouteResult> {
     const to = node >>> 0;
-    if (!this.isReady || to === this._myNodeNum || to === BROADCAST_ADDR || to === 0) {
-      return Promise.resolve({ status: 'notSent' });
-    }
-    const t = this.now();
-    const retryInMs = Math.max(
-      this.lastTracerouteAt + TRACEROUTE_INTERVAL_MS - t,
-      this.pendingTraceroute ? this.pendingTraceroute.deadline - t : 0,
-    );
-    if (retryInMs > 0) return Promise.resolve({ status: 'tooSoon', retryInMs });
-    this.lastTracerouteAt = t;
-    this.log('tx.traceroute', { to });
-    const handle = this.sendPacket({
-      portnum: Portnums.PortNum.TRACEROUTE_APP,
-      payload: encodeTracerouteRequest(),
-      to,
-      channel: this.nodes.get(to)?.channel ?? 0,
-      wantAck: false,
-      wantResponse: true,
-    });
-    return new Promise<TracerouteResult>((resolve) => {
-      const settle = (r: TracerouteResult) => {
-        if (this.pendingTraceroute?.id !== handle.id) return;
-        this.timers.clearTimeout(this.pendingTraceroute.timer);
-        this.pendingTraceroute = undefined;
-        resolve(r);
-      };
-      this.pendingTraceroute = {
-        id: handle.id,
-        to,
-        deadline: t + TRACEROUTE_TIMEOUT_MS,
-        timer: this.timers.setTimeout(() => settle({ status: 'noAnswer' }), TRACEROUTE_TIMEOUT_MS),
-        resolve: settle,
-      };
-      void handle.result.then((r) => {
-        if (r.status !== 'sent' && r.status !== 'acked') settle({ status: 'notSent' });
-      });
-    });
+    if (!this.canAddress(to)) return Promise.resolve({ status: 'notSent' });
+    return this.parts.traceroutes.run(to, this.nodes.get(to)?.channel ?? 0);
   }
 
   /** Keeps the BLE link alive. Bypasses the send queue. */
-  async heartbeat(): Promise<void> {
-    if (!this.linkUp) return;
-    await this.transport.write(heartbeat(randomUint32(this.random)));
+  heartbeat(): Promise<void> {
+    return this.parts.link.heartbeat();
+  }
+
+  /** Sends an AdminMessage, by default to our own radio. */
+  sendAdmin(admin: AdminInit, opts: { to?: number } = {}): SendHandle {
+    return this.parts.settings.sendAdmin(admin, opts.to);
+  }
+
+  /** Sends AdminMessages to our own radio, a begin...commit run as one transaction. */
+  sendAdminMessages(msgs: readonly AdminMessage[]): SendHandle[] {
+    return this.parts.settings.sendAdminMessages(msgs);
+  }
+
+  /** What our radio holds now, for a read-modify-write (provisioning.ts). */
+  get currentRadioConfig(): CurrentRadioConfig {
+    return this.parts.db.currentRadioConfig;
+  }
+
+  /** Changes our radio's settings, one change at a time, read-modify-write. */
+  applySettings(build: (current: CurrentRadioConfig) => AdminMessage[]): Promise<SettingsResult> {
+    return this.parts.settings.applySettings(build);
+  }
+
+  /** Writes our name and initials to our radio and our own node record (owner.ts). */
+  setOwner(owner: Owner): Promise<SettingsResult> {
+    return this.parts.settings.setOwner(owner);
+  }
+
+  /** Brings our radio to a provisioning plan's profile (given a function: built at its turn). */
+  provision(plan: PlanSource): Promise<SettingsResult> {
+    return this.parts.settings.provision(plan);
+  }
+
+  /** What provision would write to our radio now for the plan (provisioning.ts). */
+  planWrite(plan: ProvisioningPlan): ProvisioningWrite {
+    return this.parts.settings.planWrite(plan);
+  }
+
+  /** True when our radio already carries the plan's profile (provision would write nothing). */
+  matchesPlan(plan: ProvisioningPlan): boolean {
+    return this.planWrite(plan) === 'none';
+  }
+
+  /** Another node we may address now: the client is ready, and it is not us or everyone. */
+  private canAddress(to: number): boolean {
+    return this.isReady && to !== this.myNodeNum && to !== BROADCAST_ADDR && to !== 0;
   }
 }
