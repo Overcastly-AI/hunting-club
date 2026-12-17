@@ -239,7 +239,7 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - A joiner can disagree on the party cap for up to 9 h while a member's radio is off (#514).
 - A club party member silent on the party channel for 9 h drops out of "Delivered to N of M" (#514).
 - Two heavy map tests (`mapScreen.legend` X, Hybrid layers) timed out once under extreme load (after #517 fixed the layers and zones flakes).
-- An On the move harvest takes its pin from the fresh fix, but its zone label and zone id from the check-in (#518).
+- **Fixed** (branch `harvest-zone-from-fix`): an On the move harvest takes its zone label and zone id from the same fresh fix as its pin (#518): the club zone the fix is in among the zones cached on the phone (`zoneHere`), none outside every zone ("On the move"), and the check-in's with no fix. A zone picked (In a zone) or a stand stays the hunter's choice.
 - Fixed (club-tz-followups): the web season picker's default follows the club's time zone once the club loads; a season the admin already picked stays (#519 follow-up).
 - Fixed (club-tz-followups): the app tells a harvest shared with the club in the club's time zone (cached at sync, offline too); party and free harvests keep the phone's zone (#519 follow-up).
 - Re-running CI jobs is refused for this integration (403); the workaround is update-branch.

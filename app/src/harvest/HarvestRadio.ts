@@ -8,6 +8,7 @@ import {
 import type { LatLon } from '@huntclub/mesh';
 import { createContext } from 'react';
 
+import type { ClubZone } from '../checkin/placement';
 import type { ClubState } from '../club/ClubProvider';
 import type { SqlDatabase } from '../db/types';
 import type { Audience } from '../domain/audience';
@@ -28,6 +29,8 @@ export type HarvestRadio = {
   names?: PlaceNames;
   /** The freshest local fix, the one a zone-only check-in's zone comes from (none: no fix). */
   here?: () => LatLon | undefined;
+  /** The club's zones cached on this phone (none for a free party): which one a fix is in. */
+  zones?: () => readonly ClubZone[];
 };
 
 export const HarvestRadioContext = createContext<HarvestRadio | null>(null);

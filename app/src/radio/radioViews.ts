@@ -100,15 +100,16 @@ export function clubViews(
 }
 
 /**
- * The views fixed for the services' life (the audience follows the club link): `inClub` when the
- * phone belongs to a club, `random` the core context's.
+ * The views fixed for the services' life (the audience follows the club link): in a club when
+ * `options` has one, with its `random` for the core context; `club()` the club as it is now.
  */
 export function linkViews(
   s: ViewServices,
-  inClub: boolean,
-  random: RadioServicesOptions['random'],
+  { club: clubLink, random }: Pick<RadioServicesOptions, 'club' | 'random'>,
+  club: () => RadioClub | undefined,
 ): { safetyRadio: SafetyRadio; chatRadio: ChatRadio; harvestRadio: HarvestRadio } {
   const { client, audience, names } = s;
+  const inClub = clubLink !== undefined;
   // The primary channel is the party's, or the club's in a club; a party inside a
   // club is the secondary CLUB_PARTY_CHANNEL.
   const channelOf = (group: Audience) =>
@@ -136,6 +137,13 @@ export function linkViews(
     segmentOfChannel,
     ...(random ? { random } : {}),
   };
-  const harvestRadio = { sharer: s.sharer, audience, channelOf, names, here: () => s.here() };
+  const harvestRadio: HarvestRadio = {
+    sharer: s.sharer,
+    audience,
+    channelOf,
+    names,
+    here: () => s.here(),
+    zones: () => club()?.zones ?? [],
+  };
   return { safetyRadio, chatRadio, harvestRadio };
 }

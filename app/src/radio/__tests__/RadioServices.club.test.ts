@@ -35,6 +35,13 @@ it('switches every screen to the club: audience, grace time, places, board, chat
   expect(s.harvestRadio.audience).toBe('club');
 });
 
+it('logs a harvest in the club’s zones as cached on the phone; a free party has none', async () => {
+  const { s } = await testServices(testClub());
+  expect(s.harvestRadio.zones?.()).toEqual(testClub().zones);
+  const free = await testServices();
+  expect(free.s.harvestRadio.zones?.()).toEqual([]);
+});
+
 it('watches the club stand list version on the club channel; a free party has none', async () => {
   const { s, air } = await testServices(testClub());
   s.standList!.announce(T0);
