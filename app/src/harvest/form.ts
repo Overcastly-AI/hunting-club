@@ -16,8 +16,10 @@ import type { HarvestSharer, HarvestToShare, OpenCheckIn, Placement } from '@hun
 import { CheckInMode, type LatLon } from '@huntclub/mesh';
 
 import { AUDIENCES, type Audience } from '../domain/audience';
+import type { HarvestRadio } from './HarvestRadio';
+import { zoneHere, type ClubZone } from '../checkin/placement';
 import { placeLabel } from '../map/labels';
-import { placeOf, type PlaceNames } from '../map/place';
+import { placeOf } from '../map/place';
 import { type LocalHarvest, type NewHarvest, SHARE_TARGETS, type SharedWith } from './harvests';
 
 /** Quick picks above the species field; any species can be typed. */
@@ -109,27 +111,44 @@ export function draftProblem(draft: HarvestDraft): string | null {
 }
 
 /** What logging reads from the radio, when there is one (HarvestRadio). */
-export type HarvestLogRadio = {
+export type HarvestLogRadio = Partial<Pick<HarvestRadio, 'names' | 'here' | 'zones'>> & {
   /** Keeps its property and zone as they are now (a later share sends those). */
   sharer?: Pick<HarvestSharer, 'whereToKeep'>;
-  /** The club's stand and zone names, for where it was in words. */
-  names?: PlaceNames;
-  /** The freshest local fix (the one a zone-only check-in's zone comes from). */
-  here?: () => LatLon | undefined;
 };
 
 /** Modes whose check-in pin is only where the hunter was then: the animal is where they are now. */
 const PIN_FROM_FIX: ReadonlySet<CheckInMode> = new Set([CheckInMode.Moving, CheckInMode.Zone]);
 
-/** Where it was taken: a stand's or spot's pin, else (on the move, in a zone) the freshest fix. */
-function pinOf(placement: Placement, here: HarvestLogRadio['here']): LatLon | undefined {
-  return (PIN_FROM_FIX.has(placement.mode) ? here?.() : undefined) ?? placement.pin;
+/** The freshest fix, for the modes whose pin it gives (on the move, in a zone). */
+function fixFor(placement: Placement, radio: HarvestLogRadio): LatLon | undefined {
+  return PIN_FROM_FIX.has(placement.mode) ? radio.here?.() : undefined;
 }
 
 /**
- * The record to save: where comes from the open check-in, if any (named with the club's names),
- * and with the radio's `sharer` its property and zone are kept as they are now (a later share
- * sends those). Saved private; sharing marks it after it's sent.
+ * The check-in as it was where the animal was taken: on the move, the zone is the one the fix
+ * is in, among the zones cached on this phone (none outside every zone), not the check-in's.
+ * With no fix, or no zones to look in, the check-in as it is. A zone picked, a stand or a spot
+ * stays what the hunter chose.
+ */
+function placementAt(
+  placement: Placement,
+  fix: LatLon | undefined,
+  zones: readonly ClubZone[] | undefined,
+): Placement {
+  if (placement.mode !== CheckInMode.Moving || !fix || !zones) return placement;
+  const zoneId = zoneHere(zones, fix);
+  return {
+    mode: CheckInMode.Moving,
+    ...(placement.pin ? { pin: placement.pin } : {}),
+    ...(zoneId ? { zoneId } : {}),
+  };
+}
+
+/**
+ * The record to save: where comes from the open check-in, if any (named with the club's names;
+ * on the move, its pin and zone from the freshest fix), and with the radio's `sharer` its property
+ * and zone are kept as they are now (a later share sends those). Saved private; sharing marks it
+ * after it's sent.
  */
 export function harvestFromDraft(
   draft: HarvestDraft,
@@ -137,9 +156,11 @@ export function harvestFromDraft(
   now: number,
   radio: HarvestLogRadio = {},
 ): NewHarvest {
-  const placement = checkIn?.placement;
+  const fix = checkIn ? fixFor(checkIn.placement, radio) : undefined;
+  const placement = checkIn && placementAt(checkIn.placement, fix, radio.zones?.());
   const notes = draft.notes.trim();
-  const pin = placement && pinOf(placement, radio.here);
+  // Where it was taken: on the move or in a zone the freshest fix, else the check-in's pin.
+  const pin = fix ?? placement?.pin;
   const harvest: NewHarvest = {
     species: draft.species.trim(),
     sex: draft.sex,

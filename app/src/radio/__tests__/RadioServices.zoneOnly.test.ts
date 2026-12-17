@@ -194,19 +194,20 @@ describe('Zone only (Location privacy)', () => {
 describe('a harvest logged away from the check-in pin (harvest audit)', () => {
   zoneOnlyHooks();
 
+  // On the move its zone is the one the fix is in (the Ridge); a zone picked stays Creek Bottom.
   it.each([
-    ['On the move', { mode: CheckInMode.Moving, pin: HOME } as const, 'On the move'],
-    ['In a zone', { mode: CheckInMode.Zone, zoneId: 7, pin: HOME } as const, 'Creek Bottom'],
+    ['On the move', { mode: CheckInMode.Moving, pin: HOME } as const, 'On the move in Ridge', 8],
+    ['In a zone', { mode: CheckInMode.Zone, zoneId: 7, pin: HOME } as const, 'Creek Bottom', 7],
   ])(
     '%s: its pin is the fresh fix where it was taken, named with the club’s names',
-    async (_, placement, label) => {
+    async (_, placement, label, zoneMeshId) => {
       const { s } = await testServices(zoneClub(), { phoneFix });
       await clubChannelOf(s);
       s.checkIns.checkIn(placement);
       here = { ...EAST };
       await tick(2 * CORE_CONFIG.zonePresence.fixEveryMs);
       const [logged] = await listHarvests(await logHarvest(s));
-      expect(logged).toMatchObject({ pin: EAST, placeLabel: label });
+      expect(logged).toMatchObject({ pin: EAST, placeLabel: label, zoneMeshId });
     },
   );
 });

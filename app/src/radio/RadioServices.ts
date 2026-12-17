@@ -148,7 +148,7 @@ export class RadioServices extends Emitter<{ change: void }> {
       safetyRadio: this.safetyRadio,
       chatRadio: this.chatRadio,
       harvestRadio: this.harvestRadio,
-    } = linkViews(this, options.club !== undefined, options.random));
+    } = linkViews(this, options, () => this.current.club));
     this.setup = this.startSetup();
   }
 

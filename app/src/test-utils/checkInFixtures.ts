@@ -12,9 +12,12 @@ import { nodeDisplayName } from '../map/meshMapData';
 /** Where the phone is in the Check In tests. */
 export const CHECK_IN_HERE = { lat: 46, lon: -94 };
 
+/** A point in North 40 (where Pond Box stands), north of Creek Bottom. */
+export const IN_NORTH_40 = { lat: 46.005, lon: -94 };
+
 /** Three club stands north of CHECK_IN_HERE: Oak Ridge nearest, Creek Stand taken, Pond Box farthest. */
 export const CLUB_STANDS: readonly ClubStand[] = [
-  { meshId: 2, name: 'Pond Box', type: 'ground_blind', position: { lat: 46.005, lon: -94 } },
+  { meshId: 2, name: 'Pond Box', type: 'ground_blind', position: IN_NORTH_40 },
   {
     meshId: 3,
     name: 'Creek Stand',
