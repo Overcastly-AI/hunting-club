@@ -5,6 +5,7 @@ app/ios/
 app/android/
 dist/
 coverage/
+coverage-db/
 docs/
 CLAUDE.md
 # Written by design/background/trace.py

@@ -87,6 +87,14 @@ The DynamoDB Local suites run per workspace and need a local DynamoDB (see [`pac
 npm run test:db -w @huntclub/club-data -w @huntclub/api
 ```
 
+Their coverage floors are the unit and DynamoDB Local runs merged (docs/QUALITY_BAR.md section 13):
+
+```sh
+npm test -w @huntclub/club-data -w @huntclub/api -- --coverage
+npm run test:db -w @huntclub/club-data -w @huntclub/api -- --coverage
+node scripts/test-coverage/check-merged.cjs
+```
+
 ### Run the app
 
 The app uses native modules, so it runs in a [development build](https://docs.expo.dev/develop/development-builds/introduction/), not Expo Go. See [`app/README.md`](app/README.md).

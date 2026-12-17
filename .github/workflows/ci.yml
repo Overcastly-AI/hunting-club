@@ -89,7 +89,8 @@ jobs:
       - uses: ./.github/actions/android-debug-build
 
   club-data:
-    # packages/club-data repository and authorization tests against DynamoDB Local.
+    # packages/club-data repository and authorization tests against DynamoDB Local, and the
+    # coverage floors of club-data and api (their unit and DynamoDB Local runs merged).
     name: Club data (DynamoDB Local)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -112,10 +113,18 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: DynamoDB Local tests (club-data, then the API handlers on top)
-        run: npm run test:db -w @huntclub/club-data -w @huntclub/api
+      # Their floors are the unit and DynamoDB Local runs merged (docs/QUALITY_BAR.md "Coverage"),
+      # so the coverage gate of club-data and api is here, after both runs.
+      - name: Unit tests with coverage (club-data, api)
+        run: npm test -w @huntclub/club-data -w @huntclub/api -- --coverage
+
+      - name: DynamoDB Local tests with coverage (club-data, then the API handlers on top)
+        run: npm run test:db -w @huntclub/club-data -w @huntclub/api -- --coverage
         env:
           DYNAMODB_ENDPOINT: http://localhost:8000
+
+      - name: Coverage floors of the merged runs
+        run: node scripts/test-coverage/check-merged.cjs
 
   job-tests:
     # The UI Director's jobs (docs/JOBS.md) end to end in Chromium: the web admin's kit build over
