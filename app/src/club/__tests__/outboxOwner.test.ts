@@ -86,7 +86,8 @@ describe('the outbox owner migration', () => {
       { displayName: 'Max', initials: 'MX' },
       NOW,
     );
-    await syncClub(db, fakeClubApi({ admin: true }), CLUB_ID, NOW);
+    // Synced as USER_ID, as a phone on version 32 kept it (today's sync writes later columns).
+    await db.runAsync('UPDATE groups SET my_user_id = ? WHERE id = ?', USER_ID, CLUB_ID);
     const waiting = (key: string, kind: string, clubId: string | null) =>
       db.runAsync(
         `INSERT INTO pending_club_sync (key, kind, club_id, payload, queued_at)

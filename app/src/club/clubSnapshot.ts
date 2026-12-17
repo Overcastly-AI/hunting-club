@@ -53,10 +53,11 @@ async function saveClubRow(tx: SqlStatements, snap: ClubSnapshot, now: number): 
   await tx.runAsync(
     `INSERT INTO groups (id, kind, name, region, overdue_grace_minutes, location_policy,
                            my_user_id, my_role, subscription_status, entitlement_token,
-                           synced_at, updated_at, created_by)
-       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           synced_at, updated_at, created_by, time_zone)
+       VALUES (?, 'club', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          name = excluded.name, region = excluded.region, created_by = excluded.created_by,
+         time_zone = excluded.time_zone,
          overdue_grace_minutes = excluded.overdue_grace_minutes,
          location_policy = excluded.location_policy,
          my_user_id = excluded.my_user_id, my_role = excluded.my_role,
@@ -78,6 +79,7 @@ async function saveClubRow(tx: SqlStatements, snap: ClubSnapshot, now: number): 
     now,
     ms(club.updatedAt) ?? now,
     club.createdBy ?? null,
+    club.timeZone ?? null,
     flag(entitlement.featuresUntil !== undefined && entitlement.token === undefined),
   );
 }

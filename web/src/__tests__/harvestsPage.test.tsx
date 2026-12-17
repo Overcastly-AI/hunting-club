@@ -27,7 +27,7 @@ import {
   SEASON_DATES,
 } from '../pages/harvestsCopy';
 import { renderSignedIn, servicesFor, settled, signInAt } from '../testing/app';
-import { SAMPLE_TIME_ZONE } from '../testing/clock';
+import { atTime, SAMPLE_TIME_ZONE } from '../testing/clock';
 import { fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import { statCells } from '../testing/stats';
 import { tableRows } from '../testing/tables';
@@ -148,6 +148,36 @@ describe("harvest days in the club's time zone", () => {
       expect.stringMatching(/^2027-01-31,Coyote,/),
     ]);
     save.mockRestore();
+  });
+});
+
+describe("the default season where the club is (#519's follow-up)", () => {
+  // 10 PM on 31 August in Illinois, where the admin's browser is (atTime): already 1 September,
+  // the 2026–27 season, at a club in Berlin.
+  const LAST_EVENING_OF_AUGUST = '2026-09-01T03:00:00.000Z';
+  const clubIn = (timeZone: string) => {
+    const data = sampleData();
+    data.club = { ...data.club!, timeZone };
+    return data;
+  };
+
+  it.each([
+    ['already September at the club: its new season', 'Europe/Berlin', '2026'],
+    ['still August at the club: the season before', SAMPLE_TIME_ZONE, '2025'],
+  ])('opens on the season under way at the club once it loads (%s)', async (_, zone, season) => {
+    atTime(LAST_EVENING_OF_AUGUST);
+    await renderSignedIn(clubIn(zone), '#/harvests');
+    await vi.waitFor(async () => expect((await seasonField()).value).toBe(season));
+  });
+
+  it('keeps a season the admin picked before the club loaded', async () => {
+    atTime(LAST_EVENING_OF_AUGUST);
+    const data = clubIn('Europe/Berlin');
+    await signInAt('#/harvests', data, servicesFor(fakeClubClient(data, { slow: true })));
+    // Picked while the club is still loading (the browser's default is 2025–26).
+    fireEvent.change(await seasonField(), { target: { value: '2024' } });
+    await settled();
+    expect((await seasonField()).value).toBe('2024');
   });
 });
 

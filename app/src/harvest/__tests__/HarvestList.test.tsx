@@ -10,6 +10,9 @@ import {
   harvestSetup,
   type HarvestSetup,
 } from '../../test-utils/harvestFixtures';
+import { clubWrapper, syncedClubPhone } from '../../test-utils/clubFixture';
+import { fakeClubApi, fakeSession, memorySecureStorage } from '../../test-utils/fakeClubApi';
+import { deviceTimeZoneHooks } from '../../test-utils/fakeClock';
 import { createMigratedTestDatabase } from '../../test-utils/nodeSqlite';
 import { HarvestList, sharedWithLabel } from '../HarvestList';
 import { insertHarvest, listHarvests } from '../harvests';
@@ -109,5 +112,52 @@ describe('My harvests: Share', () => {
     expect(await screen.findByText(SHARE_FAILED)).toBeTruthy();
     expect(screen.queryByText(/^Shared with/)).toBeNull();
     expect((await listHarvests(mockDb))[0]).toMatchObject({ sharedWith: 'none' });
+  });
+});
+
+describe("My harvests: a club harvest's day where the club is", () => {
+  // The phone in Berlin, the club in Illinois: 05:30 UTC on 1 December is 23:30 on 30 November
+  // at the club and 06:30 on 1 December on the phone.
+  deviceTimeZoneHooks('Europe/Berlin');
+  const TAKEN = Date.parse('2026-12-01T05:30:00Z');
+  const AT_THE_CLUB = 'Nov 30, 11:30 PM';
+  const ON_THE_PHONE = 'Dec 1, 6:30 AM';
+
+  /**
+   * My harvests on a phone that synced a club in `timeZone` (none: saved before club time zones)
+   * and has no signal since: a buck shared with the club, a doe shared with the party.
+   */
+  async function showClubPhone(timeZone?: string) {
+    mockDb = await syncedClubPhone(
+      fakeClubApi({ onRoster: true, ...(timeZone ? { timeZone } : {}) }),
+      NOW,
+    );
+    const shared = { species: 'Deer', harvestedAt: TAKEN } as const;
+    await insertHarvest(mockDb, { ...shared, sex: 'male', sharedWith: 'club' }, TAKEN);
+    await insertHarvest(mockDb, { ...shared, sex: 'female', sharedWith: 'party' }, TAKEN);
+    const services = {
+      session: fakeSession(true),
+      api: fakeClubApi({ onRoster: true, offline: true }),
+      secrets: memorySecureStorage(),
+    };
+    const { wrap } = await clubWrapper(services, () => NOW, mockDb);
+    await render(
+      wrap(<HarvestProviders setup={harvestSetup()}>{<HarvestList />}</HarvestProviders>),
+    );
+  }
+
+  /** The row title of the harvest of this sex, once the club's time zone has loaded. */
+  const row = (sex: 'Male' | 'Female', when: string) =>
+    screen.findByText(`Deer · ${sex} · ${when}`);
+
+  it("tells a harvest shared with the club in the club's zone, a party's in the phone's", async () => {
+    await showClubPhone('America/Chicago');
+    expect(await row('Male', AT_THE_CLUB)).toBeTruthy();
+    expect(await row('Female', ON_THE_PHONE)).toBeTruthy();
+  });
+
+  it("keeps the phone's zone for a club synced before club time zones", async () => {
+    await showClubPhone();
+    expect(await row('Male', ON_THE_PHONE)).toBeTruthy();
   });
 });
