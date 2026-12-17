@@ -224,6 +224,15 @@ const harvestShareMessageId = `
 ALTER TABLE harvests ADD COLUMN share_message_id INTEGER;
 `;
 
+/**
+ * Each club's time zone, from its sync: a harvest shared with the club shows the day and
+ * time where the club is, as the web's Harvests page counts it, offline too. Null for a club not
+ * synced since, or saved before club time zones: this phone's own zone (clubTimeZone).
+ */
+const clubTimeZone = `
+ALTER TABLE groups ADD COLUMN time_zone TEXT;
+`;
+
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'initial local schema', sql: initialSchema },
   { version: 2, name: 'map pack downloads', sql: mapPackDownloads },
@@ -263,4 +272,5 @@ export const migrations: readonly Migration[] = [
   { version: 36, name: 'chat read marks', sql: chatReads },
   { version: 37, name: 'chat received text length', sql: chatReceivedTextLength },
   { version: 38, name: 'harvest share message id', sql: harvestShareMessageId },
+  { version: 39, name: 'club time zone', sql: clubTimeZone },
 ];

@@ -50,6 +50,8 @@ export interface FakeClubOptions {
   name?: string;
   /** The account that made the club (none by default). */
   createdBy?: string;
+  /** The club's IANA time zone (none by default: a club saved before club time zones). */
+  timeZone?: string;
 }
 
 /** Invite refusals the club gives that no retry gets past (not a sign-in, not an app update). */

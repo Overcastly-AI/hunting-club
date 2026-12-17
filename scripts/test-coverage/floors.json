@@ -276,9 +276,9 @@
     "statements": 65
   },
   "web": {
-    "lines": 79,
+    "lines": 80,
     "branches": 78,
     "functions": 85,
-    "statements": 78
+    "statements": 79
   }
 }

@@ -69,6 +69,8 @@ export type LocalClub = {
   showExact: boolean;
   /** The account that made the club (its `createdBy`, from its last sync); null if not known. */
   createdBy: string | null;
+  /** The club's IANA time zone from its last sync (clubTimeZone); none before one, or from before club time zones. */
+  timeZone?: string;
 };
 
 /**
@@ -188,6 +190,7 @@ type ClubRow = {
   location_policy: LocationPolicy | null;
   show_exact_location: number;
   created_by: string | null;
+  time_zone: string | null;
 };
 
 /** The clubs saved here; `trustedKeys` verify their entitlements (default: the app's own). */
@@ -197,7 +200,8 @@ export async function loadClubs(
 ): Promise<LocalClub[]> {
   const rows = await db.getAllAsync<ClubRow>(
     `SELECT id, name, my_user_id, my_role, entitlement_token, pending_invite, synced_at,
-            overdue_grace_minutes, region, location_policy, show_exact_location, created_by
+            overdue_grace_minutes, region, location_policy, show_exact_location, created_by,
+            time_zone
      FROM groups WHERE kind = 'club' ORDER BY name, id`,
   );
   return rows.map((r) => ({
@@ -213,6 +217,7 @@ export async function loadClubs(
     locationPolicy: r.location_policy ?? DEFAULT_LOCATION_POLICY,
     showExact: r.show_exact_location === 1,
     createdBy: r.created_by,
+    ...(r.time_zone ? { timeZone: r.time_zone } : {}),
   }));
 }
 

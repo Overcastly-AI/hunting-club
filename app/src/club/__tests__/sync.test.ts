@@ -166,3 +166,18 @@ it('keeps the offline join when the network is down, and reports the failure', a
   expect(failed).toHaveLength(1);
   expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: true, name: UNSYNCED_CLUB_NAME });
 });
+
+it("keeps the club's time zone from its sync (migration 39), offline too, and follows a change", async () => {
+  const d = await syncDb();
+  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  // Before its first sync, and for a club saved before club time zones: none (the phone's).
+  expect((await loadClubs(d))[0]).not.toHaveProperty('timeZone');
+  await syncClub(d, fakeClubApi({ onRoster: true, timeZone: 'America/Chicago' }), CLUB_ID, NOW);
+  expect((await loadClubs(d))[0]).toMatchObject({ timeZone: 'America/Chicago' });
+  // No signal: the zone stays as last synced.
+  await syncAllClubs(d, fakeClubApi({ offline: true }), keystore.secrets, NOW + 1, USER_ID);
+  expect((await loadClubs(d))[0]).toMatchObject({ timeZone: 'America/Chicago' });
+  // The admin moved it on the web: the next sync brings the new one.
+  await syncClub(d, fakeClubApi({ onRoster: true, timeZone: 'America/Denver' }), CLUB_ID, NOW + 2);
+  expect((await loadClubs(d))[0]).toMatchObject({ timeZone: 'America/Denver' });
+});

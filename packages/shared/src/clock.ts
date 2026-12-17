@@ -1,13 +1,39 @@
-/** Short local date such as "Nov 30" (display only). */
-export function formatShortDate(date: Date): string {
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+/** The `timeZone` option, or none: on this device's own clock (exactOptionalPropertyTypes). */
+const inZone = (timeZone: string | undefined) => (timeZone ? { timeZone } : {});
+
+/**
+ * Short date such as "Nov 30" (display only): the calendar day in `timeZone` (a club harvest's is
+ * its club's, clubTimeZone), else on this device's clock.
+ */
+export function formatShortDate(date: Date, timeZone?: string): string {
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...inZone(timeZone),
+  });
 }
 
-/** Local clock time such as "6:52 AM" (display only; sun times come from sun.ts). */
-export function formatClockTime(date: Date): string {
-  const hours = date.getHours();
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${hours % 12 === 0 ? 12 : hours % 12}:${minutes} ${hours < 12 ? 'AM' : 'PM'}`;
+/** The hour (0 to 23) and minute of `date` in `timeZone`, else on this device's clock. */
+function hourAndMinute(date: Date, timeZone: string | undefined) {
+  if (!timeZone) return { hours: date.getHours(), minutes: date.getMinutes() };
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: 'numeric',
+    minute: 'numeric',
+    hour12: false,
+  }).formatToParts(date);
+  const part = (type: 'hour' | 'minute') => Number(parts.find((p) => p.type === type)?.value);
+  // Some Intl builds write midnight as hour 24 with hour12 false.
+  return { hours: part('hour') % 24, minutes: part('minute') };
+}
+
+/**
+ * Clock time such as "6:52 AM" (display only; sun times come from sun.ts): in `timeZone` (a club
+ * harvest's is its club's), else on this device's clock.
+ */
+export function formatClockTime(date: Date, timeZone?: string): string {
+  const { hours, minutes } = hourAndMinute(date, timeZone);
+  return `${hours % 12 === 0 ? 12 : hours % 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
 /** "August 1, 2027" from an ISO instant, as a UTC calendar day (the web admin, legal dates). */

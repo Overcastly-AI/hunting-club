@@ -2,7 +2,8 @@ import { useContext, useState } from 'react';
 
 import { Lock, Share2, Users } from 'lucide-react-native';
 
-import { SHARE_LABELS, harvestSummary, yourAudience } from './form';
+import { useClubOrNull } from '../club/ClubProvider';
+import { SHARE_LABELS, harvestSummary, harvestTimeZone, yourAudience } from './form';
 import type { Audience } from '../domain/audience';
 import { HarvestRadioContext } from './HarvestRadio';
 import { HarvestSheet } from './HarvestSheet';
@@ -49,6 +50,16 @@ export const sharedLabel = (h: LocalHarvest) =>
       : sharedWithLabel(h.sharedWith);
 
 /**
+ * The club a harvest shared with the club went to, as saved on this phone (offline too): the club
+ * the radio hunts with, whose club harvests are shared and uploaded (ClubState.uploadHarvest).
+ */
+function useHarvestClub() {
+  const state = useClubOrNull();
+  const radioClubId = state?.radioClub?.clubId;
+  return state?.clubs.find((c) => c.id === radioClubId) ?? null;
+}
+
+/**
  * My harvests (Club tab): the Log a harvest row, then a row per harvest with who sees it. A
  * private one has a small Share button at its right while there is someone to share it with (a
  * party, or the club the radio hunts with, over the radio); it opens the same Party / Club choice
@@ -58,6 +69,7 @@ export function HarvestList() {
   const radio = useContext(HarvestRadioContext);
   const targets = useShareTargets(radio);
   const harvests = useHarvests();
+  const club = useHarvestClub();
   const [logging, setLogging] = useState(false);
   const [sharing, setSharing] = useState<LocalHarvest | null>(null);
   const canShare = radio !== null && targets.length > 0;
@@ -71,7 +83,7 @@ export function HarvestList() {
           <ListRow
             key={h.id}
             leading={<ListRowIcon icon={h.sharedWith === 'none' ? Lock : Users} />}
-            title={harvestSummary(h)}
+            title={harvestSummary(h, harvestTimeZone(h, club))}
             detail={sharedLabel(h)}
             action={
               h.sharedWith === 'none' && canShare ? (

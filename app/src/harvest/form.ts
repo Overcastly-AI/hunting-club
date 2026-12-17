@@ -2,6 +2,8 @@ import { joinMeta } from '@huntclub/design';
 import {
   HARVEST_SEX_LABELS,
   NOTES_MAX,
+  clubTimeZone,
+  localTimeZone,
   SPECIES_MAX,
   formatClockTime,
   formatShortDate,
@@ -27,14 +29,28 @@ export const SHARE_LABELS: Record<SharedWith, string> = {
   club: 'Club',
 };
 
-/** One line about a harvest: "Deer · Male · Creek Stand · Nov 30, 6:52 AM". */
-export function harvestSummary(h: LocalHarvest): string {
+/**
+ * The time zone a harvest's day and time are told in: a harvest shared with the club in the club's
+ * (clubTimeZone, as the web's Harvests page counts its day and season), else this phone's. `club`
+ * is the club it went to as saved on this phone: none (a party's or a free hunter's) is this
+ * phone's zone too.
+ */
+export const harvestTimeZone = (
+  h: Pick<LocalHarvest, 'sharedWith'>,
+  club: { timeZone?: string | undefined } | null | undefined,
+): string => clubTimeZone(h.sharedWith === 'club' ? club : null);
+
+/**
+ * One line about a harvest: "Deer · Male · Creek Stand · Nov 30, 6:52 AM", its day and time in
+ * `timeZone` (harvestTimeZone), else in this phone's.
+ */
+export function harvestSummary(h: LocalHarvest, timeZone = localTimeZone()): string {
   const when = new Date(h.harvestedAt);
   return joinMeta([
     h.species,
     HARVEST_SEX_LABELS[h.sex],
     h.placeLabel,
-    `${formatShortDate(when)}, ${formatClockTime(when)}`,
+    `${formatShortDate(when, timeZone)}, ${formatClockTime(when, timeZone)}`,
   ]);
 }
 

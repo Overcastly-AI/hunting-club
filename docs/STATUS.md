@@ -240,8 +240,8 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - A club party member silent on the party channel for 9 h drops out of "Delivered to N of M" (#514).
 - Two heavy map tests (`mapScreen.legend` X, Hybrid layers) timed out once under extreme load (after #517 fixed the layers and zones flakes).
 - An On the move harvest takes its pin from the fresh fix, but its zone label and zone id from the check-in (#518).
-- The web season picker's default can be a day off around Aug 31 / Sep 1: it is chosen before the club loads (#519).
-- The app's own harvest days still use the phone's zone (#519 covers web only).
+- Fixed (club-tz-followups): the web season picker's default follows the club's time zone once the club loads; a season the admin already picked stays (#519 follow-up).
+- Fixed (club-tz-followups): the app tells a harvest shared with the club in the club's time zone (cached at sync, offline too); party and free harvests keep the phone's zone (#519 follow-up).
 - Re-running CI jobs is refused for this integration (403); the workaround is update-branch.
 
 ### Open and blocked (2026-12-12, night)

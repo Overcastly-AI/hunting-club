@@ -161,6 +161,7 @@ function clubData(options: FakeClubOptions): MemoryClubData {
     id: clubId,
     name: options.name ?? 'Oak Ridge',
     ...(options.createdBy ? { createdBy: options.createdBy } : {}),
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
     region: 'US',
     overdueGraceMinutes: 30,
     createdAt: ISO,
