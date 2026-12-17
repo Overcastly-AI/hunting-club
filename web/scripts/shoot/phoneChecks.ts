@@ -49,7 +49,7 @@ const shoot = (page: Page, what: string, phone: PhoneViewport) =>
 const sheetMax = (phone: PhoneViewport) => phone.height * mapChrome.sheet.detents.full + 1;
 
 /**
- * The iPhone audit's checks (docs/STATUS.md, 2026-11-28), on the phones in PHONE_VIEWPORTS.
+ * The iPhone audit's checks (docs/status/2026-11.md, 2026-11-28), on the phones in PHONE_VIEWPORTS.
  * `open(scenario, hash, phone)` loads the demo on that phone with touch, in the dark theme.
  */
 export async function phoneChecks(
