@@ -1,0 +1,44 @@
+{
+  "/workspace/src/shared.js": {
+    "path": "/workspace/src/shared.js",
+    "statementMap": {
+      "0": { "start": { "line": 1, "column": 0 }, "end": { "line": 1, "column": 20 } },
+      "1": { "start": { "line": 2, "column": 2 }, "end": { "line": 2, "column": 10 } },
+      "2": { "start": { "line": 3, "column": 2 }, "end": { "line": 3, "column": 10 } }
+    },
+    "fnMap": {
+      "0": {
+        "name": "shared",
+        "decl": { "start": { "line": 1, "column": 9 }, "end": { "line": 1, "column": 15 } },
+        "loc": { "start": { "line": 1, "column": 0 }, "end": { "line": 4, "column": 1 } },
+        "line": 1
+      }
+    },
+    "branchMap": {
+      "0": {
+        "type": "if",
+        "line": 2,
+        "loc": { "start": { "line": 2, "column": 2 }, "end": { "line": 3, "column": 10 } },
+        "locations": [
+          { "start": { "line": 2, "column": 2 }, "end": { "line": 2, "column": 10 } },
+          { "start": { "line": 3, "column": 2 }, "end": { "line": 3, "column": 10 } }
+        ]
+      }
+    },
+    "s": { "0": 1, "1": 1, "2": 0 },
+    "f": { "0": 1 },
+    "b": { "0": [1, 0] }
+  },
+  "/workspace/src/unitOnly.js": {
+    "path": "/workspace/src/unitOnly.js",
+    "statementMap": {
+      "0": { "start": { "line": 1, "column": 0 }, "end": { "line": 1, "column": 12 } },
+      "1": { "start": { "line": 2, "column": 0 }, "end": { "line": 2, "column": 12 } }
+    },
+    "fnMap": {},
+    "branchMap": {},
+    "s": { "0": 1, "1": 0 },
+    "f": {},
+    "b": {}
+  }
+}
