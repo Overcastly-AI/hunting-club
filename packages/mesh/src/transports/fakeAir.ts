@@ -4,8 +4,7 @@
  * duplicate rebroadcasts, the way relays do.
  */
 import type { AirResult, AirPacket } from './fakeRadioTypes';
-import type { FakeRadio } from './FakeTransport';
-import type { FakeRadioState } from './fakeRadioState';
+import type { FakeRadio } from './fakeRadio';
 
 export interface FakeAirOptions {
   /** Extra copies of every packet each receiver gets, as if relays rebroadcast it. Default 0. */
@@ -44,7 +43,7 @@ export class FakeAir {
   }
 
   /** Returns the radios that could decrypt it, and the replies of those it was addressed to. */
-  transmit(sender: FakeRadioState, p: AirPacket): AirResult {
+  transmit(sender: FakeRadio, p: AirPacket): AirResult {
     this.log.push(p);
     return this.deliver(sender, p, 1 + this.duplicates);
   }
@@ -61,7 +60,7 @@ export class FakeAir {
   }
 
   private deliver(
-    sender: FakeRadioState | undefined,
+    sender: FakeRadio | undefined,
     p: AirPacket,
     copies: number,
     firstHop = 0,
