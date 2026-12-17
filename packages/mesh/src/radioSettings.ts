@@ -1,7 +1,8 @@
 /**
  * MeshClient's radio settings (MeshClient.ts): AdminMessages to our own radio, one settings
  * transaction (begin...commit) at a time, read-modify-write over the radio's config as it is when
- * each change's turn comes, waiting for the radio to settle after each reboot.
+ * each change's turn comes, waiting for the radio to settle after each reboot
+ * (settingsTransaction.ts).
  */
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { Admin, Mesh, Portnums } from './protobufs';
@@ -15,31 +16,52 @@ import {
   type ProvisioningWrite,
 } from './provisioning';
 import { ownerMessages, type Owner } from './owner';
-import { MeshReceiver } from './meshReceiver';
 import type { SettingsResult, SendHandle } from './meshClientTypes';
+import type { NodeDb } from './nodeDb';
+import type { SendPacketInit } from './outgoing';
 
-export abstract class MeshRadioSettings extends MeshReceiver {
-  protected nextTxn = 1;
-  protected settingsChain: Promise<unknown> = Promise.resolve();
-  protected closed = false;
+export interface RadioSettingsDeps {
+  /** Sends a packet through the send queue (MeshClient.sendPacket). */
+  readonly send: (init: SendPacketInit) => SendHandle;
+  /** Resolves once the radio has settled from the last commit (SettingsTransaction.settled). */
+  readonly settled: () => Promise<void>;
+  readonly db: Pick<
+    NodeDb,
+    'nodes' | 'channels' | 'myNodeNum' | 'updateNode' | 'currentRadioConfig'
+  >;
+}
+
+/** An AdminMessage to send (MeshClient.sendAdmin). */
+export type AdminInit = MessageInitShape<typeof Admin.AdminMessageSchema>;
+
+/** A provisioning plan, or a function that builds it when its turn comes (undefined: nothing). */
+export type PlanSource = ProvisioningPlan | (() => ProvisioningPlan | undefined);
+
+export class RadioSettings {
+  private readonly deps: RadioSettingsDeps;
+  private nextTxn = 1;
+  private settingsChain: Promise<unknown> = Promise.resolve();
+  private closed = false;
+
+  constructor(deps: RadioSettingsDeps) {
+    this.deps = deps;
+  }
+
+  /** The client is closing: settings changes still to come give up. */
+  close(): void {
+    this.closed = true;
+  }
 
   /** Sends an AdminMessage, by default to our own radio. */
   sendAdmin(
-    admin: MessageInitShape<typeof Admin.AdminMessageSchema>,
-    opts: { to?: number } = {},
-  ): SendHandle {
-    return this.sendAdminPacket(admin, opts.to);
-  }
-
-  protected sendAdminPacket(
-    admin: MessageInitShape<typeof Admin.AdminMessageSchema>,
+    admin: AdminInit,
     to?: number,
     edit?: { txn: number; edit?: 'begin' | 'commit' },
   ): SendHandle {
-    return this.sendPacket({
+    return this.deps.send({
       portnum: Portnums.PortNum.ADMIN_APP,
       payload: encodeAdmin(admin),
-      to: to ?? this._myNodeNum,
+      to: to ?? this.deps.db.myNodeNum,
       wantAck: false,
       wantResponse: true,
       // The radio answers an admin request with a Routing reply; wait for it like an ack.
@@ -65,7 +87,7 @@ export abstract class MeshRadioSettings extends MeshReceiver {
           : v.case === 'commitEditSettings'
             ? 'commit'
             : undefined;
-      const handle = this.sendAdminPacket(
+      const handle = this.sendAdmin(
         m,
         undefined,
         txn ? { txn, ...(edit ? { edit } : {}) } : undefined,
@@ -75,31 +97,11 @@ export abstract class MeshRadioSettings extends MeshReceiver {
         // copy of the radio's channels in step once the radio took it.
         void handle.result.then((r) => {
           if (r.status === 'acked' || r.status === 'sent')
-            this.channels.set(v.value.index, v.value);
+            this.deps.db.channels.set(v.value.index, v.value);
         });
       }
       return handle;
     });
-  }
-
-  /** What our radio holds now, for a read-modify-write (provisioning.ts). */
-  get currentRadioConfig(): CurrentRadioConfig {
-    const user = this.radioUser;
-    return {
-      ...(this.config.device ? { device: this.config.device } : {}),
-      ...(this.config.position ? { position: this.config.position } : {}),
-      ...(this.config.lora ? { lora: this.config.lora } : {}),
-      ...(this.channels.size ? { channels: this.channels } : {}),
-      ...(user
-        ? {
-            owner: {
-              longName: user.longName,
-              shortName: user.shortName,
-              isLicensed: user.isLicensed,
-            },
-          }
-        : {}),
-    };
   }
 
   /**
@@ -111,12 +113,12 @@ export abstract class MeshRadioSettings extends MeshReceiver {
    */
   applySettings(build: (current: CurrentRadioConfig) => AdminMessage[]): Promise<SettingsResult> {
     const run = async (): Promise<SettingsResult> => {
-      await this.settled();
+      await this.deps.settled();
       if (this.closed) return { written: 0, failed: { status: 'cancelled' } };
-      const msgs = build(this.currentRadioConfig);
+      const msgs = build(this.deps.db.currentRadioConfig);
       if (msgs.length === 0) return { written: 0 };
       const results = await Promise.all(this.sendAdminMessages(msgs).map((h) => h.result));
-      await this.settled();
+      await this.deps.settled();
       const failed = results.find((r) => r.status !== 'acked' && r.status !== 'sent');
       return failed ? { written: msgs.length, failed } : { written: msgs.length };
     };
@@ -131,9 +133,10 @@ export abstract class MeshRadioSettings extends MeshReceiver {
    * Nothing is written when the radio already carries them.
    */
   setOwner(owner: Owner): Promise<SettingsResult> {
-    const user = this.nodes.get(this._myNodeNum)?.user;
+    const { db } = this.deps;
+    const user = db.nodes.get(db.myNodeNum)?.user;
     if (user) {
-      this.updateNode(this._myNodeNum, (n) => {
+      db.updateNode(db.myNodeNum, (n) => {
         n.user = create(Mesh.UserSchema, { ...user, ...owner });
       });
     }
@@ -146,9 +149,7 @@ export abstract class MeshRadioSettings extends MeshReceiver {
    * Given a function, the plan is built when its turn comes, so a write queued behind others
    * puts on what is wanted then, never what was wanted when it was queued (undefined: nothing).
    */
-  provision(
-    plan: ProvisioningPlan | (() => ProvisioningPlan | undefined),
-  ): Promise<SettingsResult> {
+  provision(plan: PlanSource): Promise<SettingsResult> {
     return this.applySettings((current) => {
       const p = typeof plan === 'function' ? plan() : plan;
       return p ? buildProvisioningMessages(withCurrent(p, current)) : [];
@@ -157,12 +158,7 @@ export abstract class MeshRadioSettings extends MeshReceiver {
 
   /** What provision would write to our radio now for the plan (provisioning.ts). */
   planWrite(plan: ProvisioningPlan): ProvisioningWrite {
-    return provisioningWrite(withCurrent(plan, this.currentRadioConfig));
-  }
-
-  /** True when our radio already carries the plan's profile (provision would write nothing). */
-  matchesPlan(plan: ProvisioningPlan): boolean {
-    return this.planWrite(plan) === 'none';
+    return provisioningWrite(withCurrent(plan, this.deps.db.currentRadioConfig));
   }
 }
 
