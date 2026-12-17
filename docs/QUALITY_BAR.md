@@ -24,6 +24,7 @@ A PR that breaks a MUST rule is not done. SHOULD rules need a one-line reason in
 - Exceptions need a reason: declarative tables (route maps, style specs), generated files, CDK stack constructors may reach ~120 lines.
 - Enforced with ESLint max-lines / max-lines-per-function as warnings, with a ratchet: the count may only go down. Every workspace has a warning budget: its `npm run lint` fails past it (`--max-warnings` in its package.json), and CI's Lint step (`npm run lint` at the root) runs every workspace's. Lower a workspace's budget whenever its count drops.
 - The root `scripts/` folder (outside every workspace) has a budget too: `npm run lint:scripts` in the root package.json, run by the root `npm run lint`.
+- Split by composition, not inheritance: never meet a size limit by layering a class into an inheritance chain (A extends B extends C, sharing `protected` state). Extract collaborators the class owns, each with private state and a small interface injected through its constructor. Use inheritance only for a real "is-a" (an Emitter, a CDK Construct or Stack).
 
 ## 4. Structure and module boundaries (MUST)
 - Feature folders (app/src/<feature>/, web/src/<feature>/) holding screen, components/, hooks, pure logic and __tests__.
