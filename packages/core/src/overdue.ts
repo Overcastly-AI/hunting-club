@@ -242,7 +242,7 @@ export class OverdueMonitor extends OverdueAlerts {
       a.subject === me
         ? this.opts.checkIns.endedHere(a.checkInId, a.time)
         : this.opts.board.beforeCheckOut(a.subject, a.checkInId, a.time);
-    if (ended && a.subject === me) this.repeatCheckOut();
+    if (ended && a.subject === me) this.opts.checkIns.repeatCheckOut(this.config.repeatCheckOutMs);
     if (ended) return;
     const mine = this.opts.checkIns.current;
     const member = this.opts.board.get(a.subject);

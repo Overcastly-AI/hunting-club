@@ -233,7 +233,7 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - `MeshClient.setOwner` shows the new name before the radio confirms it (#481): OwnerWriter retries until the radio takes it, but the name can read as set for a moment before it does.
 - `no_club_access` (403, #488) is a new wire code. App builds older than #488 treat it as unknown and keep a refused edit queued. Fine before TestFlight (no outside builds yet).
 - A Topo-only club pack supplies no extracts (contours, public land) when the Hybrid basemap is shown (follow-up from #509).
-- Hearing a relayed copy of our own cancelled Ask for a Hand does not rebroadcast HelpEnded: MeshClient drops relayed copies of our own messages (safety audit, not done in #511 or #512).
+- **Fixed** (branch `help-ended-rebroadcast`): hearing a relayed copy of our own ended Ask for a Hand rebroadcasts our HelpEnded (same message id), at most once every 5 minutes, through the same rate-limited repeat as the CheckOut (`SafetyOutbox.repeat`, `CORE_CONFIG.helpEnded.repeatMs`). MeshClient hands such a copy on as `appMessageRepeat`, which `HelpEnding` now hears. The last HelpEnded is kept in memory only, so after a relaunch a late copy is not answered (safety audit follow-up to #511 and #512).
 - The iOS SQLite backup exclusion (phone-settings `excludeFromBackup`, #493) is Swift code that has never been compiled or run: check it in a dev build. Android device-to-device transfer (Android 12+) is not blocked; that would need data extraction rules.
 - Firmware 2.8 narrow, lite and ham bands and custom modems keep slot 0 in a club party QR and are not refused (#515).
 - A joiner can disagree on the party cap for up to 9 h while a member's radio is off (#514).
