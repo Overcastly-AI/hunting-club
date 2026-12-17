@@ -2,10 +2,10 @@
  * FakeRadio's and FakeAir's options, constants and shapes (FakeTransport.ts). Test doubles only.
  */
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
-import { Channel, Config, Mesh, Portnums, Telemetry } from '../protobufs';
+import { Admin, Channel, Config, Mesh, Portnums, Telemetry } from '../protobufs';
 import { PUBLIC_KEY_BYTES } from '../codec/radio';
 import type { ChannelSettings } from '../codec/channelUrl';
-import { FIRMWARE_NODE_INFO_BROADCAST_SECS } from '../firmware';
+import { FIRMWARE_NODE_INFO_BROADCAST_SECS, FIRMWARE_TEXT_RATE_LIMIT_MS } from '../firmware';
 import type { LatLon } from '../codec/appPort';
 import { FIRMWARE_ERRNO } from '../delivery';
 
@@ -95,6 +95,39 @@ export interface FakeRadioOptions {
    */
   reboots?: boolean;
   rebootMs?: number;
+}
+
+/**
+ * What a test sets to script the radio (FakeRadio's own fields, from FakeRadioOptions); its parts
+ * read them each time they need one.
+ */
+export interface RadioControls {
+  readonly firmwareVersion: string;
+  readonly ackMode: AckMode;
+  readonly sendQueueStatus: boolean;
+  readonly queueStatusRes: number;
+  readonly drainTxQueue: boolean;
+  readonly textRateLimitMs: number;
+  readonly deviceMetrics: DeviceMetricsInit | undefined;
+  readonly refuseAdmin: ((admin: Admin.AdminMessage) => boolean) | undefined;
+  readonly gps: LatLon | undefined;
+  readonly validTime: boolean;
+}
+
+/** A radio's controls from its options, with their defaults. */
+export function radioControls(opts: FakeRadioOptions): RadioControls {
+  return {
+    firmwareVersion: opts.firmwareVersion ?? '2.7.26.54e0d8d',
+    ackMode: opts.ackMode ?? 'auto',
+    sendQueueStatus: opts.sendQueueStatus ?? true,
+    queueStatusRes: opts.queueStatusRes ?? 0,
+    drainTxQueue: opts.drainTxQueue ?? true,
+    textRateLimitMs: opts.textRateLimitMs ?? FIRMWARE_TEXT_RATE_LIMIT_MS,
+    deviceMetrics: opts.deviceMetrics,
+    refuseAdmin: undefined,
+    gps: opts.gps,
+    validTime: opts.validTime ?? true,
+  };
 }
 
 /** Firmware's NodeDB::installDefaultConfig node-info interval (3 h). */
