@@ -52,6 +52,8 @@ export class SafetyOutbox extends Emitter<{ change: OutboxMessage[] }> {
   private readonly waiting = new Map<string, OutboxMessage>();
   /** Those on their way to the radio now (not sent again by a flush). */
   private readonly sending = new Set<OutboxMessage>();
+  /** When each slot's message last went again for a late copy of what it ended (repeat). */
+  private readonly repeatedAt = new Map<string, number>();
   private offReady: Unsubscribe | undefined;
 
   constructor(private readonly ctx: ResolvedContext) {
@@ -96,6 +98,20 @@ export class SafetyOutbox extends Emitter<{ change: OutboxMessage[] }> {
     if (this.ctx.client.myNodeNum) return this.send(message);
     this.flushWhenReady();
     return null;
+  }
+
+  /**
+   * Someone missed `message`, our CheckOut or HelpEnded: we heard a late copy of what it ended (an
+   * overdue alert about that check-in, our ended Ask for a Hand still being relayed). It goes
+   * again under its message id (phones that heard it drop the copy), at most once per `everyMs`
+   * for its slot however many late copies are heard, to save airtime.
+   */
+  repeat(message: OutboxMessage, everyMs: number): void {
+    const slot = slotOf(message);
+    const t = this.ctx.now();
+    if (t - (this.repeatedAt.get(slot) ?? Number.NEGATIVE_INFINITY) < everyMs) return;
+    this.repeatedAt.set(slot, t);
+    this.put(message);
   }
 
   /**

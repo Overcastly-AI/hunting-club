@@ -269,14 +269,13 @@ export class CheckInController extends Emitter<CheckInEvents> {
 
   /**
    * A late OverdueAlert about the check-in our latest CheckOut ended (endedHere): someone missed
-   * it, so it goes again under its message id (phones that heard it drop the copy). OverdueMonitor
-   * limits how often.
+   * it, so it goes again under its message id, at most once per `everyMs` (SafetyOutbox.repeat).
    */
-  repeatCheckOut(): void {
+  repeatCheckOut(everyMs: number): void {
     const out = this.lastOut;
     if (!out) return;
     out.id ??= randomUint32(this.ctx.random);
-    this.outbox.put(checkOutMessage({ ...out, id: out.id }));
+    this.outbox.repeat(checkOutMessage({ ...out, id: out.id }), everyMs);
   }
 
   private validate(p: Placement): void {

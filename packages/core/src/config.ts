@@ -26,6 +26,12 @@ export const KEPT_SAFETY_RECORDS = 64;
  */
 export const SENDER_CLOCK_SKEW_MS = 5 * MINUTE_MS;
 
+/**
+ * Our CheckOut or HelpEnded goes again, for a late copy of what it ended, at most this often
+ * (SafetyOutbox.repeat): `overdue.repeatCheckOutMs` and `helpEnded.repeatMs`.
+ */
+const SAFETY_REPEAT_MS = 5 * MINUTE_MS;
+
 /** Exponential backoff: the delay before retry n is initialMs * factor^(n-1), at most maxMs. */
 export interface RetrySchedule {
   /** Delay before the first retry. */
@@ -51,6 +57,14 @@ export interface CoreConfig {
   };
   /** Ask for a Hand's retries (and an answer's, HelpInbox). */
   help: RetrySchedule;
+  /** Our Ask for a Hand once we ended it ("I'm OK" or check-out). */
+  helpEnded: {
+    /**
+     * A copy of our ended request heard still going round (someone missed our HelpEnded) sends
+     * our HelpEnded again, at most this often, to save airtime (as `overdue.repeatCheckOutMs`).
+     */
+    repeatMs: number;
+  };
   /**
    * A position-sharing write the radio failed (a lone set_channel, no reboot: LocationShare) is
    * tried again on this schedule while the radio stays connected, until it takes.
@@ -115,6 +129,7 @@ export interface CoreConfig {
 export const CORE_CONFIG: Readonly<CoreConfig> = {
   receipts: { burst: 3, refillMs: 20_000, repeatMinMs: MINUTE_MS, jitterMs: 3_000 },
   help: { initialMs: 20_000, factor: 2, maxMs: 5 * MINUTE_MS, jitter: 0.2 },
+  helpEnded: { repeatMs: SAFETY_REPEAT_MS },
   sharingRetry: { initialMs: 5 * SECOND_MS, factor: 2, maxMs: MINUTE_MS, jitter: 0 },
   overdue: {
     graceMinutes: 30,
@@ -123,7 +138,7 @@ export const CORE_CONFIG: Readonly<CoreConfig> = {
     othersDelayMinutes: 12,
     alertJitterMs: MINUTE_MS,
     checkIntervalMs: MINUTE_MS,
-    repeatCheckOutMs: 5 * MINUTE_MS,
+    repeatCheckOutMs: SAFETY_REPEAT_MS,
   },
   checkIn: { sameOutingMs: 16 * HOUR_MS },
   zonePresence: {

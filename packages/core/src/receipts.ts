@@ -29,15 +29,20 @@ import {
 import { CORE_CONFIG, HOUR_MS, type CoreConfig } from './config';
 import { replyRouteOf, type Arrival, type ReplyRoute } from './replyRoute';
 
+/** Calls `cb` for every app message heard: first copies and repeats (a retry or a relay). */
+export function onEveryCopy(client: MeshClient, cb: (message: AppMessage) => void): Unsubscribe {
+  const handle = ({ message }: { message: AppMessage }) => cb(message);
+  const offs = [client.on('appMessage', handle), client.on('appMessageRepeat', handle)];
+  return () => offs.forEach((off) => off());
+}
+
 /** Calls `cb` for every Receipt from another node (first copies and repeats). */
 export function onReceipt(client: MeshClient, cb: (receipt: Receipt) => void): Unsubscribe {
-  const handle = ({ message }: { message: AppMessage }) => {
+  return onEveryCopy(client, (message) => {
     if (message.type === AppMessageType.Receipt && message.sender !== client.myNodeNum) {
       cb(message);
     }
-  };
-  const offs = [client.on('appMessage', handle), client.on('appMessageRepeat', handle)];
-  return () => offs.forEach((off) => off());
+  });
 }
 
 /**

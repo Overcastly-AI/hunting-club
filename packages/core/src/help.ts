@@ -8,6 +8,7 @@
  * (helpAnswers.ts) and also counts as having seen it. `cancel()` ends the request whether or not
  * anyone saw it ("I'm OK"), and tells everyone with a HelpEnded so their phones close it too.
  * Checking out ends it the same way (docs/SPEC.md: the request ends on HelpEnded or check-out).
+ * A copy of it heard still going round afterwards sends the HelpEnded again (helpEnded.ts).
  *
  * Under the club's Zone only policy an open request still shares our exact location (the safety
  * override, docs/SPEC.md "Location privacy"): the HelpRequest always carries our pin, and while it
@@ -35,6 +36,7 @@ import { replyTo, responseOf, withLatestAnswer } from './helpAnswers';
 import { CORE_CONFIG, SECOND_MS } from './config';
 import { Retrier } from './retry';
 import { SafetyOutbox } from './safetyOutbox';
+import { HelpEnding } from './helpEnded';
 import { helpCheckInFields } from './helpCheckIn';
 import { type HelpEndReason, type HelpOptions, type HelpState, type SavedHelp } from './helpState';
 
@@ -44,6 +46,8 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   private readonly retrier: Retrier;
   /** Where our HelpEnded waits until it goes out: our check-ins' (kept with them), else our own. */
   private readonly outbox: SafetyOutbox;
+  /** Our HelpEnded, and again for a late copy of the request it ended. */
+  private readonly ending: HelpEnding;
   private state: HelpState | null = null;
   private note: string | undefined;
   private readonly offs: Unsubscribe[];
@@ -56,6 +60,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.ctx = resolveContext(ctx);
     this.opts = opts;
     this.outbox = opts.checkIns?.outbox ?? new SafetyOutbox(this.ctx);
+    this.ending = new HelpEnding(this.ctx, this.outbox);
     this.retrier = new Retrier(
       this.ctx,
       { ...CORE_CONFIG.help, ...opts.schedule },
@@ -252,15 +257,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.retrier.stop();
     this.offReady?.();
     this.offReady = undefined;
-    const { random, now } = this.ctx;
-    if (s.attempts > 0) {
-      this.outbox.put({
-        type: AppMessageType.HelpEnded,
-        id: randomUint32(random),
-        time: unixSeconds(now()),
-        ackedId: s.id,
-      });
-    }
+    if (s.attempts > 0) this.ending.send(s.id);
     this.emit('change', this.current!);
   }
 
@@ -268,6 +265,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.retrier.stop();
     this.offReady?.();
     this.outbox.dispose();
+    this.ending.dispose();
     this.offs.forEach((off) => off());
   }
 

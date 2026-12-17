@@ -40,8 +40,6 @@ export abstract class OverdueAlerts extends Emitter<OverdueEvents> {
    * range): an OverdueAlert can't be sent without one, so each goes once the radio is ready.
    */
   protected readonly unsent = new Map<string, () => void>();
-  /** When our CheckOut last went again for a late alert about the check-in it ended. */
-  private checkOutRepeatedAt = Number.NEGATIVE_INFINITY;
 
   constructor(ctx: CoreContext, opts: OverdueOptions) {
     super();
@@ -125,17 +123,6 @@ export abstract class OverdueAlerts extends Emitter<OverdueEvents> {
     const waiting = [...this.unsent.values()];
     this.unsent.clear();
     waiting.forEach((send) => send());
-  }
-
-  /**
-   * An alert about a check-in we checked out of: our CheckOut goes again (repeatCheckOut), at most
-   * once per `repeatCheckOutMs` however many phones alert, to save airtime.
-   */
-  protected repeatCheckOut(): void {
-    const t = this.ctx.now();
-    if (t - this.checkOutRepeatedAt < this.config.repeatCheckOutMs) return;
-    this.checkOutRepeatedAt = t;
-    this.opts.checkIns.repeatCheckOut();
   }
 
   protected raise(
