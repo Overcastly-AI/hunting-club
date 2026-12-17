@@ -23,6 +23,35 @@ export const clubPacksFor = (
 ): LocalClubMapPack[] => packs.filter((pack) => pack.source === BASEMAPS[baseOf(basemap)].source);
 
 /**
+ * The club's map packs a map draws on `basemap` (its style's `ClubPackLayers`): `base`, the
+ * basemap's own (`clubPacksFor`), and `extracts`, where the contours and public land come from
+ * offline. An extract is cut to the property, not to the basemap its pack was built for, so a
+ * Topo-only pack's extracts draw on Hybrid too. Each property's extract of a hosted archive is
+ * read from one pack only (the basemap's own, else the newest that carries it), so no line is
+ * drawn twice from two files.
+ */
+export function clubMapLayers(
+  packs: readonly LocalClubMapPack[],
+  basemap: BasemapLayerId,
+): { base: LocalClubMapPack[]; extracts: LocalClubMapPack[] } {
+  const base = clubPacksFor(packs, basemap);
+  const others = packs
+    .filter((pack) => !base.includes(pack))
+    .sort((a, b) => b.builtAt.localeCompare(a.builtAt));
+  const taken = new Set<string>();
+  const extracts = [...base, ...others].flatMap((pack) => {
+    const fresh = pack.extracts.filter((id) => {
+      const key = JSON.stringify([pack.clubId, pack.propertyId, id]);
+      if (taken.has(key)) return false;
+      taken.add(key);
+      return true;
+    });
+    return fresh.length > 0 ? [{ ...pack, extracts: fresh }] : [];
+  });
+  return { base, extracts };
+}
+
+/**
  * The club's ground as a box, as the web admin's club map opens on it (the shared
  * `clubGroundBounds`): its property lines (`properties`: all of them, or the one picked), else
  * its zones and stands (a lone stand with room around it, `boundsAround`), else its map packs'

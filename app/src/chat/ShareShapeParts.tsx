@@ -13,7 +13,7 @@ import { CornerHandles } from '../club/edit/EditLayers';
 import { EditPill, ErrorText, HowText, Tool, type Panel } from '../club/edit/ShapeTools';
 import { shapePanel } from '../club/edit/shapePanel';
 import { DEFAULT_BASEMAP_LAYER } from '../map/basemaps';
-import { clubPacksFor, propertyBounds } from '../map/clubGround';
+import { clubMapLayers, propertyBounds } from '../map/clubGround';
 import { FindMeControl } from '../map/components/FindMeControl';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF } from '../map/components/MapLayers';
 import { SharedShapesLayer } from '../map/components/SharedShapesLayer';
@@ -174,14 +174,14 @@ export function ShareShapeMap({
 
 /** The basemap with the club's map packs, and where the map opens. */
 export function useShareShapeOpening(you: LatLon | null) {
-  const clubPacks = clubPacksFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
+  const clubPacks = clubMapLayers(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
   const { style: mapStyle } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPacks);
   const ground = useClubGround();
   const opening = useMapOpening({
     ground: propertyBounds({
       properties: ground?.properties,
       zones: ground?.zones,
-      packs: clubPacks,
+      packs: clubPacks.base,
     }),
     you,
   });

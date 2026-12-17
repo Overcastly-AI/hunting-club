@@ -7,6 +7,7 @@ import {
 } from '@huntclub/shared';
 import type { LocalClubMapPack } from '../club/mapPacks';
 import type { ClubGround } from '../club/store';
+import type { ClubPackLayer, ClubPackLayers } from '../map/basemaps';
 import type { MapBottomSheetProps } from '../map/components/MapBottomSheet';
 import type { MapPack } from '../map/mapPacks';
 import type { MapNode } from '../map/meshMapData';
@@ -156,4 +157,10 @@ export const localClubPackFixture = (over: Partial<LocalClubMapPack> = {}): Loca
   downloadedAt: 0,
   extracts: [],
   ...over,
+});
+
+/** One club pack on its own basemap, as a map style draws it: its archive and its extracts. */
+export const onBasemap = (pack: ClubPackLayer): ClubPackLayers => ({
+  base: [pack],
+  extracts: [pack],
 });

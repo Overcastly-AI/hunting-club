@@ -5,8 +5,16 @@ import type { ThemeName } from '@huntclub/design/basemaps';
 import { isLightMap, mapTheme, type LayerChoices } from '@huntclub/shared';
 
 import { useThemeName } from '../theme';
-import { mapStyle, type ClubPackLayer } from './basemaps';
+import { mapStyle, NO_CLUB_PACKS, type ClubPackArchive, type ClubPackLayers } from './basemaps';
 import { useSurfaceThemes } from './mapStyleTheme';
+
+/** What of a pack its style reads (not its name, size or dates, which change no tile). */
+const archiveOf = ({ packId, bounds, minZoom, maxZoom }: ClubPackArchive): ClubPackArchive => ({
+  packId,
+  bounds,
+  minZoom,
+  maxZoom,
+});
 
 /**
  * A map's style for its layer choices in its theme (the chosen style's own, Night Scout or Red
@@ -18,21 +26,16 @@ import { useSurfaceThemes } from './mapStyleTheme';
  */
 export function useMapStyle(
   choices: LayerChoices,
-  clubPacks: readonly ClubPackLayer[] = [],
+  clubPacks: ClubPackLayers = NO_CLUB_PACKS,
 ): { style: StyleSpecification; onLight: boolean; theme: ThemeName } {
   const theme = mapTheme(choices.styleTheme, useThemeName());
   const key = JSON.stringify(choices);
-  const packsKey = JSON.stringify(
-    clubPacks.map(({ packId, bounds, minZoom, maxZoom, extracts }) => ({
-      packId,
-      bounds,
-      minZoom,
-      maxZoom,
-      extracts,
-    })),
-  );
+  const packsKey = JSON.stringify({
+    base: clubPacks.base.map(archiveOf),
+    extracts: clubPacks.extracts.map((pack) => ({ ...archiveOf(pack), extracts: pack.extracts })),
+  });
   const style = useMemo(
-    () => mapStyle(JSON.parse(key) as LayerChoices, JSON.parse(packsKey) as ClubPackLayer[], theme),
+    () => mapStyle(JSON.parse(key) as LayerChoices, JSON.parse(packsKey) as ClubPackLayers, theme),
     [key, packsKey, theme],
   );
   return { style, onLight: isLightMap(choices.basemap, theme), theme };
@@ -43,7 +46,10 @@ export function useMapStyle(
  * words in the style's own (`drawnIn`, for `MapStyleThemeProvider`), the surfaces floating over
  * it in theirs (`surfaces`).
  */
-export function useMapStyleThemes(choices: LayerChoices, clubPacks: readonly ClubPackLayer[] = []) {
+export function useMapStyleThemes(
+  choices: LayerChoices,
+  clubPacks: ClubPackLayers = NO_CLUB_PACKS,
+) {
   const { style, onLight, theme } = useMapStyle(choices, clubPacks);
   const drawnIn = { theme, basemap: choices.basemap };
   const surfaces = useSurfaceThemes(drawnIn)!;

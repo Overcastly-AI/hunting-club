@@ -6,7 +6,13 @@ import { boardFramePoints } from '../../board/boardFrame';
 import { openStandOnMap } from '../../checkin/placement';
 import { SCREENSHOT_CLUB } from '../../screenshot/sample';
 import { baseOf, DEFAULT_BASEMAP_LAYER } from '../basemaps';
-import { boundsCorners, clubPacksFor, fittedProperties, propertyBounds } from '../clubGround';
+import {
+  boundsCorners,
+  clubMapLayers,
+  clubPacksFor,
+  fittedProperties,
+  propertyBounds,
+} from '../clubGround';
 import { boundsAround } from '../geo';
 import type { Bounds } from '../tiles';
 import { localClubPackFixture } from '../../test-utils/mapFixtures';
@@ -91,6 +97,50 @@ it("picks the club's map packs for the basemap's tiles, one per property", () =>
     ),
   ).toEqual([`home-${ours}`, `east-${ours}`]);
   expect(clubPacksFor([pack('other')], DEFAULT_BASEMAP_LAYER)).toEqual([]);
+});
+
+it("reads each property's extracts from one pack, of any basemap: its own first, else the newest", () => {
+  const topo = BASEMAPS.topo.source;
+  const aerial = BASEMAPS.aerial.source;
+  const pack = (packId: string, source: string, over: Parameters<typeof localClubPackFixture>[0]) =>
+    localClubPackFixture({ packId, source, extracts: ['contours', 'publicLand'], ...over });
+  const picked = (packs: ReturnType<typeof pack>[]) => {
+    const { base, extracts } = clubMapLayers(packs, 'hybrid');
+    return {
+      base: base.map((p) => p.packId),
+      extracts: extracts.map((p) => [p.packId, p.extracts]),
+    };
+  };
+  // A Topo-only property on Hybrid: no archive drawn, its extracts read all the same.
+  expect(picked([pack('home-topo', topo, {})])).toEqual({
+    base: [],
+    extracts: [['home-topo', ['contours', 'publicLand']]],
+  });
+  // Both basemaps saved: Hybrid's own pack, never the same extract twice.
+  expect(picked([pack('home-topo', topo, {}), pack('home-aerial', aerial, {})])).toEqual({
+    base: ['home-aerial'],
+    extracts: [['home-aerial', ['contours', 'publicLand']]],
+  });
+  // Hybrid's pack without public land (built before it): the Topo pack's fills in.
+  expect(
+    picked([pack('home-topo', topo, {}), pack('home-aerial', aerial, { extracts: ['contours'] })]),
+  ).toEqual({
+    base: ['home-aerial'],
+    extracts: [
+      ['home-aerial', ['contours']],
+      ['home-topo', ['publicLand']],
+    ],
+  });
+  // Another property's extracts are its own; the newest of the others first.
+  const older = { builtAt: '2026-11-01T00:00:00.000Z' };
+  expect(
+    picked([
+      pack('home-old', topo, older),
+      pack('home-new', 'other', {}),
+      pack('east', topo, { propertyId: 'east' }),
+    ]).extracts.map(([id]) => id),
+  ).toEqual(['home-new', 'east']);
+  expect(picked([])).toEqual({ base: [], extracts: [] });
 });
 
 it("draws a club stand as an open stand marker, a pin when its type isn't known", () => {
