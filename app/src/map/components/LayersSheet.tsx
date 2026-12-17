@@ -19,6 +19,7 @@ import { useState } from 'react';
 
 import type { LocalClubMapPack } from '../../club/mapPacks';
 import { Button, Sheet } from '../../ui';
+import { clubPacksFor } from '../clubGround';
 import { savedAreasOf, type MapPack } from '../mapPacks';
 import { LayerInfoPage, OverlayLimitPage, type MakingRoom } from './layers/LayerPages';
 import { LayerPicker } from './layers/LayerPicker';
@@ -39,7 +40,11 @@ type Props = {
   /** What Reset to default goes back to: the catalog's (the Map tab), or the club map's Hybrid. */
   defaults?: LayerChoices;
   packs: readonly MapPack[];
-  /** The club's map packs for this basemap downloaded here (one per property). */
+  /**
+   * The club's map packs downloaded here, of every basemap (one per property and basemap): the
+   * badges count them all (a pack's extracts draw on any basemap), Saved on this phone lists the
+   * chosen basemap's.
+   */
   clubPacks?: readonly LocalClubMapPack[];
   progress: Record<string, number>;
   /**
@@ -107,6 +112,7 @@ function useLayersPages(openSaved: boolean) {
 export function LayersSheet(props: Props) {
   const { visible, openSaved = false, choices, onChoicesChange, packs, clubPacks = [] } = props;
   const { saving, onClose } = props;
+  const basemapPacks = clubPacksFor(clubPacks, choices.basemap);
   const pages = useLayersPages(openSaved);
   const picker = usePhoneLayerPicker({ ...props, clubPacks });
   const { making, info, setMaking } = pages;
@@ -126,7 +132,7 @@ export function LayersSheet(props: Props) {
   );
   const page = { visible, onClose: close, back };
   if (pages.saved && saving) {
-    const saved = { packs, clubPacks, progress: props.progress, saving };
+    const saved = { packs, clubPacks: basemapPacks, progress: props.progress, saving };
     return <SavedMapsPage {...page} {...saved} />;
   }
   if (making) {
@@ -136,7 +142,7 @@ export function LayersSheet(props: Props) {
   }
   if (info) return <LayerInfoPage {...page} info={info} />;
   const saved = saving
-    ? { summary: savedSummary(packs, clubPacks), onOpen: () => pages.setSaved(true) }
+    ? { summary: savedSummary(packs, basemapPacks), onOpen: () => pages.setSaved(true) }
     : null;
   return (
     <Sheet visible={visible} steady title={APP_LABELS.layers} onClose={close}>

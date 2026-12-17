@@ -25,13 +25,18 @@ const AERIAL_SAVED: MapPack = {
   source: TILE_SERVICES.aerial.source,
 };
 
-async function badges(signal: boolean | null, packs: readonly MapPack[]) {
+async function badges(
+  signal: boolean | null,
+  packs: readonly MapPack[],
+  clubPacks: readonly LocalClubMapPack[] = [],
+) {
   tileHost.mockReturnValue({ missing: [], signal });
   await render(
     <LayersSheet
       visible
       {...layersSheetChoices()}
       packs={packs}
+      clubPacks={clubPacks}
       progress={{}}
       saving={layersSheetSaving()}
       onClose={jest.fn()}
@@ -60,14 +65,17 @@ const aerialSavedAnd = (others: string | null) => ({
   [MAP_STYLES.find((s) => s.id === 'aerial')!.label]: OFFLINE_BADGE.label,
 });
 
-/** The Contours and Public land rows' badges, with the club pack saved with `extracts`. */
-async function overlayBadges(extracts: LocalClubMapPack['extracts']) {
+/**
+ * The Contours and Public land rows' badges on Hybrid, with the club pack (of the aerial's tiles
+ * unless `source` says) saved with `extracts`.
+ */
+async function overlayBadges(extracts: LocalClubMapPack['extracts'], source = CLUB_PACK.source) {
   await render(
     <LayersSheet
       visible
       {...layersSheetChoices()}
       packs={[]}
-      clubPacks={[{ ...CLUB_PACK, extracts }]}
+      clubPacks={[{ ...CLUB_PACK, source, extracts }]}
       progress={{}}
       saving={layersSheetSaving()}
       onClose={jest.fn()}
@@ -140,5 +148,26 @@ describe.each(PLATFORMS)('club pack extracts on %s', (os) => {
       OFFLINE_BADGE.label,
       NEEDS_SIGNAL_BADGE.label,
     ]);
+  });
+
+  it("on Hybrid, a Topo-only pack's extracts say Offline, as the map draws them", async () => {
+    tileHost.mockReturnValue({ missing: [], signal: false });
+    const topo = TILE_SERVICES.topo.source;
+    expect(await overlayBadges(['contours', 'publicLand'], topo)).toEqual([
+      OFFLINE_BADGE.label,
+      OFFLINE_BADGE.label,
+    ]);
+    // Saved on this phone lists the basemap's own club maps: none for Hybrid.
+    expect(screen.getByText('None yet')).toBeTruthy();
+    // Hybrid's own tiles are not in it: they still need signal.
+    expect(await badges(false, [], [{ ...CLUB_PACK, source: topo }])).toEqual(
+      every(NEEDS_SIGNAL_BADGE.label),
+    );
+  });
+
+  it('with no club pack: Contours and Public land need signal', async () => {
+    tileHost.mockReturnValue({ missing: [], signal: false });
+    expect(await badges(false, [])).toEqual(every(NEEDS_SIGNAL_BADGE.label));
+    expect(await overlayBadges([])).toEqual([NEEDS_SIGNAL_BADGE.label, NEEDS_SIGNAL_BADGE.label]);
   });
 });

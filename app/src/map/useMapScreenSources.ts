@@ -60,7 +60,7 @@ export function useMapScreenSources(
   const ground = useMapGround({ radio, choices, zoneOnly: feeds.data.zoneOnly, you });
   // The map's style: the club's marks and the footer line draw in it, not the app's theme; the
   // screen's own fill (where a sliding sheet shows it) in the surfaces' theme, as they are.
-  const style = useMapStyleThemes(choices, ground.clubPacks);
+  const style = useMapStyleThemes(choices, ground.packLayers);
   const selection = useMapSelection(ground.groundProperties);
   const shapes = useOverlayShapes();
   const overdueAt = overdueAtOf(feeds.checkIn, you);

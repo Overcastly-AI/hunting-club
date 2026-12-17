@@ -12,7 +12,7 @@ import { useMapStyle } from '../../map/useMapStyle';
 import { ZoneNames, ZonesLayer } from '../../map/components/ZonesLayer';
 import { FLAT_NORTH_UP, MAP_CHROME_OFF, MapLayers } from '../../map/components/MapLayers';
 import { PropertyLineLayer } from '../../map/components/PropertyLineLayer';
-import { clubPacksFor, PROPERTY_FIT_PAD, propertyBounds } from '../../map/clubGround';
+import { clubMapLayers, PROPERTY_FIT_PAD, propertyBounds } from '../../map/clubGround';
 import { createMapDataStore, useMapData } from '../../map/dataSource';
 import { useFramedBounds } from '../../map/useFramedBounds';
 import { usePlacedLabels } from '../../map/usePlacedLabels';
@@ -38,7 +38,7 @@ export function BoardMap({ radio, now }: { radio: BoardRadio | null; now: number
   const data = useBoardMapData(radio);
   const alerts = useIncomingAlerts();
   const ground = useClubGround();
-  const clubPacks = clubPacksFor(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
+  const clubPacks = clubMapLayers(useClubMapPacks(), DEFAULT_BASEMAP_LAYER);
   const { style: mapStyle, onLight } = useMapStyle(DEFAULT_LAYER_CHOICES, clubPacks);
 
   const zones = ground?.zones;
@@ -110,7 +110,7 @@ function useBoardFrame({
   data: MapData;
   alerts: ReturnType<typeof useIncomingAlerts>;
   ground: ReturnType<typeof useClubGround>;
-  clubPacks: ReturnType<typeof clubPacksFor>;
+  clubPacks: ReturnType<typeof clubMapLayers>;
 }) {
   const insets = useSafeAreaInsets();
   const self = radio?.client.nodes.get(radio.client.myNodeNum);
@@ -119,7 +119,7 @@ function useBoardFrame({
       property: propertyBounds({
         properties: ground?.properties,
         zones: ground?.zones,
-        packs: clubPacks,
+        packs: clubPacks.base,
         stands: radio?.stands,
       }),
       hunters: data.hunters.map((h) => h.position),

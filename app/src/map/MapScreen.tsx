@@ -225,7 +225,7 @@ function ScreenSheets({ m }: { m: MapScreenModel }) {
         }}
         hasZones={!!ground.groundZones?.length}
         mapPacks={m.mapPacks}
-        clubPacks={ground.clubPacks}
+        clubPacks={ground.allClubPacks}
         onDownload={() => void sheets.openDownload('layers')}
         radio={m.checkIn.radio}
         me={m.you ?? undefined}

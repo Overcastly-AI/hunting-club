@@ -212,7 +212,7 @@ export function EditorLayersSheet({
       }}
       hidden={EDITOR_HIDDEN_LAYERS}
       packs={savedMaps}
-      clubPacks={layers.basemapPacks}
+      clubPacks={layers.ownPacks}
       progress={NO_PROGRESS}
       onClose={onClose}
     />

@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useClubStands, type useCheckInState } from '../checkin/CheckInRadio';
 import { sortStands, standTaken } from '../checkin/placement';
 import { useClubGround, useClubMapPacks } from '../club/ClubProvider';
-import { clubPacksFor, fittedProperties, propertyBounds, zoneOccupancy } from './clubGround';
+import { clubMapLayers, fittedProperties, propertyBounds, zoneOccupancy } from './clubGround';
 import type { NearestStand } from './components/MapBottomSheet';
 import { distanceMeters, formatDistance } from './geo';
 import type { ZoneOnlyHunter } from './types';
@@ -38,7 +38,9 @@ function nearestOpenStand(
  */
 export function useMapGround({ radio, choices, zoneOnly, you }: MapGroundProps) {
   const allClubPacks = useClubMapPacks();
-  const clubPacks = clubPacksFor(allClubPacks, choices.basemap);
+  // The basemap's own packs, and the extracts of every pack drawn whatever the basemap.
+  const packLayers = clubMapLayers(allClubPacks, choices.basemap);
+  const clubPacks = packLayers.base;
   // The club's stands with who is in each now: the nearest stand offered is always an open one.
   const clubStands = useClubStands(radio);
   const ground = useClubGround();
@@ -63,7 +65,9 @@ export function useMapGround({ radio, choices, zoneOnly, you }: MapGroundProps) 
   });
   const nearestStand = nearestOpenStand(clubStands, you);
   return {
+    allClubPacks,
     clubPacks,
+    packLayers,
     groundZones,
     groundProperties,
     occupancy,
