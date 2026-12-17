@@ -194,6 +194,7 @@ export class SafetyKeeper {
     }
     if (saved.checkIn) checkIns.restore(saved.checkIn);
     if (saved.help) help.resume(saved.help);
+    if (saved.helpEnded) help.ending.restore(saved.helpEnded);
   }
 
   private subscribe(): void {
@@ -225,11 +226,13 @@ export class SafetyKeeper {
   private snapshot(): SafetySnapshot {
     const { checkIns, help, overdue, board, helpInbox, group } = this.opts;
     const checkOut = checkIns.lastCheckOut;
+    const helpEnded = help.ending.kept;
     return {
       checkIn: checkIns.current,
       ...(checkOut ? { checkOut } : {}),
       outbox: checkIns.outbox.unsent,
       help: help.saved,
+      ...(helpEnded ? { helpEnded } : {}),
       overdue: overdue.state,
       board: { group, checkIns: board.all, checkOuts: board.checkedOut },
       helpInbox: { group, ...helpInbox.state },

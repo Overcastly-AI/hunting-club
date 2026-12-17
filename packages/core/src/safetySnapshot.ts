@@ -15,12 +15,25 @@ import { placementProblem, type Placement } from './placement';
 import type { MemberCheckIn, MemberCheckOut, OwnCheckOut } from './memberCheckIn';
 import type { OpenCheckIn } from './openCheckIn';
 import type { SavedHelp } from './helpState';
+import type { EndedHelp } from './helpEnded';
 import type { HelpRef, HelpResponse } from './helpAnswers';
 import type { HeardHelp, HelpInboxState } from './heardHelp';
 import type { PendingHelpReply } from './helpReplies';
 import type { OverdueState, SelfPromptEvent } from './overdueRules';
 import { OUTBOX_TYPES, type OutboxMessage } from './safetyOutbox';
 import { isReplyRoute } from './replyRoute';
+import {
+  enumValues,
+  isBoolean,
+  isListOf,
+  isLatLon,
+  isNumber,
+  isString,
+  listOf,
+  oneOf,
+  readRecord,
+  type Check,
+} from './snapshotRead';
 
 export interface SafetySnapshot {
   checkIn: OpenCheckIn | null;
@@ -36,6 +49,12 @@ export interface SafetySnapshot {
    */
   outbox?: OutboxMessage[];
   help: SavedHelp | null;
+  /**
+   * Our HelpEnded for the request we ended last, so a late copy of that request heard after a
+   * relaunch is still answered (HelpEnding). Absent when none is kept, or in a snapshot written
+   * before it was kept.
+   */
+  helpEnded?: EndedHelp;
   overdue: OverdueState;
   /**
    * Others' open check-ins and latest check-outs, and the group (club id, or the party) they were
@@ -56,24 +75,6 @@ export interface SafetySnapshot {
 // every store, so a part that can't be read is left out (or an entry dropped, or a damaged
 // optional field dropped) and the rest still comes back. Nothing in it is ever logged.
 
-type Check = (value: unknown) => boolean;
-/** Each field's check. */
-type Fields = Readonly<Record<string, Check>>;
-
-const isNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
-const isString = (value: unknown): value is string => typeof value === 'string';
-const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
-const isLatLon: Check = (value) => isRecord(value) && isNumber(value.lat) && isNumber(value.lon);
-const isListOf =
-  (check: Check): Check =>
-  (value) =>
-    Array.isArray(value) && value.every(check);
-const oneOf =
-  (values: readonly unknown[]): Check =>
-  (value) =>
-    values.includes(value);
-const enumValues = (e: object): readonly unknown[] => Object.values(e).filter(isNumber);
 /** A check-in mode this build knows (a newer build's would draw as nothing). */
 const isKnownMode = oneOf(enumValues(CheckInMode));
 /** What a check-in shares, or a club's policy (a newer build's unknown one reads as absent). */
@@ -83,27 +84,6 @@ const isZoneWhere: Check = (value) =>
   isRecord(value) &&
   (value.propertyId === undefined || isNumber(value.propertyId)) &&
   (value.zoneId === undefined || isNumber(value.zoneId));
-
-/**
- * `value` as a T when every `required` field passes its check, with each `optional` field that
- * fails its check dropped (read as absent); else undefined.
- */
-function readRecord<T>(value: unknown, required: Fields, optional: Fields = {}): T | undefined {
-  if (!isRecord(value)) return undefined;
-  if (!Object.entries(required).every(([field, ok]) => ok(value[field]))) return undefined;
-  const out = { ...value };
-  for (const [field, ok] of Object.entries(optional)) {
-    if (out[field] !== undefined && !ok(out[field])) delete out[field];
-  }
-  return out as T;
-}
-
-/** The entries of `value` that `read` accepts (none when it is not a list). */
-function listOf<T>(value: unknown, read: (entry: unknown) => T | undefined): T[] {
-  return Array.isArray(value)
-    ? value.map(read).filter((entry): entry is T => entry !== undefined)
-    : [];
-}
 
 /**
  * A saved place's zone under the key it was saved with before zones (`areaId`, the same mesh id),
@@ -155,6 +135,15 @@ const readOutboxMessage = (value: unknown): OutboxMessage | undefined =>
   isEncodable({ ...value, sender: SOME_NODE } as unknown as AppMessage)
     ? (value as unknown as OutboxMessage)
     : undefined;
+
+/** Our last HelpEnded: sent again as it is, so only one that can still go on the air comes back. */
+function readEndedHelp(value: unknown): EndedHelp | undefined {
+  if (!isRecord(value) || !isNumber(value.startedAt)) return undefined;
+  const message = readOutboxMessage(value.message);
+  return message?.type === AppMessageType.HelpEnded
+    ? { message, startedAt: value.startedAt }
+    : undefined;
+}
 
 const readResponse = (value: unknown): HelpResponse | undefined =>
   readRecord<HelpResponse>(
@@ -285,11 +274,13 @@ export function parseSafetySnapshot(raw: unknown): SafetySnapshot | null {
   const helpInbox = readHelpInbox(raw.helpInbox);
   const checkOut = readOwnCheckOut(raw.checkOut);
   const outbox = listOf(raw.outbox, readOutboxMessage);
+  const helpEnded = readEndedHelp(raw.helpEnded);
   return {
     checkIn: readOpenCheckIn(raw.checkIn),
     ...(checkOut ? { checkOut } : {}),
     ...(outbox.length ? { outbox } : {}),
     help: readHelp(raw.help),
+    ...(helpEnded ? { helpEnded } : {}),
     overdue: readOverdue(raw.overdue),
     // A board that can't be read belongs to no group: nothing of it comes back.
     board: board ?? { group: '', checkIns: [] },

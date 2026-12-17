@@ -46,8 +46,11 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
   private readonly retrier: Retrier;
   /** Where our HelpEnded waits until it goes out: our check-ins' (kept with them), else our own. */
   private readonly outbox: SafetyOutbox;
-  /** Our HelpEnded, and again for a late copy of the request it ended. */
-  private readonly ending: HelpEnding;
+  /**
+   * Our HelpEnded, and again for a late copy of the request it ended; its last one is kept on the
+   * phone (core's SafetyKeeper) so a copy heard after a relaunch is answered too.
+   */
+  readonly ending: HelpEnding;
   private state: HelpState | null = null;
   private note: string | undefined;
   private readonly offs: Unsubscribe[];
@@ -257,7 +260,7 @@ export class HelpRequester extends Emitter<{ change: HelpState }> {
     this.retrier.stop();
     this.offReady?.();
     this.offReady = undefined;
-    if (s.attempts > 0) this.ending.send(s.id);
+    if (s.attempts > 0) this.ending.send(s.id, s.startedAt);
     this.emit('change', this.current!);
   }
 
