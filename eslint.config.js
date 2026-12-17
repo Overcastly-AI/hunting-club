@@ -39,6 +39,7 @@ module.exports = defineConfig([
     '**/dist/',
     '**/dist-kit/',
     '**/coverage/',
+    '**/coverage-db/',
     '**/cdk.out/',
     'app/.expo/',
     '**/.run-ts/',

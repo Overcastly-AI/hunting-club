@@ -3,7 +3,6 @@
 import { SERVICE } from '@huntclub/club-data';
 import { World, box } from '@huntclub/club-data/testing';
 import {
-  type Bounds,
   MAP_PACKS_PREFIX,
   MAP_PACK_BUILD,
   type MapPackBuild,
@@ -11,9 +10,7 @@ import {
   hostedArchivePackKey,
   mapPackFilesPrefix,
   mapPackKey,
-  tileRanges,
 } from '@huntclub/shared';
-import { TILE_TYPE, writePmtiles } from '@huntclub/pmtiles';
 import {
   type MapPackBuilderDeps,
   buildMapPack,
@@ -21,8 +18,12 @@ import {
   PACK_EXTRACTS,
   politeTileFetcher,
 } from '../mapPackBuilder';
-
-const BOUNDS: Bounds = [-90.01, 40.0, -89.99, 40.02];
+import {
+  builderDeps,
+  hostedArchiveReader,
+  PACK_BOUNDS,
+  pmtilesHeader,
+} from '../testing/mapPackFixtures';
 let w: World;
 const oak = () => w.club('Oak Ridge');
 
@@ -41,12 +42,7 @@ async function startBuild(
   });
   return { ...job, clubId: oak(), packId: pack.id };
 }
-const deps = (over: Partial<MapPackBuilderDeps> = {}): MapPackBuilderDeps => ({
-  data: w.data,
-  fetchTile: async () => Buffer.from('jpeg'),
-  putObject: async () => undefined,
-  ...over,
-});
+const deps = (over: Partial<MapPackBuilderDeps> = {}) => builderDeps(w.data, over);
 const packStatus = async (id: string) =>
   (await w.data.listMapPacks(SERVICE, oak())).find((p) => p.id === id);
 
@@ -55,18 +51,10 @@ beforeAll(async () => {
 });
 afterAll(() => w.destroy());
 
-/** Reads the PMTiles v3 header fields we care about. */
-const header = (archive: Buffer) => ({
-  magic: archive.subarray(0, 7).toString('ascii'),
-  version: archive.readUInt8(7),
-  addressedTiles: Number(archive.readBigUInt64LE(72)),
-  tileType: archive.readUInt8(99),
-});
-
 it('fetches every tile of the property, writes a PMTiles archive and marks the pack ready', async () => {
   const urls: string[] = [];
   const stored = new Map<string, Buffer>();
-  const job = await startBuild({ basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 13 });
+  const job = await startBuild({ basemap: 'topo', bounds: PACK_BOUNDS, minZoom: 12, maxZoom: 13 });
   const pack = await buildMapPack(
     job,
     deps({
@@ -77,13 +65,13 @@ it('fetches every tile of the property, writes a PMTiles archive and marks the p
       putObject: async (key, body) => void stored.set(key, body),
     }),
   );
-  expect(urls).toHaveLength(countTiles(BOUNDS, 12, 13));
+  expect(urls).toHaveLength(countTiles(PACK_BOUNDS, 12, 13));
   expect(urls[0]).toMatch(
     /^https:\/\/basemap\.nationalmap\.gov\/.+\/USGSTopo\/MapServer\/tile\/13\/\d+\/\d+$/,
   );
   const key = `${MAP_PACKS_PREFIX}${oak()}/${job.packId}.pmtiles`;
   const archive = stored.get(key)!;
-  expect(header(archive)).toEqual({
+  expect(pmtilesHeader(archive)).toEqual({
     magic: 'PMTiles',
     version: 3,
     addressedTiles: urls.length,
@@ -101,7 +89,7 @@ it('fetches every tile of the property, writes a PMTiles archive and marks the p
 });
 
 it('records map_pack_built for the admin who asked for it (the API passes them on)', async () => {
-  const job = await startBuild({ basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 });
+  const job = await startBuild({ basemap: 'topo', bounds: PACK_BOUNDS, minZoom: 12, maxZoom: 12 });
   const pack = await buildMapPack({ ...job, requestedBy: w.user('ada') }, deps());
   const built = (await w.eventItemsOf('ada')).filter((e) => e.event === 'map_pack_built');
   expect(built).toEqual([
@@ -114,15 +102,13 @@ it('records map_pack_built for the admin who asked for it (the API passes them o
 
 it('puts the contours and public land the hosted archives have over the property beside the pack', async () => {
   const stored = new Map<string, Buffer>();
-  const job = await startBuild({ basemap: 'aerial', bounds: BOUNDS, minZoom: 12, maxZoom: 13 });
-  const hosted = writePmtiles(
-    tileRanges(BOUNDS, 6, 14, { tileSize: 512, maxTileZoom: 14 }).flatMap((r) => [
-      { z: r.z, x: r.minX, y: r.minY, data: Buffer.from(`mvt ${r.z}`) },
-    ]),
-    { tileType: TILE_TYPE.mvt, bounds: BOUNDS, gzipTiles: true },
-  );
-  const read = async (offset: number, length: number) =>
-    new Uint8Array(hosted.subarray(offset, offset + length));
+  const job = await startBuild({
+    basemap: 'aerial',
+    bounds: PACK_BOUNDS,
+    minZoom: 12,
+    maxZoom: 13,
+  });
+  const read = hostedArchiveReader();
   const pack = await buildMapPack(
     job,
     deps({
@@ -134,13 +120,22 @@ it('puts the contours and public land the hosted archives have over the property
     const { archive, bytesField } = PACK_EXTRACTS[id];
     const extract = stored.get(hostedArchivePackKey(mapPackKey(oak(), job.packId), archive))!;
     // Tile zooms 12 and 13 only: the pack's zooms.
-    expect(header(extract)).toMatchObject({ magic: 'PMTiles', addressedTiles: 2, tileType: 1 });
+    expect(pmtilesHeader(extract)).toMatchObject({
+      magic: 'PMTiles',
+      addressedTiles: 2,
+      tileType: 1,
+    });
     expect(pack).toMatchObject({ status: 'ready', [bytesField]: extract.length });
   }
 });
 
 it('leaves a pack ready without an extract whose hosted archive cannot be read', async () => {
-  const job = await startBuild({ basemap: 'aerial', bounds: BOUNDS, minZoom: 12, maxZoom: 12 });
+  const job = await startBuild({
+    basemap: 'aerial',
+    bounds: PACK_BOUNDS,
+    minZoom: 12,
+    maxZoom: 12,
+  });
   const warn = jest.fn();
   const pack = await buildMapPack(
     job,
@@ -178,7 +173,7 @@ it('refuses a build over the club pack caps without fetching, and records why', 
 });
 
 it('records a USGS outage as the reason, and frees the club for the next build', async () => {
-  const job = await startBuild({ basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 });
+  const job = await startBuild({ basemap: 'topo', bounds: PACK_BOUNDS, minZoom: 12, maxZoom: 12 });
   const outage = politeTileFetcher({
     fetch: async () => ({ status: 503, arrayBuffer: async () => new ArrayBuffer(0) }),
     userAgent: 'test',
@@ -190,14 +185,14 @@ it('records a USGS outage as the reason, and frees the club for the next build',
     reason: 'USGS tiles could not be fetched (503)',
   });
   await expect(
-    startBuild({ basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 }),
+    startBuild({ basemap: 'topo', bounds: PACK_BOUNDS, minZoom: 12, maxZoom: 12 }),
   ).resolves.toBeDefined();
 });
 
 it('never shows admins the details of an unexpected error', async () => {
   // The previous test left a build pending; time it out so a new one can start.
   w.clock.advance(MAP_PACK_BUILD.lockSeconds * 1000 + 1000);
-  const job = await startBuild({ basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 });
+  const job = await startBuild({ basemap: 'topo', bounds: PACK_BOUNDS, minZoom: 12, maxZoom: 12 });
   const putObject = async () => {
     throw new Error('AccessDenied arn:aws:s3:::secret-bucket');
   };
@@ -214,7 +209,7 @@ async function buildOfNewProperty(name: string, west: number) {
     boundary: box(west, 41),
   });
   const job = await startBuild(
-    { basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 },
+    { basemap: 'topo', bounds: PACK_BOUNDS, minZoom: 12, maxZoom: 12 },
     property.id,
   );
   return { job, propertyId: property.id };
@@ -250,7 +245,7 @@ describe('a property deleted while its pack builds', () => {
     expect(await packStatus(job.packId)).toBeUndefined();
     // Its lock went with the property's delete: the club can build again.
     await expect(
-      startBuild({ basemap: 'topo', bounds: BOUNDS, minZoom: 12, maxZoom: 12 }),
+      startBuild({ basemap: 'topo', bounds: PACK_BOUNDS, minZoom: 12, maxZoom: 12 }),
     ).resolves.toBeDefined();
     w.clock.advance(MAP_PACK_BUILD.lockSeconds * 1000 + 1000);
   });

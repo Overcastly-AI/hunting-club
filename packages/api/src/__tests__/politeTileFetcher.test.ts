@@ -64,3 +64,18 @@ it('abandons a request with no answer in time and retries it as a network error'
   expect(signals).toHaveLength(2);
   expect(signals[0]!.aborted).toBe(true);
 });
+
+it('waits on the real clock by default, and gives up on a network error after its retries', async () => {
+  jest.useFakeTimers();
+  const fetch = jest.fn(async () => {
+    throw new Error('offline');
+  });
+  const fetchTile = politeTileFetcher({ fetch, userAgent: 'test' });
+  const failed = expect(fetchTile('a')).rejects.toThrow(
+    'USGS tiles could not be fetched (network)',
+  );
+  await jest.runAllTimersAsync();
+  await failed;
+  expect(fetch).toHaveBeenCalledTimes(TILE_FETCH_POLICY.retries + 1);
+  jest.useRealTimers();
+});

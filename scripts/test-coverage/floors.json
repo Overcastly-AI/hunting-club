@@ -194,10 +194,10 @@
     "statements": 79
   },
   "packages/api": {
-    "lines": 76,
-    "branches": 76,
-    "functions": 57,
-    "statements": 75,
+    "lines": 91,
+    "branches": 92,
+    "functions": 76,
+    "statements": 90,
     "files": {
       "src/billing.ts": {
         "lines": 100,
@@ -220,16 +220,190 @@
     }
   },
   "packages/club-data": {
-    "lines": 51,
-    "branches": 31,
-    "functions": 36,
-    "statements": 49,
+    "lines": 95,
+    "branches": 83,
+    "functions": 92,
+    "statements": 93,
     "files": {
       "src/authz.ts": {
         "lines": 100,
         "branches": 100,
         "functions": 100,
         "statements": 100
+      },
+      "src/repository/account.ts": {
+        "lines": 100,
+        "branches": 85,
+        "functions": 100,
+        "statements": 96
+      },
+      "src/repository/billing.ts": {
+        "lines": 91,
+        "branches": 76,
+        "functions": 100,
+        "statements": 88
+      },
+      "src/repository/checkout.ts": {
+        "lines": 100,
+        "branches": 87,
+        "functions": 100,
+        "statements": 97
+      },
+      "src/repository/clubBilling.ts": {
+        "lines": 100,
+        "branches": 85,
+        "functions": 83,
+        "statements": 94
+      },
+      "src/repository/clubDeletion.ts": {
+        "lines": 100,
+        "branches": 87,
+        "functions": 90,
+        "statements": 95
+      },
+      "src/repository/clubSecrets.ts": {
+        "lines": 92,
+        "branches": 60,
+        "functions": 100,
+        "statements": 84
+      },
+      "src/repository/clubs.ts": {
+        "lines": 90,
+        "branches": 74,
+        "functions": 93,
+        "statements": 84
+      },
+      "src/repository/common.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/repository/compPlans.ts": {
+        "lines": 94,
+        "branches": 79,
+        "functions": 92,
+        "statements": 90
+      },
+      "src/repository/ground.ts": {
+        "lines": 91,
+        "branches": 72,
+        "functions": 94,
+        "statements": 87
+      },
+      "src/repository/harvests.ts": {
+        "lines": 83,
+        "branches": 50,
+        "functions": 91,
+        "statements": 80
+      },
+      "src/repository/invites.ts": {
+        "lines": 90,
+        "branches": 67,
+        "functions": 100,
+        "statements": 85
+      },
+      "src/repository/lifecycleEvents.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/repository/mapPacks.ts": {
+        "lines": 96,
+        "branches": 65,
+        "functions": 100,
+        "statements": 89
+      },
+      "src/repository/memberRemoval.ts": {
+        "lines": 95,
+        "branches": 77,
+        "functions": 100,
+        "statements": 91
+      },
+      "src/repository/members.ts": {
+        "lines": 92,
+        "branches": 65,
+        "functions": 100,
+        "statements": 84
+      },
+      "src/repository/metrics.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/repository/metricsCount.ts": {
+        "lines": 100,
+        "branches": 96,
+        "functions": 100,
+        "statements": 99
+      },
+      "src/repository/metricsFacts.ts": {
+        "lines": 100,
+        "branches": 94,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/repository/newPlaces.ts": {
+        "lines": 92,
+        "branches": 88,
+        "functions": 100,
+        "statements": 91
+      },
+      "src/repository/openPlan.ts": {
+        "lines": 100,
+        "branches": 92,
+        "functions": 100,
+        "statements": 96
+      },
+      "src/repository/operator.ts": {
+        "lines": 98,
+        "branches": 82,
+        "functions": 100,
+        "statements": 98
+      },
+      "src/repository/places.ts": {
+        "lines": 92,
+        "branches": 64,
+        "functions": 100,
+        "statements": 90
+      },
+      "src/repository/properties.ts": {
+        "lines": 96,
+        "branches": 79,
+        "functions": 96,
+        "statements": 92
+      },
+      "src/repository/seats.ts": {
+        "lines": 97,
+        "branches": 96,
+        "functions": 100,
+        "statements": 97
+      },
+      "src/repository/stripeEvents.ts": {
+        "lines": 100,
+        "branches": 88,
+        "functions": 100,
+        "statements": 94
+      },
+      "src/repository/users.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/repository/zoneOnlyAdmission.ts": {
+        "lines": 100,
+        "branches": 94,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/repository/zones.ts": {
+        "lines": 93,
+        "branches": 80,
+        "functions": 100,
+        "statements": 91
       }
     }
   },

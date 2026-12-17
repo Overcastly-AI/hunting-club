@@ -9,7 +9,8 @@ interface Floors {
 export declare function jestCoverage(dir: string): {
   collectCoverageFrom: string[];
   coverageReporters: string[];
-  coverageThreshold: Record<string, Floors>;
+  // Absent for a workspace with a DynamoDB Local suite (gated by check-merged.cjs).
+  coverageThreshold?: Record<string, Floors>;
 };
 
 export declare function vitestCoverage(dir: string): {

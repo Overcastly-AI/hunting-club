@@ -8,6 +8,15 @@ const FLOORS = require('./floors.json');
 
 const REPO_ROOT = resolve(__dirname, '../..');
 
+/**
+ * Workspaces with a DynamoDB Local suite (`test:db`, jest.db.config.cjs). Their floors gate the
+ * unit and DynamoDB Local runs merged (check-merged.cjs, run by CI's club-data job), so their
+ * unit run alone has no threshold. Each run writes istanbul's coverage-final.json: the unit run
+ * to `coverage/`, the DynamoDB Local run to DB_COVERAGE_DIR.
+ */
+const DB_SUITE_WORKSPACES = ['packages/api', 'packages/club-data'];
+const DB_COVERAGE_DIR = 'coverage-db';
+
 /** Every source file in the workspace counts, tested or not. */
 const INCLUDE = ['**/*.{ts,tsx,js,jsx,mjs,cjs}'];
 
@@ -21,6 +30,7 @@ const EXCLUDE = [
   '**/dist/**',
   '**/dist-kit/**',
   '**/coverage/**',
+  '**/coverage-db/**',
   '**/cdk.out/**',
   '**/.run-ts/**',
   '**/.expo/**',
@@ -50,8 +60,10 @@ const REPORTERS = ['text-summary', 'json-summary'];
  * `files` holds critical files' own floors (docs/QUALITY_BAR.md section 8), keyed by path from
  * the workspace; those files still count toward the workspace-wide floor too.
  */
+const workspaceOf = (dir) => relative(REPO_ROOT, dir).split(sep).join('/');
+
 function floorsFor(dir) {
-  const workspace = relative(REPO_ROOT, dir).split(sep).join('/');
+  const workspace = workspaceOf(dir);
   const entry = FLOORS[workspace];
   if (!entry) throw new Error(`No coverage floors for ${workspace} in ${FLOORS_FILE}`);
   const { files = {}, ...workspaceFloors } = entry;
@@ -65,12 +77,25 @@ function floorsFor(dir) {
  */
 function jestCoverage(dir) {
   const { workspaceFloors, files } = floorsFor(dir);
+  const collectCoverageFrom = [...INCLUDE, ...EXCLUDE.map((glob) => `!${glob}`)];
+  if (DB_SUITE_WORKSPACES.includes(workspaceOf(dir))) {
+    // Gated on the merged numbers instead (check-merged.cjs); 'json' is what it merges.
+    return { collectCoverageFrom, coverageReporters: [...REPORTERS, 'json'] };
+  }
   const perFile = Object.entries(files).map(([path, floors]) => [join(dir, path), floors]);
   return {
-    collectCoverageFrom: [...INCLUDE, ...EXCLUDE.map((glob) => `!${glob}`)],
+    collectCoverageFrom,
     coverageReporters: REPORTERS,
     coverageThreshold: { [`${dir}${sep}`]: workspaceFloors, ...Object.fromEntries(perFile) },
   };
+}
+
+/**
+ * A DynamoDB Local suite's coverage (jest.db.config.cjs, over its unit config): the same files
+ * and reporters, written to DB_COVERAGE_DIR so the unit run's numbers stay beside it.
+ */
+function jestDbCoverage(dir) {
+  return { ...jestCoverage(dir), coverageDirectory: join(dir, DB_COVERAGE_DIR) };
 }
 
 /**
@@ -88,4 +113,11 @@ function vitestCoverage(dir) {
   };
 }
 
-module.exports = { jestCoverage, vitestCoverage };
+module.exports = {
+  DB_COVERAGE_DIR,
+  DB_SUITE_WORKSPACES,
+  REPO_ROOT,
+  jestCoverage,
+  jestDbCoverage,
+  vitestCoverage,
+};
