@@ -242,6 +242,8 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 - **Fixed** (branch `harvest-zone-from-fix`): an On the move harvest takes its zone label and zone id from the same fresh fix as its pin (#518): the club zone the fix is in among the zones cached on the phone (`zoneHere`), none outside every zone ("On the move"), and the check-in's with no fix. A zone picked (In a zone) or a stand stays the hunter's choice.
 - Fixed (club-tz-followups): the web season picker's default follows the club's time zone once the club loads; a season the admin already picked stays (#519 follow-up).
 - Fixed (club-tz-followups): the app tells a harvest shared with the club in the club's time zone (cached at sync, offline too); party and free harvests keep the phone's zone (#519 follow-up).
+- Harvests don't record their club: after a hunter switches radio clubs, older club harvests show in the new club's time zone (#522; needs a migration to fix).
+- A USGS-topo club pack doesn't make the Topo thumbnail say Offline; that badge is drawn from the vector tiles (#526).
 - Re-running CI jobs is refused for this integration (403); the workaround is update-branch.
 
 ### Open and blocked (2026-12-12, night)
@@ -259,6 +261,8 @@ Full scope per PR in the coordinator's backlog plan; row IDs from the Dec 12 aud
 
 ### Log
 
+- 2026-12-17 **Merged:** #522 (club time zone follow-ups: web default season, app harvest days in the club's zone, migration 39 `groups.time_zone`); #523 (HelpEnded sent again when our ended Ask for a Hand is still relayed, shared `SafetyOutbox.repeat`); #524 (the last HelpEnded kept across a relaunch in SafetySnapshot, dropped after `checkIn.sameOutingMs`); #525 (On the move harvest zone from the fresh fix, `zoneHere`); #526 (club pack extracts on every basemap, `clubMapLayers`).
+- 2026-12-17 **Daily status email sent 13:05 UTC** (msg 1a2841b08784380d): merged #522–#526; nothing in progress; blocked on Grok Bot (SES Request #17, UAT) and the phone checks; owner questions (a)–(f) plus @noble/curves, the battery permission and the location privacy defaults; corrected the 12-16 email's "Jaycob" signature. No email, PRs or workers 03:34–13:04 UTC.
 - 2026-12-16 **Merged:** #517 (flaky map layers and zones tests fixed with shared `fakeClockHooks` and `warmUpHooks`; test side only, no product race); #518 (harvest log: save once, `useSaveHarvest`; a broadcast counts as sent once written, and the club upload is queued whatever the mesh did; the HarvestShare id is kept for retries, migration 38; On the move and In a zone harvests use the freshest fix; club place names in labels; the club mesh share is allowed on a lapsed plan, only the upload is gated); #519 (clubs get an optional IANA `timeZone`, admin-set in Club settings, default the creator's device zone, old clubs fall back to the browser zone; web harvest days, seasons and the CSV use it); #520 (CI pulls DynamoDB Local from ECR Public, `public.ecr.aws/aws-dynamodb-local/aws-dynamodb-local:3.3.2`, same digest, after Docker Hub 429s failed #518 and #519).
 - 2026-12-16 **Field audit (coordinator, proactive):** complete. 6 findings, all fixed in #518 and #519.
 - 2026-12-16 **Party and chat audit (coordinator, proactive):** complete. 6 findings, all fixed in #514 and #515:
