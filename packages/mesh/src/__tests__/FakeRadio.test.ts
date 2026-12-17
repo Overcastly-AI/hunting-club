@@ -4,7 +4,7 @@
 import { create } from '@bufbuild/protobuf';
 import { Channel, Mesh } from '../protobufs';
 import { heartbeat } from '../codec/radio';
-import { FakeRadio, TEST_PSK } from '../transports/FakeTransport';
+import { FakeAir, FakeRadio, TEST_PSK } from '../transports/FakeTransport';
 import { NODES, tick } from '../testing/fixtures';
 import { phoneOn, radioWithPhone } from '../testing/fakeRadioFixtures';
 import { fakeTimers } from '../testing/timers';
@@ -152,5 +152,26 @@ describe('FakeRadio: channels', () => {
     expect(radio.channelIndexFor('Tesu', TEST_PSK)).toBe(-1);
     radio.channels[1]!.role = Channel.Channel_Role.DISABLED;
     expect(radio.channelIndexFor('', Uint8Array.of(1))).toBe(-1);
+  });
+});
+
+describe('FakeRadio: state a test sets', () => {
+  it('reports the user, counters and air it was given', async () => {
+    const { radio, phone } = await radioWithPhone();
+    radio.user = create(Mesh.UserSchema, { ...radio.user, longName: 'Set by a test' });
+    radio.handshakes = 0;
+    radio.reboots = 5;
+    const air = new FakeAir().attach(radio);
+    await phone.handshake();
+    const own = phone.frames.filter((f) => f.payloadVariant.case === 'nodeInfo').at(-1);
+    expect(own?.payloadVariant.value).toMatchObject({ user: { longName: 'Set by a test' } });
+    expect([radio.handshakes, radio.reboots, radio.air]).toEqual([1, 5, air]);
+  });
+
+  it('ends an edit a test opened when it reboots', () => {
+    const radio = new FakeRadio({ nodeNum: NODES.alice });
+    radio.editing = true;
+    radio.reboot();
+    expect(radio.editing).toBe(false);
   });
 });

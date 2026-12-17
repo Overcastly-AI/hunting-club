@@ -1,5 +1,6 @@
-// A bare phone end for FakeRadio's own tests: it writes ToRadio bytes and reads what the radio
-// sends back, with no MeshClient in between. Tests that use it run with Jest fake timers.
+// Set-up for FakeRadio's own tests: a bare phone end that writes ToRadio bytes and reads what the
+// radio sends back (no MeshClient in between), and the state and controls its parts' unit tests
+// build them on. Tests that use it run with Jest fake timers.
 
 import { create, fromBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import { Admin, Mesh, Portnums } from '../protobufs';
@@ -19,6 +20,8 @@ import {
   type AirPacket,
   type FakeRadioOptions,
 } from '../transports/FakeTransport';
+import { RadioState } from '../transports/fakeRadioState';
+import { radioControls, type RadioControls } from '../transports/fakeRadioTypes';
 import { NODES, tick } from './fixtures';
 
 /** A Routing answer the phone got: for which packet, the error, and the node that sent it. */
@@ -28,14 +31,18 @@ export interface RoutingSeen {
   from: number;
 }
 
-/** What a phone connected to a FakeRadio has seen, and how it writes to it. */
-export interface PhoneEnd {
+/** What the phone has seen in the FromRadio frames it got. */
+export interface FramesSeen {
   readonly frames: Mesh.FromRadio[];
-  readonly statuses: LinkStatus[];
   /** MeshPackets the radio handed the phone, Routing answers left out. */
   packets(): Mesh.MeshPacket[];
   routing(): RoutingSeen[];
   queueStatus(): Mesh.QueueStatus[];
+}
+
+/** What a phone connected to a FakeRadio has seen, and how it writes to it. */
+export interface PhoneEnd extends FramesSeen {
+  readonly statuses: LinkStatus[];
   /** Writes a want_config_id and waits for the dump. */
   handshake(nonce?: number): Promise<void>;
   /** Writes a data packet and lets the radio answer. */
@@ -69,20 +76,12 @@ export const airPacket = (fields: Partial<AirPacket> = {}): AirPacket => ({
   ...fields,
 });
 
-/** Connects a phone end to `radio` and runs the handshake. */
-export async function phoneOn(radio: FakeRadio): Promise<PhoneEnd> {
-  const frames: Mesh.FromRadio[] = [];
-  const statuses: LinkStatus[] = [];
-  radio.onFromRadio((b) => {
-    const f = decodeFromRadio(b);
-    if (f) frames.push(f);
-  });
-  radio.onStatus((s) => statuses.push(s));
+/** Reads `frames` (filled as the phone gets them) as the phone sees them. */
+export function framesSeen(frames: Mesh.FromRadio[] = []): FramesSeen {
   const all = () =>
     frames.flatMap((f) => (f.payloadVariant.case === 'packet' ? [f.payloadVariant.value] : []));
-  const phone: PhoneEnd = {
+  return {
     frames,
-    statuses,
     packets: () => all().filter((p) => !isRouting(p)),
     routing: () =>
       all()
@@ -97,6 +96,30 @@ export async function phoneOn(radio: FakeRadio): Promise<PhoneEnd> {
       frames.flatMap((f) =>
         f.payloadVariant.case === 'queueStatus' ? [f.payloadVariant.value] : [],
       ),
+  };
+}
+
+/** A phone end's receiving side: `receive` takes the bytes a radio sends it. */
+export function phoneFrames(): FramesSeen & { receive: (bytes: Uint8Array) => void } {
+  const seen = framesSeen();
+  return {
+    ...seen,
+    receive: (bytes) => {
+      const f = decodeFromRadio(bytes);
+      if (f) seen.frames.push(f);
+    },
+  };
+}
+
+/** Connects a phone end to `radio` and runs the handshake. */
+export async function phoneOn(radio: FakeRadio): Promise<PhoneEnd> {
+  const seen = phoneFrames();
+  const statuses: LinkStatus[] = [];
+  radio.onFromRadio(seen.receive);
+  radio.onStatus((s) => statuses.push(s));
+  const phone: PhoneEnd = {
+    ...framesSeen(seen.frames),
+    statuses,
     handshake: async (nonce = 7) => {
       await radio.write(wantConfig(nonce));
       await tick();
@@ -118,6 +141,16 @@ export async function phoneOn(radio: FakeRadio): Promise<PhoneEnd> {
   await phone.handshake();
   return phone;
 }
+
+/** A radio's state on its own (Alice's by default), for the unit tests of its parts. */
+export const radioState = (opts: Partial<FakeRadioOptions> = {}): RadioState =>
+  new RadioState({ nodeNum: NODES.alice, ...opts });
+
+/** A radio's controls with FakeRadio's defaults, and `overrides`. */
+export const controlsWith = (overrides: Partial<RadioControls> = {}): RadioControls => ({
+  ...radioControls({ nodeNum: NODES.alice }),
+  ...overrides,
+});
 
 /** A radio (Alice's by default) with a phone end that has finished the handshake. */
 export async function radioWithPhone(
