@@ -1,7 +1,7 @@
 import { APPLE_TEAM_ID, WEB_DOMAINS } from '@huntclub/shared/app';
 import { CLOUD_ENVIRONMENTS } from '@huntclub/shared/cloud';
 import { CLUB_STANDARD_PLAN_ID } from '@huntclub/club-data';
-import type { EnvConfig } from './types';
+import { type EnvConfig, SUGGESTED_RESERVED_CONCURRENCY } from './types';
 
 /**
  * The dev environment. Values from docs/STATUS.md "AWS environment (dev)" (2026-11-26).
@@ -44,5 +44,11 @@ export const dev: EnvConfig = {
     userPoolId: CLOUD_ENVIRONMENTS.dev.userPoolId,
     appClientId: CLOUD_ENVIRONMENTS.dev.appClientId,
     webClientId: CLOUD_ENVIRONMENTS.dev.webClientId,
+  },
+  // SEC-007: the account limit Security confirmed read-only (2026-12-18, get-account-settings:
+  // ConcurrentExecutions 1000, UnreservedConcurrentExecutions 1000). Reserving 65 leaves 935.
+  lambdaConcurrency: {
+    accountLimit: 1000,
+    reserved: SUGGESTED_RESERVED_CONCURRENCY,
   },
 };

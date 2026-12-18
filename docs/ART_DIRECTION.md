@@ -5,7 +5,7 @@ Living doc. The coordinator updates priorities here; check main before each batc
 Product: **Overcastly** (renamed from Hunt Club Mesh on Dec 11). It's an off-grid hunting club app: phones pair over Bluetooth to small Meshtastic LoRa radios. Members share a live club map, stand check-in and chat, and get overdue alerts with no cell service. Free for hunters; clubs pay for the club plan. The first market is Alabama. iPhone first.
 
 ## Ground rules (from the repo rules and the launch, legal and UI leads)
-- **Truthful.** AI art is for mood and brand only: landscapes, textures, hero backgrounds, abstract radio/mesh motifs. Never make:
+- **Truthful.** AI art is for mood and brand only: landscapes, textures, hero backgrounds, topographic terrain, elevation contours, and dawn/dusk southern woods. Never make:
   - fake app screenshots or fake UI (the screenshots come from the real app)
   - fake "field photos from pilot clubs", testimonials, people presented as real users, or user counts
   - anything shown as a real result, such as range or a real place

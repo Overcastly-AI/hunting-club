@@ -4,8 +4,8 @@
 import type { CfnElement, Stack } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import {
-  type EnvConfig,
   PUBLIC_FUNCTIONS,
+  type PublicFunction,
   reservedConcurrency,
   SUGGESTED_RESERVED_CONCURRENCY,
   UNRESERVED_CONCURRENCY_MINIMUM,
@@ -24,39 +24,43 @@ const api = Template.fromStack(stacks.api);
 const logicalId = (stack: Stack, construct: { node: { defaultChild?: unknown } }) =>
   stack.getLogicalId(construct.node.defaultChild as CfnElement);
 
-/** Each public function's synthesized properties, by name, for a config. */
-function publicFunctionProps(overrides: Partial<EnvConfig> = {}) {
-  const built = synthStacks(overrides);
-  const functions = Template.fromStack(built.api).findResources('AWS::Lambda::Function');
-  return {
-    functions,
-    byName: PUBLIC_FUNCTIONS.map(
-      (name) =>
-        [name, functions[logicalId(built.api, built.api.publicFunctions[name].function)]!] as const,
-    ),
-  };
-}
-
 describe('SEC-007: reserved concurrency on the public Function URL Lambdas', () => {
-  it('is unset while the account limit is unconfirmed (dev), so the deploy cannot fail on it', () => {
-    expect(dev.lambdaConcurrency).toBeUndefined();
-    for (const fn of Object.values(api.findResources('AWS::Lambda::Function'))) {
-      expect(fn.Properties.ReservedConcurrentExecutions).toBeUndefined();
+  // Pinned on purpose: Security's confirmed caps, so a config change has to change this test too.
+  const EXPECTED: Readonly<Record<PublicFunction, number>> = {
+    clubApi: 50,
+    stripeWebhook: 10,
+    siteForms: 5,
+  };
+
+  it('is set in dev from the confirmed account limit and still leaves the unreserved minimum', () => {
+    const concurrency = dev.lambdaConcurrency!;
+    expect(concurrency.reserved).toEqual(EXPECTED);
+    const total = PUBLIC_FUNCTIONS.reduce((sum, name) => sum + concurrency.reserved[name], 0);
+    expect(concurrency.accountLimit - total).toBeGreaterThanOrEqual(UNRESERVED_CONCURRENCY_MINIMUM);
+    for (const name of PUBLIC_FUNCTIONS) {
+      expect(reservedConcurrency(dev, name)).toBe(EXPECTED[name]);
     }
   });
 
-  it('is the configured value once the account limit is set, on those three only', () => {
-    const { functions, byName } = publicFunctionProps({
-      lambdaConcurrency: { accountLimit: 1000, reserved: SUGGESTED_RESERVED_CONCURRENCY },
-    });
-    for (const [name, fn] of byName) {
-      expect(fn.Properties.ReservedConcurrentExecutions).toBe(SUGGESTED_RESERVED_CONCURRENCY[name]);
+  it('is synthesized on ClubApi, StripeWebhook and SiteForms only (dev)', () => {
+    const functions = api.findResources('AWS::Lambda::Function');
+    for (const name of PUBLIC_FUNCTIONS) {
+      const id = logicalId(stacks.api, stacks.api.publicFunctions[name].function);
+      expect(functions[id]!.Properties.ReservedConcurrentExecutions).toBe(EXPECTED[name]);
     }
-    // The map-pack builder stays in the shared pool.
+    // The map-pack builder and the scheduled Lambdas stay in the shared pool.
     const reserved = Object.values(functions).filter(
       (fn) => fn.Properties.ReservedConcurrentExecutions !== undefined,
     );
     expect(reserved).toHaveLength(PUBLIC_FUNCTIONS.length);
+  });
+
+  it('is unset when an environment has no confirmed account limit', () => {
+    const built = synthStacks({ lambdaConcurrency: undefined });
+    const functions = Template.fromStack(built.api).findResources('AWS::Lambda::Function');
+    for (const fn of Object.values(functions)) {
+      expect(fn.Properties.ReservedConcurrentExecutions).toBeUndefined();
+    }
   });
 
   it('is refused at synth when the account could not grant it (a new account limit of 10)', () => {
