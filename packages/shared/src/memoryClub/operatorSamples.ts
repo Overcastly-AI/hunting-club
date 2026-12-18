@@ -4,19 +4,25 @@ import type { ContactMessageRecord, SiteVisitsReport } from '../operator';
 import { SITE_VISITS_REPORT } from '../operator';
 import { SHARE_REFS, type ShareRef } from '../shareLinks';
 import { type CountedPath, utcDaySpan } from '../siteAnalytics';
+import { FORM_SOURCES, type FormSource } from '../siteForms';
 
 /**
  * A visit-count report for the `days` UTC days ending on `at`'s day: each day's page views from
- * `viewsOn` (most first), and `referrers` as given, and the shared links' views by tag (`shares`,
- * none by default: every tag at zero, as the route reports it).
+ * `viewsOn` (most first), and `referrers` as given, the shared links' views by tag (`shares`,
+ * none by default: every tag at zero, as the route reports it) and the beta list forms sent by
+ * page (`sends`, the same).
  */
 export function siteVisitsReport(
   at: Date,
   days: number,
   viewsOn: (day: number) => { path: CountedPath; views: number }[],
-  referrers: SiteVisitsReport['referrers'] = [],
-  shares: Partial<Record<ShareRef, number>> = {},
+  tallies: {
+    referrers?: SiteVisitsReport['referrers'];
+    shares?: Partial<Record<ShareRef, number>>;
+    sends?: Partial<Record<FormSource, number>>;
+  } = {},
 ): SiteVisitsReport {
+  const { referrers = [], shares = {}, sends = {} } = tallies;
   const span = utcDaySpan(at, days);
   return {
     from: span[0]!,
@@ -29,6 +35,7 @@ export function siteVisitsReport(
     })),
     referrers,
     shareLinks: SHARE_REFS.map((share) => ({ share, views: shares[share] ?? 0 })),
+    formSources: FORM_SOURCES.map((source) => ({ source, sends: sends[source] ?? 0 })),
   };
 }
 
@@ -65,15 +72,18 @@ export function sampleSiteVisits(at: Date, days: number = SITE_VISITS_REPORT.def
         ),
       }));
     },
-    [
-      { host: 'www.google.com', views: 412 },
-      { host: 'www.facebook.com', views: 168 },
-      { host: 'meshtastic.org', views: 97 },
-      { host: 'www.reddit.com', views: 64 },
-      { host: 'forum.example.org', views: 23 },
-      { host: 'duckduckgo.com', views: 11 },
-    ],
-    { share: 57, party: 18, invite: 31 },
+    {
+      referrers: [
+        { host: 'www.google.com', views: 412 },
+        { host: 'www.facebook.com', views: 168 },
+        { host: 'meshtastic.org', views: 97 },
+        { host: 'www.reddit.com', views: 64 },
+        { host: 'forum.example.org', views: 23 },
+        { host: 'duckduckgo.com', views: 11 },
+      ],
+      shares: { share: 57, party: 18, invite: 31 },
+      sends: { home: 41, download: 26, clubs: 12, features: 9, pricing: 7 },
+    },
   );
 }
 

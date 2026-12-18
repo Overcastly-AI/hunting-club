@@ -18,6 +18,7 @@ import {
 } from '@huntclub/shared';
 import { isShareRef, SHARE_REFS, type ShareRef } from '@huntclub/shared/shareLinks';
 import { COUNTED_PATHS, type CountedPath, utcDaySpan } from '@huntclub/shared/siteAnalytics';
+import { FORM_SOURCES, type FormSource } from '@huntclub/shared/siteForms';
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { z } from 'zod';
 import type { Actor } from '../actor';
@@ -97,11 +98,48 @@ export async function listContactMessages(
 const isCountedPath = (path: string): path is CountedPath =>
   (COUNTED_PATHS as readonly string[]).includes(path);
 
+/** The span's tallies, folded from each day's counters. */
+interface SpanTallies {
+  referrers: Map<string, number>;
+  shareLinks: Map<ShareRef, number>;
+  formSources: Map<FormSource, number>;
+}
+
+const isFormSource = (source: string): source is FormSource =>
+  (FORM_SOURCES as readonly string[]).includes(source);
+
+/** Adds `count` to a key's tally. */
+const addTo = <K>(tally: Map<K, number>, key: K, count: number) =>
+  tally.set(key, (tally.get(key) ?? 0) + count);
+
+/**
+ * One day's counters: its page views (returned, most first), and its linking sites, share tags and
+ * form pages added to the span's tallies. A tag or page no longer allow-listed is skipped.
+ */
+function foldDay(items: Record<string, unknown>[], tallies: SpanTallies) {
+  const paths: SiteVisitsReport['days'][number]['paths'] = [];
+  for (const item of items) {
+    const sort = String(item[ATTR.SK]);
+    const count = Number(item[PAGE_VIEW_COUNT] ?? 0);
+    const after = (prefix: string) => (sort.startsWith(prefix) ? sort.slice(prefix.length) : '');
+    const path = after(PAGE_VIEW_SORT.path);
+    const host = after(PAGE_VIEW_SORT.ref);
+    const share = after(PAGE_VIEW_SORT.share);
+    const source = after(PAGE_VIEW_SORT.form);
+    if (isCountedPath(path)) paths.push({ path, views: count });
+    else if (host) addTo(tallies.referrers, host, count);
+    else if (isShareRef(share)) addTo(tallies.shareLinks, share, count);
+    else if (isFormSource(source)) addTo(tallies.formSources, source, count);
+  }
+  return paths.sort((a, b) => b.views - a.views || a.path.localeCompare(b.path));
+}
+
 /**
  * Operators: the site's visit counts for the last `days` UTC days (today included; the query
  * parameter as given, default SITE_VISITS_REPORT.defaultDays): each day's views per page, most
- * viewed first, the sites that linked here most over the span, and the views from shared links by
- * source tag over the span (every tag, zero included). Days with no views are listed empty, so the
+ * viewed first, the sites that linked here most over the span, the views from shared links by
+ * source tag over the span (every tag, zero included), and the beta list forms sent from each page
+ * over the span (every page, zero included). Days with no views are listed empty, so the
  * report has every day.
  */
 export async function getSiteVisits(
@@ -112,8 +150,11 @@ export async function getSiteVisits(
   await authorizeOperator(actor, ctx.operators);
   const count = validate(SiteVisitsDaysSchema, days ?? SITE_VISITS_REPORT.defaultDays);
   const span = utcDaySpan(ctx.now(), count);
-  const referrers = new Map<string, number>();
-  const shareLinks = new Map<ShareRef, number>(SHARE_REFS.map((share) => [share, 0]));
+  const tallies: SpanTallies = {
+    referrers: new Map(),
+    shareLinks: new Map(SHARE_REFS.map((share) => [share, 0])),
+    formSources: new Map(FORM_SOURCES.map((source) => [source, 0])),
+  };
   const report = await Promise.all(
     span.map(async (day) => {
       const items = await queryAll(ctx, {
@@ -121,33 +162,18 @@ export async function getSiteVisits(
         ExpressionAttributeNames: { '#pk': ATTR.PK },
         ExpressionAttributeValues: { ':pk': keys.siteAnalyticsDay(day) },
       });
-      const paths: SiteVisitsReport['days'][number]['paths'] = [];
-      for (const item of items) {
-        const sort = String(item[ATTR.SK]);
-        const views = Number(item[PAGE_VIEW_COUNT] ?? 0);
-        if (sort.startsWith(PAGE_VIEW_SORT.path)) {
-          const path = sort.slice(PAGE_VIEW_SORT.path.length);
-          if (isCountedPath(path)) paths.push({ path, views });
-        } else if (sort.startsWith(PAGE_VIEW_SORT.ref)) {
-          const host = sort.slice(PAGE_VIEW_SORT.ref.length);
-          referrers.set(host, (referrers.get(host) ?? 0) + views);
-        } else if (sort.startsWith(PAGE_VIEW_SORT.share)) {
-          const share = sort.slice(PAGE_VIEW_SORT.share.length);
-          if (isShareRef(share)) shareLinks.set(share, shareLinks.get(share)! + views);
-        }
-      }
-      paths.sort((a, b) => b.views - a.views || a.path.localeCompare(b.path));
-      return { day, paths };
+      return { day, paths: foldDay(items, tallies) };
     }),
   );
   return {
     from: span[0]!,
     to: span[span.length - 1]!,
     days: report,
-    referrers: [...referrers]
+    referrers: [...tallies.referrers]
       .map(([host, views]) => ({ host, views }))
       .sort((a, b) => b.views - a.views || a.host.localeCompare(b.host))
       .slice(0, SITE_VISITS_REPORT.topReferrers),
-    shareLinks: [...shareLinks].map(([share, views]) => ({ share, views })),
+    shareLinks: [...tallies.shareLinks].map(([share, views]) => ({ share, views })),
+    formSources: [...tallies.formSources].map(([source, sends]) => ({ source, sends })),
   };
 }

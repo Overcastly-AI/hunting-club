@@ -139,4 +139,8 @@ export const FEATURES = [
 ];
 
 /** Early access, in plain words: club billing is not open yet. */
+/** Over the club list's form where the page has already said billing is not open (/clubs' last, /pricing's). */
+export const CLUB_LIST_LEDE =
+  "Leave the email of the club’s admin or president. We'll write when the beta opens and when the app is in the App Store.";
+
 export const EARLY_ACCESS = `${CLUB_BILLING.notOpen} Leave your email, with "${WAITLIST_ROLES.club_admin}" chosen, and we'll tell you when your club can start its ${trialDays}-day free trial.`;

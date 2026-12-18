@@ -3,6 +3,7 @@ import { CLUB_SETTINGS } from '@huntclub/shared';
 import { ADMIN_PAGES } from '@huntclub/shared/app';
 import { errorText } from '@huntclub/shared/errorCopy';
 import { SHARE_APP, type ShareRef } from '@huntclub/shared/shareLinks';
+import type { FormSource } from '@huntclub/shared/siteForms';
 
 /** The Operator area's words (the product owner's own views; only a pilot plan changes a club). */
 export const OPERATOR_COPY = {
@@ -40,6 +41,20 @@ export const OPERATOR_COPY = {
     party: 'A party invite page',
     invite: 'A club invite page',
   } satisfies Record<ShareRef, string>,
+  formSources: 'Beta list sign-ups by page',
+  formSourcesCaption: 'Sign-ups by the page they were sent from',
+  formSourcesNote:
+    'Beta list forms sent from each page. Only the page is counted, never who signed up or what they chose.',
+  sentFrom: 'Sent from',
+  sends: 'Sign-ups',
+  /** Each page a beta list form is on (FORM_SOURCES). */
+  formPages: {
+    home: 'Home',
+    clubs: 'Clubs',
+    features: 'Features',
+    pricing: 'Pricing',
+    download: 'Download',
+  } satisfies Record<FormSource, string>,
   emptyVisitsTitle: 'No visits counted yet',
   emptyVisits: 'Each view of a page on the public site is counted here, by day.',
 } as const;

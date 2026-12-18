@@ -3,7 +3,7 @@ import { JOIN_PATH } from '@huntclub/shared/app';
 import type { CountedPath } from '@huntclub/shared/siteAnalytics';
 import { DataTable, type DataTableColumn } from '@huntclub/ui/components/data-table';
 import { Footprints } from 'lucide-react';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { ClubApi } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { Loadable } from '../components/Loadable';
@@ -111,6 +111,7 @@ function Report(props: { report: SiteVisitsReport }) {
       </div>
       <Referrers report={report} />
       <ShareLinks report={report} />
+      <FormSources report={report} />
     </div>
   );
 }
@@ -190,89 +191,110 @@ function DayStrip(props: { daily: PageRow['daily']; peak: number }) {
   );
 }
 
-type ReferrerRow = SiteVisitsReport['referrers'][number];
+/** A tally's row as the table reads it: what it counts, said, and how many. */
+interface TallyRow {
+  id: string;
+  name: string;
+  count: number;
+}
 
-const referrerColumns: DataTableColumn<ReferrerRow>[] = [
+/** A tally's columns: what is counted (`label`) and its number (`unit`). */
+const tallyColumns = (label: string, unit: string): DataTableColumn<TallyRow>[] => [
   {
-    accessorKey: 'host',
-    header: OPERATOR_COPY.site,
+    accessorKey: 'name',
+    header: label,
     meta: { stack: 'title' },
-    cell: ({ row: { original: r } }) => <span className="font-medium break-all">{r.host}</span>,
+    cell: ({ row: { original: r } }) => <span className="font-medium break-all">{r.name}</span>,
   },
   {
-    accessorKey: 'views',
-    header: OPERATOR_COPY.views,
+    accessorKey: 'count',
+    header: unit,
     meta: { stack: 'end' },
     cell: ({ row: { original: r } }) => (
-      <span className="font-semibold tabular-nums">{count(r.views)}</span>
+      <span className="font-semibold tabular-nums">{count(r.count)}</span>
     ),
   },
 ];
 
-/** The sites that linked here most over the span, most first. */
-function Referrers(props: { report: SiteVisitsReport }) {
+/** Counts over the span by what was counted, most first; `empty` when there are none. */
+function Tally(props: {
+  heading: string;
+  note: string;
+  caption: string;
+  columns: DataTableColumn<TallyRow>[];
+  rows: TallyRow[];
+  empty?: ReactNode;
+}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="grid gap-1">
       <h3 id={headingId} className="m-0 text-title">
-        {OPERATOR_COPY.referrers}
+        {props.heading}
       </h3>
-      <p className="m-0 max-w-prose text-label text-muted-foreground">
-        {OPERATOR_COPY.referrersNote}
-      </p>
+      <p className="m-0 max-w-prose text-label text-muted-foreground">{props.note}</p>
       <DataTable
         className="mt-2"
-        caption={OPERATOR_COPY.referrersCaption}
-        columns={referrerColumns}
-        data={props.report.referrers}
-        getRowId={(r) => r.host}
-        initialSorting={[{ id: 'views', desc: true }]}
-        empty={<p className="m-0 text-body text-muted-foreground">{OPERATOR_COPY.noReferrers}</p>}
+        caption={props.caption}
+        columns={props.columns}
+        data={props.rows}
+        getRowId={(r) => r.id}
+        initialSorting={[{ id: 'count', desc: true }]}
+        empty={props.empty}
       />
     </section>
   );
 }
 
-type ShareLinkRow = SiteVisitsReport['shareLinks'][number];
+const referrerColumns = tallyColumns(OPERATOR_COPY.site, OPERATOR_COPY.views);
 
-const shareLinkColumns: DataTableColumn<ShareLinkRow>[] = [
-  {
-    accessorKey: 'share',
-    header: OPERATOR_COPY.sharedFrom,
-    meta: { stack: 'title' },
-    cell: ({ row: { original: r } }) => (
-      <span className="font-medium">{OPERATOR_COPY.shareSources[r.share]}</span>
-    ),
-  },
-  {
-    accessorKey: 'views',
-    header: OPERATOR_COPY.views,
-    meta: { stack: 'end' },
-    cell: ({ row: { original: r } }) => (
-      <span className="font-semibold tabular-nums">{count(r.views)}</span>
-    ),
-  },
-];
+/** The sites that linked here most over the span, most first. */
+function Referrers(props: { report: SiteVisitsReport }) {
+  return (
+    <Tally
+      heading={OPERATOR_COPY.referrers}
+      note={OPERATOR_COPY.referrersNote}
+      caption={OPERATOR_COPY.referrersCaption}
+      columns={referrerColumns}
+      rows={props.report.referrers.map((r) => ({ id: r.host, name: r.host, count: r.views }))}
+      empty={<p className="m-0 text-body text-muted-foreground">{OPERATOR_COPY.noReferrers}</p>}
+    />
+  );
+}
+
+const shareLinkColumns = tallyColumns(OPERATOR_COPY.sharedFrom, OPERATOR_COPY.views);
 
 /** Views from shared links over the span, by where the link was shared (launch order B3). */
 function ShareLinks(props: { report: SiteVisitsReport }) {
-  const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="grid gap-1">
-      <h3 id={headingId} className="m-0 text-title">
-        {OPERATOR_COPY.shareLinks}
-      </h3>
-      <p className="m-0 max-w-prose text-label text-muted-foreground">
-        {OPERATOR_COPY.shareLinksNote}
-      </p>
-      <DataTable
-        className="mt-2"
-        caption={OPERATOR_COPY.shareLinksCaption}
-        columns={shareLinkColumns}
-        data={props.report.shareLinks}
-        getRowId={(r) => r.share}
-        initialSorting={[{ id: 'views', desc: true }]}
-      />
-    </section>
+    <Tally
+      heading={OPERATOR_COPY.shareLinks}
+      note={OPERATOR_COPY.shareLinksNote}
+      caption={OPERATOR_COPY.shareLinksCaption}
+      columns={shareLinkColumns}
+      rows={props.report.shareLinks.map((r) => ({
+        id: r.share,
+        name: OPERATOR_COPY.shareSources[r.share],
+        count: r.views,
+      }))}
+    />
+  );
+}
+
+const formSourceColumns = tallyColumns(OPERATOR_COPY.sentFrom, OPERATOR_COPY.sends);
+
+/** Beta list forms sent over the span, by the page they were sent from (launch order S9). */
+function FormSources(props: { report: SiteVisitsReport }) {
+  return (
+    <Tally
+      heading={OPERATOR_COPY.formSources}
+      note={OPERATOR_COPY.formSourcesNote}
+      caption={OPERATOR_COPY.formSourcesCaption}
+      columns={formSourceColumns}
+      rows={props.report.formSources.map((r) => ({
+        id: r.source,
+        name: OPERATOR_COPY.formPages[r.source],
+        count: r.sends,
+      }))}
+    />
   );
 }

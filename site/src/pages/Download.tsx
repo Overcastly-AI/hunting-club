@@ -1,7 +1,8 @@
 import { APP_NAME } from '@huntclub/shared';
 import { BETA_ANCHOR } from '@huntclub/shared/app';
 import { WHAT_YOU_NEED_ROWS } from '../features';
-import { BETA_LIST_LEDE, WAITLIST_FORM_LABEL, WaitlistForm } from '../forms/WaitlistForm';
+import { SignUpBand } from '../forms/SignUpBand';
+import { BETA_LIST_LEDE } from '../forms/WaitlistForm';
 import { Band, PageHead, Rows, SectionHead, TextLink } from '../layout';
 import { SUPPORT_EMAIL_LINK } from '../links';
 
@@ -36,14 +37,12 @@ export function Download() {
       {/* Plain text: the beta list's own heading and form are right under it (launch order S2). */}
       <PageHead title={`Join the ${APP_NAME} iPhone beta`} lede={IPHONE_ONLY_LINE} />
 
-      <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
-        <SectionHead
-          title={WAITLIST_FORM_LABEL}
-          lede={`${BETA_LIST_LEDE} When it is, this page will link to it.`}
-        />
-        {/* Every "Join the iPhone beta" lands in this form's email field (#beta). */}
-        <WaitlistForm variant="full" anchor={BETA_ANCHOR} />
-      </Band>
+      {/* Every "Join the iPhone beta" lands in this form's email field (#beta). */}
+      <SignUpBand
+        anchor={BETA_ANCHOR}
+        source="download"
+        lede={`${BETA_LIST_LEDE} When it is, this page will link to it.`}
+      />
 
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
         <SectionHead title="What beta means" />

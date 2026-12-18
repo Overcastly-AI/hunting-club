@@ -1,7 +1,8 @@
 /**
  * The public site's visit counts (launch order B2) in the shared club table: per UTC day, a
  * counter per page, per linking site and per shared link's source tag (launch order B3; only
- * SHARE_REFS) (SITE_ANALYTICS_PREFIXES), each item deleted by DynamoDB
+ * SHARE_REFS) and per page a beta list form was sent from (launch order S9; only FORM_SOURCES)
+ * (SITE_ANALYTICS_PREFIXES), each item deleted by DynamoDB
  * TTL SITE_ANALYTICS_RETENTION_DAYS after its day. A view is a number added to a counter, never
  * an item of its own: no IP, no user agent and no time of day is ever stored with it.
  *
@@ -14,6 +15,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
+  type FormSendRecord,
   type PageViewRecord,
   PAGE_VIEW_RATE_LIMIT,
   SITE_ANALYTICS_RETENTION_MS,
@@ -24,7 +26,7 @@ import { createRateKeyer } from './rateKey';
 import { takeWindowSlot } from './rateWindow';
 import { TTL_ATTRIBUTE } from './table';
 
-/** The attribute holding a counter's number. */
+/** The attribute holding a counter's number (views, or forms sent). */
 export const PAGE_VIEW_COUNT = 'views';
 
 export interface PageViewStore {
@@ -38,6 +40,8 @@ export interface PageViewStore {
    * the shared link's source tag when there is one.
    */
   countPageView(record: PageViewRecord): Promise<void>;
+  /** Adds one to the day's counter of beta list forms sent from the record's page. */
+  countFormSend(record: FormSendRecord): Promise<void>;
 }
 
 /** When a day's counts are deleted: the end of the day plus the retention. */
@@ -79,6 +83,10 @@ export function createPageViewStore(
       if (record.share !== undefined) {
         await addOne(ctx, keys.pageViewShare(record.day, record.share), expiresAt);
       }
+    },
+
+    async countFormSend(record) {
+      await addOne(ctx, keys.formSendSource(record.day, record.source), dayExpiry(record.day));
     },
   };
 }

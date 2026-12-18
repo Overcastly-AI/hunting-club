@@ -29,6 +29,7 @@ describe('the download page beta list form', () => {
           radio: 'not_yet',
           state: 'GA',
           consent: true,
+          source: 'download',
         },
       },
     ]);

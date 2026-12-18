@@ -8,7 +8,8 @@ import type { ReactNode } from 'react';
 import { CompareTable } from '../compare';
 import { FAQ_PREVIEW, WHICH_RADIO } from '../faq';
 import { WHAT_YOU_NEED } from '../features';
-import { BETA_LIST_LEDE, WAITLIST_FORM_LABEL, WaitlistForm } from '../forms/WaitlistForm';
+import { SignUpBand } from '../forms/SignUpBand';
+import { BETA_LIST_LEDE } from '../forms/WaitlistForm';
 import {
   Band,
   MARGIN,
@@ -217,10 +218,7 @@ export function Home() {
       </Band>
       <Privacy />
       <TopQuestions />
-      <Band id={HOME_SECTIONS.beta} wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
-        <SectionHead title={WAITLIST_FORM_LABEL} lede={BETA_LIST_LEDE} />
-        <WaitlistForm variant="full" place="home" />
-      </Band>
+      <SignUpBand id={HOME_SECTIONS.beta} place="home" source="home" lede={BETA_LIST_LEDE} />
     </>
   );
 }
