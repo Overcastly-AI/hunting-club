@@ -112,11 +112,15 @@ const APP_ICON_SIZES: [string, unknown] = [
 ];
 
 /** One data type the app collects, for App Store Connect (docs/APP_PRIVACY_LABEL.md, M3). */
-const collected = (type: string, linked: boolean) => ({
+const collected = (
+  type: string,
+  linked: boolean,
+  purpose: 'AppFunctionality' | 'Analytics' = 'AppFunctionality',
+) => ({
   NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
   NSPrivacyCollectedDataTypeLinked: linked,
   NSPrivacyCollectedDataTypeTracking: false,
-  NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+  NSPrivacyCollectedDataTypePurposes: [`NSPrivacyCollectedDataTypePurpose${purpose}`],
 });
 
 /**
@@ -145,6 +149,8 @@ export const IOS_PRIVACY_MANIFEST: NonNullable<NonNullable<ExpoConfig['ios']>['p
       collected('OtherUserContent', true),
       collected('PurchaseHistory', true),
       collected('CrashData', false),
+      // Club usage counts (club_active_day and the lifecycle events, club-data productEvents.ts).
+      collected('ProductInteraction', true, 'Analytics'),
     ],
   };
 
