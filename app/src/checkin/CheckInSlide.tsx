@@ -1,4 +1,5 @@
 import { SlideToConfirm } from '../components/SlideToConfirm';
+import { haptic } from '../feedback/haptics';
 import { radioCopy } from '../radio/copy';
 import { NeedsRadio } from '../radio/ui/NeedsRadio';
 import type { useCheckInActions } from './CheckInRadio';
@@ -48,6 +49,8 @@ export function CheckInSlide(p: Props) {
         onConfirm={() => {
           if (!p.result.ok) return;
           p.checkIn(p.result.placement);
+          // Slid to confirm: a success the gloved hand feels.
+          haptic('checkedIn');
           if (!p.changing) p.onCheckedIn?.();
         }}
         disabled={!!p.missing}

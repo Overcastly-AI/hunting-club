@@ -141,6 +141,7 @@ Everything that matters in the field travels over the LoRa mesh, with no server 
 | Crash reports | `@sentry/react-native` ~8.28.1 (Expo SDK 58's pin), through its Expo config plugin | Owner-approved 2026-12-05 after the TestFlight 0.1.0 (4) abort: names the native module behind an NSException. Crash reports only (no tracing, replay, sessions or PII), scrubbed in `app/src/crash/scrub.ts`, off without a DSN and behind Settings → About → Send crash reports. Free tier. Setup in docs/IOS_BUILD.md |
 | Cognito admin calls | `@aws-sdk/client-cognito-identity-provider` | Accepted 2026-12-12 (#399): the club API Lambda calls AdminDeleteUser when a user deletes their account |
 | Clipboard (app) | `expo-clipboard` | Accepted 2026-12-12 (#408): copy-address fallback for Send feedback when no mail app is set up |
+| Haptics (app) | `expo-haptics` ~58.0.8 (Expo SDK 58's pin) | Product-approved 2026-12-17 (via the UI Director): a success when the radio links and on Check In's slide, a light tap when Ask for a Hand goes out; called only through `app/src/feedback/haptics.ts`, which does nothing where haptics are missing or fail and uses each phone's own haptics engine, so the phone's haptics setting is respected (iOS and Android alike) |
 
 ## Clubs and subscriptions
 

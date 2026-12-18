@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { haptic } from '../../feedback/haptics';
 import { ensureBluetoothPermission, type BluetoothReadiness } from '../../permissions/bluetooth';
 import { RadioNotSavedError } from '../radioLink';
 import type { RadioContextValue } from '../RadioProvider';
@@ -7,6 +8,10 @@ import { scanForRadios, type FoundRadio } from '../scan';
 
 /** Why the last connect failed: the link itself (PIN, range) or saving the radio on the phone. */
 export type PairFailure = 'connect' | 'notSaved';
+
+/** The radios found with `radio` heard (again), nearest first. */
+const withRadio = (list: readonly FoundRadio[], radio: FoundRadio) =>
+  [...list.filter((r) => r.id !== radio.id), radio].sort((a, b) => b.rssi - a.rssi);
 
 /**
  * Pair a radio's state: Bluetooth asked for and ready (or why not), the radios found nearest first
@@ -32,10 +37,7 @@ export function usePairRadio(pair: RadioContextValue['pair']) {
     setScanning(true);
     try {
       stopScan.current = await scanForRadios({
-        onFound: (radio) =>
-          setFound((list) =>
-            [...list.filter((r) => r.id !== radio.id), radio].sort((a, b) => b.rssi - a.rssi),
-          ),
+        onFound: (radio) => setFound((list) => withRadio(list, radio)),
         onDone: () => setScanning(false),
       });
     } catch {
@@ -51,6 +53,7 @@ export function usePairRadio(pair: RadioContextValue['pair']) {
       try {
         await pair(radio);
         setFound([]);
+        haptic('radioLinked'); // Linked: a success the hand feels, on iOS and Android alike.
       } catch (error) {
         setFailed(error instanceof RadioNotSavedError ? 'notSaved' : 'connect');
       } finally {
