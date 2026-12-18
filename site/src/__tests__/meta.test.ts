@@ -46,7 +46,7 @@ const LAUNCH_META = {
   ],
   '/privacy': [
     'Privacy Policy | Overcastly',
-    'Free hunters have no account. Your location is shared only with your party or club while you are checked in, and there is no live location history.',
+    'Free hunters have no account. Your location goes only to your party or club, while checked in or asking for a hand, with no live location history.',
   ],
   '/terms': [
     'Terms of Use | Overcastly',

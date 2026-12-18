@@ -4,7 +4,7 @@
 // About.tsx); the founder block waits behind CONTENT_FLAGS.aboutFounder (contentFlags.ts). Plain
 // TypeScript with no images, so the job test (e2e/site/P09) reads the same words the page draws.
 import { APP_NAME, CLUB_PRICING, formatUsd, FREE_PARTY_MAX_MEMBERS } from '@huntclub/shared';
-import { LOCATION_SHARED, NO_ACCOUNT } from './privacy';
+import { LOCATION_SHARED, NO_ACCOUNT, SHARED_WHILE } from './privacy';
 
 const { year } = CLUB_PRICING.intervals;
 
@@ -34,7 +34,7 @@ export const SAFETY = {
     text: 'Each hunter carries a small Meshtastic radio paired with their phone. The radios pass check-ins, positions and texts to each other across the property.',
   },
   /** After it. */
-  seen: { title: 'Seen only while checked in', text: LOCATION_SHARED },
+  seen: { title: `Seen only ${SHARED_WHILE}`, text: LOCATION_SHARED },
 } as const;
 
 /** One line of the funding ledger: the figure, who or what it is for, and a plain line. */

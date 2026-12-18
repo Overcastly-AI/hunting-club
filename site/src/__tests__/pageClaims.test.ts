@@ -17,6 +17,11 @@ describe.each(allPages)('$name', ({ html }) => {
     expect(html).not.toMatch(/apps\.apple\.com|play\.google\.com|testflight\.apple\.com/);
     // No range numbers (distances): they depend on terrain and radio.
     expect(text).not.toMatch(/\d+(\.\d+)?\s?(mi|mile|miles|km|kilometers?)\b/i);
+    // Location is never said to be shared only while checked in: an open Ask for a Hand shares it
+    // too, with no check-in (the Privacy Policy), so "checked in" always goes on with "or ...".
+    expect(text).not.toMatch(
+      /\b(shared|seen)\b[^.]*?\bonly while (you are )?checked in\b(?! or )/i,
+    );
   });
 
   it('has no axe violations in its markup', async () => {

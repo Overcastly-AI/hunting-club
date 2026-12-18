@@ -8,6 +8,7 @@ import {
   PROPERTIES_PER_CLUB_MAX,
 } from '@huntclub/shared';
 import { type Shot, SHOTS } from './images';
+import { SHARED_WHILE } from './privacy';
 
 export interface FeatureGroup {
   /** Anchor on /features. */
@@ -56,8 +57,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   {
     id: 'check-in',
     title: 'Check in your way',
-    summary:
-      'Check in at a stand, at a spot or on the move, and your location is shared only while you are checked in.',
+    summary: `Check in at a stand, at a spot or on the move, and your location is shared only ${SHARED_WHILE}.`,
     free: 'Check in at a spot (a log, a field edge, a portable stand) or on the move while you still-hunt or stalk. Switch without checking out.',
     club: `Also check in at a club stand, which then shows as occupied, or in a named club zone. The club admin sets location sharing to ${EXACT} or ${ZONE_ONLY}, so the club sees your spot or only the zone you are in.`,
     shot: SHOTS.featureCheckIn,
