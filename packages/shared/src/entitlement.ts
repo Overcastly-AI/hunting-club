@@ -1,8 +1,8 @@
 // Whether a club's features are open, from its subscription: the one rule the club API signs
 // (entitlementFor) and the admin's Billing and Needs you read (clubPlanState). No schema library
 // here (the wire shape is api.ts's EntitlementSchema), so the web admin's first render can use it.
-import type { Entitlement } from './api';
-import type { Subscription } from './club';
+import type { Entitlement } from './api/api';
+import type { Subscription } from './club/club';
 import { isEntitledStatus } from './enums';
 import { DAY_MS } from './time';
 

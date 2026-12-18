@@ -2,7 +2,7 @@
 // plain data, held to the club API's own rules through the shared schemas and rules. The app's
 // and the web's tests use it through `@huntclub/shared/testing` and thin adapters of their own;
 // the web admin's dev-only demo serves it. Never in a production build.
-import type { ClubApiClient } from '../apiClient';
+import type { ClubApiClient } from '../api/apiClient';
 import { accountCalls, type AccountContext, compPlanCalls, operatorCalls } from './account';
 import { billingCalls, clubCalls, secretCalls } from './club';
 import { type AnsweredCalls, type ClubContext, type SignEntitlement } from './context';

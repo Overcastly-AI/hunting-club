@@ -1,6 +1,6 @@
 // The one rule for stand and zone mesh ids: counted by the club API, or derived from the UUID of
 // a place made on a phone offline, in ranges that never overlap.
-import { ZoneCreateSchema, StandCreateSchema, StandUpdateSchema } from '../club';
+import { ZoneCreateSchema, StandCreateSchema, StandUpdateSchema } from '../club/club';
 import { meshIdSchema, UINT32_MAX } from '../fields';
 import {
   COUNTED_MESH_IDS,
@@ -10,7 +10,7 @@ import {
   isDerivedMeshId,
 } from '../meshIds';
 import { TEST_SQUARE } from '../testing';
-import { propertyLinePolygon } from '../propertyLine';
+import { propertyLinePolygon } from '../map/propertyLine';
 
 const ID = '00000000-0000-4000-8000-00000000beef';
 const STAND = { name: 'Field Blind', type: 'ground_blind' as const, lat: 40, lon: -90 };

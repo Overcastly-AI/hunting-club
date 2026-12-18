@@ -1,5 +1,5 @@
 import { ENTITLEMENT_GRACE_DAYS } from '../entitlement';
-import type { MapPack } from '../club';
+import type { MapPack } from '../club/club';
 import { NEEDS_YOU_WINDOW_DAYS, needsYou } from '../needsYou';
 import { DAY_MS } from '../time';
 

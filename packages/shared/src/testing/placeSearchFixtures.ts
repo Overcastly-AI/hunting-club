@@ -1,6 +1,6 @@
 // Set-up shared by the place search tests. Not for production code.
 
-import { searchPlace, type PlaceSearchOptions } from '../placeSearch';
+import { searchPlace, type PlaceSearchOptions } from '../map/placeSearch';
 import { placeSearchFetch, type PlaceSearchAnswers } from '../testing';
 
 /** The rows a search shows, as "name (detail)", from the services answering `answers`. */

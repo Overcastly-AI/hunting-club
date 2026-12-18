@@ -1,17 +1,17 @@
 // The in-memory club service's roster and invites, held to the club API's rules (a club keeps
 // one admin; a sole admin cannot just leave).
-import { ClubApiRequestError } from '../apiClient';
+import { ClubApiRequestError } from '../api/apiClient';
 import {
   type Invite,
   InviteCreateSchema,
   type Member,
   MemberAccessUpdateSchema,
   MemberProfileUpdateSchema,
-} from '../club';
+} from '../club/club';
 import { clubPlanState } from '../entitlement';
-import { leaveClubBlock, planKeepsClub } from '../clubLeaving';
+import { leaveClubBlock, planKeepsClub } from '../club/clubLeaving';
 import { INVITE_TOKEN_BYTES } from '../fields';
-import { lastAdminBlock } from '../memberActions';
+import { lastAdminBlock } from '../club/memberActions';
 import { type AnsweredCalls, type ClubContext, clubOrThrow, requireAdmin, stamp } from './context';
 import { patched, randomBytes } from './data';
 

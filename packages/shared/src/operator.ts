@@ -2,14 +2,14 @@
 // /operator routes, one source for the API (packages/api), its client and the web admin's
 // Operator area. Who is an operator is decided by club-data's authz (isOperator), never here.
 import { z } from 'zod';
-import type { Subscription } from './club';
+import type { Subscription } from './club/club';
 import { isCompPlan, isEntitledStatus } from './enums';
 import { idSchema, timestampSchema } from './fields';
 import { CLUB_STANDARD_PLAN_ID } from './pricing';
 import { DAY_MS } from './time';
 import { SHARE_REFS } from './shareLinks';
-import { COUNTED_PATHS, PAGE_VIEW_LIMITS } from './siteAnalytics';
-import { FORM_SOURCES, SITE_FORM_LIMITS } from './siteForms';
+import { COUNTED_PATHS, PAGE_VIEW_LIMITS } from './site/siteAnalytics';
+import { FORM_SOURCES, SITE_FORM_LIMITS } from './site/siteForms';
 
 /** GET /operator/me: whether the signed-in account is an operator (the Operator area shows). */
 export const OperatorStatusSchema = z.object({ operator: z.boolean() });

@@ -1,6 +1,6 @@
 // Set-up shared by the MapLibre style tests. Not for production code.
 
-import { basemapStyle, type MapStyle } from '../mapStyle';
+import { basemapStyle, type MapStyle } from '../map/mapStyle';
 
 export const ids = (style: MapStyle) => style.layers.map((l) => l.id);
 

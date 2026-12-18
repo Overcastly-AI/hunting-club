@@ -4,7 +4,7 @@
  *
  * Rule: never show legal shooting hours. This module gives sunrise and sunset only.
  */
-import { RADIANS_PER_DEGREE } from './maps';
+import { RADIANS_PER_DEGREE } from './tiles/maps';
 import { DAY_MS } from './time';
 
 const J1970 = 2440587.5;

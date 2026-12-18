@@ -1,6 +1,6 @@
 // The in-memory club service's properties, stands and zones: inputs through the shared schemas
 // and the club API's own rules (one outline, zones on the ground, ids kept or counted).
-import { ClubApiRequestError } from '../apiClient';
+import { ClubApiRequestError } from '../api/apiClient';
 import {
   type Property,
   PropertyCreateSchema,
@@ -11,14 +11,14 @@ import {
   type Zone,
   ZoneCreateSchema,
   ZoneUpdateSchema,
-} from '../club';
+} from '../club/club';
 import {
   canAddProperty,
   PROPERTY_PROBLEMS,
   propertyProblem,
   propertyProblemWords,
-} from '../properties';
-import { zoneOnGround, zoneProblemWords, zonesOfProperty } from '../zones';
+} from '../club/properties';
+import { zoneOnGround, zoneProblemWords, zonesOfProperty } from '../club/zones';
 import { type AnsweredCalls, type ClubContext, requireAdmin, stamp } from './context';
 import { createdOnce, found, keptOrCounted, type Patch, patched, recordId } from './data';
 
