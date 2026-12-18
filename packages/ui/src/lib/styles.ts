@@ -15,6 +15,20 @@ export const textLink =
 /** The 48 px touch hit area (the `hit` utility in theme.css) on a control drawn smaller. */
 export const touchHit = 'relative hit';
 
+/**
+ * A control whose drawn part is smaller than the 48 px tap, as a box that is itself the tap (UI
+ * review 2026-12-17: the control measures 48 x 48, not only its `hit` area): transparent, at least
+ * 48 either way, the drawn part (a Badge, the map's pill) inside it and ringed from the box's
+ * keyboard focus (`tapFocusRing`). The caller takes the growth back in negative margin from the
+ * drawn part's size token, so nothing around it moves.
+ */
+export const tapBox =
+  'group/tap relative inline-flex min-h-hit min-w-hit cursor-pointer items-center justify-center outline-none';
+
+/** `focusRing` on a `tapBox`'s drawn part, while the box has keyboard focus. */
+export const tapFocusRing =
+  'tap-focus:ring-2 tap-focus:ring-ring tap-focus:ring-offset-2 tap-focus:ring-offset-background';
+
 /** A control's 1 px `--input` edge on the page fill (Input, Select, Checkbox, Radio, Switch). */
 export const controlEdge = 'border border-input bg-background shadow-xs';
 

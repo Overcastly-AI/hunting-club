@@ -46,21 +46,24 @@ describe("the sheet's peek", () => {
   });
 });
 
-it('keeps the Needs you chip and the pill small, each with a whole 48 px hit area', async () => {
-  // UAT 2026-12-09: the chip's and the Today pill's hit areas measured 45 to 47 px. Their
-  // shapes stay small (the chip a badge's 22, the pill 40 on touch); the invisible `hit`
-  // area makes the 48 (sizes measured on real layout by scripts/ui-check.ts and shoot.ts).
+it('keeps the Needs you chip and the pill drawn small, each in a 48 x 48 button', async () => {
+  // UAT 2026-12-09: the chip's and the Today pill's hit areas measured 45 to 47 px; UI review
+  // 2026-12-17 measured the controls themselves (22 and 40 tall). Each is now a 48 x 48 button
+  // (tapBox) around its drawn part, which stays small (the chip a badge's 22, the pill 40 on
+  // touch), the growth taken back in negative margin (sizes measured on real layout by job X02).
   await renderSignedIn();
   const handle = sheet().querySelector(slot('sheetHandle')) as HTMLElement;
   const chip = await within(handle).findByRole('button', { name: /needs? you$/ });
   const pill = document.querySelector(slot('pill'))!;
   for (const control of [chip, pill]) {
-    expect(control.className).toMatch(/(^| )hit( |$)/);
-    expect(control.className).not.toContain('min-h-hit');
+    expect(control.className).toContain('min-h-hit');
+    expect(control.className).toContain('min-w-hit');
   }
-  expect(chip.className).toContain('h-badge');
+  expect(chip.querySelector('[data-slot="badge"]')!.className).toContain('h-badge');
+  expect(chip.className).toContain('-my-[calc((var(--ui-hit)-var(--ui-badge))/2)]');
   expect(webControlSize('badge', 'touch')).toBe(22);
-  expect(pill.className).toContain('h-pill');
+  expect(pill.firstElementChild!.className).toContain('h-pill');
+  expect(pill.className).toContain('-my-[calc((var(--ui-hit)-var(--ui-pill))/2)]');
   // The row is the 48 px hit area's height, so the chip's hit area fits it whole.
   expect(mapChrome.sheet.handleZone).toBe(sizes.minTapTarget);
   // The sheet's top edge is drawn over it, taking no room, so the 48 px handle row under the

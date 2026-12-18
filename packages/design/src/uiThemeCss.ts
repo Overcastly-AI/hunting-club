@@ -189,6 +189,8 @@ export function uiThemeCss(): string {
     customVariant('docked', SIDEBAR_MEDIA),
     // A phone on its side: the map's sheet is the side sheet with its short peek.
     customVariant('short', SHORT_MEDIA),
+    // A `tapBox`'s drawn part while the box has keyboard focus (ui lib/styles.ts, focusRing's rule).
+    '@custom-variant tap-focus (:where(.group\\/tap:focus-visible:not([data-quiet-focus])) &);',
     hitUtility(),
     '',
   ].join('\n');

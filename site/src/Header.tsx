@@ -26,7 +26,12 @@ export function Header(props: { current: string | undefined }) {
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-border bg-background/85 backdrop-blur-md">
       <Wrap className="flex h-full items-center gap-6">
-        <a href="/" {...{ [LOGO_ATTR]: 'lockup' }} className={cn('shrink-0', touchHit, focusRing)}>
+        {/* 48 tall in the 56 header (UI review 2026-12-17: the link itself, not only its hit). */}
+        <a
+          href="/"
+          {...{ [LOGO_ATTR]: 'lockup' }}
+          className={cn('min-h-hit shrink-0', touchHit, focusRing)}
+        >
           <span {...{ [LOGO_ATTR]: 'mark' }} aria-hidden="true" dangerouslySetInnerHTML={MARK} />
           <span>{APP_NAME}</span>
         </a>

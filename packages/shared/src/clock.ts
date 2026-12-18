@@ -61,6 +61,21 @@ export function deviceTimeZone(): string | null {
   }
 }
 
+/**
+ * The US's time zones as a club picks one, east to west (Eastern, Central, Mountain, Arizona's
+ * Mountain without daylight saving, Pacific, Alaska, Hawaii): first in a time zone picker, ahead
+ * of the world's (UI review 2026-12-17).
+ */
+export const US_TIME_ZONES = [
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Phoenix',
+  'America/Los_Angeles',
+  'America/Anchorage',
+  'Pacific/Honolulu',
+] as const;
+
 /** An IANA zone's shape ("America/Chicago", "UTC"): never a bare offset such as "+01:00". */
 const IANA_ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
 

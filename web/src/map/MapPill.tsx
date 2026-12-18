@@ -3,12 +3,14 @@
 // in 2h", "Sunset 4:35 PM" or when the overdue alert goes out), since the sidebar or the tab bar
 // already names the club, and no "N out" (positions only ever travel over the mesh). It is the
 // conditions card's trigger: a popover under it with sunrise, sunset and the overdue time. While
-// editing it becomes one line naming what is being edited, with Done and Cancel (EditPill).
+// editing it becomes one line naming what is being edited, with Done and Cancel (EditPill). The
+// button is the 48 tall tap around the drawn pill (tapBox), raised by the difference, so the pill
+// sits where it did (UI review 2026-12-17).
 import { mapChrome } from '@huntclub/design';
 import { EDIT_PILL, type Wording } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@huntclub/ui/components/popover';
-import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
+import { tapBox, tapFocusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { BusyButton } from '../components/BusyButton';
@@ -39,22 +41,28 @@ export function MapPill(props: {
         data-slot={MAP_SLOTS.pill}
         className={cn(
           topLeft,
-          pillSurface,
+          tapBox,
           mapFade,
-          touchHit,
-          focusRing,
-          'group/pill max-w-[calc(100%-3*var(--map-chrome-inset)-var(--map-chrome-stack-button)-var(--map-pill-shift,0px))] cursor-pointer hover:bg-accent data-[state=open]:bg-accent [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
+          'group/pill -my-[calc((var(--ui-hit)-var(--ui-pill))/2)] max-w-[calc(100%-3*var(--map-chrome-inset)-var(--map-chrome-stack-button)-var(--map-pill-shift,0px))] justify-start',
         )}
       >
-        <span className="sr-only">{PILL_LABEL}, </span>
-        <props.icon aria-hidden />
-        <span data-slot={MAP_SLOTS.pillNext} className="min-w-0 truncate">
-          <Spoken wording={props.next} />
+        <span
+          className={cn(
+            pillSurface,
+            tapFocusRing,
+            'min-w-0 max-w-full group-hover/pill:bg-accent group-data-[state=open]/pill:bg-accent [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
+          )}
+        >
+          <span className="sr-only">{PILL_LABEL}, </span>
+          <props.icon aria-hidden />
+          <span data-slot={MAP_SLOTS.pillNext} className="min-w-0 truncate">
+            <Spoken wording={props.next} />
+          </span>
+          <ChevronDown
+            aria-hidden
+            className="transition-transform group-data-[state=open]/pill:rotate-180"
+          />
         </span>
-        <ChevronDown
-          aria-hidden
-          className="transition-transform group-data-[state=open]/pill:rotate-180"
-        />
       </PopoverTrigger>
       <PopoverContent
         data-slot={MAP_SLOTS.conditions}

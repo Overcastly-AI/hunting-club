@@ -33,10 +33,10 @@ const INVITE_REFUSED: Record<InviteRefusal, string> = {
   club_inactive: `The club cannot add members until its plan is on. Ask your club admin to start or renew it on the web admin's ${ADMIN_PAGES.billing} page, then tap Update club info.`,
   club_full: `${CLUB_FULL} Ask your club admin.`,
   app_update_required: ZONE_ONLY_UPDATE_TO_JOIN,
-  member_removed: `A club admin took you off the roster after this invite was made, so it can't add you back. ${NEW_CODE}`,
+  member_removed: `A club admin removed you from the club after this invite was made, so it can't add you back. ${NEW_CODE}`,
 };
 
-/** The club's roster screen on the phone (the web admin's page has the same name). */
+/** The club's members screen on the phone (the web admin's page has the same name). */
 const MEMBERS = 'Members';
 
 /** Every word the club screens show. Plain language; never channels or keys (CLAUDE.md). */
@@ -49,13 +49,13 @@ export const clubCopy = {
     pending: 'Joined on the radio. Sign in when you have signal to finish joining the club.',
     /** Signed in, the invite not redeemed yet (no signal so far): it happens on its own. */
     pendingSignedIn:
-      'Joined on the radio. The club adds you to its roster the next time this phone has signal.',
+      'Joined on the radio. The club adds you to its members the next time this phone has signal.',
     /** The club refused the invite: the title of the Alert over why (inviteRefused). */
     notAdded: 'Not added to the club yet',
     inviteRefused: (reason: InviteRefusal) =>
       `${INVITE_REFUSED[reason]} Your radio already works with the club.`,
-    /** Synced here once, but the club no longer lists this account (taken off its roster). */
-    notOnRoster: `You are not on this club's roster any more. Your radio still works with the club. To rejoin: ${NEW_CODE}`,
+    /** Synced here once, but the club no longer lists this account (removed from the club). */
+    notOnRoster: `You are no longer one of this club's members. Your radio still works with the club. To rejoin: ${NEW_CODE}`,
     /** The radio club, but its Club QR code hasn't been scanned on this phone (an admin's comes with sync). */
     clubCodeNeeded: partyCopy.clubCodeNeeded,
     /** With more than one club: the one the radio hunts with, and a row to switch to another. */
@@ -142,12 +142,12 @@ export const clubCopy = {
     title: 'Join club',
     /** The title when the Club QR code names its club. */
     titleFor: (clubName: string) => `Join ${clubName}`,
-    intro: 'Tell your club who you are. This shows on the club roster.',
+    intro: 'Tell your club who you are. This shows in the club’s members.',
     join: 'Join club',
     joined: 'You joined the club on the radio.',
     /** Signed out: the one step left, said before the button that takes it. */
     signInNext:
-      'Sign in once with your email to finish joining. The club then adds you to its roster and sends its map, stands and zones.',
+      'Sign in once with your email to finish joining. The club then adds you to its members and sends its map, stands and zones.',
     signInToFinish: 'Sign in to finish joining',
     joining: 'Joining…',
     /**
