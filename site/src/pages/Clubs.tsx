@@ -4,6 +4,7 @@
 // and the one price. Only what the app does today (docs/SPEC.md "Free vs Club").
 import { CLUB_PRICING, whileClubBillingOpen } from '@huntclub/shared';
 import { cn } from '@huntclub/ui/lib/utils';
+import { BeforeAfterList } from '../BeforeAfter';
 import { SIGN_UP_FORMS } from '../signUps';
 import { CLUB_FAQ } from '../faq';
 import { SignUpBand } from '../forms/SignUpBand';
@@ -21,7 +22,6 @@ import {
   WallTablet,
 } from '../layout';
 import {
-  BEFORE_AFTER,
   BOARD_CAPTION,
   CLUB_LIST_LEDE,
   EARLY_ACCESS,
@@ -58,20 +58,7 @@ function BeforeAfter() {
   return (
     <Band>
       <SectionHead title="Before and after" />
-      <dl className="mt-8 grid border-t border-border lg:grid-cols-2">
-        {BEFORE_AFTER.map((item, i) => (
-          <div
-            key={item.label}
-            className={cn(
-              'grid gap-2 py-6',
-              i === 0 ? 'border-b border-border lg:border-r lg:border-b-0 lg:pr-12' : 'lg:pl-12',
-            )}
-          >
-            <dt className={cn('text-title', i === 0 && 'text-muted-foreground')}>{item.label}</dt>
-            <dd className={cn('text-lede', i === 0 && 'text-muted-foreground')}>{item.text}</dd>
-          </div>
-        ))}
-      </dl>
+      <BeforeAfterList className="mt-8" />
     </Band>
   );
 }
