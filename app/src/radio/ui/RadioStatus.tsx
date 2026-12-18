@@ -1,6 +1,6 @@
 import { joinMeta } from '@huntclub/design';
 import { describeBattery } from '@huntclub/mesh';
-import { Radio, RadioOff } from 'lucide-react-native';
+import { Link2, Unlink } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
@@ -37,7 +37,7 @@ export function RadioStatus() {
     <View style={styles.status} accessibilityRole="summary">
       <Badge
         variant={ready ? 'success' : 'secondary'}
-        icon={ready ? Radio : RadioOff}
+        icon={ready ? Link2 : Unlink}
         label={radioCopy.link[link]}
       />
       {name ? <Text style={styles.name}>{name}</Text> : null}

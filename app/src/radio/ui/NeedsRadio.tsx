@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Bluetooth, RadioOff } from 'lucide-react-native';
+import { Bluetooth, Unlink } from 'lucide-react-native';
 
 import { bluetoothWarning } from '../../permissions/phoneWarnings';
 import { Alert, Button, type ButtonSize } from '../../ui';
@@ -56,7 +56,7 @@ export function NeedsRadio({ reason }: Props) {
   const warning = radio ? bluetoothWarning(link, radio.allowBluetooth) : null;
   return (
     <Alert
-      icon={RadioOff}
+      icon={Unlink}
       title={radioCopy.link[link]}
       action={
         warning ? (

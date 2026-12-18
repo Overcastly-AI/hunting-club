@@ -204,6 +204,10 @@ The freshness ring with its label: "Creek Stand / Dale B., 2 min ago". It is the
 ## Hard rules, checked
 
 - Archivo only (`packages/design/fonts/Archivo-Latin.woff2`), normal width, 400/500/600.
+- No wave, arc, signal bar or antenna icon anywhere (docs/ART_DIRECTION.md, the trademark
+  guardrail): a radio's link is Link2 or Unlink, a scan Search or the bare Bluetooth rune. ESLint
+  rejects importing one from lucide in every React workspace (`scripts/lint/bannedIcons.cjs`, the one
+  list).
 - Theme tokens only: no colour literal in any source (`packages/ui/src/__tests__/tokens-only.test.ts`
   for the kit); Tailwind's own palette, sizes, radii and shadows are cleared in theme.css.
 - Body text 16 px or more; nothing anywhere under 13 px.

@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import {
   Globe,
   KeyRound,
+  Link2,
   Map as MapIcon,
-  Radio,
   Settings,
   UserPlus,
   Users,
@@ -218,7 +218,7 @@ function radioRow({ radio, onUseOnRadio }: ClubStanding) {
   return radio !== 'off' ? (
     <ListRow
       key="radio"
-      leading={<ListRowIcon icon={Radio} />}
+      leading={<ListRowIcon icon={Link2} />}
       title={copy.onRadio}
       detail={copy.onRadioHint}
       accessibilityLabel={`${copy.onRadio}. ${copy.onRadioHint}`}
@@ -226,7 +226,7 @@ function radioRow({ radio, onUseOnRadio }: ClubStanding) {
   ) : (
     <ListRow
       key="useOnRadio"
-      leading={<ListRowIcon icon={Radio} />}
+      leading={<ListRowIcon icon={Link2} />}
       title={copy.useOnRadio}
       detail={copy.useOnRadioHint}
       accessibilityLabel={`${copy.useOnRadio}. ${copy.useOnRadioHint}`}

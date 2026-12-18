@@ -5,6 +5,7 @@ const tseslint = require('typescript-eslint');
 const reactHooks = require('eslint-plugin-react-hooks');
 const expoConfig = require('eslint-config-expo/flat');
 const prettierConfig = require('eslint-config-prettier');
+const { bannedIconImports } = require('./scripts/lint/bannedIcons.cjs');
 
 const EXT = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 const CODE = `*.${EXT}`;
@@ -88,6 +89,7 @@ module.exports = defineConfig([
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
+      'no-restricted-imports': ['error', bannedIconImports],
     },
   },
   {

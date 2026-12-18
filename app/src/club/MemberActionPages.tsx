@@ -8,7 +8,7 @@ import {
   type MemberRole,
 } from '@huntclub/shared';
 import {
-  Radio,
+  Link2,
   ShieldUser,
   UserRoundMinus,
   UserRoundPen,
@@ -205,7 +205,7 @@ export function MenuPage({
     >
       <View style={styles.body}>
         {onSignal ? (
-          <Button variant="outline" size="lg" icon={Radio} label={copy.signal} onPress={onSignal} />
+          <Button variant="outline" size="lg" icon={Link2} label={copy.signal} onPress={onSignal} />
         ) : null}
         {MENU.map((action) => (
           <Button

@@ -79,6 +79,8 @@ describe('PartySection (Club tab)', () => {
     expect(
       screen.getByText(/Not heard for 1[01] min · Battery 64% \(1[01] min ago\)/),
     ).toBeTruthy();
+    // Not heard lately: a broken link, never fewer bars.
+    expect(screen.getAllByTestId('signal-not-heard')).toHaveLength(2);
   });
 });
 
@@ -89,7 +91,7 @@ describe('PartySection (Club tab)', () => {
       await screen.findByRole('button', { name: new RegExp(`^${RADIO_B.longName}\\.`) }),
     );
     expect(screen.getByText(meshCopy.sheet.title(RADIO_B.longName))).toBeTruthy();
-    expect(screen.getAllByTestId('signal-bars-3')).toHaveLength(2); // the row and the sheet
+    expect(screen.getAllByTestId('signal-heard')).toHaveLength(2); // the row and the sheet
 
     await fireEvent.press(screen.getByRole('button', { name: meshCopy.sheet.check }));
     expect(screen.getByRole('button', { name: meshCopy.sheet.checking })).toBeDisabled();
