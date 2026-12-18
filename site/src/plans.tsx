@@ -3,10 +3,10 @@
 // is. One source for the home page's pricing band and the /pricing page.
 import {
   type BillingInterval,
+  CLUB_BILLING,
   CLUB_PRICING,
   FREE_PARTY_MAX_MEMBERS,
   formatUsd,
-  whileClubBillingOpen,
 } from '@huntclub/shared';
 import { Badge } from '@huntclub/ui/components/badge';
 import { Card } from '@huntclub/ui/components/card';
@@ -48,6 +48,10 @@ function Price(props: { amount: string; unit: string }) {
       <span className="text-body text-muted-foreground">{props.unit}</span>
     </p>
   );
+}
+
+function TrialLine(props: { children: ReactNode }) {
+  return <p className="text-small text-muted-foreground">{props.children}</p>;
 }
 
 function Plan(props: { title: string; children: ReactNode }) {
@@ -130,11 +134,11 @@ export function PricingPlans(props: { id: string; heading: ReactNode; primary?: 
               {intervals[period].badge ? (
                 <Badge className="w-fit">{intervals[period].badge}</Badge>
               ) : null}
-              <p className="text-small text-muted-foreground">
-                {whileClubBillingOpen(intervals[period].trial)}
-              </p>
+              {CLUB_BILLING.open ? <TrialLine>{intervals[period].trial}</TrialLine> : null}
             </div>
           ))}
+          {/* Until billing opens, every period says the same: once on the card, not per period. */}
+          {CLUB_BILLING.open ? null : <TrialLine>{CLUB_BILLING.notOpen}</TrialLine>}
           <Ticks items={CLUB_TICKS} />
           <Cta to="club" variant={props.primary ? 'default' : 'solid'} className="mt-auto w-full" />
         </Plan>
