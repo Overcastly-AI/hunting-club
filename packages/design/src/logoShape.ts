@@ -13,6 +13,21 @@ export const LOGO_COLORS = {
   logoYou: darkTheme.colors.accent,
 } as const;
 
+/**
+ * The cold-start splash (Design ruling, 2026-12-18): one muted dark-field mark for every theme, so
+ * a launch never flashes a near-white mark at a red-light hunter. The plate behind it, the
+ * contours and party dots in a dim grey-green, and you in a dimmed blaze; the knockout ring
+ * around each dot shows the plate.
+ */
+export const SPLASH_COLORS = {
+  /** The splash background (app.config.ts): the plate. */
+  splashBg: darkTheme.colors.plate,
+  /** Contours and the party's dots. */
+  splashLine: '#5C6660',
+  /** You: a dimmed hunter orange. */
+  splashYou: '#B85214',
+} as const;
+
 /** Drawing area of the mark (viewBox units); 1024 px icons are 16 px per unit. */
 export const LOGO_VIEWBOX = 64;
 

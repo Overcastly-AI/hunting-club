@@ -17,6 +17,7 @@ import {
   logoMarkSvg,
   logoVariantFor,
   measureLogo,
+  SPLASH_COLORS,
 } from '@huntclub/design';
 import { APP_NAME } from '@huntclub/shared/app';
 import { readFileSync } from 'node:fs';
@@ -120,7 +121,7 @@ function appIconSection(): string {
 <figure><img src="${iosIcon(1024)}" width="300" height="300" alt=""><figcaption>icon.png, 4-contour master</figcaption></figure>
 <figure><img class="ios" src="${iosIcon(1024)}" width="180" height="180" alt=""><figcaption>Home screen, 60 pt (180 px)</figcaption></figure>
 <figure><img class="ios" src="${iosIcon(87)}" width="87" height="87" alt=""><figcaption>Settings, 29 pt (87 px), small master</figcaption></figure>
-<figure><div style="width:150px;height:300px;border-radius:24px;background:${D.plate};display:flex;align-items:center;justify-content:center"><img src="${appIcon('splash-icon.png')}" width="100" height="100" alt=""></div><figcaption>Splash (on the plate)</figcaption></figure>
+<figure><div style="width:150px;height:300px;border-radius:24px;background:${SPLASH_COLORS.splashBg};display:flex;align-items:center;justify-content:center"><img src="${appIcon('splash-icon.png')}" width="100" height="100" alt=""></div><figcaption>Splash (on the plate)</figcaption></figure>
 <figure><div class="adaptive" style="border-radius:50%"><img src="${bg}" alt=""><img src="${fg}" alt=""></div><figcaption>Android adaptive, circle mask</figcaption></figure>
 <figure><div class="adaptive" style="border-radius:32%"><img src="${bg}" alt=""><img src="${fg}" alt=""></div><figcaption>Android adaptive, squircle</figcaption></figure>
 ${smallFg

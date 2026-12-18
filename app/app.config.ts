@@ -18,6 +18,7 @@ import {
   IOS_ICON_SLOTS,
   iosIconFile,
   iosSlotPx,
+  SPLASH_COLORS,
 } from '@huntclub/design/logo';
 // App identifiers, shared with infra (universal-link files): one source of truth.
 import { APP_ID, APP_LINK_PATHS, APP_NAME, URL_SCHEME, WEB_DOMAINS } from '@huntclub/shared/app';
@@ -220,7 +221,7 @@ const config: ExpoConfig = {
     [
       'expo-splash-screen',
       {
-        backgroundColor: colors.surface,
+        backgroundColor: SPLASH_COLORS.splashBg,
         image: './assets/splash-icon.png',
         imageWidth: 200,
       },
