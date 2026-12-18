@@ -8,7 +8,7 @@ import { EXPORT_CSV, EXPORT_UNAVAILABLE, REFRESH } from '../pages/harvestsCopy';
 import { ACTIVE_INVITES } from '../pages/rosterCopy';
 import { NO_SUN_YET } from '../club/myClubCopy';
 import { slot } from '../map/slots';
-import { go, renderSignedIn } from '../testing/app';
+import { afterKeptReads, go, renderSignedIn } from '../testing/app';
 import { fakeClubClient, offline, sampleData } from '../testing/fakeClubApi';
 
 const serverError = () => new ClubApiRequestError('internal', 500);
@@ -65,6 +65,7 @@ describe('My club when the club fails to load (a 500)', () => {
     go('#/roster');
     await screen.findByRole('heading', { level: 1, name: 'Members' });
     vi.spyOn(client, 'getClub').mockRejectedValue(serverError());
+    afterKeptReads();
     go('#/club');
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Showing what was last loaded.');

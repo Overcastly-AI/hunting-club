@@ -27,7 +27,7 @@ import {
   OUT_NOW_EMPTY,
   overdueLine,
 } from '../club/myClubCopy';
-import { renderSignedIn } from '../testing/app';
+import { pageFetches, renderSignedIn } from '../testing/app';
 import { needsYou } from '../testing/needsYou';
 import { atTime, iso } from '../testing/clock';
 import { asMember, SAMPLE_CLUB_ACRES, sampleData } from '../testing/fakeClubApi';
@@ -216,7 +216,8 @@ describe('My club: its map pack', () => {
         `tile ${range.z}/${range.minX}/${range.minY}`,
       );
       expect(fetch.mock.calls.length).toBeGreaterThan(0);
-      for (const [url] of fetch.mock.calls) expect(url).toBe(`/${pack.s3Key}`);
+      const urls = pageFetches(fetch.mock.calls.map(([url]) => String(url)));
+      for (const url of urls) expect(url).toBe(`/${pack.s3Key}`);
     } finally {
       vi.unstubAllGlobals();
       localStorage.removeItem(LAYERS_STORAGE_KEY); // the Topo choice is remembered

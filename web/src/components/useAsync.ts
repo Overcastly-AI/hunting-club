@@ -1,5 +1,6 @@
 import { isNetworkError, loadFailedMessage } from '@huntclub/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { forgetClubReads } from '../api/clubReads';
 import { AdminOnlyError, NoClubAccessError, NoClubError } from '../api/types';
 import { useSignedInUser } from '../signedInUser';
 import {
@@ -149,7 +150,12 @@ export function useAsync<T>(
     return last.current ? ready(last.current, { refreshing: true }) : { status: 'loading' };
   });
   const [attempt, setAttempt] = useState(0);
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  // A reload asks the club service afresh (Try again, Check again, a poll, a change elsewhere),
+  // never what it answered a moment ago (clubReads).
+  const reload = useCallback(() => {
+    forgetClubReads();
+    setAttempt((n) => n + 1);
+  }, []);
   const change = useCallback(
     (apply: (value: T) => T) => {
       if (last.current) last.current = kept(key, apply(last.current.value));

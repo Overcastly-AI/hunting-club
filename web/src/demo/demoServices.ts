@@ -12,6 +12,7 @@ import {
 import { adminApi } from '../api/admin';
 import type { WebClubServices } from '../cloud';
 import type { DemoScenario } from './demoScenarios';
+import { logCalls } from './callLog';
 import { served } from './latency';
 import { samplePack } from '@huntclub/shared/sample';
 import {
@@ -267,6 +268,6 @@ export function demoServices(scenario: DemoScenario, now = Date.now()): WebClubS
   const signedOut = SIGNED_OUT[scenario];
   const store = memoryTokenStore(signedOut ? null : fakeTokens());
   const session = new ClubSession(fakeCognitoAuth(signedOut), store);
-  const api = adminApi(createMemoryClubApi(demoData(scenario, now)), session);
+  const api = adminApi(logCalls(createMemoryClubApi(demoData(scenario, now))), session);
   return { session, api: served(scenario, api) };
 }

@@ -8,7 +8,7 @@ import {
 } from '@huntclub/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { CLUB_LABEL } from '../shell/ClubSwitcher';
-import { go, renderSignedIn } from '../testing/app';
+import { afterKeptReads, go, renderSignedIn } from '../testing/app';
 import { fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import { field, SETTINGS, type, words } from '../testing/clubSettings';
 
@@ -79,6 +79,7 @@ async function changedWhileAway() {
     overdueGraceMinutes: 45,
     locationPolicy: 'zone',
   };
+  afterKeptReads();
   // Back on Club settings: what was cached shows at once, then the club loads again.
   go(SETTINGS);
   await screen.findByRole('heading', { level: 1, name: CLUB_SETTINGS.title });
