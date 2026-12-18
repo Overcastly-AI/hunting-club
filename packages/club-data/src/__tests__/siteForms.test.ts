@@ -6,6 +6,7 @@ import {
   QueryCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { createHmac } from 'node:crypto';
+import { CONTACT_MESSAGE_RETENTION_DAYS } from '@huntclub/shared/siteForms';
 import { RATE_SALT_ATTRIBUTE } from '../rateKey';
 import { createSiteFormStore, keyHash } from '../siteForms';
 import { SITE_FORM_PREFIXES, TTL_ATTRIBUTE } from '../table';
@@ -71,20 +72,23 @@ describe('site form store', () => {
       store.addWaitlistSignup({ email: 'jo@example.com', consent: true }),
     ).rejects.toThrow('throttled');
   });
+});
 
-  it('stores a contact message under its own id', async () => {
+describe('site form store', () => {
+  it('stores a contact message under its own id, expiring CONTACT_MESSAGE_RETENTION_DAYS after it came', async () => {
     const { store, sent } = fakeClient();
     await store.addContactMessage({ name: 'Sam', email: 'sam@example.com', message: 'Hi' });
+    const expiresAt = new Date(NOW);
+    expiresAt.setUTCDate(expiresAt.getUTCDate() + CONTACT_MESSAGE_RETENTION_DAYS);
     expect(putItem(sent[0])).toMatchObject({
       PK: `${SITE_FORM_PREFIXES.contact}id-1`,
       SK: 'CONTACT',
       GSI1PK: 'SITE_FORMS#CONTACT',
       createdAt: NOW.toISOString(),
+      [TTL_ATTRIBUTE]: expiresAt.getTime() / 1000,
     });
   });
-});
 
-describe('site form store', () => {
   it("counts and records sends per caller by its rate-limit key (the day's HMAC), never the address, expiring with the window", async () => {
     const SALT = Buffer.alloc(32, 7);
     const { store, sent } = fakeClient((c) =>
