@@ -1,15 +1,12 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
 import {
   FIND_YOUR_LAND,
-  newestPlaceSearch,
   PLACE_SEARCH_WORDS,
-  placeSearchShown,
   type PlaceResult,
-  type PlaceSearched,
   type PlaceSearchNear,
 } from '@huntclub/shared';
+import { usePlaceSearch, type PlaceSearchState } from '@huntclub/shared/usePlaceSearch';
 import { LocateFixed, MapPin, Search, X } from 'lucide-react-native';
-import { useState } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { makeUiStyles, spacing, uiText, useUiTheme } from '../../theme';
@@ -46,8 +43,8 @@ type Props = {
  */
 export function PlaceSearchPlate(props: Props) {
   const styles = useStyles();
-  const search = usePlaceSearch(props.near);
-  const { results, message } = placeSearchShown(search.searched);
+  const search = usePlaceSearch(APP_PLACE_SEARCH, props.near);
+  const { results, message } = search;
   const findLand = props.mode === 'findLand';
   return (
     <View testID="place-search" style={[styles.plate, props.style]}>
@@ -78,26 +75,11 @@ export function PlaceSearchPlate(props: Props) {
   );
 }
 
-/** The search: what is typed, the newest answer, and whether one is on its way. */
-function usePlaceSearch(near: PlaceSearchNear | null) {
-  const [query, setQuery] = useState('');
-  const [searched, setSearched] = useState<PlaceSearched | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Only the newest search's answer shows.
-  const [search] = useState(() => newestPlaceSearch({ surface: 'app' }));
-  const run = async () => {
-    if (!query.trim()) return;
-    setBusy(true);
-    const answer = await search(query, near);
-    if (!answer) return;
-    setBusy(false);
-    setSearched(answer);
-  };
-  return { query, setQuery, searched, busy, run };
-}
+/** The app asks every place service itself (the Census included): never our backend. */
+const APP_PLACE_SEARCH = { surface: 'app' } as const;
 
 /** The search field and its button. */
-function SearchRow({ search }: { search: ReturnType<typeof usePlaceSearch> }) {
+function SearchRow({ search }: { search: PlaceSearchState }) {
   const styles = useStyles();
   const { query, busy, run } = search;
   return (

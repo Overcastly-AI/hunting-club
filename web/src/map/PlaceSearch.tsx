@@ -1,19 +1,17 @@
 import {
   FIND_YOUR_LAND,
-  newestPlaceSearch,
   PLACE_SEARCH_WORDS,
   type PlaceSearchOptions,
-  placeSearchShown,
   type PlaceResult,
-  type PlaceSearched,
   type PlaceSearchNear,
 } from '@huntclub/shared';
+import { usePlaceSearch, type PlaceSearchState } from '@huntclub/shared/usePlaceSearch';
 import { Button } from '@huntclub/ui/components/button';
 import { Input } from '@huntclub/ui/components/input';
 import { hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { LocateFixed, MapPin, Search, X } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useId } from 'react';
 import { MAP_SLOTS } from './slots';
 
 interface PlaceSearchProps {
@@ -42,7 +40,7 @@ interface PlaceSearchProps {
  */
 export function PlaceSearch(props: PlaceSearchProps) {
   const title = useId();
-  const search = usePlaceQuery(props.geocode, props.near);
+  const search = usePlaceSearch(webPlaceSearch(props.geocode), props.near);
   const findLand = props.mode === 'findLand';
   return (
     <section
@@ -89,42 +87,23 @@ export function PlaceSearch(props: PlaceSearchProps) {
   );
 }
 
-/**
- * What is typed and what it found: only the newest search's answer shows, busy until it
- * answers. Names go to USGS from the browser, a street address to `geocode`.
- */
-function usePlaceQuery(
-  geocode: PlaceSearchOptions['geocode'] | undefined,
-  near: PlaceSearchNear | null,
-) {
-  const [query, setQuery] = useState('');
-  const [searched, setSearched] = useState<PlaceSearched | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Only the newest search's answer shows.
-  const [search] = useState(() =>
-    newestPlaceSearch({ surface: 'web', ...(geocode ? { geocode } : {}) }),
-  );
-  const run = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    setBusy(true);
-    const answer = await search(query, near);
-    if (!answer) return;
-    setBusy(false);
-    setSearched(answer);
-  };
-  return { query, setQuery, busy, run, ...placeSearchShown(searched) };
-}
+/** Names go to USGS from the browser, a street address to `geocode`. */
+const webPlaceSearch = (geocode: PlaceSearchOptions['geocode']): PlaceSearchOptions => ({
+  surface: 'web',
+  ...(geocode ? { geocode } : {}),
+});
 
 /** The search field and its button. */
-function SearchForm(props: {
-  query: string;
-  setQuery: (query: string) => void;
-  busy: boolean;
-  run: (e: FormEvent) => Promise<void>;
-}) {
+function SearchForm(props: Pick<PlaceSearchState, 'query' | 'setQuery' | 'busy' | 'run'>) {
   return (
-    <form role="search" className="flex items-start gap-2" onSubmit={(e) => void props.run(e)}>
+    <form
+      role="search"
+      className="flex items-start gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void props.run();
+      }}
+    >
       <Input
         type="search"
         aria-label={PLACE_SEARCH_WORDS.field}
