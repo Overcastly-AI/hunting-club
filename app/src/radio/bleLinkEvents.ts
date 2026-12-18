@@ -1,4 +1,4 @@
-import { Emitter, type LinkStatus, type Unsubscribe } from '@huntclub/mesh';
+import { Emitter, type LinkStatus } from '@huntclub/mesh';
 
 /** Extra link events the app shows to the user; not part of the mesh Transport interface. */
 export type BleTransportEvents = {
@@ -10,9 +10,13 @@ export type BleTransportEvents = {
   repairNeeded: { reason: 'auth' | 'gatt133' };
 };
 
+/** The events told as they happen; `status` goes through setStatus, which drops repeats. */
+type NotifiedEvent = Exclude<keyof BleTransportEvents, 'status'>;
+
 /**
  * BleTransport's events and link status: the mesh Transport's (fromRadio, status) and the link
- * events the app shows beyond it (reconnecting, repairNeeded).
+ * events the app shows beyond it (reconnecting, repairNeeded). BleTransport owns one and tells it
+ * what happens; listeners subscribe through BleTransport.
  */
 export class BleLinkEvents extends Emitter<BleTransportEvents> {
   private status: LinkStatus = 'disconnected';
@@ -21,29 +25,15 @@ export class BleLinkEvents extends Emitter<BleTransportEvents> {
     return this.status;
   }
 
-  // ---- Transport ----
-
-  onFromRadio(cb: (bytes: Uint8Array) => void): Unsubscribe {
-    return this.on('fromRadio', cb);
-  }
-
-  onStatus(cb: (status: LinkStatus) => void): Unsubscribe {
-    return this.on('status', cb);
-  }
-
-  // ---- Link events beyond the Transport interface ----
-
-  onReconnecting(cb: (e: BleTransportEvents['reconnecting']) => void): Unsubscribe {
-    return this.on('reconnecting', cb);
-  }
-
-  onRepairNeeded(cb: (e: BleTransportEvents['repairNeeded']) => void): Unsubscribe {
-    return this.on('repairNeeded', cb);
-  }
-
-  protected setStatus(status: LinkStatus): void {
+  /** Tells listeners the link status, only when it changed. */
+  setStatus(status: LinkStatus): void {
     if (status === this.status) return;
     this.status = status;
     this.emit('status', status);
+  }
+
+  /** Tells listeners of `event` (bytes from the radio, a scheduled reconnect, a re-pair hint). */
+  notify<K extends NotifiedEvent>(event: K, payload: BleTransportEvents[K]): void {
+    this.emit(event, payload);
   }
 }
