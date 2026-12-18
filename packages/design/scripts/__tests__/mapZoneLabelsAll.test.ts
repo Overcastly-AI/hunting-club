@@ -8,7 +8,7 @@ import {
   standLabelCandidate,
   standLabelLayout,
 } from '../../src/mapChrome';
-import { deep, rect, stand } from './helpers/mapChrome';
+import { deep, deepMap, rect, stand } from './helpers/mapChrome';
 
 describe('zone labels give way to stands', () => {
   it('places zone labels clear of stands and of each other, and none below the label zoom', () => {
@@ -34,11 +34,14 @@ describe('zone labels give way to stands', () => {
     const oak = { id: 'oak', name: 'Big Oak Ladder', x: 200, y: 100 };
     const north = { id: 'n40', name: 'North 40', x: 200, y: 100 };
     const far = { id: 'far', name: 'Far Field', x: 600, y: 400 };
-    expect(placeMapLabels([oak], [north, far], 1000, deep - 0.5).zones.size).toBe(0);
-    const { stands, zones } = placeMapLabels([oak], [north, far], 1000, deep);
-    expect(stands.get('oak')).toEqual(standLabelLayout(oak.name, oak.x, 1000));
+    const oakNorth = { ...deepMap, stands: [oak], zones: [north, far] };
+    expect(placeMapLabels({ ...oakNorth, zoom: deep - 0.5 }).zones.size).toBe(0);
+    const { stands, zones } = placeMapLabels(oakNorth);
+    expect(stands.get('oak')).toEqual(
+      standLabelLayout({ name: oak.name, x: oak.x, mapWidth: 1000 }),
+    );
     expect(zones.get('far')).toEqual(zoneLabelBox(far.name, far.x, far.y));
-    const { marker, label } = standLabelCandidate(oak, oak.x, oak.y, 1000);
+    const { marker, label } = standLabelCandidate({ ...oak, mapWidth: 1000 });
     const n40 = zones.get('n40')!;
     expect(n40.text).toBe('North 40');
     expect(rectsOverlap(n40.rect, marker) || rectsOverlap(n40.rect, label)).toBe(false);

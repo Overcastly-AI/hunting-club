@@ -13,25 +13,27 @@ import {
   standTarget,
   standLabelLayout,
 } from '../../src/mapChrome';
-import { deep, standLabelRectAt } from './helpers/mapChrome';
+import { deepMap, standLabelRectAt } from './helpers/mapChrome';
 
 describe('names at large text (200%: the app follows the system text size)', () => {
   it("sizes each label's box to its lines, so a wrapped name never sits on another", () => {
     const oak = { id: 'oak', name: 'Big Oak Ladder', x: 200, y: 200 };
-    expect(standLabelLayout(oak.name, oak.x, 1000).height).toBe(LABEL_HEIGHT);
-    const big = standLabelLayout(oak.name, oak.x, 1000, oak.y, [], 2);
+    expect(standLabelLayout({ name: oak.name, x: oak.x, mapWidth: 1000 }).height).toBe(
+      LABEL_HEIGHT,
+    );
+    const big = standLabelLayout({ ...oak, mapWidth: 1000, scale: 2 });
     expect(big.height).toBe(labelBlockHeight(2, 2));
-    expect(standLabelCandidate(oak, oak.x, oak.y, 1000, [], 2).label.height).toBe(big.height);
+    expect(standLabelCandidate({ ...oak, mapWidth: 1000, scale: 2 }).label.height).toBe(big.height);
     expect(zoneLabelBox('The Long Creek Bottom', 0, 0, 2).rect.height).toBeGreaterThan(
       LABEL_HEIGHT,
     );
     // A stand just below Oak: one line clears it at 100%; Oak's two lines at 200% would reach
     // it, so Oak's name moves off it (over Oak) and none sits on another or on a stand.
     const below = { id: 'below', name: 'Creek', x: 250, y: 252 };
-    const at1 = placeMapLabels([oak, below], [], 1000, deep);
+    const at1 = placeMapLabels({ ...deepMap, stands: [oak, below] });
     expect([...at1.stands.keys()].sort()).toEqual(['below', 'oak']);
     expect(at1.stands.get('oak')!.side).toBe('right');
-    const at2 = placeMapLabels([oak, below], [], 1000, deep, null, [], [], 2);
+    const at2 = placeMapLabels({ ...deepMap, stands: [oak, below], textScale: 2 });
     expect(at2.stands.get('oak')!.side).not.toBe('right');
     const stands = [oak, below];
     for (const s of stands) {
@@ -57,9 +59,9 @@ describe('names at large text (200%: the app follows the system text size)', () 
     // A stand just under Dale's two lines on the right: at 200% his four lines would cover its
     // marker there, so his name goes on the left and both names show.
     const creek = { id: 'c', name: 'Creek', x: 240, y: 150 };
-    const at1 = placeMapLabels([creek], [], 1000, deep, null, [], [dale]);
+    const at1 = placeMapLabels({ ...deepMap, stands: [creek], hunters: [dale] });
     expect([at1.hunters.get('d'), at1.stands.has('c')]).toEqual(['right', true]);
-    const at2 = placeMapLabels([creek], [], 1000, deep, null, [], [dale], 2);
+    const at2 = placeMapLabels({ ...deepMap, stands: [creek], hunters: [dale], textScale: 2 });
     expect([at2.hunters.get('d'), at2.stands.has('c')]).toEqual(['left', true]);
   });
 });

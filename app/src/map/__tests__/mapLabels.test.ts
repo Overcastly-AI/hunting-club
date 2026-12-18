@@ -44,24 +44,37 @@ const zone = (id: number, name: string, northOf: number): LabelledZone => {
 const stand = { ...openStandFixture, position: CENTRE };
 const standTarget = (zoom: number) => {
   const { x, y } = screenPoint(stand.position, view(zoom), SIZE);
-  return standLabelCandidate(stand, x, y, SIZE.width).marker;
+  return standLabelCandidate({ ...stand, x, y, mapWidth: SIZE.width }).marker;
 };
+
+/** An empty map at `zoom`, `SIZE` big, nothing selected: a test adds its stands and zones. */
+const mapAt = (zoom: number) => ({
+  stands: [],
+  zones: [],
+  view: view(zoom),
+  size: SIZE,
+  selected: null,
+});
 
 /** Close in: the stands' names and the zones' all show. */
 const deep = 16;
 
 describe('mapLabels', () => {
   it('names the stands beside their markers, on the right with room there', () => {
-    const labels = mapLabels([stand], [], view(deep), SIZE, null);
+    const labels = mapLabels({ ...mapAt(deep), stands: [stand] });
     expect([...labels.stands]).toEqual([[stand.id, 'right']]);
-    expect(mapLabels([stand], [], view(mapChrome.labels.minZoom - 1), SIZE, null).stands.size).toBe(
+    expect(mapLabels({ ...mapAt(mapChrome.labels.minZoom - 1), stands: [stand] }).stands.size).toBe(
       0,
     );
   });
 
   it('leaves a zone name where it is when no stand is under it', () => {
     // North edge far above the stand: its name sits just inside it, `zone.drop` px down.
-    const labels = mapLabels([stand], [zone(1, 'North 40', 0.001)], view(deep), SIZE, null);
+    const labels = mapLabels({
+      ...mapAt(deep),
+      stands: [stand],
+      zones: [zone(1, 'North 40', 0.001)],
+    });
     expect(labels.zones).toEqual([
       expect.objectContaining({ id: '1', text: 'North 40', dy: mapChrome.labels.zone.drop }),
     ]);
@@ -71,7 +84,7 @@ describe('mapLabels', () => {
     // The north edge just above the stand: the name would sit on the stand's marker.
     const zoom = deep;
     const edge = zone(2, 'Creek Bottom', 0.00002);
-    const [label] = mapLabels([stand], [edge], view(zoom), SIZE, null).zones;
+    const [label] = mapLabels({ ...mapAt(zoom), stands: [stand], zones: [edge] }).zones;
     expect(label).toBeDefined();
     expect(label!.dy).not.toBe(mapChrome.labels.zone.drop);
     const point = screenPoint(label!.position, view(zoom), SIZE);
@@ -82,10 +95,8 @@ describe('mapLabels', () => {
 
   it('shows no zone names below the label zoom', () => {
     const zones = [zone(1, 'North 40', 0.001)];
-    expect(mapLabels([], zones, view(mapChrome.labels.minZoom - 0.5), SIZE, null).zones).toEqual(
-      [],
-    );
-    expect(mapLabels([], zones, view(deep), SIZE, null).zones.map((a) => a.id)).toEqual(['1']);
+    expect(mapLabels({ ...mapAt(mapChrome.labels.minZoom - 0.5), zones }).zones).toEqual([]);
+    expect(mapLabels({ ...mapAt(deep), zones }).zones.map((a) => a.id)).toEqual(['1']);
   });
 });
 
@@ -102,16 +113,15 @@ describe('mapLabels', () => {
       bearing: 0,
     };
     const { hunters, openStands } = screenshotMapData(SCREENSHOT_NOW);
-    const labels = mapLabels(
-      openStands,
-      SCREENSHOT_GROUND.zones,
-      framed,
+    const labels = mapLabels({
+      stands: openStands,
+      zones: SCREENSHOT_GROUND.zones,
+      view: framed,
       size,
-      null,
-      [],
+      selected: null,
       hunters,
-      SCREENSHOT_NOW,
-    );
+      now: SCREENSHOT_NOW,
+    });
     expect(zoom).toBeGreaterThanOrEqual(mapChrome.labels.minZoom);
     expect([...labels.stands.keys()]).toEqual(openStands.map((s) => s.id));
     expect(labels.zones.map((a) => a.text).sort()).toEqual(['Creek Bottom', 'North 40']);
@@ -122,13 +132,15 @@ describe('mapLabels', () => {
     // Dale just below the stand: alone the stand is named on its right; with Dale there, Dale's
     // name takes the right and the stand's gives way to the left, clear of him (its 10 px gap).
     const dale = hunterFixture(1, { position: { lat: CENTRE.lat - 0.00003, lon: CENTRE.lon } });
-    expect(mapLabels([stand], [], view(deep), SIZE, null).stands.has(stand.id)).toBe(true);
-    const labels = mapLabels([stand], [], view(deep), SIZE, null, [], [dale], NOW);
+    expect(mapLabels({ ...mapAt(deep), stands: [stand] }).stands.has(stand.id)).toBe(true);
+    const labels = mapLabels({ ...mapAt(deep), stands: [stand], hunters: [dale], now: NOW });
     expect([...labels.hunters]).toEqual([[dale.id, 'right']]);
     expect([...labels.stands]).toEqual([[stand.id, 'left']]);
     // A hunter under the sheet keeps the ring only.
     const sheet = [{ x: 0, y: 0, width: SIZE.width, height: SIZE.height }];
-    expect(mapLabels([], [], view(deep), SIZE, null, sheet, [dale], NOW).hunters.size).toBe(0);
+    expect(
+      mapLabels({ ...mapAt(deep), covered: sheet, hunters: [dale], now: NOW }).hunters.size,
+    ).toBe(0);
   });
 });
 
@@ -150,8 +162,8 @@ describe('mapLabels', () => {
     const ridge = { ...stand, position: { ...CENTRE, lat: CENTRE.lat + 0.0000407 } };
     const gap = screenPoint(oak.position, view(zoom), SIZE).y;
     expect(gap - screenPoint(ridge.position, view(zoom), SIZE).y).toBeCloseTo(40, 0);
-    expect(mapLabels([ridge, oak], [], view(zoom), SIZE, null).stands.size).toBe(2);
-    const big = mapLabels([ridge, oak], [], view(zoom), SIZE, null, [], [], 0, mapTextScale(2));
+    expect(mapLabels({ ...mapAt(zoom), stands: [ridge, oak] }).stands.size).toBe(2);
+    const big = mapLabels({ ...mapAt(zoom), stands: [ridge, oak], textScale: mapTextScale(2) });
     expect([...big.stands]).toEqual([[ridge.id, 'right']]);
   });
 });
