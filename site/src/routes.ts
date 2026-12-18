@@ -89,6 +89,12 @@ export const ROUTES = [
     description: `Do you need cell service? Which Meshtastic radio? How far does it reach? What does a club pay? Plain answers about ${APP_NAME}.`,
   },
   {
+    // Launch order S6: why it exists, how it is paid for, and where to write.
+    path: PAGE_PATHS.about,
+    title: siteTitle('About: Off-Grid Hunting Safety, No Ads'),
+    description: `Why we build ${APP_NAME}: getting hunters home with no cell service and retiring the paper sign-in sheet. Free for hunters, ${year.amount}/yr per club.`,
+  },
+  {
     path: PAGE_PATHS.contact,
     title: siteTitle(`Contact ${APP_NAME}`, SUPPORT_EMAIL),
     description: `Questions about the app, Meshtastic radios or club plans? Email ${SUPPORT_EMAIL} or send a message and we will reply by email.`,

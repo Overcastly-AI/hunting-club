@@ -3,7 +3,10 @@
 // headings: headings.test.ts.
 import { ROUTES } from '../routes';
 
-/** Word for word from order S3 (2026-12-11), with the name Overcastly (2026-12-11 rename), and S5. */
+/**
+ * Word for word from order S3 (2026-12-11), with the name Overcastly (2026-12-11 rename), and S5;
+ * /about's (S6) written to the same rules.
+ */
 const LAUNCH_META = {
   '/': [
     'Hunting Club App, No Cell Service Needed | Overcastly',
@@ -32,6 +35,10 @@ const LAUNCH_META = {
   '/faq': [
     'FAQ: Cell Service, Meshtastic Radios, Clubs | Overcastly',
     'Do you need cell service? Which Meshtastic radio? How far does it reach? What does a club pay? Plain answers about Overcastly.',
+  ],
+  '/about': [
+    'About: Off-Grid Hunting Safety, No Ads | Overcastly',
+    'Why we build Overcastly: getting hunters home with no cell service and retiring the paper sign-in sheet. Free for hunters, $100/yr per club.',
   ],
   '/contact': [
     'Contact Overcastly | hello@overcastly.com',
