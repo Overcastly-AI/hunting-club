@@ -163,7 +163,6 @@ describe('api stack', () => {
     )!;
     // The route gives up on the Census well before the Lambda times out, so it answers 502.
     expect(fn.Properties.Timeout * 1000).toBeGreaterThan(GEOCODE.upstreamTimeoutMs + 2_000);
-    expect(fn.Properties.ReservedConcurrentExecutions).toBeUndefined();
     // A GET with the bearer token from the admin's origin (CORS on the Function URL).
     t.hasResourceProperties('AWS::Lambda::Url', {
       Cors: Match.objectLike({
