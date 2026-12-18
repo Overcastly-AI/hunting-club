@@ -17,7 +17,7 @@ import {
   StandUpdateSchema,
   ZoneSchema,
   ZoneUpdateSchema,
-} from '../club';
+} from '../club/club';
 import {
   CLOCK_SKEW_MS,
   DATE_PROBLEMS,

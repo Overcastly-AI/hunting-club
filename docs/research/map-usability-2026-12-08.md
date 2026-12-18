@@ -27,7 +27,7 @@ This audit covers every map in the app, and the web admin's club map where it sh
 
 ### 1. First camera: never the whole US
 
-One rule for every map, pure and offline, in `packages/shared/src/mapOpening.ts`
+One rule for every map, pure and offline, in `packages/shared/src/map/mapOpening.ts`
 (`mapOpening`, extending `mapReset.ts`'s `mapResetTarget`):
 
 1. the club's ground (property line, else areas and stands, else the club pack's box), or you
@@ -65,7 +65,7 @@ moved the map by hand.
 ### 3. Labels on map icons
 
 - The six draw tools show their names under their 48 px buttons in 13 px Archivo
-  (`DRAW_TOOL_SHORT` in `packages/shared/src/draw.ts`, `editCopy.moveToCrossShort`): Add corner,
+  (`DRAW_TOOL_SHORT` in `packages/shared/src/map/draw.ts`, `editCopy.moveToCrossShort`): Add corner,
   Move corner, Undo, Remove corner, Move shape, Close shape. Each is the start of the name said
   aloud, so what is seen is what is said. Columns are 56 px (`mapChrome.drawTool.width`):
   six fit across a 375 pt phone, hit areas never overlap.

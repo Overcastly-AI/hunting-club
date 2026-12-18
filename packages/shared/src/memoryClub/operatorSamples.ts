@@ -3,8 +3,8 @@
 import type { ContactMessageRecord, SiteVisitsReport } from '../operator';
 import { SITE_VISITS_REPORT } from '../operator';
 import { SHARE_REFS, type ShareRef } from '../shareLinks';
-import { type CountedPath, utcDaySpan } from '../siteAnalytics';
-import { FORM_SOURCES, type FormSource } from '../siteForms';
+import { type CountedPath, utcDaySpan } from '../site/siteAnalytics';
+import { FORM_SOURCES, type FormSource } from '../site/siteForms';
 
 /**
  * A visit-count report for the `days` UTC days ending on `at`'s day: each day's page views from

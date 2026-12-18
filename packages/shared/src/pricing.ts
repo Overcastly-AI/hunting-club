@@ -4,7 +4,7 @@
  * Amounts are USD cents; display strings are derived, never retyped.
  */
 import { ADMIN_PAGES, SUPPORT_EMAIL } from './app';
-import { ASK_FOR_A_HAND } from './appWords';
+import { ASK_FOR_A_HAND } from './copy/appWords';
 
 /**
  * Maximum people in a free hunting party, including the person who started it (docs/SPEC.md

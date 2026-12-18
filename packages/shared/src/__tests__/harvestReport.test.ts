@@ -1,4 +1,4 @@
-import type { Harvest } from '../club';
+import type { Harvest } from '../club/club';
 import {
   FORMER_MEMBER,
   HARVEST_SEX_LABELS,

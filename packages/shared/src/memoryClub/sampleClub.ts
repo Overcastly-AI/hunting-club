@@ -3,9 +3,9 @@
 // the other clubs its admin is in (job A19).
 import { DAY_MS } from '../time';
 import { CLUB_STANDARD_PLAN_ID } from '../pricing';
-import type { Harvest, Member, Property, Subscription } from '../club';
+import type { Harvest, Member, Property, Subscription } from '../club/club';
 import { compPaidThrough, compPlanDays, compSubscription } from '../operator';
-import { mapPackKey, polygonBounds } from '../maps';
+import { mapPackKey, polygonBounds } from '../tiles/maps';
 import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY, SAMPLE_RECORD_TIME, sampleClubRecords } from '../sample';
 import type { MemoryClubData } from './data';
 

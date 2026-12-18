@@ -2,7 +2,7 @@
 // the tests and the web admin's demo set up and read back. All its state lives here.
 import type { ClubApiError, RedeemInviteError } from '../enums';
 import type { ContactMessageRecord, SiteVisitsReport } from '../operator';
-import type { GeocodeResult } from '../geocode';
+import type { GeocodeResult } from '../map/geocode';
 import type {
   Club,
   Harvest,
@@ -14,9 +14,9 @@ import type {
   Stand,
   Subscription,
   Zone,
-} from '../club';
+} from '../club/club';
 import { isDerivedMeshId } from '../meshIds';
-import { ClubApiRequestError } from '../apiClient';
+import { ClubApiRequestError } from '../api/apiClient';
 
 /** One club as the in-memory club service keeps it (valid shared wire types). */
 export interface MemoryClubData {

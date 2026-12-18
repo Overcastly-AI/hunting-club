@@ -11,7 +11,7 @@ import {
   type KeyObject,
   sign,
 } from 'node:crypto';
-import type { Entitlement } from './api';
+import type { Entitlement } from './api/api';
 import {
   entitlementClaimsText,
   entitlementSignedBytes,

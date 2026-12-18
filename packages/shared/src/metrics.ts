@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { timestampSchema } from './fields';
 import { weekStart } from './harvestReport';
 import { type BillingInterval, CLUB_PRICING, formatUsd } from './pricing';
-import { utcDay } from './siteAnalytics';
+import { utcDay } from './site/siteAnalytics';
 import { DAY_MS } from './time';
 
 /** The windows and thresholds of the definitions (docs/METRICS.md). */

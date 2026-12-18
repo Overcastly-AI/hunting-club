@@ -11,7 +11,7 @@ describe('client scripts', () => {
     const outside = pageview.moduleIds.filter(
       (id) =>
         !/\/site\/src\/(analytics\/|endpoints\.ts$)/.test(id) &&
-        !/\/packages\/shared\/src\/(app|cloud|siteAnalytics|time)\.ts$/.test(id),
+        !/\/packages\/shared\/src\/(app|cloud|site\/siteAnalytics|time)\.ts$/.test(id),
     );
     expect(outside).toEqual([]);
     expect(gzipSync(pageview.code).length).toBeLessThanOrEqual(MAX_PAGE_VIEW_SCRIPT_GZIP);
