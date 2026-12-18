@@ -46,17 +46,19 @@ export const radioCopy = {
     spoken: (n: number, of: number, title: string, state: string | null) =>
       `Step ${n} of ${of}: ${title}.${state ? ` ${state}.` : ''}`,
   },
-  pin: {
-    title: 'Pairing PIN',
-    body: 'Your phone may ask for a PIN. If your radio has a screen, type the number it shows. If it has no screen, the PIN is',
+  /**
+   * Pair your radio's one help card: the PIN, then Forget and re-pair. Two short paragraphs, so
+   * its Open Bluetooth settings sits whole above the fold on a 390 x 844 phone, Set up later and
+   * all (UI Director, 2026-12-18).
+   */
+  pairHelp: {
+    title: 'Pairing help',
+    /** Followed by the radio's fixed PIN (MESHTASTIC_BLE.defaultFixedPin) and a full stop. */
+    pin: 'Asked for a PIN? Type the number your radio shows. No screen? The PIN is',
   },
   repair: {
     title: 'Forget and re-pair',
-    body: [
-      'If your radio keeps disconnecting or will not connect, your phone and radio need to pair again.',
-      'Open your phone’s Bluetooth settings, find the radio, and choose Forget (iPhone) or Unpair (Android).',
-      'Then come back here and tap Find radios.',
-    ],
+    body: `Keeps disconnecting or won’t connect? Forget and re-pair: in your phone’s Bluetooth settings, choose Forget (iPhone) or Unpair (Android) on the radio, then tap ${FIND_RADIOS}.`,
     needed: 'Your phone and radio need to pair again.',
     openSettings: 'Open Bluetooth settings',
     forgetHere: FORGET_RADIO,

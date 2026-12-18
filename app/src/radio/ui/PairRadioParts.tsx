@@ -232,36 +232,22 @@ export function FoundRadioList({
   );
 }
 
-/** The radio's Bluetooth PIN, and how to fix a pairing the phone and radio disagree on. */
+/** One help card: the radio's Bluetooth PIN, then how to fix a pairing the phone and radio disagree on. */
 export function PairHelp() {
   const styles = useStyles();
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>{radioCopy.pin.title}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Text style={styles.body}>
-            {radioCopy.pin.body} <Text style={styles.pin}>{MESHTASTIC_BLE.defaultFixedPin}</Text>.
-          </Text>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{radioCopy.repair.title}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {radioCopy.repair.body.map((line) => (
-            <Text key={line} style={styles.body}>
-              {line}
-            </Text>
-          ))}
-          <OpenBluetoothSettings />
-        </CardContent>
-      </Card>
-    </>
+    <Card>
+      <CardHeader>
+        <CardTitle>{radioCopy.pairHelp.title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Text style={styles.body}>
+          {radioCopy.pairHelp.pin} <Text style={styles.pin}>{MESHTASTIC_BLE.defaultFixedPin}</Text>.
+        </Text>
+        <Text style={styles.body}>{radioCopy.repair.body}</Text>
+        <OpenBluetoothSettings />
+      </CardContent>
+    </Card>
   );
 }
 

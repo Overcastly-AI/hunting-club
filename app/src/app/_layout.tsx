@@ -18,7 +18,7 @@ import { persistLastKnownPlace } from '../map/lastKnownPlace';
 import { ProfileProvider } from '../profile/ProfileProvider';
 import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
-import { fontSources, ThemeProvider, useUiTheme } from '../theme';
+import { fontSources, statusBarStyleOf, ThemeProvider, useUiTheme } from '../theme';
 import { useAppDatabase } from '../db/useAppDatabase';
 
 // Crash reporting first (off without a DSN or when the hunter turned it off), then the on-phone
@@ -79,12 +79,15 @@ export default function RootLayout() {
   );
 }
 
-/** Every screen, on the current theme's background, with status bar text that reads on it. */
+/**
+ * Every screen, on the current theme's background, with status bar icons that read on it (dark in
+ * red light, which draws nothing white: theme/statusBar.ts).
+ */
 export function AppStack() {
   const ui = useUiTheme();
   return (
     <>
-      <StatusBar style={ui.colorScheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={statusBarStyleOf(ui)} />
       <Stack
         screenOptions={{
           headerShown: false,

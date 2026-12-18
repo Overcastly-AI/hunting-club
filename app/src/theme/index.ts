@@ -19,6 +19,7 @@ import {
   useThemeName,
   useThemePreference,
 } from './ThemeProvider';
+import { statusBarStyleOf } from './statusBar';
 import { mapMarkHalo, mapTextHalo, mapTextScale, maxFontScale, tabularNums } from './typography';
 import {
   makeUiStyles,
@@ -46,6 +47,7 @@ export {
   opacity,
   sizes,
   spacing,
+  statusBarStyleOf,
   tabularNums,
   ThemeOverride,
   ThemeProvider,
