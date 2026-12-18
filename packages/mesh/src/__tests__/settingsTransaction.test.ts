@@ -45,6 +45,23 @@ describe('SettingsTransaction: settled()', () => {
     await tick();
     expect(settled()).toBe(2);
   });
+
+  it('resolves at once after the client closed, even with a reboot pending', async () => {
+    const { state, txn, waitSettled, settled } = setup();
+    txn.writing({ txn: 1, edit: 'commit' });
+    txn.close();
+    state.ready = false;
+    waitSettled();
+    await tick();
+    expect(settled()).toBe(1);
+  });
+
+  it('ends the open transaction when the client closes', () => {
+    const { txn } = setup();
+    txn.writing({ txn: 3, edit: 'begin' });
+    txn.close();
+    expect(txn.openTxn).toBeUndefined();
+  });
 });
 
 describe('SettingsTransaction: begin and commit', () => {

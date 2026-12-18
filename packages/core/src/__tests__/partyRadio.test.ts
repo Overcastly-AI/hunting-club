@@ -69,6 +69,17 @@ describe('PartyRadio, free', () => {
   });
 });
 
+describe('PartyRadio, when the client closes', () => {
+  it('says the radio is not connected when the client closes mid-write, and tries no more', async () => {
+    const { radio, p } = await radioOf();
+    const before = p.radio.adminLog.length;
+    const closed = radio.provision(PARTY);
+    await p.client.close();
+    await expect(settle(closed)).rejects.toMatchObject({ code: 'radio-not-connected' });
+    expect(p.radio.adminLog.length).toBe(before);
+  });
+});
+
 describe('PartyRadio, in a club', () => {
   it('puts a party next to the club’s channel, the club’s alone without one', async () => {
     const { radio, psk } = await radioOf(CLUB);
