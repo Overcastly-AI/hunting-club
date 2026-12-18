@@ -7,6 +7,8 @@ export { Button, BUTTON_VARIANTS } from './button';
 export { BUTTON_SIZE_CONTROL, BUTTON_SIZES, type ButtonSize } from './buttonSizes';
 export { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from './card';
 export { Checkbox } from './checkbox';
+export { DialogHost } from './dialog';
+export { confirm, DIALOG_BUTTONS, inform } from './dialogs';
 export { Empty } from './empty';
 export { TextField } from './field';
 export { hitSlop } from './hit';

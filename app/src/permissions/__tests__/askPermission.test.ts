@@ -1,4 +1,4 @@
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 
 import { answerAlerts } from '../../test-utils/alerts';
 import { askPermission, PERMISSION_BUTTONS, type PermissionCopy } from '../askPermission';
@@ -81,6 +81,5 @@ describe('askPermission', () => {
       'Open Settings',
       'OK',
     ]);
-    expect(Alert.alert).toBeDefined();
   });
 });

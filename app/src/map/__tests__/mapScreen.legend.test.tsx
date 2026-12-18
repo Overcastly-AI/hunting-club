@@ -15,7 +15,7 @@ import {
   OPACITY_STEP_LABELS,
 } from '@huntclub/shared';
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { watchDialogs } from '../../test-utils/alerts';
 import { hitHeight } from '../../test-utils/a11yAudit';
 import { byId, coverage, coverageTable } from '../../test-utils/mapChromeRects';
 import { GROUND } from '../../test-utils/mapFixtures';
@@ -94,17 +94,17 @@ describe('public land and its legend', () => {
     // Too long for the phone's footer beside the scale on one line: "©" and an info button that
     // lists every credit, PAD-US among them.
     expect(footerCredit()).toBe('');
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const alert = watchDialogs();
     await fireEvent.press(
       screen.getByRole('button', { name: CREDIT_WORDS.button, includeHiddenElements: true }),
     );
-    expect(alert).toHaveBeenCalledWith(
+    expect(alert.mock.calls[0]?.slice(0, 2)).toEqual([
       CREDIT_WORDS.title,
       creditWords(
         mapCredits(switchOverlay(DEFAULT_LAYER_CHOICES, 'publicLand', true)),
         'full',
       ).join('\n'),
-    );
+    ]);
     expect(alert.mock.calls[0]![1]).toContain('USGS PAD-US');
     alert.mockRestore();
   });

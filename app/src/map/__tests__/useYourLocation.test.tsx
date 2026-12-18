@@ -1,9 +1,10 @@
 // The Map tab follows you from the start only when location is already allowed: it never shows
 // the explanation or the system prompt as it opens, on iOS or Android.
 import { act, renderHook } from '@testing-library/react-native';
-import { Alert, PermissionsAndroid, Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 import { resetLocationPermissionForTests } from '../../permissions/location';
+import { watchDialogs } from '../../test-utils/alerts';
 import { fakeAway } from '../../test-utils/fakeAway';
 import {
   HERE,
@@ -23,7 +24,7 @@ let alerts: jest.SpyInstance;
 beforeEach(() => {
   jest.restoreAllMocks();
   resetLocationPermissionForTests();
-  alerts = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  alerts = watchDialogs();
   fakeLocationManager.requestPermissions.mockClear();
   placePhone(null);
 });

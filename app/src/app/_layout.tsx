@@ -19,6 +19,7 @@ import { ProfileProvider } from '../profile/ProfileProvider';
 import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
 import { fontSources, statusBarStyleOf, ThemeProvider, useUiTheme } from '../theme';
+import { DialogHost } from '../ui';
 import { useAppDatabase } from '../db/useAppDatabase';
 
 // Crash reporting first (off without a DSN or when the hunter turned it off), then the on-phone
@@ -106,6 +107,8 @@ export function AppStack() {
             button (and Android's back). */}
         <Stack.Screen name="check-in" options={{ gestureEnabled: false }} />
       </Stack>
+      {/* Every question and note (confirm, inform), drawn in the app's theme. */}
+      <DialogHost />
     </>
   );
 }

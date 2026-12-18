@@ -1,9 +1,9 @@
 // Saved on this phone: a download cut off (signal lost) offers Retry beside Delete; Retry picks it
 // up where it stopped, and says so when the phone has no room for it.
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
 
 import { NotEnoughSpaceError } from '../../storage/diskSpace';
+import { answerAlerts, watchDialogs } from '../../test-utils/alerts';
 import {
   layersSheetChoices,
   layersSheetSaving,
@@ -38,11 +38,28 @@ it('offers Retry as well as Delete on a failed download only', async () => {
 });
 
 it('says why when Retry is refused for want of room', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const alert = watchDialogs();
   const saving = layersSheetSaving();
   const refused = new NotEnoughSpaceError(5_000_000);
   saving.onRetry.mockRejectedValueOnce(refused);
   await saved(saving);
   await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
-  expect(alert).toHaveBeenCalledWith(RETRY_REFUSED, refused.message);
+  expect(alert).toHaveBeenCalledWith(RETRY_REFUSED, refused.message, expect.any(Array));
+});
+
+it.each([
+  ['Delete', true],
+  ['Keep', false],
+])("asks before Delete, in the app's own dialog (%s)", async (answer, deletes) => {
+  const dialogs = answerAlerts(answer);
+  const saving = layersSheetSaving();
+  await saved(saving);
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Delete' })[0]!);
+  expect(dialogs.mock.calls[0]![0]).toBe('Delete this area?');
+  expect(dialogs.mock.calls[0]![2].map((b) => [b.text, b.role])).toEqual([
+    ['Keep', 'cancel'],
+    ['Delete', 'destructive'],
+  ]);
+  if (deletes) expect(saving.onDelete).toHaveBeenCalledWith('a');
+  else expect(saving.onDelete).not.toHaveBeenCalled();
 });

@@ -1,6 +1,6 @@
 import type { SafetyStore } from '@huntclub/core';
 
-import { confirm } from '../permissions/askPermission';
+import { confirm } from '../ui/dialogs';
 import { radioCopy } from './copy';
 import type { RadioController } from './RadioController';
 import type { RadioServices } from './RadioServices';

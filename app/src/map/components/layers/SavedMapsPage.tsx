@@ -8,12 +8,12 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { clubPackTitle, type LocalClubMapPack } from '../../../club/mapPacks';
 import { NotEnoughSpaceError } from '../../../storage/diskSpace';
 import { useUiTheme } from '../../../theme';
-import { Badge, Button, Empty, Sheet } from '../../../ui';
+import { Badge, Button, confirm, Empty, inform, Sheet } from '../../../ui';
 import { ControlIcon } from '../../../ui/icon';
 import type { MapPack } from '../../mapPacks';
 import { useLayersStyles, useSavedStyles } from './layersStyles';
@@ -92,6 +92,13 @@ export function SavedMapsPage({
   );
 }
 
+/** Asks before a downloaded area is deleted: resolves true to delete it. */
+const askToDelete = (pack: MapPack) =>
+  confirm('Delete this area?', `${pack.name} will no longer work without internet.`, 'Delete', {
+    destructive: true,
+    cancel: 'Keep',
+  });
+
 /** A downloaded area: its state, Retry when it failed, and Delete. */
 function SavedArea({
   pack,
@@ -103,14 +110,12 @@ function SavedArea({
   saving: MapSaving;
 }) {
   const styles = useSavedStyles();
-  const confirmDelete = () =>
-    Alert.alert('Delete this area?', `${pack.name} will no longer work without internet.`, [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => saving.onDelete(pack.id) },
-    ]);
+  const confirmDelete = async () => {
+    if (await askToDelete(pack)) saving.onDelete(pack.id);
+  };
   const retry = () =>
     saving.onRetry(pack.id).catch((error: unknown) => {
-      if (error instanceof NotEnoughSpaceError) Alert.alert(RETRY_REFUSED, error.message);
+      if (error instanceof NotEnoughSpaceError) inform(RETRY_REFUSED, error.message);
     });
   return (
     <SavedRow
@@ -135,7 +140,7 @@ function SavedArea({
           icon={Trash2}
           label="Delete"
           accessibilityHint={`Deletes ${pack.name} from this phone`}
-          onPress={confirmDelete}
+          onPress={() => void confirmDelete()}
         />
       </View>
     </SavedRow>

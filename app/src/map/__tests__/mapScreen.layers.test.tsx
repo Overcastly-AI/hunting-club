@@ -21,7 +21,7 @@ import {
   RESET_LAYERS,
 } from '@huntclub/shared';
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { watchDialogs } from '../../test-utils/alerts';
 import { loadLayerChoices, saveLayerChoices } from '../../db/mapLayers';
 import { num } from '../../test-utils/mapChromeRects';
 import { GROUND } from '../../test-utils/mapFixtures';
@@ -274,14 +274,14 @@ describe('the Layers sheet', () => {
     );
     expect(footerCredit()).toBe('');
     expect(screen.getByText(CREDIT_WORDS.mark, { includeHiddenElements: true })).toBeTruthy();
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const alert = watchDialogs();
     await fireEvent.press(
       screen.getByRole('button', { name: CREDIT_WORDS.button, includeHiddenElements: true }),
     );
-    expect(alert).toHaveBeenCalledWith(
+    expect(alert.mock.calls[0]?.slice(0, 2)).toEqual([
       CREDIT_WORDS.title,
       creditWords(mapCredits(DEFAULT_LAYER_CHOICES), 'full').join('\n'),
-    );
+    ]);
     alert.mockRestore();
   });
 

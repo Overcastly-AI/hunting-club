@@ -9,9 +9,10 @@ import {
   type CreditId,
 } from '@huntclub/shared';
 import { Info } from 'lucide-react-native';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { makeUiStyles, spacing, uiText } from '../../theme';
+import { inform } from '../../ui/dialogs';
 import { hitSlop } from '../../ui/hit';
 import { mapScaleBar } from '../geo';
 import { useStylePicture } from '../mapStyleTheme';
@@ -26,7 +27,7 @@ const INFO_ICON = CREDIT_FIT.icon;
 
 /** Every credit, one per line, as the credit's info button shows them. */
 export const showCredits = (credits: readonly CreditId[]) =>
-  Alert.alert(CREDIT_WORDS.title, creditWords(credits, 'full').join('\n'));
+  inform(CREDIT_WORDS.title, creditWords(credits, 'full').join('\n'));
 
 type MapFooterProps = {
   lat: number;
