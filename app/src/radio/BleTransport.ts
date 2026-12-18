@@ -1,8 +1,7 @@
-import { MESHTASTIC_BLE, type Transport } from '@huntclub/mesh';
+import { MESHTASTIC_BLE, type LinkStatus, type Transport, type Unsubscribe } from '@huntclub/mesh';
 import BleManager, { BleState } from 'react-native-ble-manager';
 
-import { classifyDisconnect, classifyError, type BleFailure } from './bleErrors';
-import { ensureBleStarted, meshtasticHandshake, sameUuid } from './bleManager';
+import { ensureBleStarted, meshtasticHandshake } from './bleManager';
 import {
   BLUETOOTH_DOWN,
   BLUETOOTH_OFF,
@@ -12,9 +11,13 @@ import {
   type BleSettings,
   type BleTransportOptions,
 } from './bleTransportOptions';
-import { BleLinkEvents } from './bleLinkEvents';
+import type { BleDisconnectInfo } from './bleErrors';
+import { BleLinkEvents, type BleTransportEvents } from './bleLinkEvents';
 import { FromRadioReader } from './fromRadioReader';
 import { ReconnectSchedule } from './reconnectSchedule';
+import { RepairWatch } from './repairWatch';
+import { RadioWatch } from './radioWatch';
+import { ToRadioWriter } from './toRadioWriter';
 
 /**
  * Meshtastic BLE link over react-native-ble-manager. Carries raw ToRadio /
@@ -26,8 +29,10 @@ import { ReconnectSchedule } from './reconnectSchedule';
  * After a drop it reconnects with exponential backoff until `disconnect()`.
  * See docs/research/meshtastic.md §1.
  */
-export class BleTransport extends BleLinkEvents implements Transport {
+export class BleTransport implements Transport {
   readonly peripheralId: string;
+  /** What the link tells the app: bytes from the radio, its status and the link events. */
+  private readonly events = new BleLinkEvents();
   private readonly settings: BleSettings;
 
   /** The app wants a link (between connect() and disconnect()). */
@@ -41,31 +46,70 @@ export class BleTransport extends BleLinkEvents implements Transport {
   /** Bluetooth was last reported off (BLUETOOTH_DOWN): nothing is tried until it is back on. */
   private bluetoothDown = false;
   private readonly reconnect: ReconnectSchedule;
-  private gatt133Count = 0;
-  /** Writes failed in a row on this link. */
-  private writeFailures = 0;
+  private readonly repair: RepairWatch;
   private readonly reader: FromRadioReader;
-  private nativeSubscriptions: { remove(): void }[] = [];
+  private readonly writer: ToRadioWriter;
+  /** The radio's native events, between connect() and disconnect() (or giving up). */
+  private readonly watch: RadioWatch;
 
   constructor(opts: BleTransportOptions) {
-    super();
     this.peripheralId = opts.peripheralId;
     this.settings = bleSettings(opts);
     this.reconnect = new ReconnectSchedule(
       this.settings,
       () => this.wanted,
-      (e) => this.emit('reconnecting', e),
+      (e) => this.events.notify('reconnecting', e),
     );
     this.reader = new FromRadioReader({
       peripheralId: this.peripheralId,
       isLinkUp: () => this.linkUp,
-      onBytes: (bytes) => this.emit('fromRadio', bytes),
-      onError: (error) => this.noteFailure(classifyError(error)),
+      onBytes: (bytes) => this.events.notify('fromRadio', bytes),
+      onError: (error) => this.repair.noteError(error),
+    });
+    this.repair = new RepairWatch({
+      gatt133Threshold: this.settings.gatt133Threshold,
+      repairNeeded: (reason) => this.events.notify('repairNeeded', { reason }),
+    });
+    this.writer = new ToRadioWriter({
+      peripheralId: this.peripheralId,
+      writeFailureThreshold: this.settings.writeFailureThreshold,
+      isLinkUp: () => this.linkUp,
+      onError: (error) => this.repair.noteError(error),
+      onStuck: () => this.dropStuckLink(),
+    });
+    this.watch = new RadioWatch(this.peripheralId, {
+      fromNum: () => void this.reader.drain(),
+      disconnected: (e) => this.onRadioDisconnected(e),
+      bluetoothState: (state) => this.onBluetoothState(state),
     });
   }
 
   /** Android: the MTU the radio accepted on the last connect. */
   negotiatedMtu: number | undefined;
+
+  get linkStatus(): LinkStatus {
+    return this.events.linkStatus;
+  }
+
+  // ---- Events ----
+
+  onFromRadio(cb: (bytes: Uint8Array) => void): Unsubscribe {
+    return this.events.on('fromRadio', cb);
+  }
+
+  onStatus(cb: (status: LinkStatus) => void): Unsubscribe {
+    return this.events.on('status', cb);
+  }
+
+  /** Beyond the Transport interface: a reconnect is scheduled after a drop. */
+  onReconnecting(cb: (e: BleTransportEvents['reconnecting']) => void): Unsubscribe {
+    return this.events.on('reconnecting', cb);
+  }
+
+  /** Beyond the Transport interface: the radio must be forgotten and paired again. */
+  onRepairNeeded(cb: (e: BleTransportEvents['repairNeeded']) => void): Unsubscribe {
+    return this.events.on('repairNeeded', cb);
+  }
 
   /**
    * Resolves once the link is up. Rejects if the first attempt fails; with
@@ -79,42 +123,20 @@ export class BleTransport extends BleLinkEvents implements Transport {
     this.wanted = true;
     this.everConnected = false;
     this.reconnect.attempt = 0;
-    this.subscribeNative();
+    this.watch.start();
     await this.attempt();
   }
 
   async write(toRadio: Uint8Array): Promise<void> {
     if (!this.linkUp) throw new Error('Radio is not connected');
-    try {
-      await BleManager.write(
-        this.peripheralId,
-        MESHTASTIC_BLE.serviceUuid,
-        MESHTASTIC_BLE.toRadioUuid,
-        Array.from(toRadio),
-        // One write must be one ToRadio: never let the library split it.
-        MESHTASTIC_BLE.maxToFromRadioSize,
-      );
-    } catch (error) {
-      this.noteFailure(classifyError(error));
-      this.noteWriteFailure();
-      throw error;
-    }
-    this.writeFailures = 0;
+    await this.writer.write(toRadio);
     void this.reader.drain();
   }
 
-  /**
-   * The same on iOS and Android: a link whose writes keep failing while it says it is up (Android
-   * GATT 133, an iOS write that times out) is dropped and connected again with the usual backoff,
-   * so the radio gets a fresh handshake and the send queue moves (MeshClient retries meanwhile).
-   */
-  private noteWriteFailure(): void {
-    if (!this.linkUp) return;
-    this.writeFailures += 1;
-    if (this.writeFailures < this.settings.writeFailureThreshold) return;
-    this.writeFailures = 0;
+  /** Writes keep failing on a link that says it is up: dropped, and connected again with backoff. */
+  private dropStuckLink(): void {
     this.linkUp = false;
-    this.setStatus('disconnected');
+    this.events.setStatus('disconnected');
     void BleManager.disconnect(this.peripheralId).catch(() => undefined);
     this.scheduleReconnect();
   }
@@ -124,7 +146,7 @@ export class BleTransport extends BleLinkEvents implements Transport {
     this.reconnect.clear();
     const wasUp = this.linkUp;
     this.linkUp = false;
-    this.unsubscribeNative();
+    this.watch.stop();
     if (wasUp) {
       await BleManager.stopNotification(
         this.peripheralId,
@@ -133,7 +155,7 @@ export class BleTransport extends BleLinkEvents implements Transport {
       ).catch(() => undefined);
     }
     await BleManager.disconnect(this.peripheralId).catch(() => undefined);
-    this.setStatus('disconnected');
+    this.events.setStatus('disconnected');
   }
 
   // ---- Link setup ----
@@ -153,7 +175,7 @@ export class BleTransport extends BleLinkEvents implements Transport {
     /** The radio took the connect: a failure after it must let the link go again. */
     let linked = false;
     this.attempting = true;
-    this.setStatus('connecting');
+    this.events.setStatus('connecting');
     try {
       await ensureBleStarted();
       // A transport made while Bluetooth is off never heard it go off: ask. iOS would hold a
@@ -161,7 +183,7 @@ export class BleTransport extends BleLinkEvents implements Transport {
       const state = await BleManager.checkState().catch(() => undefined);
       stillCurrent();
       this.stopIfBluetoothDown(state);
-      if (this.settings.platform === 'android' && this.gatt133Count > 0) {
+      if (this.settings.platform === 'android' && this.repair.hasGatt133) {
         // A stale GATT cache is the usual cause of status 133.
         await BleManager.refreshCache(this.peripheralId).catch(() => undefined);
       }
@@ -201,22 +223,22 @@ export class BleTransport extends BleLinkEvents implements Transport {
     this.linkUp = true;
     this.everConnected = true;
     this.reconnect.attempt = 0;
-    this.gatt133Count = 0;
-    this.writeFailures = 0;
-    this.setStatus('connected');
+    this.repair.linkUp();
+    this.writer.linkUp();
+    this.events.setStatus('connected');
     void this.reader.drain();
   }
 
   /** An attempt failed: retried after a drop (or with retryFirstConnect), else given up. */
   private attemptFailed(error: unknown): void {
     this.linkUp = false;
-    this.noteFailure(classifyError(error));
-    this.setStatus('disconnected');
+    this.repair.noteError(error);
+    this.events.setStatus('disconnected');
     if (this.wanted && (this.everConnected || this.settings.retryFirstConnect)) {
       this.scheduleReconnect();
     } else {
       this.wanted = false;
-      this.unsubscribeNative();
+      this.watch.stop();
     }
   }
 
@@ -234,7 +256,7 @@ export class BleTransport extends BleLinkEvents implements Transport {
     }
     this.linkUp = false;
     if (!dropped || !this.wanted) return;
-    this.setStatus('disconnected');
+    this.events.setStatus('disconnected');
     this.scheduleReconnect();
   }
 
@@ -246,55 +268,26 @@ export class BleTransport extends BleLinkEvents implements Transport {
     });
   }
 
-  private noteFailure(failure: BleFailure): void {
-    if (failure === 'gatt133') {
-      this.gatt133Count += 1;
-      if (this.gatt133Count === this.settings.gatt133Threshold) {
-        this.emit('repairNeeded', { reason: 'gatt133' });
-      }
-    } else if (failure === 'auth') {
-      this.emit('repairNeeded', { reason: 'auth' });
-    }
-  }
-
   // ---- Native events ----
 
-  private subscribeNative(): void {
-    if (this.nativeSubscriptions.length > 0) return;
-    this.nativeSubscriptions = [
-      BleManager.onDidUpdateValueForCharacteristic((e) => {
-        if (
-          e.peripheral === this.peripheralId &&
-          sameUuid(e.characteristic, MESHTASTIC_BLE.fromNumUuid)
-        ) {
-          void this.reader.drain();
-        }
-      }),
-      BleManager.onDisconnectPeripheral((e) => {
-        if (e.peripheral !== this.peripheralId) return;
-        this.noteFailure(classifyDisconnect(e));
-        if (!this.linkUp) return; // A failed attempt handles its own retry.
-        this.linkUp = false;
-        this.setStatus('disconnected');
-        this.scheduleReconnect();
-      }),
-      BleManager.onDidUpdateState((e) => {
-        if (BLUETOOTH_DOWN.has(e.state)) {
-          this.onBluetoothDown();
-          return;
-        }
-        if (e.state === BleState.On) this.bluetoothDown = false;
-        // Bluetooth switched back on: retry now instead of waiting out the backoff.
-        if (e.state === BleState.On && this.wanted && !this.linkUp && !this.attempting) {
-          this.reconnect.clear();
-          this.attempt().catch(() => undefined);
-        }
-      }),
-    ];
+  private onRadioDisconnected(e: BleDisconnectInfo): void {
+    this.repair.noteDisconnect(e);
+    if (!this.linkUp) return; // A failed attempt handles its own retry.
+    this.linkUp = false;
+    this.events.setStatus('disconnected');
+    this.scheduleReconnect();
   }
 
-  private unsubscribeNative(): void {
-    for (const s of this.nativeSubscriptions) s.remove();
-    this.nativeSubscriptions = [];
+  private onBluetoothState(state: BleState): void {
+    if (BLUETOOTH_DOWN.has(state)) {
+      this.onBluetoothDown();
+      return;
+    }
+    if (state === BleState.On) this.bluetoothDown = false;
+    // Bluetooth switched back on: retry now instead of waiting out the backoff.
+    if (state === BleState.On && this.wanted && !this.linkUp && !this.attempting) {
+      this.reconnect.clear();
+      this.attempt().catch(() => undefined);
+    }
   }
 }

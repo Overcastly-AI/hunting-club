@@ -131,7 +131,25 @@
         "functions": 100,
         "statements": 100
       },
+      "src/radio/radioWatch.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
       "src/radio/reconnectSchedule.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/repairWatch.ts": {
+        "lines": 100,
+        "branches": 100,
+        "functions": 100,
+        "statements": 100
+      },
+      "src/radio/toRadioWriter.ts": {
         "lines": 100,
         "branches": 100,
         "functions": 100,
