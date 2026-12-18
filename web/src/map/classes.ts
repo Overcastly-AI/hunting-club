@@ -5,6 +5,15 @@ import { hudSurface } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 
 /**
+ * The map's keyboard focus ring, drawn over everything on the ground (the picture and the marks
+ * would cover an outline): 2 px of `--ring` inset, with 2 px of `--background` inside it, so it
+ * reads on any imagery, aerial or topo, in either theme (UI review 2026-12-17: the ring alone
+ * was lost on the aerial). Keyboard focus only.
+ */
+export const groundFocusRing =
+  "outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:shadow-[inset_0_0_0_2px_var(--color-ring),inset_0_0_0_4px_var(--color-background)]";
+
+/**
  * The map's box: the plain ground under the picture, in the drawn style's own background
  * (`--map-style-ground` under MAP_STYLE_ATTRIBUTE), so the box never shows another colour before
  * the tiles arrive (UI review 2026-12-09). Its words take the ink of the theme it sets for the

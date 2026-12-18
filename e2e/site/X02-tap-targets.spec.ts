@@ -1,13 +1,16 @@
 // X02 on the public site: on a phone (375 px) every control on every page, the invite page (a
 // club invite) and the open menu takes a 48 x 48 px tap; words linked inside a sentence are left
 // out (tapTargets.ts). Nothing to click to measure. Run at the phone's size whichever project
-// runs it.
+// runs it. The links the UI review of 2026-12-17 measured under 48 are held to it by their own
+// box and a tap at their centre (expectTap): the header's brand, and the footer's FAQ and Terms
+// (on /join too).
 import { expect, test } from '@playwright/test';
+import { APP_NAME } from '@huntclub/shared';
 import { MENU_LABEL } from '../../site/src/menu/menu';
 import { JOIN_PAGE, ROUTES } from '../../site/src/routes';
 import { jobTitle } from '../fixtures';
 import { inviteFragment } from '../invites';
-import { PHONE, smallTargets } from '../tapTargets';
+import { expectTap, PHONE, smallTargets } from '../tapTargets';
 
 test.use({ viewport: PHONE });
 
@@ -17,6 +20,16 @@ test.describe(jobTitle('X02'), () => {
       await page.goto(path === JOIN_PAGE.path ? `${path}${inviteFragment('club')}` : path);
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       expect(await smallTargets(page)).toEqual([]);
+    });
+  }
+
+  for (const path of ['/', JOIN_PAGE.path]) {
+    test(`${path}: the brand, FAQ and Terms by their own box`, async ({ page }) => {
+      await page.goto(path === JOIN_PAGE.path ? `${path}${inviteFragment('club')}` : path);
+      await expectTap(page.getByRole('banner').getByRole('link', { name: APP_NAME }));
+      const footer = page.getByRole('navigation', { name: 'Footer' });
+      for (const name of ['FAQ', 'Terms'])
+        await expectTap(footer.getByRole('link', { name, exact: true }));
     });
   }
 

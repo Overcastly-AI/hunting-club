@@ -1,6 +1,8 @@
-// The time zones Club settings offers, named as an admin knows them ("Chicago (Central Time)"),
-// grouped by the region their IANA name starts with. From the browser's own Intl: no zone list
-// is kept here, and none is downloaded.
+// The time zones Club settings offers, named as an admin knows them ("Chicago (Central Time)"):
+// the US's first, east to west (US_TIME_ZONES, UI review 2026-12-17), then the rest grouped by
+// the region their IANA name starts with. From the browser's own Intl: no zone list beyond the
+// US's is kept, and none is downloaded.
+import { US_TIME_ZONES } from '@huntclub/shared';
 
 export interface TimeZoneChoice {
   /** The IANA name saved with the club ("America/Chicago"). */
@@ -15,6 +17,8 @@ export interface TimeZoneGroup {
 }
 
 const OTHER_REGION = 'Other';
+/** The first group: the US's zones (US_TIME_ZONES). */
+export const US_REGION = 'United States';
 /** The group of a saved zone this browser lists under another name. */
 const SAVED_REGION = 'Saved';
 
@@ -34,11 +38,17 @@ export function timeZoneLabel(zone: string): string {
 
 let groups: TimeZoneGroup[] | undefined;
 
-/** Every zone the browser knows, by region, each region's zones by label (worked out once). */
+/**
+ * Every zone the browser knows: the US's first, in their order, then the rest by region, each
+ * region's zones by label (worked out once).
+ */
 function allTimeZoneGroups(): TimeZoneGroup[] {
   if (groups) return groups;
+  const known = Intl.supportedValuesOf('timeZone');
+  const us: readonly string[] = US_TIME_ZONES;
   const byRegion = new Map<string, TimeZoneChoice[]>();
-  for (const zone of Intl.supportedValuesOf('timeZone')) {
+  for (const zone of known) {
+    if (us.includes(zone)) continue;
     const region = zone.includes('/') ? zone.slice(0, zone.indexOf('/')) : OTHER_REGION;
     byRegion.set(region, [...(byRegion.get(region) ?? []), { zone, label: timeZoneLabel(zone) }]);
   }
@@ -48,6 +58,11 @@ function allTimeZoneGroups(): TimeZoneGroup[] {
       zones: zones.sort((a, b) => a.label.localeCompare(b.label)),
     }))
     .sort((a, b) => a.region.localeCompare(b.region));
+  const usZones = us.filter((zone) => known.includes(zone));
+  groups.unshift({
+    region: US_REGION,
+    zones: usZones.map((zone) => ({ zone, label: timeZoneLabel(zone) })),
+  });
   return groups;
 }
 

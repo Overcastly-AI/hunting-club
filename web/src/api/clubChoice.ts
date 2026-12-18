@@ -28,9 +28,14 @@ export class ClubChoice {
   /** The account's clubs as GET /me/clubs last listed them (the switcher's list offline). */
   listed: { userId: string | undefined; mine: readonly MyClub[] } | undefined;
 
+  /**
+   * `forgetReads` drops what the club service answered (clubReads) whenever the club or the
+   * account changes: a switch, a new club, a refusal, sign-out, another account.
+   */
   constructor(
     private readonly client: ClubApiClient,
     private readonly session?: Pick<ClubSession, 'user'>,
+    private readonly forgetReads: () => void = () => undefined,
   ) {}
 
   readonly currentUser = async () => (await this.session?.user())?.userId;
@@ -43,12 +48,14 @@ export class ClubChoice {
   /** Works with `clubId` from now on, and keeps the choice on this device. */
   choose(userId: string | undefined, clubId: string) {
     writeClubChoice({ userId, clubId });
+    this.forgetReads();
     this.shown = clubId;
     this.lookup = { userId, clubId: Promise.resolve(clubId) };
   }
 
   forget() {
     writeClubChoice(null);
+    this.forgetReads();
     this.shown = null;
     this.lookup = undefined;
     this.listed = undefined;
@@ -58,6 +65,7 @@ export class ClubChoice {
   async myClubId(): Promise<string | null> {
     const userId = await this.currentUser();
     if (!this.lookup || this.lookup.userId !== userId) {
+      if (this.lookup) this.forgetReads(); // another account: nothing the last one read
       const clubId: Promise<string | null> = this.client.listMyClubs().then(
         (mine) => this.chooseFrom(userId, mine),
         (error: unknown) => {

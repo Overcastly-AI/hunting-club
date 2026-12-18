@@ -1,6 +1,7 @@
 import { mapPictures, THEME_ATTRIBUTE } from '@huntclub/design';
 import { polygonRings, TILT } from '@huntclub/shared';
 import { cn } from '@huntclub/ui/lib/utils';
+import { groundFocusRing } from './classes';
 import { ClubMarkers } from './ClubMarkers';
 import { Ground } from './Ground';
 import { MapFooter } from './MapFooter';
@@ -57,10 +58,7 @@ export function MapGround({ props, map }: ClubMapParts) {
       className={cn(
         'absolute inset-0 block',
         (interactive || props.onMapClick) &&
-          !tilted &&
-          // Its focus ring is drawn over everything on the ground (the picture and the
-          // marks would cover an outline): 2 px inset, keyboard focus only.
-          "cursor-crosshair touch-none outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:shadow-[inset_0_0_0_2px_var(--color-ring)]",
+          !tilted && ['cursor-crosshair touch-none', groundFocusRing],
         interactive && !tilted && 'cursor-grab active:cursor-grabbing',
       )}
       // A map with targets on it (stands, zone names) is a group of them, not a picture.

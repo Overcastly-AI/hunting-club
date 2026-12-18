@@ -582,6 +582,7 @@
     @slot;
   }
 }
+@custom-variant tap-focus (:where(.group\/tap:focus-visible:not([data-quiet-focus])) &);
 @utility hit {
   @media (max-width: 1023px), (pointer: coarse) {
     &::after {

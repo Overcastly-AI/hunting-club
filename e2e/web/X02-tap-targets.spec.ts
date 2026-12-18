@@ -1,12 +1,15 @@
 // X02 on the web admin: on a phone (375 px) every control on every admin page, in the More sheet
 // and on sign-in takes a 48 x 48 px tap, and so does the skip link once a key brings it up.
 // Nothing to click to measure: the budget is 0 / 0 (opening the More sheet is the check's own).
-// Run at the phone's size whichever project runs it; axe runs on each page too.
+// Run at the phone's size whichever project runs it; axe runs on each page too. The controls the
+// UI review of 2026-12-17 measured under 48 are held to it by their own box and a tap at their
+// centre (expectTap): My club's pill and Needs you chip, and the members' names.
 import { ADMIN_PAGES, ADMIN_PATH, adminPageHash, type AdminPagePath } from '@huntclub/shared/app';
 import { DEMO_PARAM } from '../../web/src/kit/routes';
 import { axeViolations } from '../axe';
 import { expect, jobTitle, test } from '../fixtures';
-import { PHONE, smallTargets } from '../tapTargets';
+import { MAP_SLOTS } from '../../web/src/map/slots';
+import { expectTap, PHONE, smallTargets } from '../tapTargets';
 
 test.use({ viewport: PHONE, bypassCSP: true });
 
@@ -24,6 +27,19 @@ test.describe(jobTitle('X02'), () => {
       expect(await axeViolations(page)).toEqual([]);
     });
   }
+
+  test("My club's pill and Needs you chip, and the members' names", async ({ page }) => {
+    await page.goto(openPage('club'));
+    await expect(page.locator('[data-slot="loading"]')).toHaveCount(0);
+    await expectTap(page.locator(`[data-slot="${MAP_SLOTS.pill}"]`));
+    await expectTap(page.getByRole('button', { name: /\bneeds? you$/ }));
+    await page.goto(openPage('roster'));
+    await expect(page.locator('[data-slot="loading"]')).toHaveCount(0);
+    // Each member's name: the button over their row that opens their sheet.
+    const names = page.locator('[role="tabpanel"]:not([hidden]) button[aria-haspopup="dialog"]');
+    expect(await names.count()).toBeGreaterThan(1);
+    for (const name of await names.all()) await expectTap(name);
+  });
 
   test('the More sheet', async ({ page }) => {
     await page.goto(openPage('club'));

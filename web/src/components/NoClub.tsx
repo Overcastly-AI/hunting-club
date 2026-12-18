@@ -17,7 +17,7 @@ export function NoClub() {
         </Button>
       }
     >
-      Stands, zones, the roster and map packs all belong to a club.
+      Stands, zones, members and map packs all belong to a club.
     </EmptyState>
   );
 }
