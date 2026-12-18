@@ -32,8 +32,7 @@ describe('acks and the send queue', () => {
     const b = client.sendText('b', { wantAck: false });
     await tick(5_000);
     expect(packetsWritten()).toBe(1);
-    // The radio drained silently (no QueueStatus).
-    (radio as unknown as { txInFlight: number }).txInFlight = 0;
+    radio.drainSilently();
     await tick(5_000);
     expect(packetsWritten()).toBe(2);
     await expect(b.result).resolves.toEqual({ status: 'sent' });

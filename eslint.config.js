@@ -146,7 +146,21 @@ module.exports = defineConfig([
     },
   },
   {
-    files: [`**/bin/**/${CODE}`, `**/scripts/**/${CODE}`],
+    // Command-line tools and local servers: the terminal is their output, so printing is the job.
+    // Besides bin/ and scripts/: the dev club seeder, the site's build-time prerender, the e2e
+    // job's servers and invite printer, the dev-only screenshot mode (never in a production
+    // bundle), and the map chrome coverage table the app tests print for a PR.
+    files: [
+      `**/bin/**/${CODE}`,
+      `**/scripts/**/${CODE}`,
+      'packages/club-data/src/seed/cli.ts',
+      'site/src/prerender.tsx',
+      'e2e/make-invites.ts',
+      'e2e/serve-site.ts',
+      'e2e/serve-web.ts',
+      'app/src/screenshot/mode.tsx',
+      'app/src/test-utils/mapChromeRects.ts',
+    ],
     rules: { 'no-console': 'off' },
   },
   {

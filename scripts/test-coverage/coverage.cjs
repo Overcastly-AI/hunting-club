@@ -52,6 +52,19 @@ const EXCLUDE = [
   '**/vitest.config.ts',
 ];
 
+/**
+ * Build tools, left out of their own workspace's figures so those measure product code: the
+ * site's scripts and build-time prerender, infra's CDK entry points and command-line tools, and
+ * the tile build's command line. Paths from the workspace's folder.
+ */
+const BUILD_TOOLS = {
+  site: ['scripts/**', 'src/prerender.tsx'],
+  infra: ['bin/**', 'src/tileBuild/cli.ts'],
+};
+
+/** What a workspace leaves out: EXCLUDE, and its build tools. */
+const excludeFor = (dir) => [...EXCLUDE, ...(BUILD_TOOLS[workspaceOf(dir)] ?? [])];
+
 /** One summary line per workspace in the log, plus a JSON summary for reading the numbers. */
 const REPORTERS = ['text-summary', 'json-summary'];
 
@@ -77,7 +90,7 @@ function floorsFor(dir) {
  */
 function jestCoverage(dir) {
   const { workspaceFloors, files } = floorsFor(dir);
-  const collectCoverageFrom = [...INCLUDE, ...EXCLUDE.map((glob) => `!${glob}`)];
+  const collectCoverageFrom = [...INCLUDE, ...excludeFor(dir).map((glob) => `!${glob}`)];
   if (DB_SUITE_WORKSPACES.includes(workspaceOf(dir))) {
     // Gated on the merged numbers instead (check-merged.cjs); 'json' is what it merges.
     return { collectCoverageFrom, coverageReporters: [...REPORTERS, 'json'] };
@@ -107,7 +120,7 @@ function vitestCoverage(dir) {
   return {
     provider: 'v8',
     include: INCLUDE,
-    exclude: EXCLUDE,
+    exclude: excludeFor(dir),
     reporter: REPORTERS,
     thresholds: { '**': workspaceFloors, ...files },
   };
