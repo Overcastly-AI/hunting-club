@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { Alert, PermissionsAndroid, Platform } from 'react-native';
 
 import { resetLocationPermissionForTests } from '../../permissions/location';
+import { fakeAway } from '../../test-utils/fakeAway';
 import {
   HERE,
   fakeLocationManager,
@@ -28,7 +29,7 @@ beforeEach(() => {
 });
 
 /** Mounts the hook as the Map tab does and lets the permission check settle. */
-async function mountMap(options = { watchIfAllowed: true }) {
+async function mountMap(options: Parameters<typeof useYourLocation>[0] = { watchIfAllowed: true }) {
   const hook = await renderHook(() => useYourLocation(options));
   await act(async () => undefined);
   return hook;
@@ -99,4 +100,63 @@ it('without watchIfAllowed (a screen that only locates on a tap), never starts o
   await mountMap({ watchIfAllowed: false });
   expect(locationListenerCount()).toBe(0);
   expectNeverAsked();
+});
+
+describe.each(['ios', 'android'] as const)(
+  'on %s, while the app is away (background, phone locked)',
+  (os) => {
+    const THERE = { lat: HERE.lat + 0.01, lon: HERE.lon };
+    beforeEach(() => {
+      jest.replaceProperty(Platform, 'OS', os);
+      jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+      placePhone(HERE);
+    });
+
+    it('stops reading your location, and starts again when the app is back', async () => {
+      const away = fakeAway();
+      const { result } = await mountMap({ watchIfAllowed: true, away });
+      expect(locationListenerCount()).toBe(1);
+
+      await act(async () => away.set(true));
+      expect(locationListenerCount()).toBe(0);
+      await act(async () => fixArrives(THERE));
+      expect(result.current.position).toBeNull();
+
+      await act(async () => away.set(false));
+      expect(locationListenerCount()).toBe(1);
+      await act(async () => fixArrives(THERE));
+      expect(result.current.position).toEqual(THERE);
+    });
+
+    it('unmounted while away: nothing left listening, and coming back starts nothing', async () => {
+      const away = fakeAway();
+      const { unmount } = await mountMap({ watchIfAllowed: true, away });
+      await act(async () => away.set(true));
+      await unmount();
+      await act(async () => away.set(false));
+      expect(locationListenerCount()).toBe(0);
+    });
+  },
+);
+
+describe('on Android, a find (Find me) while the app goes away', () => {
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+    placePhone(HERE);
+  });
+
+  it('ends without following until the app is back', async () => {
+    const away = fakeAway();
+    const { result } = await mountMap({ watchIfAllowed: false, away });
+    await act(async () => {
+      const found = result.current.locate();
+      away.set(true);
+      await found;
+    });
+    expect(result.current.position).toEqual(HERE);
+    expect(locationListenerCount()).toBe(0);
+    await act(async () => away.set(false));
+    expect(locationListenerCount()).toBe(1);
+  });
 });

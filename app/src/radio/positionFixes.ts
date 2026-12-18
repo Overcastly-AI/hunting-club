@@ -14,6 +14,11 @@ const freshest = <F extends { at: number }>(a: F | undefined, b: F | undefined):
 /**
  * Where we are, for RadioServices: our radio's own position record and the phone's GPS fix
  * (never asking for permission), with the freshest fix found kept as the last one.
+ *
+ * The phone's location is read only through `phoneFix` here (sharing it over the mesh, the zone
+ * we are in, Ask for a Hand's fresher pin), and only while `mayReadPhone`: the app is on screen
+ * (never in the background, on iOS and Android alike: positions then come from the radio's own
+ * GPS, docs/SPEC.md "Personal radio") and we are checked in or our Ask for a Hand is open.
  */
 export class PositionFixes {
   /** The freshest fix the phone found (ours or the phone's), for where a check-in is. */
@@ -21,10 +26,17 @@ export class PositionFixes {
 
   constructor(
     private readonly client: MeshClient,
-    private readonly options: Pick<RadioServicesOptions, 'now' | 'phoneFix'>,
+    private readonly options: Pick<RadioServicesOptions, 'now' | 'phoneFix' | 'away'>,
     /** The services were disposed: nothing found after that is kept. */
     private readonly isDisposed: () => boolean,
+    /** We are checked in or our Ask for a Hand is open: the only times the phone's fix is used. */
+    private readonly inUse: () => boolean,
   ) {}
+
+  /** Whether the phone's location may be read now: on screen, and checked in or asking for a hand. */
+  private mayReadPhone(): boolean {
+    return !(this.options.away?.isAway() ?? false) && this.inUse();
+  }
 
   /**
    * A fix taken at `at` still says where we are: the one freshness rule for positions
@@ -62,10 +74,12 @@ export class PositionFixes {
   }
 
   /**
-   * The phone's current fix, without ever asking for permission (null: not allowed or none). A
-   * fresh one is kept as the last fix, newer than any kept before.
+   * The phone's current fix, without ever asking for permission (null: not allowed, none, or not
+   * `mayReadPhone`, when the phone is not asked at all). A fresh one is kept as the last fix,
+   * newer than any kept before.
    */
   async phoneFix(): Promise<PhonePosition | null> {
+    if (!this.mayReadPhone()) return null;
     const phone = (await this.options.phoneFix?.().catch(() => null)) ?? null;
     if (phone && this.isFresh(phone.time) && !this.isDisposed()) {
       this.last = freshest(this.last, { lat: phone.lat, lon: phone.lon, at: phone.time });

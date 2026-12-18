@@ -122,7 +122,8 @@ export class RadioServices extends Emitter<{ change: void }> {
     super();
     this.audience = options.club !== undefined ? 'club' : options.audience;
     this.current = clubUpdateOf(options);
-    this.fixes = new PositionFixes(client, options, () => this.disposed);
+    const inUse = () => this.checkIns.current !== null || this.privacy.helpOpen;
+    this.fixes = new PositionFixes(client, options, () => this.disposed, inUse);
     ({
       privacy: this.privacy,
       checkIns: this.checkIns,
