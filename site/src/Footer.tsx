@@ -11,9 +11,12 @@ import { FOOTER_GROUPS } from './links';
 /** Meshtastic's trademark notice: required wherever the name is used. */
 export const MESHTASTIC_ATTRIBUTION = `Meshtastic® is a registered trademark of Meshtastic LLC. ${APP_NAME} is not affiliated with or endorsed by the Meshtastic project.`;
 
-/** A footer link: 14 on a desktop (16 on touch), 48 tall rows on touch. */
+/**
+ * A footer link: 14 on a desktop (16 on touch), 48 tall rows on touch, and at least 48 wide there
+ * ("FAQ", UI review 2026-12-17), the word where it was at the box's left.
+ */
 const FOOTER_LINK = cn(
-  'inline-flex min-h-8 items-center text-foreground hover:underline touch:min-h-hit',
+  'inline-flex min-h-8 items-center text-foreground hover:underline touch:min-h-hit touch:min-w-hit',
   touchHit,
   focusRing,
 );
