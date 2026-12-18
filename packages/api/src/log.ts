@@ -81,6 +81,7 @@ export function formatLogLine(
 
 const write = (level: LogLevel) => (msg: string, fields?: LogFields) => {
   // One stream for every level: the level is in the line, and Lambda sends stdout to CloudWatch.
+  // eslint-disable-next-line no-console -- the server logger's one write: every log line goes here
   console.log(formatLogLine(level, msg, fields));
 };
 
