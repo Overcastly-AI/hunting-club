@@ -52,7 +52,7 @@ AM = Account management, AN = Analytics.
 | App info and performance → Crash logs | Yes | No | No | Optional | AF | As iOS "Crash Data": Sentry, scrubbed (`app/src/crash/sentry.ts`, `scrub.ts`). On by default, off in Club tab → About → Send crash reports (`CRASH_REPORTS_DEFAULT` in `app/src/crash/preference.ts`). Applies to free hunters too |
 | App info and performance → Diagnostics | Yes | No | No | Optional | AF | The same crash reports carry phone model, OS, free memory, battery, language and time zone (Privacy Policy, "Crash reports"). Apple folds these into Crash Data |
 | App info and performance → Other app performance data | No (see TO CONFIRM 6) | No | | | | |
-| Device or other IDs | No (see TO CONFIRM 2) | No | | | | The member schema has the radio's `nodeId` (`packages/shared/src/club/clubMembers.ts`), but only the web admin sets it; no app code sends it |
+| Device or other IDs | No (see TO CONFIRM 2) | No | | | | The member schema has the radio's `nodeId` (`packages/shared/src/club/clubMembers.ts`), but only the web admin sets it; no app code sends it. Crash reports carry no device or install ID: native ones name the same fixed user on every phone (`CRASH_REPORT_USER` in `app/src/crash/sentry.ts`) |
 | Messages → Other in-app messages | No | No | | | | As iOS "not collected": chat, direct messages, check-ins, Ask for a Hand and live location go radio to radio over the mesh, encrypted with the party's or club's secret, and never reach our servers or any service |
 | Photos and videos | No | No | | | | The camera only scans QR codes; no photo is taken or saved (`PERMISSION_REASONS.camera`) |
 | Audio, Files and docs, Calendar, Contacts, Web browsing, Health and fitness, Installed apps, other Personal info | No | No | | | | Not read by the app |
@@ -107,10 +107,15 @@ iCloud backup (`app/src/db/backup.ts`).
 1. **Deletion URL:** the production domain for `/privacy`, and whether Play's reviewers will accept
    the Privacy Policy section or Legal wants a dedicated public "delete your account" page (the web
    admin's Delete account needs sign-in).
-2. **Sentry installation ID:** `scrubEvent` drops `user` from JavaScript events, but native Android
-   crashes are sent by the native SDK, which may attach its own installation ID as `user.id`. Check
-   one real native Android crash (and an iOS one) in Sentry. If an ID is there, either strip it
-   natively or declare Device or other IDs (AF) here and add it to the iOS label.
+2. **Sentry installation ID (fixed in code, one manual check left):** `scrubEvent` drops `user`
+   from JavaScript events, but native crashes (iOS signals, Android JVM, NDK and ANRs) are sent
+   by the native SDKs, which would add their random per-install ID as `user.id` when the event has
+   no user id. The app now gives the native SDKs one fixed user, `{ id: 'anonymous' }`, the same on
+   every phone (`CRASH_REPORT_USER` in `app/src/crash/sentry.ts`, set on iOS and Android once the
+   native SDK starts), which stops them adding it, and turns off their automatic breadcrumbs. Left
+   to check once per Sentry SDK upgrade, on one real native crash per platform: the manual check
+   in `docs/IOS_BUILD.md`, "Crash reports (Sentry)". If an install ID still shows, declare Device or
+   other IDs (AF) here and add it to the iOS label until it is fixed.
 3. **IP addresses in access logs:** our map tile servers and website host keep standard access logs
    with the IP address for up to 90 days for security (Privacy Policy, "Who else sees your data"),
    and the tile host serves free hunters too. Play may read a kept IP as Approximate location. Neither
