@@ -56,7 +56,9 @@ export function ClubTimeZone(props: ClubTimeZoneProps) {
       {...(props.admin ? { description: CLUB_SETTINGS.savesAtOnce } : {})}
     >
       {props.admin ? (
-        <LabelledField label={words.label} hint={hint}>
+        // The card's title names it on screen ("Time zone"); the label, for screen readers only,
+        // names the field without saying it twice (UI review 2026-12-17).
+        <LabelledField label={words.label} labelHidden hint={hint}>
           {(a11y) => (
             <NativeSelect
               {...a11y}
