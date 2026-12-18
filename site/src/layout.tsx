@@ -3,7 +3,13 @@
 // rows, ticks, questions that open in place, and the product captures. Redesign spec 6.7.
 import { Button } from '@huntclub/ui/components/button';
 import { cn } from '@huntclub/ui/lib/utils';
-import { focusRing, textLink, touchHit } from '@huntclub/ui/lib/styles';
+import {
+  focusRing,
+  tapBox,
+  tapFocusRing,
+  textLink,
+  touchHit,
+} from '@huntclub/ui/lib/styles';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { type Shot, SHOTS } from './images';
@@ -122,13 +128,16 @@ export function TextLink({ className, ...props }: ComponentProps<'a'>) {
   return <a className={cn('font-medium', textLink, focusRing, className)} {...props} />;
 }
 
-/** A link on its own line (not in a sentence): the text link look, with the 48 touch area. */
-export function StandaloneLink({ className, ...props }: ComponentProps<'a'>) {
+/**
+ * A link on its own line (not in a sentence): the text link look on its words, inside a box that is
+ * itself the 48 x 48 tap (`tapBox`, UI review 2026-12-18). The box's 8 above and below the old 32
+ * tall row are taken back in negative margin, so nothing around it moves.
+ */
+export function StandaloneLink({ className, children, ...props }: ComponentProps<'a'>) {
   return (
-    <a
-      className={cn('inline-flex min-h-8 items-center', touchHit, textLink, focusRing, className)}
-      {...props}
-    />
+    <a className={cn(tapBox, '-my-2 justify-start', className)} {...props}>
+      <span className={cn(textLink, 'rounded-xs', tapFocusRing)}>{children}</span>
+    </a>
   );
 }
 

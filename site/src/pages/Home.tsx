@@ -153,7 +153,7 @@ function TopQuestions() {
     <MarginBand id={HOME_SECTIONS.questions} title="Questions">
       <div className="max-w-table">
         <Questions items={FAQ_PREVIEW} />
-        <StandaloneLink href={PAGE_PATHS.faq} className="mt-4">
+        <StandaloneLink href={PAGE_PATHS.faq} className="mt-2">
           All questions
         </StandaloneLink>
       </div>
