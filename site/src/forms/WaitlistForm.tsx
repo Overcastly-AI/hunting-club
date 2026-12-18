@@ -1,6 +1,8 @@
 // The beta list sign-up, one component in two sizes (the download page's, and the footer's short
 // one). One schema (WaitlistSignupSchema) checks both, here and in the Lambda.
 import {
+  FORM_SOURCE_FIELD,
+  type FormSource,
   RADIO_ANSWERS,
   SITE_FORM_COPY,
   WAITLIST_ROLES,
@@ -85,11 +87,8 @@ function ShortWaitlistFields(props: { form: string }) {
   );
 }
 
-/**
- * The beta list sign-up. `full` (the download page): the email, who you are, whether you have a
- * radio, your state and the box. `short` (the footer): the email and the box.
- */
-export function WaitlistForm(props: {
+/** The beta list form's options (see WaitlistForm). */
+export interface WaitlistFormProps {
   variant: WaitlistVariant;
   /**
    * The email field's id, so a link to `#<anchor>` lands in it: the browser scrolls to it and
@@ -102,7 +101,18 @@ export function WaitlistForm(props: {
   place?: string;
   /** The form's name for a screen reader, when the page has more than one. */
   label?: string;
-}) {
+  /**
+   * The page it is on, sent in a hidden field so the site's visit counts can count the sign-up
+   * for that page (launch order S9; only the page, never the sign-up). None on other pages.
+   */
+  source?: FormSource;
+}
+
+/**
+ * The beta list sign-up. `full` (the download page): the email, who you are, whether you have a
+ * radio, your state and the box. `short` (the footer): the email and the box.
+ */
+export function WaitlistForm(props: WaitlistFormProps) {
   const form = ['waitlist', props.variant, props.place].filter(Boolean).join('-');
   const full = props.variant === 'full';
   return (
@@ -118,6 +128,7 @@ export function WaitlistForm(props: {
       ) : (
         <ShortWaitlistFields form={form} />
       )}
+      {props.source ? <input type="hidden" name={FORM_SOURCE_FIELD} value={props.source} /> : null}
     </SiteForm>
   );
 }

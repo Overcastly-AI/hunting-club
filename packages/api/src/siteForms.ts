@@ -9,6 +9,9 @@
  * - Rate limit per caller (its IP keyed by the store with the day's salt, club-data rateKey.ts): SITE_FORM_RATE_LIMIT sends per window
  *   across both forms, then 429.
  * - Logs carry the route and the status only: never an address, a name, a message or the IP.
+ * - A beta list form names the page it was sent from (FORM_SOURCE_FIELD, launch order S9): that
+ *   page is counted in the site's visit counts (unless `DNT: 1` or `Sec-GPC: 1`) and never stored
+ *   with the sign-up.
  *
  * `POST /pageview` (launch order B2) counts one view of a site page: no cookies, nothing about
  * the browser. A request with `DNT: 1` or `Sec-GPC: 1` is answered 204 and touches nothing. The
@@ -18,6 +21,7 @@
  */
 import type { PageViewStore, SiteFormStore } from '@huntclub/club-data';
 import {
+  formSendRecord,
   headersRefuseTracking,
   PAGE_VIEW_LIMITS,
   PAGE_VIEW_PATH,
@@ -27,6 +31,8 @@ import { PageViewSchema } from '@huntclub/shared/siteAnalyticsSchema';
 import {
   ContactMessageSchema,
   fieldProblems,
+  FORM_SOURCE_FIELD,
+  type FormSource,
   HONEYPOT_FIELD,
   SITE_FORM_BODY_MAX_BYTES,
   SITE_FORM_ERRORS,
@@ -100,18 +106,19 @@ const isBot = (body: Record<string, unknown>) => {
 
 /**
  * The body checked with the form's shared schema: the problems by field, or how to store it
- * (without the honeypot field). A sign-up for an address already listed stores nothing.
+ * (without the honeypot field or the page it came from) and the page to count it for. A sign-up
+ * for an address already listed stores nothing.
  */
 function validated(
   store: SiteFormStore,
   kind: SiteFormKind,
   body: Record<string, unknown>,
-): { problems: Record<string, string> } | { save: () => Promise<unknown> } {
+): { problems: Record<string, string> } | { save: () => Promise<unknown>; source?: FormSource } {
   if (kind === 'waitlist') {
     const parsed = WaitlistSignupSchema.safeParse(body);
     if (!parsed.success) return { problems: fieldProblems(parsed.error) };
-    const { [HONEYPOT_FIELD]: _trap, ...entry } = parsed.data;
-    return { save: () => store.addWaitlistSignup(entry) };
+    const { [HONEYPOT_FIELD]: _trap, [FORM_SOURCE_FIELD]: source, ...entry } = parsed.data;
+    return { save: () => store.addWaitlistSignup(entry), source };
   }
   const parsed = ContactMessageSchema.safeParse(body);
   if (!parsed.success) return { problems: fieldProblems(parsed.error) };
@@ -119,15 +126,33 @@ function validated(
   return { save: () => store.addContactMessage(entry) };
 }
 
-/** One form's send: checked, rate limited per caller, then stored. */
+/**
+ * Counts a stored form for the page it came from, unless the browser refuses tracking. A count
+ * that fails is logged (its error's name only) and never fails the send: the sign-up is stored.
+ */
+async function countSource(
+  deps: SiteFormsDeps,
+  at: Date,
+  event: FunctionUrlEvent,
+  source: FormSource | undefined,
+) {
+  if (source === undefined || headersRefuseTracking(event.headers ?? {})) return;
+  try {
+    await deps.pageViews.countFormSend(formSendRecord(source, at));
+  } catch (error) {
+    log.warn('form source not counted', errorFields(error));
+  }
+}
+
+/** One form's send: checked, rate limited per caller, stored, then its page counted. */
 async function handle(
   deps: SiteFormsDeps,
   now: () => Date,
   kind: SiteFormKind,
-  bytes: Buffer,
+  event: FunctionUrlEvent,
   caller: string,
 ) {
-  const read = readBody(bytes);
+  const read = readBody(rawBody(event));
   if ('refused' in read) return read.refused;
   const { body } = read;
   if (isBot(body)) return jsonResponse(200, OK);
@@ -144,6 +169,7 @@ async function handle(
   }
   await deps.store.recordSend(caller, new Date(at + windowMs));
   await checked.save();
+  if ('source' in checked) await countSource(deps, now(), event, checked.source);
   return jsonResponse(200, OK);
 }
 
@@ -185,7 +211,7 @@ export function createSiteForms(deps: SiteFormsDeps): Handler {
       } else if (!kind) result = siteFormFailure('not_found', 'no such form');
       else if (methodOf(event) !== 'POST')
         result = siteFormFailure('method_not_allowed', 'use POST');
-      else result = await handle(deps, now, kind, rawBody(event), caller);
+      else result = await handle(deps, now, kind, event, caller);
       status = result.statusCode;
       return result;
     } catch (error) {

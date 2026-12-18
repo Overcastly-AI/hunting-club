@@ -9,7 +9,7 @@ import { CLUB_STANDARD_PLAN_ID } from './pricing';
 import { DAY_MS } from './time';
 import { SHARE_REFS } from './shareLinks';
 import { COUNTED_PATHS, PAGE_VIEW_LIMITS } from './siteAnalytics';
-import { SITE_FORM_LIMITS } from './siteForms';
+import { FORM_SOURCES, SITE_FORM_LIMITS } from './siteForms';
 
 /** GET /operator/me: whether the signed-in account is an operator (the Operator area shows). */
 export const OperatorStatusSchema = z.object({ operator: z.boolean() });
@@ -73,9 +73,10 @@ export const SiteVisitsDaySchema = z.object({
 export type SiteVisitsDay = z.infer<typeof SiteVisitsDaySchema>;
 
 /**
- * The report: every day in the span, oldest first (none skipped), the top linking sites, and the
+ * The report: every day in the span, oldest first (none skipped), the top linking sites, the
  * views that came from a shared link over the span, for every source tag (SHARE_REFS order, zero
- * included; launch order B3).
+ * included; launch order B3), and the beta list forms sent over the span from each page
+ * (FORM_SOURCES order, zero included; launch order S9).
  */
 export const SiteVisitsReportSchema = z.object({
   from: daySchema,
@@ -85,6 +86,7 @@ export const SiteVisitsReportSchema = z.object({
     z.object({ host: z.string().min(1).max(PAGE_VIEW_LIMITS.hostMax), views: countSchema }),
   ),
   shareLinks: z.array(z.object({ share: z.enum(SHARE_REFS), views: countSchema })),
+  formSources: z.array(z.object({ source: z.enum(FORM_SOURCES), sends: countSchema })),
 });
 export type SiteVisitsReport = z.infer<typeof SiteVisitsReportSchema>;
 

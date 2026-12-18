@@ -14,6 +14,7 @@ import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import {
   CONTACT_MESSAGE_RETENTION_MS,
   type ContactMessage,
+  type FORM_SOURCE_FIELD,
   type HONEYPOT_FIELD,
   type WaitlistSignup,
 } from '@huntclub/shared/siteForms';
@@ -36,8 +37,11 @@ import { TTL_ATTRIBUTE } from './table';
  */
 export const keyHash = (value: string) => createHash('sha256').update(value).digest('hex');
 
-/** What is stored for a sign-up: the validated fields, without the honeypot. */
-export type WaitlistEntry = Omit<WaitlistSignup, typeof HONEYPOT_FIELD>;
+/**
+ * What is stored for a sign-up: the validated fields, without the honeypot or the page it was
+ * sent from (that is only counted: club-data siteAnalytics.ts).
+ */
+export type WaitlistEntry = Omit<WaitlistSignup, typeof HONEYPOT_FIELD | typeof FORM_SOURCE_FIELD>;
 export type ContactEntry = Omit<ContactMessage, typeof HONEYPOT_FIELD>;
 
 export interface SiteFormStore {

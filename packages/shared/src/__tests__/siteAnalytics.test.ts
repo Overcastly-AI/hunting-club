@@ -8,6 +8,7 @@ import {
   countedPath,
   headersRefuseTracking,
   pageViewFor,
+  formSendRecord,
   pageViewRecord,
   referrerHost,
   refusesTracking,
@@ -162,6 +163,11 @@ describe('what is stored for a view (the allow-list)', () => {
     const record = pageViewRecord(sent, AT);
     expect(record).toEqual({ day: '2026-12-11', path: '/pricing', ref: 'www.facebook.com' });
     expect(Object.keys(record).sort()).toEqual(['day', 'path', 'ref']);
+  });
+
+  it('counts a form sent by its UTC day and page only (launch order S9)', () => {
+    const record = formSendRecord('pricing', new Date('2026-12-11T23:59:59.999Z'));
+    expect(record).toEqual({ day: '2026-12-11', source: 'pricing' });
   });
 
   it('spans whole UTC days ending today, oldest first, across a month end', () => {

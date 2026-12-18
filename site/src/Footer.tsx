@@ -1,6 +1,7 @@
 // The site's footer: the short beta list form, the link columns, the safety note and the
 // Meshtastic trademark notice. On every page (Shell.tsx).
 import { APP_NAME, SAFETY_NOTE } from '@huntclub/shared';
+import { FORM_SOURCES } from '@huntclub/shared/siteForms';
 import { focusRing, touchHit } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { WaitlistForm } from './forms/WaitlistForm';
@@ -22,8 +23,8 @@ const FOOTER_LINK = cn(
 );
 
 /**
- * Pages without the footer's form: the home, download and clubs pages have the whole form (home
- * and clubs end with it), and the /join invite page loads only its own script (its URL holds an
+ * Pages without the footer's form, so no page has more than two: the home, download and clubs
+ * pages have the whole form (home and clubs end with it), and the /join invite page loads only its own script (its URL holds an
  * invite).
  */
 export const NO_FOOTER_FORM: readonly string[] = [
@@ -33,8 +34,15 @@ export const NO_FOOTER_FORM: readonly string[] = [
   JOIN_PAGE.path,
 ];
 
+/**
+ * The page a footer form counts for: one of FORM_SOURCES (on /features and /pricing, with the
+ * page's own form halfway down), or none on the pages without a form of their own.
+ */
+export const footerFormSource = (path: string | undefined) =>
+  FORM_SOURCES.find((source) => PAGE_PATHS[source] === path);
+
 /** The footer's short beta list form: the email and the box (not on NO_FOOTER_FORM's pages). */
-function FooterSignUp() {
+function FooterSignUp(props: { current: string | undefined }) {
   return (
     <section
       aria-labelledby="footer-beta"
@@ -48,7 +56,7 @@ function FooterSignUp() {
           We'll email you when the beta opens and when the app is in the App Store.
         </p>
       </div>
-      <WaitlistForm variant="short" />
+      <WaitlistForm variant="short" source={footerFormSource(props.current)} />
     </section>
   );
 }
@@ -59,7 +67,7 @@ export function Footer(props: { current: string | undefined }) {
     <footer className="text-label text-muted-foreground">
       {/* On a desktop the beta form and the link columns share the row (5 and 7 of 12). */}
       <Wrap className="grid gap-8 pt-8 pb-12 lg:grid-cols-12 lg:gap-x-12">
-        {form ? <FooterSignUp /> : null}
+        {form ? <FooterSignUp current={props.current} /> : null}
         <nav
           aria-label="Footer"
           className={cn(

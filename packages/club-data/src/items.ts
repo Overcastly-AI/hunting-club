@@ -3,7 +3,7 @@
  * table documents the same layout; change both together.
  */
 import type { MetricsPeriod } from '@huntclub/shared';
-import type { SiteFormKind } from '@huntclub/shared/siteForms';
+import type { FormSource, SiteFormKind } from '@huntclub/shared/siteForms';
 import type { ShareRef } from '@huntclub/shared/shareLinks';
 import {
   CLUB_API_RATE_PREFIXES,
@@ -129,6 +129,9 @@ export const keys = {
   /** A day's opens of shared links with one source tag (a counter, by its allow-listed tag). */
   pageViewShare: (day: string, share: ShareRef) =>
     key(siteAnalyticsDay(day), `${PAGE_VIEW_SORT.share}${share}`),
+  /** A day's beta list forms sent from one page (a counter, by its FormSource). */
+  formSendSource: (day: string, source: FormSource) =>
+    key(siteAnalyticsDay(day), `${PAGE_VIEW_SORT.form}${source}`),
   siteAnalyticsDay: (day: string) => siteAnalyticsDay(day),
   /** The rate-limit salt of one UTC day (rateKey.ts); expires (TTL). */
   rateSalt: (day: string) => key(`${RATE_SALT_PREFIXES.salt}${day}`, 'SALT'),
@@ -165,8 +168,16 @@ const METRICS_CLUBS_PARTITION = `${METRICS_PREFIX}CLUBS`;
 export const COMP_PLANS_PARTITION = `${PARTITION_PREFIXES.subscription}COMP_PLANS`;
 export const COMP_PLAN_END = 'END#';
 
-/** Sort-key prefixes inside a day's visit counts: a page's counter, a linking site's, a share tag's. */
-export const PAGE_VIEW_SORT = { path: 'PATH#', ref: 'REF#', share: 'SHARE#' } as const;
+/**
+ * Sort-key prefixes inside a day's visit counts: a page's counter, a linking site's, a share tag's,
+ * and the beta list forms sent from a page.
+ */
+export const PAGE_VIEW_SORT = {
+  path: 'PATH#',
+  ref: 'REF#',
+  share: 'SHARE#',
+  form: 'FORM#',
+} as const;
 function siteAnalyticsDay(day: string) {
   return `${SITE_ANALYTICS_PREFIXES.day}${day}`;
 }

@@ -5,6 +5,7 @@
 //
 // zod/mini, not zod: this module is bundled into a small script on every site page.
 import * as z from 'zod/mini';
+import type { SITE_PAGE_PATHS } from './app';
 import { errorText } from './errorCopy';
 import { DAY_MS, HOUR_MS } from './time';
 import { US_STATES } from './usStates';
@@ -34,6 +35,24 @@ export type RadioAnswer = keyof typeof RADIO_ANSWERS;
 
 /** The states on the form's optional select (postal code → name). */
 export const WAITLIST_STATES = US_STATES;
+
+/**
+ * The page a beta list form was sent from (launch order S9): the site's pages with a beta list
+ * form of their own (the footer's counts as its page's on /features and /pricing). Sent in a
+ * hidden field, checked here and by the Lambda, and only ever counted (the site's visit counts,
+ * siteAnalytics.ts): never stored with the sign-up. A form on any other page sends none.
+ */
+export const FORM_SOURCES = [
+  'home',
+  'clubs',
+  'features',
+  'pricing',
+  'download',
+] as const satisfies readonly (keyof typeof SITE_PAGE_PATHS)[];
+export type FormSource = (typeof FORM_SOURCES)[number];
+
+/** The hidden field that carries a form's FormSource. */
+export const FORM_SOURCE_FIELD = 'source';
 
 /**
  * A field people never see (hidden from view and from screen readers). Anything typed in it is a
@@ -124,6 +143,7 @@ export const WaitlistSignupSchema = z.object({
   radio: z.optional(choiceOf(RADIO_ANSWERS)),
   state: z.optional(choiceOf(WAITLIST_STATES)),
   consent: z.literal(true, { error: SITE_FORM_PROBLEMS.consent }),
+  [FORM_SOURCE_FIELD]: z.optional(z.enum(FORM_SOURCES, { error: SITE_FORM_PROBLEMS.choice })),
   [HONEYPOT_FIELD]: honeypotSchema,
 });
 export type WaitlistSignup = z.infer<typeof WaitlistSignupSchema>;

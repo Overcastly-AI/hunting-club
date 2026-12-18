@@ -9,8 +9,11 @@ import {
   ASK_FOR_A_HAND,
 } from '@huntclub/shared';
 import { CompareTable, type PlanValue } from '../compare';
+import { SIGN_UP_FORMS } from '../signUps';
 import { CONDITIONS, WHAT_YOU_NEED, WHAT_YOU_NEED_ROWS } from '../features';
+import { SignUpBand } from '../forms/SignUpBand';
 import { Band, MARGIN, PageHead, type QuestionItem, Questions, Rows, SectionHead } from '../layout';
+import { CLUB_LIST_LEDE } from './clubsCopy';
 import { PricingPlans } from '../plans';
 import { PAGE_PATHS } from '../routes';
 
@@ -91,6 +94,31 @@ export const COMPARED = { id: 'compared', title: 'Free and Club compared' } as c
 /** The id of the plans section (its tabs link to it). */
 export const PLANS_ID = 'plans';
 
+/** Free and Club side by side, under its heading in the margin column. */
+function Compared() {
+  return (
+    <Band wrapClassName={MARGIN.grid}>
+      <SectionHead id={COMPARED.id} title={COMPARED.title} className={MARGIN.head} />
+      <div className={MARGIN.body}>
+        <CompareTable
+          labelledBy={COMPARED.id}
+          first="Feature"
+          columns={['Free', 'Club']}
+          columnWidth="w-24 sm:w-36"
+          className="mt-6 lg:mt-0"
+          groups={COMPARISON.map((part) => ({
+            group: part.group,
+            rows: part.rows.map((row) => ({
+              feature: row.feature,
+              values: [row.free, row.club],
+            })),
+          }))}
+        />
+      </div>
+    </Band>
+  );
+}
+
 export function Pricing() {
   return (
     <>
@@ -103,25 +131,11 @@ export function Pricing() {
         <PricingPlans id={PLANS_ID} primary heading={<h2 className="text-headline">Plans</h2>} />
       </Band>
 
-      <Band wrapClassName={MARGIN.grid}>
-        <SectionHead id={COMPARED.id} title={COMPARED.title} className={MARGIN.head} />
-        <div className={MARGIN.body}>
-          <CompareTable
-            labelledBy={COMPARED.id}
-            first="Feature"
-            columns={['Free', 'Club']}
-            columnWidth="w-24 sm:w-36"
-            className="mt-6 lg:mt-0"
-            groups={COMPARISON.map((part) => ({
-              group: part.group,
-              rows: part.rows.map((row) => ({
-                feature: row.feature,
-                values: [row.free, row.club],
-              })),
-            }))}
-          />
-        </div>
-      </Band>
+      <Compared />
+
+      {/* Halfway down, the clubs page's early access form (launch order S9); the Club plan above
+          already says billing is not open. */}
+      <SignUpBand {...SIGN_UP_FORMS.middle} source="pricing" lede={CLUB_LIST_LEDE} />
 
       <Band wrapClassName="grid items-start gap-12 lg:grid-cols-2">
         <div className="grid gap-6">

@@ -6,7 +6,11 @@ import type {
   SiteFormStore,
   WaitlistEntry,
 } from '@huntclub/club-data';
-import { PAGE_VIEW_RATE_LIMIT, type PageViewRecord } from '@huntclub/shared/siteAnalytics';
+import {
+  type FormSendRecord,
+  PAGE_VIEW_RATE_LIMIT,
+  type PageViewRecord,
+} from '@huntclub/shared/siteAnalytics';
 import { SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import type { FunctionUrlEvent } from '../http';
 import { createSiteForms } from '../siteForms';
@@ -15,6 +19,28 @@ export const NOW = new Date('2026-12-11T15:00:00.000Z');
 export const IP = '203.0.113.9';
 export const EMAIL = 'jo.hunter@example.com';
 export const MESSAGE = 'Is the beta open for Android?';
+
+/** The visit counts as memory: what was counted (the store's input), and each caller's slots taken. */
+function memoryPageViews() {
+  const views: PageViewRecord[] = [];
+  const formSends: FormSendRecord[] = [];
+  const slots = new Map<string, number>();
+  const pageViews: PageViewStore = {
+    takeRateSlot: async (caller) => {
+      const taken = slots.get(caller) ?? 0;
+      if (taken >= PAGE_VIEW_RATE_LIMIT.max) return 'limited';
+      slots.set(caller, taken + 1);
+      return 'ok';
+    },
+    countPageView: async (record) => {
+      views.push(record);
+    },
+    countFormSend: async (record) => {
+      formSends.push(record);
+    },
+  };
+  return { pageViews, views, formSends, slots };
+}
 
 /** The store as memory, with every call recorded. */
 export function memoryStore() {
@@ -37,25 +63,9 @@ export function memoryStore() {
       sends.push({ caller, at: clock, expiresAt });
     },
   };
-  // Page views: what was counted (the store's input), and each caller's slots taken.
-  const views: PageViewRecord[] = [];
-  const slots = new Map<string, number>();
-  const pageViews: PageViewStore = {
-    takeRateSlot: async (caller) => {
-      const taken = slots.get(caller) ?? 0;
-      if (taken >= PAGE_VIEW_RATE_LIMIT.max) return 'limited';
-      slots.set(caller, taken + 1);
-      return 'ok';
-    },
-    countPageView: async (record) => {
-      views.push(record);
-    },
-  };
   return {
     store,
-    pageViews,
-    views,
-    slots,
+    ...memoryPageViews(),
     waitlist,
     contacts,
     sends,
