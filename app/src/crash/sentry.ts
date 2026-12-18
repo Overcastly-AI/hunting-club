@@ -50,8 +50,12 @@ export function appBuild(): { version: string; build: string } {
  *
  * Not provable without a real crash: that sentry-android 8.67.0 and sentry-cocoa 9.36.1 keep the
  * fixed id (their sources are not in node_modules), and a crash before onReady (the first moments
- * after launch, before the native SDK has the user) still gets the install ID. Checked by hand
- * before release: docs/IOS_BUILD.md, "Crash reports (Sentry)".
+ * after launch, before the native SDK has the user) still gets the install ID, as can an Android
+ * ANR or iOS watchdog report rebuilt from a scope saved before then. The SDK has no way to hand the
+ * native SDK a user before it starts: neither native start reads `initialScope` or a user from the
+ * options (android/src/main and ios have no reference to either), and initialScope is applied in
+ * JavaScript only. Closing that gap needs a native beforeSend (docs/PLAY_DATA_SAFETY.md, TO
+ * CONFIRM 2). Checked by hand before release: docs/IOS_BUILD.md, "Crash reports (Sentry)".
  */
 export const CRASH_REPORT_USER = Object.freeze({ id: 'anonymous' });
 

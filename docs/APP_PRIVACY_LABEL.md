@@ -19,7 +19,7 @@ nothing is shared with data brokers or for advertising.
 | Location | Precise Location | Yes | App Functionality | A harvest shared with the club is uploaded with its spot (pin and stand), or only its zone under Zone only (`app/src/harvest/clubUpload.ts`); the weather request also sends the position rounded to 4 decimal places to the US National Weather Service |
 | User Content | Other User Content | Yes | App Functionality | Club setup an admin makes (properties, zones, stands, notes) and shared harvests |
 | Purchases | Purchase History | Yes | App Functionality | The club's plan, status and paid-through date (Stripe, on the web; no in-app purchases) |
-| Diagnostics | Crash Data | No | App Functionality | Crash reports to Sentry, with no user, account, device or install ID, or location (`app/src/crash`); native crash reports name one fixed user, the same on every phone (`CRASH_REPORT_USER`), so the native SDK adds no install ID |
+| Diagnostics | Crash Data | No | App Functionality | Crash reports to Sentry, with no user, account or location (`app/src/crash`). Once the crash reporter has started, native crash reports name one fixed user, the same on every phone (`CRASH_REPORT_USER`), so the native SDK adds no install ID; a native crash in the first moments of launch, before that, may still carry Sentry's random per-install ID (open: `PLAY_DATA_SAFETY.md` TO CONFIRM 2) |
 | Usage Data | Product Interaction | Yes | Analytics | Club usage counts: `club_active_day` and the account and club lifecycle events (`packages/club-data/src/productEvents.ts`), keyed by the club ID and a keyed hash of the user ID, kept 400 days, deleted with the account |
 
 Not collected: messages, check-ins and live location (they go radio to radio over the mesh, never to
