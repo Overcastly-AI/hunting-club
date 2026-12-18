@@ -20,23 +20,21 @@ import {
   ZoneUpdateSchema,
 } from '@huntclub/shared';
 import type { Actor } from '../actor';
-import {
-  type Ctx,
-  EXISTS,
-  get,
-  type Item,
-  NOT_EXISTS,
-  setFields,
-  transact,
-  TransactionFailed,
-} from '../db';
+import { type Ctx, EXISTS, get, type Item, NOT_EXISTS, setFields, transact } from '../db';
 import { ClubDataError } from '../errors';
 import { keys } from '../items';
 import { authorizeClub, fromItem, notFound, validate } from './common';
 import { authorizeOpenClub } from './openPlan';
 import { createOnce, writeNewPlace } from './newPlaces';
 import { clearReferences, type PlaceReferences } from './places';
-import { type Ground, GroundChanged, onGround, readGround, sameGround } from './ground';
+import {
+  deletePlaceItem,
+  type Ground,
+  groundWriteFailure,
+  onGround,
+  readGround,
+  sameGround,
+} from './ground';
 
 /** Harvests name the zone they were taken in (`areaId`, their stored name from before zones). */
 const ZONE_REFERENCES: PlaceReferences = { attr: 'areaId', collections: ['harvest'] };
@@ -65,15 +63,6 @@ function checkedProperty(
   const { property, found } = zoneOnGround(zone, ground.properties, ground.zones);
   refuse(found);
   return property!.id;
-}
-
-/** A failed zone transaction: the ground changed (item 0), else the zone is gone. */
-function zoneFailure(e: unknown): never {
-  if (e instanceof TransactionFailed) {
-    if (e.failed.has(0)) throw new GroundChanged();
-    throw notFound();
-  }
-  throw e;
 }
 
 export async function listZones(ctx: Ctx, actor: Actor, clubId: string): Promise<Zone[]> {
@@ -112,7 +101,7 @@ export async function createZone(
           sameGround(clubId, ground.version),
           { put: { ...keys.inClub(clubId, 'zone', id), ...zoneOf(meshId) }, condition: NOT_EXISTS },
         ],
-        zoneFailure,
+        groundWriteFailure,
       );
       return zoneOf(meshId);
     }),
@@ -151,7 +140,7 @@ export async function updateZone(
         },
       ]);
     } catch (e) {
-      zoneFailure(e);
+      groundWriteFailure(e);
     }
     const item = await get(ctx, keys.inClub(clubId, 'zone', id));
     if (!item) throw notFound();
@@ -169,16 +158,6 @@ export async function deleteZone(
   clubId: string,
   id: string,
 ): Promise<void> {
-  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
-  await onGround(ctx, clubId, async (ground) => {
-    try {
-      await transact(ctx, [
-        sameGround(clubId, ground.version),
-        { delete: keys.inClub(clubId, 'zone', id), condition: EXISTS },
-      ]);
-    } catch (e) {
-      zoneFailure(e);
-    }
-  });
+  await deletePlaceItem(ctx, actor, clubId, 'zone', id);
   await clearReferences(ctx, clubId, ZONE_REFERENCES, id);
 }

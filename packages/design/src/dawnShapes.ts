@@ -3,6 +3,7 @@
 import { colors } from './colors';
 import { dawnSprites, type DawnSprite } from './dawnSprites.generated';
 import { DAWN_PAINTS, DAWN_VIEW, type Paint } from './dawnPaints';
+import { n, random } from './svgDrawing';
 
 export const SUN = { x: 815, y: 688, r: 46, rings: [140, 240, 360] } as const;
 
@@ -21,22 +22,8 @@ export const SKY_CLIP = 'dawn-sky';
 export const BLEED = 80;
 
 // ---------------------------------------------------------------- small helpers
-export const n = (v: number) => String(Math.round(v * 10) / 10);
-
 export const fill = (p: Paint) =>
   `fill="${colors[p.token]}"${p.opacity < 1 ? ` fill-opacity="${p.opacity}"` : ''}`;
-
-/** Deterministic random numbers, so the drawing is the same on every build. */
-export function random(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /**
  * A rolling skyline from left to right, closed along the bottom of the picture (the ridge) or, with

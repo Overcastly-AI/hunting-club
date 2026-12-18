@@ -9,6 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, resolve } from 'node:path';
 import { createGzip } from 'node:zlib';
 import { contentSecurityPolicy, PERMISSIONS_POLICY } from '../../infra/src/security-headers';
+import { listenLocal } from '../../scripts/localServer';
 import { SAMPLE_PACK, samplePack } from '@huntclub/shared/sample';
 import { sampleData } from '../src/testing/fakeClubApi';
 import { samplePackFile } from './samplePackFile';
@@ -79,11 +80,5 @@ export function serveKit(
     }
     createReadStream(file).pipe(res);
   });
-  return new Promise((done) =>
-    server.listen(port, '127.0.0.1', () => {
-      const address = server.address();
-      const bound = typeof address === 'object' && address ? address.port : port;
-      done({ server, origin: `http://127.0.0.1:${bound}` });
-    }),
-  );
+  return listenLocal(server, port);
 }
