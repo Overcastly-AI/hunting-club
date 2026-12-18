@@ -16,9 +16,8 @@ const freshest = <F extends { at: number }>(a: F | undefined, b: F | undefined):
  * (never asking for permission), with the freshest fix found kept as the last one.
  *
  * The phone's location is read only through `phoneFix` here (sharing it over the mesh, the zone
- * we are in, Ask for a Hand's fresher pin), and only while `mayReadPhone`: the app is on screen
- * (never in the background, on iOS and Android alike: positions then come from the radio's own
- * GPS, docs/SPEC.md "Personal radio") and we are checked in or our Ask for a Hand is open.
+ * we are in, Ask for a Hand's fresher pin), and only while `mayReadPhone`: on screen and checked
+ * in or asking for a hand; in the background only while our Ask for a Hand is open (safety).
  */
 export class PositionFixes {
   /** The freshest fix the phone found (ours or the phone's), for where a check-in is. */
@@ -29,13 +28,26 @@ export class PositionFixes {
     private readonly options: Pick<RadioServicesOptions, 'now' | 'phoneFix' | 'away'>,
     /** The services were disposed: nothing found after that is kept. */
     private readonly isDisposed: () => boolean,
-    /** We are checked in or our Ask for a Hand is open: the only times the phone's fix is used. */
-    private readonly inUse: () => boolean,
+    /** Whether we are checked in, and whether our own Ask for a Hand is open. */
+    private readonly state: { checkedIn: () => boolean; helpOpen: () => boolean },
   ) {}
 
-  /** Whether the phone's location may be read now: on screen, and checked in or asking for a hand. */
+  /** The app is on screen (`away`, the app's AppState: the same on iOS and Android). */
+  private onScreen(): boolean {
+    return !(this.options.away?.isAway() ?? false);
+  }
+
+  /**
+   * Whether the phone's location may be read now. On screen: while checked in or asking for a
+   * hand. In the background (phone pocketed, screen locked): never, since positions then come
+   * from the radio's own GPS (docs/SPEC.md "Personal radio"), except while our own Ask for a Hand
+   * is open. That is the safety path: SPEC rule 7 has Ask for a Hand share our exact location while
+   * it is open, and under canopy the radio may have no fresh GPS fix of its own. Even then the
+   * phone is read only when the radio has none (LocationShare, and findFix below).
+   */
   private mayReadPhone(): boolean {
-    return !(this.options.away?.isAway() ?? false) && this.inUse();
+    const { checkedIn, helpOpen } = this.state;
+    return (this.onScreen() && (checkedIn() || helpOpen())) || helpOpen();
   }
 
   /**
@@ -88,12 +100,13 @@ export class PositionFixes {
   }
 
   /**
-   * Looks for a fresh fix: the radio's own, else the phone's GPS (with `askPhone`, the phone's too,
-   * the fresher of the two). Kept as the last fix.
+   * Looks for a fresh fix: the radio's own, else the phone's GPS (with `askPhone` and on screen,
+   * the phone's too, the fresher of the two). Kept as the last fix.
    */
   async findFix({ askPhone = false } = {}): Promise<Fix | undefined> {
     let fix = this.ownFix();
-    if (!fix || askPhone) {
+    // In the background the phone is asked only when the radio has no fresh fix (mayReadPhone).
+    if (!fix || (askPhone && this.onScreen())) {
       const phone = await this.phoneFix();
       if (phone && this.isFresh(phone.time))
         fix = freshest(fix, { lat: phone.lat, lon: phone.lon, at: phone.time });

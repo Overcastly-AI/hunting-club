@@ -1,7 +1,9 @@
 // The phone's location is read only while the app is on screen and we are checked in (or our Ask
-// for a Hand is open): never by the sharing timer, the radio's reconnect, the zone check or Ask
-// for a Hand's retries while the app is in the background or the phone locked, and never while
-// checked out. Positions then come from the radio's own GPS (docs/SPEC.md "Personal radio").
+// for a Hand is open): never by the sharing timer, the radio's reconnect, the check-in or the zone
+// check while the app is in the background or the phone locked, and never while checked out.
+// Positions then come from the radio's own GPS (docs/SPEC.md "Personal radio"). The one exception
+// is safety: while our own Ask for a Hand is open (SPEC rule 7), the phone is still read in the
+// background when the radio has no fresh fix, and that stops when the request ends.
 // AppState is the same on iOS and Android here (fakeAway), so this holds on both.
 import { CORE_CONFIG, LOCATION_SHARE_INTERVAL_MS } from '@huntclub/core';
 import { onAir, positionsFrom } from '@huntclub/core/testing';
@@ -110,13 +112,22 @@ describe('Zone only, checked in', () => {
   });
 });
 
-describe('Ask for a Hand', () => {
-  it('asked while away: every copy still goes at once, without reading the phone', async () => {
-    const { s, away, air, phoneFix } = await phoneServices();
+describe('Ask for a Hand (safety, SPEC rule 7)', () => {
+  it('open while away, radio with no fresh fix: the phone is read and copies carry it; it stops once help ends', async () => {
+    const { s, radio, away, air, phoneFix } = await phoneServices();
     away.set(true);
     s.help.ask();
     await tick(60 * 60_000);
-    expect(onAir(air, AppMessageType.HelpRequest).length).toBeGreaterThan(1);
+    expect(phoneFix).toHaveBeenCalled();
+    const copies = onAir(air, AppMessageType.HelpRequest);
+    expect(copies.length).toBeGreaterThan(1);
+    expect(copies.at(-1)).toHaveProperty('pin', HERE);
+
+    s.help.cancel();
+    await tick(SETTLE_MS);
+    phoneFix.mockClear();
+    await tick(5 * LOCATION_SHARE_INTERVAL_MS);
+    await relink(radio);
     expect(phoneFix).not.toHaveBeenCalled();
   });
 
@@ -126,6 +137,7 @@ describe('Ask for a Hand', () => {
     s.help.ask();
     await tick(60_000);
     away.set(false);
+    phoneFix.mockClear();
     await tick(60 * 60_000);
     expect(phoneFix).toHaveBeenCalled();
   });
