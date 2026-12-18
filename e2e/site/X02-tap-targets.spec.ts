@@ -3,14 +3,15 @@
 // out (tapTargets.ts). Nothing to click to measure. Run at the phone's size whichever project
 // runs it. The links the UI review of 2026-12-17 measured under 48 are held to it by their own
 // box and a tap at their centre (expectTap): the header's brand, and the footer's FAQ and Terms
-// (on /join too).
+// (on /join too). On the home page every link and button outside a sentence is held to it by its
+// own box (UI review 2026-12-18).
 import { expect, test } from '@playwright/test';
 import { APP_NAME } from '@huntclub/shared';
 import { MENU_LABEL } from '../../site/src/menu/menu';
 import { JOIN_PAGE, ROUTES } from '../../site/src/routes';
 import { jobTitle } from '../fixtures';
 import { inviteFragment } from '../invites';
-import { expectTap, PHONE, smallTargets } from '../tapTargets';
+import { expectTap, PHONE, smallStandaloneBoxes, smallTargets } from '../tapTargets';
 
 test.use({ viewport: PHONE });
 
@@ -32,6 +33,15 @@ test.describe(jobTitle('X02'), () => {
         await expectTap(footer.getByRole('link', { name, exact: true }));
     });
   }
+
+  // UI review 2026-12-18: every link and button outside a sentence on the home page (one alone in
+  // a div: "See how clubs use it", "Which radio?", "Read the Privacy Policy", "All questions") is
+  // 48 x 48 by its own box, not only by its hit area.
+  test('/: every link and button outside a sentence by its own box', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await smallStandaloneBoxes(page)).toEqual([]);
+  });
 
   test('the menu', async ({ page }) => {
     await page.goto('/');

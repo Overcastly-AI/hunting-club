@@ -29,7 +29,7 @@ describe('home page', () => {
     ).toEqual([
       ['Join the iPhone beta', '/download#beta', 'default'],
       ['See how clubs use it', PAGE_PATHS.clubs, 'outline'],
-      ['Which radio?', '/faq#which-radio', null],
+      ['Which radio?', PAGE_PATHS.radios, null],
     ]);
     expect([CTAS.beta.label, SEE_CLUBS.label, WHICH_RADIO.label]).toEqual(
       links.map((a) => a.textContent),

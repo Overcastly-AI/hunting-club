@@ -12,6 +12,7 @@ import type { CompareGroup } from '../compare';
 import { CONDITIONS } from '../features';
 import { type Shot, SHOTS } from '../images';
 import { LOCATION_SHARED, NO_ACCOUNT } from '../privacy';
+import { RADIO_PRICE_LINE } from '../radios';
 
 const { year } = CLUB_PRICING.intervals;
 
@@ -144,8 +145,8 @@ export const COMPARE = {
 
 export const RADIOS = {
   title: 'Radios',
-  /** Order S2, word for word. */
-  text: 'Works with stock Meshtastic GPS radios — from about $40 for a pocket card to about $85 for a waterproof handheld.',
+  /** Order S2's words, the prices from the radio guide's models (radios.ts). */
+  text: RADIO_PRICE_LINE,
   more: 'You buy the radio once. There is no monthly radio fee, and the app sets it up for you over Bluetooth, with no channels or settings to learn.',
 } as const;
 

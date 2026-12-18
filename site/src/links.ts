@@ -31,6 +31,9 @@ export const NAV_LINKS: readonly SiteLink[] = [
   { label: 'FAQ', href: PAGE_PATHS.faq },
 ];
 
+/** The radio buying guide (launch order S5): the home page's "Which radio?" and the footer. */
+export const RADIO_GUIDE: SiteLink = { label: 'Radio guide', href: PAGE_PATHS.radios };
+
 /** The home page's way to the clubs page (its hero and its club section; job A01 starts here). */
 export const SEE_CLUBS: SiteLink = { label: 'See how clubs use it', href: PAGE_PATHS.clubs };
 
@@ -72,6 +75,7 @@ export const FOOTER_GROUPS: readonly { heading: string; links: readonly SiteLink
       { label: 'Features', href: PAGE_PATHS.features },
       { label: 'Pricing', href: PAGE_PATHS.pricing },
       { label: 'Download', href: PAGE_PATHS.download },
+      RADIO_GUIDE,
       { label: 'FAQ', href: PAGE_PATHS.faq },
     ],
   },

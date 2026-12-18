@@ -3,13 +3,14 @@
 // Nothing to click to measure: the budget is 0 / 0 (opening the More sheet is the check's own).
 // Run at the phone's size whichever project runs it; axe runs on each page too. The controls the
 // UI review of 2026-12-17 measured under 48 are held to it by their own box and a tap at their
-// centre (expectTap): My club's pill and Needs you chip, and the members' names.
+// centre (expectTap): My club's pill and Needs you chip, and the members' names. On My club every
+// link and button outside a sentence is held to it by its own box (UI review 2026-12-18).
 import { ADMIN_PAGES, ADMIN_PATH, adminPageHash, type AdminPagePath } from '@huntclub/shared/app';
 import { DEMO_PARAM } from '../../web/src/kit/routes';
 import { axeViolations } from '../axe';
 import { expect, jobTitle, test } from '../fixtures';
 import { MAP_SLOTS } from '../../web/src/map/slots';
-import { expectTap, PHONE, smallTargets } from '../tapTargets';
+import { expectTap, PHONE, smallStandaloneBoxes, smallTargets } from '../tapTargets';
 
 test.use({ viewport: PHONE, bypassCSP: true });
 
@@ -62,5 +63,16 @@ test.describe(jobTitle('X02'), () => {
     await expect(skip).toBeFocused();
     const box = (await skip.boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+  });
+});
+
+test.describe(`${jobTitle('X02')}: by their own box`, () => {
+  // UI review 2026-12-18: on My club every link and button outside a sentence ("Get the app" in
+  // Out now, a kit Button in a line of words) is 48 x 48 by its own box, not only by its hit area.
+  test('My club: every link and button outside a sentence by its own box', async ({ page }) => {
+    await page.goto(openPage('club'));
+    await expect(page.locator('[data-slot="loading"]')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await smallStandaloneBoxes(page)).toEqual([]);
   });
 });

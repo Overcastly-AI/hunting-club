@@ -77,6 +77,13 @@ export const ROUTES = [
     description: `${APP_NAME} is in beta on iPhone. Join the list to hear when testing opens and when it is in the App Store, and see which Meshtastic radio you need.`,
   },
   {
+    // Launch order S5, word for word.
+    path: PAGE_PATHS.radios,
+    title: siteTitle('Best Meshtastic Radios for Hunting'),
+    description:
+      'Which Meshtastic GPS radio to buy for off-grid hunting: pocket cards, e-ink handhelds, waterproof nodes and high-ground relays, with real prices.',
+  },
+  {
     path: PAGE_PATHS.faq,
     title: siteTitle('FAQ: Cell Service, Meshtastic Radios, Clubs'),
     description: `Do you need cell service? Which Meshtastic radio? How far does it reach? What does a club pay? Plain answers about ${APP_NAME}.`,

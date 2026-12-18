@@ -26,3 +26,12 @@ export const FEATURES_SIGN_UP = {
   label: 'Join the hunter beta',
   role: 'hunter' satisfies WaitlistRole,
 } as const;
+
+/**
+ * The radio guide's two forms (launch order S5): the hunter beta halfway down, "Hunter" already
+ * chosen as on /features, and the beta list at the end.
+ */
+export const RADIOS_SIGN_UPS = {
+  middle: { ...FEATURES_SIGN_UP, place: 'radios-middle' },
+  bottom: { place: 'radios-bottom', label: 'Get beta news before your radio arrives' },
+} as const;

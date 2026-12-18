@@ -34,7 +34,10 @@ HERO_QUALITY = 60
 
 # Crops of the app's captures: (name, capture, box in capture px, output width[, quality]).
 APP = [
-    ("hero-app", "phone-sheet-peek-390", (0, 0, 1170, 2532), 608, HERO_QUALITY),
+    # The hero phone: the map at peek from just under the phone's status bar down. The captures are
+    # Android's, and the hero sits beside "Join the iPhone beta", so no OS status bar shows (UI
+    # Director, 2026-12-18): platform-neutral until there are iOS captures.
+    ("hero-app", "phone-sheet-peek-390", (0, 88, 1170, 2532), 608, HERO_QUALITY),
     ("tile-party", "phone-checked-in-390", (0, 1230, 1170, 1600), 1170),
     ("tile-check-in", "phone-sheet-peek-390", (0, 1642, 1170, 2364), 780),
     # Layers from its title down: the basemaps, Aerial marked Offline (the club's map pack).
