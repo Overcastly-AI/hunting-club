@@ -46,6 +46,16 @@ export class NotAClubLinkError extends Error {
   }
 }
 
+/** What joining from a Club QR code or invite link takes (joinClubFromLink). */
+export type ClubLinkJoin = {
+  /** The Club QR code's or invite's link. */
+  url: string;
+  profile: MemberJoin;
+  now: number;
+  /** The signed-in account, if any (saveJoinedClub). */
+  userId?: string | undefined;
+};
+
 /**
  * Saves the club from a Club QR code / invite link, next to any other club's, and makes it the
  * club the radio hunts with (the one joined last; by id, never by name). Returns the club id.
@@ -55,11 +65,7 @@ export class NotAClubLinkError extends Error {
 export async function joinClubFromLink(
   db: SqlDatabase,
   secrets: Pick<SecureStorage, 'get' | 'set' | 'delete'>,
-  url: string,
-  profile: MemberJoin,
-  now: number,
-  /** The signed-in account, if any (saveJoinedClub). */
-  userId?: string,
+  { url, profile, now, userId }: ClubLinkJoin,
 ): Promise<string> {
   const link = decodeJoinUrl(url);
   if (link.target.kind !== 'club') throw new NotAClubLinkError();

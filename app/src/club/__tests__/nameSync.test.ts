@@ -163,7 +163,11 @@ it('never sends a name another account queued: it waits for that account to sign
 it('waits for an invite still to be redeemed before clearing the queue', async () => {
   const db = createTestDatabase();
   await migrate(db, migrations);
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), JAKE, NOW);
+  await joinClubFromLink(db, memorySecureStorage(), {
+    url: clubJoinUrl(),
+    profile: JAKE,
+    now: NOW,
+  });
   await queueNameSync(db, JAKE, USER_ID, NOW);
   const api = fakeClubApi();
   expect(await sendQueuedName(db, api, USER_ID)).toEqual({ failed: 0 });

@@ -27,6 +27,11 @@ import { joinClubFromLink, syncClub } from '../sync';
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: jest.fn() }));
 
+type Join = Parameters<typeof joinClubFromLink>;
+/** Max joins the club of `url` on this phone (its key saved in `secrets`), at NOW. */
+const joinAsMax = (db: Join[0], secrets: Join[1], url: string) =>
+  joinClubFromLink(db, secrets, { url, profile: { displayName: 'Max', initials: 'MX' }, now: NOW });
+
 /** What the radio and the paid features get from the club layer, as text. */
 function RadioProbe() {
   const { radioClub, hiddenClubChannels } = useClub();
@@ -44,7 +49,7 @@ it("the radio's club channel and paid features follow the signed-in account", as
   // No signal: what shows is only what this phone has saved.
   const { db, wrap } = await clubScreen({ session, api: fakeClubApi({ offline: true }), secrets });
   // Account A (USER_ID) joined Oak Ridge (its key in the keystore) and synced paid features.
-  await joinClubFromLink(db, secrets, clubJoinUrl(), { displayName: 'Max', initials: 'MX' }, NOW);
+  await joinAsMax(db, secrets, clubJoinUrl());
   await syncClub(db, fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' }), CLUB_ID, NOW);
 
   // B is signed in and has no club: no club on the radio, A's key only as hidden, no paid features.
@@ -64,20 +69,13 @@ it("paid features follow the radio's club, never another club's plan (audit: fir
     api: fakeClubApi({ offline: true }),
     secrets,
   });
-  const profile = { displayName: 'Max', initials: 'MX' };
   // Oak Ridge is paid; a second club, unpaid (never synced), is joined last, so the radio hunts
   // with it.
-  await joinClubFromLink(db, secrets, clubJoinUrl(), profile, NOW);
+  await joinAsMax(db, secrets, clubJoinUrl());
   await syncClub(db, fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' }), CLUB_ID, NOW);
   const unpaid = '7d2c9a10-0000-4000-8000-00000000000f';
   const key = Buffer.from(seededRandom(9)(32)).toString('base64');
-  await joinClubFromLink(
-    db,
-    secrets,
-    clubJoinUrl(unpaid, undefined, 'Pine Hollow', key),
-    profile,
-    NOW,
-  );
+  await joinAsMax(db, secrets, clubJoinUrl(unpaid, undefined, 'Pine Hollow', key));
 
   const view = await render(wrap(<RadioProbe />));
   expect(await screen.findByText(`radio:${unpaid} key:yes hidden:0 paid:no`)).toBeTruthy();
@@ -153,13 +151,12 @@ describe('two clubs with the same name (audit R8)', () => {
   const NAME = 'UAT Test Club';
   const CLUB_A = '04f40d22-0000-4000-8000-000000000009';
   const CLUB_B = '045585cf-0000-4000-8000-000000000012';
-  const profile = { displayName: 'Max', initials: 'MX' };
 
   it('says which club the radio hunts with, and switches by id', async () => {
     const secrets = memorySecureStorage();
     const { db, wrap } = await clubScreen({ session: fakeSession(false), api: undefined, secrets });
-    await joinClubFromLink(db, secrets, clubJoinUrl(CLUB_A, undefined, NAME), profile, NOW);
-    await joinClubFromLink(db, secrets, clubJoinUrl(CLUB_B, undefined, NAME), profile, NOW);
+    await joinAsMax(db, secrets, clubJoinUrl(CLUB_A, undefined, NAME));
+    await joinAsMax(db, secrets, clubJoinUrl(CLUB_B, undefined, NAME));
     function RadioClubId() {
       return <Text testID="radioClub">{useClub().radioClub?.clubId}</Text>;
     }
@@ -191,7 +188,7 @@ describe('two clubs with the same name (audit R8)', () => {
     const secrets = memorySecureStorage();
     const { db, wrap } = await clubScreen({ session: fakeSession(false), api: undefined, secrets });
     // Saved on this phone without its Club QR code (another phone's keystore).
-    await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(CLUB_A), profile, NOW);
+    await joinAsMax(db, memorySecureStorage(), clubJoinUrl(CLUB_A));
     await render(wrap(<ClubSection now={() => NOW} />));
 
     expect(await screen.findByText(clubCopy.section.clubCodeNeeded)).toBeTruthy();

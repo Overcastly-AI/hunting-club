@@ -79,13 +79,11 @@ describe('the outbox owner migration', () => {
   it("gives each waiting change the account its club was synced as; a name the phone's one account", async () => {
     const db = createTestDatabase();
     await migrate(db, migrations.slice(0, 32));
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
+    await joinClubFromLink(db, memorySecureStorage(), {
+      url: clubJoinUrl(),
+      profile: { displayName: 'Max', initials: 'MX' },
+      now: NOW,
+    });
     // Synced as USER_ID, as a phone on version 32 kept it (today's sync writes later columns).
     await db.runAsync('UPDATE groups SET my_user_id = ? WHERE id = ?', USER_ID, CLUB_ID);
     const waiting = (key: string, kind: string, clubId: string | null) =>

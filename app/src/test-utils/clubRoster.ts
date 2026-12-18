@@ -37,7 +37,11 @@ export async function syncedClub(
     { session: fakeSession(true), api: online, secrets: memorySecureStorage() },
     () => NOW,
   );
-  await joinClubFromLink(setup.db, memorySecureStorage(), clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(setup.db, memorySecureStorage(), {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   await syncClub(setup.db, online, CLUB_ID, NOW);
   return { ...setup, online };
 }

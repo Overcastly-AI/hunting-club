@@ -80,13 +80,11 @@ describe('who sees it', () => {
       { session: fakeSession(true), api: synced, secrets: memorySecureStorage() },
       () => NOW,
     );
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
+    await joinClubFromLink(db, memorySecureStorage(), {
+      url: clubJoinUrl(),
+      profile: { displayName: 'Max', initials: 'MX' },
+      now: NOW,
+    });
     await syncClub(db, synced, CLUB_ID, NOW);
     await render(wrap(<ClubSection now={() => NOW} />));
     const row = await screen.findByRole('button', { name: new RegExp(editCopy.entry) });
@@ -106,13 +104,11 @@ describe('who sees it', () => {
       { session: fakeSession(true), api: synced, secrets: memorySecureStorage() },
       () => NOW,
     );
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
+    await joinClubFromLink(db, memorySecureStorage(), {
+      url: clubJoinUrl(),
+      profile: { displayName: 'Max', initials: 'MX' },
+      now: NOW,
+    });
     await syncClub(db, synced, CLUB_ID, NOW);
     function Picked() {
       return <Text testID="picked">{usePropertySelection().propertyId ?? 'none'}</Text>;

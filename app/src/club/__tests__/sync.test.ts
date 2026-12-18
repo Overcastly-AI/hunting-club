@@ -34,8 +34,12 @@ it('two Club QR codes scanned at the same moment are both kept', async () => {
   const d = await syncDb();
   const other = '00000000-0000-4000-8000-0000000000b2';
   await Promise.all([
-    joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW),
-    joinClubFromLink(d, keystore.secrets, clubJoinUrl(other), PHONE_PROFILE, NOW),
+    joinClubFromLink(d, keystore.secrets, { url: clubJoinUrl(), profile: PHONE_PROFILE, now: NOW }),
+    joinClubFromLink(d, keystore.secrets, {
+      url: clubJoinUrl(other),
+      profile: PHONE_PROFILE,
+      now: NOW,
+    }),
   ]);
   expect(await loadClubJoinLinks(keystore.secrets)).toEqual({
     [CLUB_ID]: clubJoinUrl(),
@@ -45,9 +49,13 @@ it('two Club QR codes scanned at the same moment are both kept', async () => {
 
 it('joins offline from the link: club, radio key and invite saved, nothing sent', async () => {
   const d = await syncDb();
-  expect(await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW)).toBe(
-    CLUB_ID,
-  );
+  expect(
+    await joinClubFromLink(d, keystore.secrets, {
+      url: clubJoinUrl(),
+      profile: PHONE_PROFILE,
+      now: NOW,
+    }),
+  ).toBe(CLUB_ID);
   expect(await loadClubs(d)).toEqual([
     {
       id: CLUB_ID,
@@ -75,13 +83,21 @@ it('joins offline from the link: club, radio key and invite saved, nothing sent'
 
 it('refuses a party link', async () => {
   await expect(
-    joinClubFromLink(await syncDb(), keystore.secrets, partyJoinUrl(), PHONE_PROFILE, NOW),
+    joinClubFromLink(await syncDb(), keystore.secrets, {
+      url: partyJoinUrl(),
+      profile: PHONE_PROFILE,
+      now: NOW,
+    }),
   ).rejects.toBeInstanceOf(NotAClubLinkError);
 });
 
 it('redeems the invite once online, then stores club, stands with mesh ids and entitlement', async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   const api = fakeClubApi({ featuresUntil: '2027-09-01T00:00:00.000Z' });
   await syncClub(d, api, CLUB_ID, NOW);
 
@@ -161,7 +177,11 @@ describe('the entitlement token (club features open only from a token the club A
 
 it('keeps the offline join when the network is down, and reports the failure', async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   const { failed } = await syncAllClubs(d, fakeClubApi({ offline: true }), keystore.secrets, NOW);
   expect(failed).toHaveLength(1);
   expect((await loadClubs(d))[0]).toMatchObject({ pendingInvite: true, name: UNSYNCED_CLUB_NAME });
@@ -169,7 +189,11 @@ it('keeps the offline join when the network is down, and reports the failure', a
 
 it("keeps the club's time zone from its sync (migration 39), offline too, and follows a change", async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   // Before its first sync, and for a club saved before club time zones: none (the phone's).
   expect((await loadClubs(d))[0]).not.toHaveProperty('timeZone');
   await syncClub(d, fakeClubApi({ onRoster: true, timeZone: 'America/Chicago' }), CLUB_ID, NOW);

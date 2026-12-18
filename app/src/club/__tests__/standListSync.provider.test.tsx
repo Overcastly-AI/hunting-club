@@ -61,7 +61,7 @@ async function phone({ admin = false, signedIn = true } = {}) {
     () => time,
   );
   const me = { displayName: 'Max', initials: 'MX' };
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
+  await joinClubFromLink(db, memorySecureStorage(), { url: clubJoinUrl(), profile: me, now: NOW });
   await syncClub(db, api, CLUB_ID, NOW);
   const watch = new FakeWatch();
   await render(

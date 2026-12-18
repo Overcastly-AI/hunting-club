@@ -74,7 +74,11 @@ describe('Members', () => {
       { session: fakeSession(false), api: fakeClubApi(), secrets: memorySecureStorage() },
       () => NOW,
     );
-    await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), PHONE_PROFILE, NOW);
+    await joinClubFromLink(db, memorySecureStorage(), {
+      url: clubJoinUrl(),
+      profile: PHONE_PROFILE,
+      now: NOW,
+    });
     const onDone = jest.fn();
     await render(wrap(<MembersScreen clubId={CLUB_ID} onDone={onDone} />));
     expect(await screen.findByText(clubCopy.members.empty)).toBeTruthy();

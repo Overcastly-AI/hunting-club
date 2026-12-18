@@ -44,24 +44,24 @@ const policyOf = async (d: Awaited<ReturnType<typeof db>>) => (await loadClubs(d
 
 it('a club joined from an older Club QR code is Exact until the club says otherwise', async () => {
   const d = await db();
-  await joinClubFromLink(d, memorySecureStorage(), clubJoinUrl(), profile, NOW);
+  await joinClubFromLink(d, memorySecureStorage(), { url: clubJoinUrl(), profile, now: NOW });
   expect(await policyOf(d)).toMatchObject({ locationPolicy: 'exact', showExact: false });
 });
 
 it('a Club QR code saying Zone only narrows at once; one saying Exact never widens', async () => {
   const d = await db();
   const zoneCode = clubJoinUrl(CLUB_ID, undefined, undefined, undefined, 'zone');
-  await joinClubFromLink(d, memorySecureStorage(), zoneCode, profile, NOW);
+  await joinClubFromLink(d, memorySecureStorage(), { url: zoneCode, profile, now: NOW });
   expect((await policyOf(d)).locationPolicy).toBe('zone');
   const exactCode = clubJoinUrl(CLUB_ID, undefined, undefined, undefined, 'exact');
-  await joinClubFromLink(d, memorySecureStorage(), exactCode, profile, NOW + 1);
+  await joinClubFromLink(d, memorySecureStorage(), { url: exactCode, profile, now: NOW + 1 });
   expect((await policyOf(d)).locationPolicy).toBe('zone');
 });
 
 it('the club sync is the one source that widens: it saves the club policy as it is', async () => {
   const d = await db();
   const zoneCode = clubJoinUrl(CLUB_ID, undefined, undefined, undefined, 'zone');
-  await joinClubFromLink(d, memorySecureStorage(), zoneCode, profile, NOW);
+  await joinClubFromLink(d, memorySecureStorage(), { url: zoneCode, profile, now: NOW });
   await syncClub(d, fakeClubApi(), CLUB_ID, NOW);
   expect((await policyOf(d)).locationPolicy).toBe('exact');
 
@@ -73,7 +73,7 @@ it('the club sync is the one source that widens: it saves the club policy as it 
 
 it('heard over the mesh: Zone only narrows at once, Exact waits for the sync', async () => {
   const d = await db();
-  await joinClubFromLink(d, memorySecureStorage(), clubJoinUrl(), profile, NOW);
+  await joinClubFromLink(d, memorySecureStorage(), { url: clubJoinUrl(), profile, now: NOW });
   await syncClub(d, fakeClubApi(), CLUB_ID, NOW);
   await saveHeardClubPolicy(d, CLUB_ID, 'zone');
   expect((await policyOf(d)).locationPolicy).toBe('zone');
@@ -85,7 +85,7 @@ it('Show my exact location is kept on this phone, and the radio gets it with the
   const d = await db();
   const secrets = memorySecureStorage();
   const zoneCode = clubJoinUrl(CLUB_ID, undefined, undefined, undefined, 'zone');
-  await joinClubFromLink(d, secrets, zoneCode, profile, NOW);
+  await joinClubFromLink(d, secrets, { url: zoneCode, profile, now: NOW });
   const api = fakeClubApi({ admin: true, onRoster: true, properties: [NORTH_FARM] });
   await api.updateClub(CLUB_ID, { locationPolicy: 'zone' });
   await syncClub(d, api, CLUB_ID, NOW);

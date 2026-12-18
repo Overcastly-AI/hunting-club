@@ -70,7 +70,7 @@ async function showEditor() {
     secrets: memorySecureStorage(),
   });
   const me = { displayName: 'Max', initials: 'MX' };
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
+  await joinClubFromLink(db, memorySecureStorage(), { url: clubJoinUrl(), profile: me, now: NOW });
   await syncClub(db, cloud, CLUB_ID, NOW);
   await render(await inTheme(wrap(<ClubMapEditor clubId={CLUB_ID} onClose={jest.fn()} />), 'dark'));
   await screen.findByLabelText(EDIT_MENU.open.name);

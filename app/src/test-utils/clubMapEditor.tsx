@@ -67,13 +67,11 @@ export async function openEditor(
     { session: fakeSession(true), api: cloud, secrets: memorySecureStorage() },
     () => NOW,
   );
-  await joinClubFromLink(
-    db,
-    memorySecureStorage(),
-    clubJoinUrl(),
-    { displayName: 'Max', initials: 'MX' },
-    NOW,
-  );
+  await joinClubFromLink(db, memorySecureStorage(), {
+    url: clubJoinUrl(),
+    profile: { displayName: 'Max', initials: 'MX' },
+    now: NOW,
+  });
   await syncClub(db, synced, CLUB_ID, NOW);
   const onClose = jest.fn();
   const view = await render(

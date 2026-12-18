@@ -25,7 +25,11 @@ describe('an invite the club refuses (owner bug 2026-12-05: a second phone could
     'reports %s as refused, not as a failure, and keeps the club for the radio',
     async (reason) => {
       const d = await syncDb();
-      await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+      await joinClubFromLink(d, keystore.secrets, {
+        url: clubJoinUrl(),
+        profile: PHONE_PROFILE,
+        now: NOW,
+      });
       const result = await syncAllClubs(
         d,
         fakeClubApi({ redeemRefusal: reason }),
@@ -55,16 +59,18 @@ describe('an invite the club refuses (owner bug 2026-12-05: a second phone could
 describe('an invite the club refuses (owner bug 2026-12-05: a second phone could not join)', () => {
   it('redeems a new code for the same club once the admin makes one', async () => {
     const d = await syncDb();
-    await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+    await joinClubFromLink(d, keystore.secrets, {
+      url: clubJoinUrl(),
+      profile: PHONE_PROFILE,
+      now: NOW,
+    });
     await syncAllClubs(d, fakeClubApi({ redeemRefusal: 'invite_expired' }), keystore.secrets, NOW);
     const fresh = 'cd'.repeat(32);
-    await joinClubFromLink(
-      d,
-      keystore.secrets,
-      clubJoinUrl(CLUB_ID, fresh),
-      PHONE_PROFILE,
-      NOW + 1,
-    );
+    await joinClubFromLink(d, keystore.secrets, {
+      url: clubJoinUrl(CLUB_ID, fresh),
+      profile: PHONE_PROFILE,
+      now: NOW + 1,
+    });
     const api = fakeClubApi();
     expect(await syncAllClubs(d, api, keystore.secrets, NOW + 2)).toEqual({
       synced: [CLUB_ID],
@@ -82,7 +88,11 @@ describe('an invite the club refuses (owner bug 2026-12-05: a second phone could
 
 it('never asks for a club another account synced on this phone, and keeps it for the radio', async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   await syncClub(d, fakeClubApi(), CLUB_ID, NOW); // the first account redeems and syncs
   // Signed out, then another account signs in: it belongs to no club.
   const other = fakeClubApi();
@@ -102,7 +112,11 @@ it('never asks for a club another account synced on this phone, and keeps it for
 
 it('closes club features when the club has no paid-through date', async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   await syncClub(d, fakeClubApi(), CLUB_ID, NOW);
   const [club] = await loadClubs(d);
   expect(entitlementOf(club!)).toBeNull();
@@ -110,7 +124,11 @@ it('closes club features when the club has no paid-through date', async () => {
 
 it('gives the radio the club: stands, zones, grace time and the club channels from the link', async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   await syncClub(d, fakeClubApi(), CLUB_ID, NOW);
   const { club: radio, hiddenClubChannels } = await loadClubRadio(
     d,
@@ -125,7 +143,11 @@ it('gives the radio the club: stands, zones, grace time and the club channels fr
 
 it('leaves the channels out when the saved link is for another club', async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   const other = '00000000-0000-4000-8000-0000000000ff';
   await keystore.secrets.set(
     SECURE_KEYS.clubJoinLinks,
@@ -138,7 +160,11 @@ it('leaves the channels out when the saved link is for another club', async () =
 
 it("returns a hidden club's channels only as channels never to use, and no club", async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   // The saved club is hidden from the signed-in account (clubsForAccount listed none).
   expect(await loadClubRadio(d, keystore.secrets, [])).toEqual({
     club: null,
@@ -155,7 +181,11 @@ it('has no club and nothing hidden on a phone without a club', async () => {
 
 it('fetches map packs apart from the club sync, and a failed download never throws', async () => {
   const d = await syncDb();
-  await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+  await joinClubFromLink(d, keystore.secrets, {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: NOW,
+  });
   const api = fakeClubApi({ mapPacks: () => [mapPack('p1')] });
   const { files, fail } = fakeMapPackFiles();
   fail(true);
