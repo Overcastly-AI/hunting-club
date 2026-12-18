@@ -145,14 +145,10 @@ export async function buildMapPack(
       if (bytes !== null) extracts[PACK_EXTRACTS[id].bytesField] = bytes;
     }
     const builtAt = (deps.now?.() ?? new Date()).toISOString();
-    const ready = { sizeBytes, builtAt, ...extracts };
-    return await deps.data.finishMapPack(
-      SERVICE,
-      build.clubId,
-      build.packId,
-      ready,
-      build.requestedBy,
-    );
+    return await deps.data.finishMapPack(SERVICE, build.clubId, build.packId, {
+      ready: { sizeBytes, builtAt, ...extracts },
+      requestedBy: build.requestedBy,
+    });
   } catch (error) {
     if (isClubDataError(error, 'not_found')) return gone();
     const reason = error instanceof MapPackBuildError ? error.message : UNEXPECTED;

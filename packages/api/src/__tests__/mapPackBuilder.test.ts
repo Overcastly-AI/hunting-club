@@ -70,13 +70,10 @@ it('uploads the pack and its extracts, and records it ready for the admin who as
     }),
   );
   const ready = { sizeBytes: archive.length, builtAt: NOW.toISOString(), ...extractBytes };
-  expect(world.calls.finishMapPack).toHaveBeenCalledWith(
-    SERVICE,
-    job.clubId,
-    job.packId,
+  expect(world.calls.finishMapPack).toHaveBeenCalledWith(SERVICE, job.clubId, job.packId, {
     ready,
-    ADMIN,
-  );
+    requestedBy: ADMIN,
+  });
   expect(pack).toMatchObject({ id: job.packId, status: 'ready', ...ready });
 });
 

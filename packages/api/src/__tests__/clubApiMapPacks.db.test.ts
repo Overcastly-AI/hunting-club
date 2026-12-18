@@ -51,10 +51,8 @@ describe('map packs', () => {
     const res = await call('POST', path(), { as: 'ada', body: { basemap: 'topo' } });
     expect(res).toMatchObject({ status: 409, body: { error: { code: 'conflict' } } });
     const [pending] = await packs();
-    await w.data.finishMapPack(SERVICE, oak(), pending!.id, {
-      sizeBytes: 10,
-      builtAt: new Date().toISOString(),
-    });
+    const ready = { sizeBytes: 10, builtAt: new Date().toISOString() };
+    await w.data.finishMapPack(SERVICE, oak(), pending!.id, { ready });
   });
 
   it('marks the pack failed and frees the club when the builder cannot be started', async () => {

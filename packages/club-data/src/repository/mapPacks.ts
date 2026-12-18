@@ -140,21 +140,27 @@ export async function startMapPackBuild(
   return pack;
 }
 
-/**
- * Service: a building pack is now ready to download. `requestedBy`: the admin who asked for it
- * (map_pack_built is theirs; a build asked for before it was passed on records none).
- */
+/** A finished pack: what it holds, and who asked for it (finishMapPack). */
+export type MapPackFinished = {
+  ready: MapPackReady;
+  /**
+   * The admin who asked for it: map_pack_built is theirs (a build asked for before it was passed
+   * on records none).
+   */
+  requestedBy?: string | undefined;
+};
+
+/** Service: a building pack is now ready to download. */
 export async function finishMapPack(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
   id: string,
-  input: MapPackReady,
-  requestedBy?: string,
+  { ready, requestedBy }: MapPackFinished,
 ): Promise<MapPack> {
   const pack = await settle(ctx, actor, clubId, id, () => ({
     status: 'ready',
-    ...validate(MapPackReadySchema, input),
+    ...validate(MapPackReadySchema, ready),
   }));
   if (pack.status === 'ready') {
     await emitEvent(ctx, {

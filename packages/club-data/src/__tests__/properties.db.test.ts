@@ -257,8 +257,7 @@ describe('map packs of a property', () => {
     const pack = await w.data.startMapPackBuild(w.as('ada'), oak(), start);
     expect(pack.propertyId).toBe(lease.id);
     await w.data.finishMapPack(SERVICE, oak(), pack.id, {
-      sizeBytes: 1,
-      builtAt: w.clock.inDays(0),
+      ready: { sizeBytes: 1, builtAt: w.clock.inDays(0) },
     });
     expect(await w.data.getPropertyForMapPack(w.as('ada'), oak(), lease.id)).toMatchObject({
       property: { id: lease.id },
