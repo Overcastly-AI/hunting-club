@@ -145,6 +145,7 @@ export const SITE_PAGE_PATHS = {
   clubs: '/clubs',
   pricing: '/pricing',
   download: DOWNLOAD_PATH,
+  radios: '/radios',
   faq: '/faq',
   contact: '/contact',
   privacy: LEGAL_PATHS.privacy,

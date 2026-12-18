@@ -4,7 +4,6 @@
 // homeCopy.ts.
 import { LEGAL_DOCS } from '@huntclub/shared';
 import { cn } from '@huntclub/ui/lib/utils';
-import type { ReactNode } from 'react';
 import { CompareTable } from '../compare';
 import { FAQ_PREVIEW, WHICH_RADIO } from '../faq';
 import { WHAT_YOU_NEED } from '../features';
@@ -12,7 +11,6 @@ import { SignUpBand } from '../forms/SignUpBand';
 import { BETA_LIST_LEDE } from '../forms/WaitlistForm';
 import {
   Band,
-  MARGIN,
   Picture,
   Questions,
   Rows,
@@ -22,6 +20,7 @@ import {
   Steps,
   WallTablet,
 } from '../layout';
+import { headingId, MarginBand } from '../MarginBand';
 import { PricingPlans } from '../plans';
 import { SEE_CLUBS } from '../links';
 import { HOME_SECTIONS, PAGE_PATHS } from '../routes';
@@ -37,33 +36,6 @@ import {
   RADIOS,
 } from './homeCopy';
 import { Hero } from './HomeHero';
-
-/**
- * A section laid out like a page of a field guide (MARGIN): its heading, lede and any links in the
- * margin column, the content beside it. `id` is the section's (HOME_SECTIONS); its heading's id
- * follows from it.
- */
-function MarginBand(props: {
-  id: string;
-  title: string;
-  lede?: ReactNode;
-  /** Under the heading in the margin column (a price, a link). */
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <Band id={props.id} wrapClassName={MARGIN.grid}>
-      <div className={cn('mb-8 grid gap-4 lg:mb-0', MARGIN.head)}>
-        <SectionHead id={headingId(props.id)} title={props.title} lede={props.lede} />
-        {props.aside}
-      </div>
-      <div className={MARGIN.body}>{props.children}</div>
-    </Band>
-  );
-}
-
-/** A section's heading id: its own id and "-title". */
-const headingId = (id: string) => `${id}-title`;
 
 /** A capture in its frame, with its one line under it. */
 function CapturedShot(props: Captioned & { className?: string }) {
