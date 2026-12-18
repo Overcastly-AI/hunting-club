@@ -1,3 +1,5 @@
+import { scaleUiText } from '@huntclub/design';
+
 import { statusBarStyleOf, uiThemes } from '..';
 import { systemSchemeOf } from '../statusBar';
 
@@ -18,5 +20,20 @@ describe('systemSchemeOf', () => {
     expect(systemSchemeOf('red')).toBe('dark');
     expect(systemSchemeOf('dark')).toBe('unspecified');
     expect(systemSchemeOf('light')).toBe('unspecified');
+  });
+});
+
+describe('statusBarBand', () => {
+  it('paints the band behind the status bar ember in red light: its dim hairline red', () => {
+    expect(uiThemes.red.statusBarBand).toBe(uiThemes.red.colors.border);
+  });
+
+  it('paints no band in the field and daylight themes', () => {
+    expect(uiThemes.dark.statusBarBand).toBeNull();
+    expect(uiThemes.light.statusBarBand).toBeNull();
+  });
+
+  it('keeps the band with a theme scaled to the Text size', () => {
+    expect(scaleUiText(uiThemes.red, 2).statusBarBand).toBe(uiThemes.red.statusBarBand);
   });
 });

@@ -7,6 +7,7 @@ import { useAnnounce } from '../../components/announce';
 import { makeUiStyles, spacing, uiText } from '../../theme';
 import { DialogSlot } from '../../ui/dialog';
 import { EDGE_TO_EDGE_MODAL } from '../../ui/modal';
+import { StatusBarBand } from '../../ui/statusBarBand';
 
 type Props = {
   visible: boolean;
@@ -54,6 +55,7 @@ export function AlertScreen({ visible, announceKey, title, detail, onEscape, chi
           </View>
         </ScrollView>
       </SafeAreaView>
+      <StatusBarBand />
       <DialogSlot />
     </Modal>
   );
