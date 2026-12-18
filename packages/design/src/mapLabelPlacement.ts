@@ -192,6 +192,22 @@ function placeZones(
 }
 
 /**
+ * A map to place names on: its `stands` and `zones` (each zone at the point its name hangs
+ * from), its width in px and `zoom`, the stand tapped (`selected`), what the sheet takes of it
+ * (`covered`), the `hunters` heard, and the text size (`textScale`); see `placeMapLabels`.
+ */
+interface PlaceMapLabelsOptions {
+  stands: readonly MapLabelPoint[];
+  zones: readonly MapLabelPoint[];
+  mapWidth: number;
+  zoom: number;
+  selected?: string | null;
+  covered?: readonly Rect[];
+  hunters?: readonly HunterLabelPoint[];
+  textScale?: number;
+}
+
+/**
  * Which names a map `mapWidth` px wide at `zoom` shows, and where (docs/DESIGN.md "Map chrome"
  * 8), the one rule for the app and the web: stands by `visibleLabels`, on the side
  * `standLabelLayout` picks (clear of the hunters and the other stands where it can be); then each zone's name (`zoneLabelBox`, at the point given for it)
@@ -211,25 +227,31 @@ function placeZones(
  * the web passes none and places stands and zones only; nor does it scale text (the browser's
  * zoom scales the whole map, so its `textScale` is 1).
  */
-export function placeMapLabels(
-  stands: readonly MapLabelPoint[],
-  zones: readonly MapLabelPoint[],
-  mapWidth: number,
-  zoom: number,
-  selected?: string | null,
-  covered: readonly Rect[] = [],
-  hunters: readonly HunterLabelPoint[] = [],
+export function placeMapLabels({
+  stands,
+  zones,
+  mapWidth,
+  zoom,
+  selected,
+  covered = [],
+  hunters = [],
   textScale = 1,
-): PlacedMapLabelsWithHunters {
+}: PlaceMapLabelsOptions): PlacedMapLabelsWithHunters {
   const hunterTargets = hunters.map((h) => standTarget(h.x, h.y));
   const people = placeHunters(hunters, stands, mapWidth, covered, textScale);
   const hunterRects = [...hunterTargets, ...[...people.values()].map((p) => p.rect)];
   // Each stand's name on the side clear of the hunters and the other stands, where one is.
   const candidates = stands.map((s) =>
-    standLabelCandidate(s, s.x, s.y, mapWidth, covered, textScale, [
-      ...hunterRects,
-      ...stands.filter((o) => o.id !== s.id).map((o) => standTarget(o.x, o.y)),
-    ]),
+    standLabelCandidate({
+      ...s,
+      mapWidth,
+      covered,
+      scale: textScale,
+      avoid: [
+        ...hunterRects,
+        ...stands.filter((o) => o.id !== s.id).map((o) => standTarget(o.x, o.y)),
+      ],
+    }),
   );
   const shown = visibleLabels(candidates, zoom, selected, covered, hunterRects);
   const standLabels = new Map<string, StandLabelLayout>();

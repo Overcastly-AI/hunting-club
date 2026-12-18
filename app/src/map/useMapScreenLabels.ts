@@ -39,17 +39,17 @@ export function useMapScreenLabels({
   const labelNow = useLabelNow(data.hunters, now);
   const labels = useMemo(
     () =>
-      mapLabels(
-        layers.stands ? data.openStands : [],
-        namedGround,
+      mapLabels({
+        stands: layers.stands ? data.openStands : [],
+        zones: namedGround,
         view,
         size,
-        selectedStand,
+        selected: selectedStand,
         covered,
-        layers.hunters ? data.hunters : [],
-        labelNow,
+        hunters: layers.hunters ? data.hunters : [],
+        now: labelNow,
         textScale,
-      ),
+      }),
     [
       data.openStands,
       data.hunters,

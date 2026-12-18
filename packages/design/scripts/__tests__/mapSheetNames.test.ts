@@ -26,16 +26,17 @@ describe('names give way to the sheet (sheetCovers)', () => {
   it("hides a stand's name that would sit on the sheet, the selected one too", () => {
     // Creek Stand under the sheet's edge: its name, either side, is on the sheet.
     const creek = { id: 'creek', name: 'Creek Stand', x: side.width - 30, y: map.height - 40 };
-    expect(placeMapLabels([creek], [], map.width, deep).stands.has('creek')).toBe(true);
-    expect(placeMapLabels([creek], [], map.width, deep, null, covered).stands.size).toBe(0);
-    expect(placeMapLabels([creek], [], map.width, deep, 'creek', covered).stands.size).toBe(0);
+    const onMap = { zones: [], mapWidth: map.width, zoom: deep };
+    expect(placeMapLabels({ ...onMap, stands: [creek] }).stands.has('creek')).toBe(true);
+    expect(placeMapLabels({ ...onMap, stands: [creek], covered }).stands.size).toBe(0);
+    expect(
+      placeMapLabels({ ...onMap, stands: [creek], selected: 'creek', covered }).stands.size,
+    ).toBe(0);
     // Its target still joins a picker with a stand close to it.
     const near = { ...creek, id: 'near', x: creek.x + 10 };
-    expect(placeMapLabels([creek, near], [], map.width, deep, null, covered).groups.size).toBe(2);
+    expect(placeMapLabels({ ...onMap, stands: [creek, near], covered }).groups.size).toBe(2);
     // Above the peek the map is open beside nothing: the name shows there.
     const above = { ...creek, id: 'above', y: 100 };
-    expect(placeMapLabels([above], [], map.width, deep, null, covered).stands.has('above')).toBe(
-      true,
-    );
+    expect(placeMapLabels({ ...onMap, stands: [above], covered }).stands.has('above')).toBe(true);
   });
 });

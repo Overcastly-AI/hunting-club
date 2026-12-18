@@ -25,34 +25,51 @@ export const NO_LABELS: PlacedMapLabels = {
 };
 
 /**
+ * The plan to name: its `stands` and `zones`, where they fall on the map (`projection`), its
+ * width in px, the stand tapped (`selected`) and what the sheet takes of it (`covered`).
+ */
+interface MapLabelsOptions {
+  stands: readonly PlanStand[];
+  zones: readonly PlanZone[];
+  projection: Projection;
+  mapWidth: number;
+  selected: string | null;
+  covered?: readonly Rect[];
+}
+
+/**
  * Which names show and where (docs/DESIGN.md "Map chrome" 8, the app's own rule): stands'
  * names from `labels.minZoom` (13) where they fit, and each zone's name inside its north edge, moved off or
  * hidden from any stand or stand name it would cover, and none on the sheet (`covered`,
  * `sheetCovers`; `placeMapLabels`).
  */
-export function mapLabels(
-  stands: readonly PlanStand[],
-  zones: readonly PlanZone[],
-  projection: Projection,
-  mapWidth: number,
-  selected: string | null,
-  covered: readonly Rect[] = [],
-): PlacedMapLabels {
+export function mapLabels({
+  stands,
+  zones,
+  projection,
+  mapWidth,
+  selected,
+  covered = [],
+}: MapLabelsOptions): PlacedMapLabels {
   const at = (lon: number, lat: number) => {
     const [x, y] = projection.project(lon, lat);
     return { x, y };
   };
-  return placeMapLabels(
-    stands.map((stand) => ({ id: stand.id, name: stand.name, ...at(stand.lon, stand.lat) })),
-    zones.flatMap((zone) => {
+  return placeMapLabels({
+    stands: stands.map((stand) => ({
+      id: stand.id,
+      name: stand.name,
+      ...at(stand.lon, stand.lat),
+    })),
+    zones: zones.flatMap((zone) => {
       const point = ringsLabelPoint(polygonRings(zone.boundary));
       return point ? [{ id: zone.id, name: zone.name, ...at(...point) }] : [];
     }),
     mapWidth,
-    projection.view.zoom,
+    zoom: projection.view.zoom,
     selected,
     covered,
-  );
+  });
 }
 
 /** A label's middle, px. */

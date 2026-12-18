@@ -25,6 +25,9 @@ export const standLabelRectAt = (
 /** The zoom from which every name shows. */
 export const deep = mapChrome.labels.minZoom;
 
+/** A 1000 px map at the label zoom with nothing on it: a test adds its stands, zones and hunters. */
+export const deepMap = { stands: [], zones: [], mapWidth: 1000, zoom: deep };
+
 export const { side } = mapChrome.sheet;
 
 export const { backing } = mapChrome.scale;

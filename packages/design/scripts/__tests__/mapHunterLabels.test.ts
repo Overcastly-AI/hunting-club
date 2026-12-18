@@ -7,7 +7,7 @@ import {
   rectsOverlap,
   standTarget,
 } from '../../src/mapChrome';
-import { deep, standLabelRectAt } from './helpers/mapChrome';
+import { deepMap, standLabelRectAt } from './helpers/mapChrome';
 import { drawn } from './helpers/hunterLabels';
 
 const dale = { id: 'dale', name: 'Dale', detail: '1 min ago', x: 200, y: 100 };
@@ -27,9 +27,14 @@ describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
   it("never draws a stand's or a zone's name over a hunter's (Creek Bottom over Dale)", () => {
     const creekBottom = { id: 'cb', name: 'Creek Bottom', x: 200, y: 118 };
     const north = { id: 'n', name: 'North 40', x: 240, y: 90 };
-    const alone = placeMapLabels([creekBottom], [north], 1000, deep);
+    const alone = placeMapLabels({ ...deepMap, stands: [creekBottom], zones: [north] });
     expect(alone.stands.has('cb')).toBe(true);
-    const placed = placeMapLabels([creekBottom], [north], 1000, deep, null, [], [dale]);
+    const placed = placeMapLabels({
+      ...deepMap,
+      stands: [creekBottom],
+      zones: [north],
+      hunters: [dale],
+    });
     expect(placed.hunters.get('dale')).toBe('right');
     const hunterLabel = placeHunterLabels([dale], 1000, []).get('dale')!.rect;
     const target = standTarget(dale.x, dale.y);
