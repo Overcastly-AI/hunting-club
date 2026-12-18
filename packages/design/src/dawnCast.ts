@@ -13,13 +13,13 @@ import {
   BLEED,
   GROUND_Y,
   MID_Y,
-  n,
   NEAR_SCALE,
   type Placement,
   sprite,
   SUN,
   WALK_SECONDS,
 } from './dawnShapes';
+import { n } from './svgDrawing';
 
 /** A walking turkey: it crosses the ground, `delay` of the loop out of step, resting at `rest`. */
 type Walker = Placement & { delay: number; rest: number };

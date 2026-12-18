@@ -39,9 +39,11 @@ import {
   TransactionFailed,
   type TxItem,
 } from '../db';
+import type { Actor } from '../actor';
 import { ClubDataError } from '../errors';
 import { ATTR, keys } from '../items';
 import { fromItem, notFound, queryClubCollection } from './common';
+import { authorizeOpenClub } from './openPlan';
 
 /** The club item's count of property writes: what a property write is conditioned on. */
 const VERSION = 'propertyVersion';
@@ -241,4 +243,37 @@ export async function onGround<T>(
       }
     }
   }
+}
+
+/** A failed property or zone transaction: the ground changed (item 0), else the place is gone. */
+export function groundWriteFailure(e: unknown): never {
+  if (e instanceof TransactionFailed) {
+    if (e.failed.has(0)) throw new GroundChanged();
+    throw notFound();
+  }
+  throw e;
+}
+
+/**
+ * Deletes one property or zone item on the club's ground as read (admins only, while the club's
+ * features are open). What else the delete clears (packs, harvest references) is the caller's.
+ */
+export async function deletePlaceItem(
+  ctx: Ctx,
+  actor: Actor,
+  clubId: string,
+  kind: 'property' | 'zone',
+  id: string,
+): Promise<void> {
+  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
+  await onGround(ctx, clubId, async (ground) => {
+    try {
+      await transact(ctx, [
+        sameGround(clubId, ground.version),
+        { delete: keys.inClub(clubId, kind, id), condition: EXISTS },
+      ]);
+    } catch (e) {
+      groundWriteFailure(e);
+    }
+  });
 }

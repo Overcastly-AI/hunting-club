@@ -39,8 +39,9 @@ import { authorizeClub, fromItem, notFound, queryClubCollection, validate } from
 import { authorizeOpenClub } from './openPlan';
 import { createOnce, writeNewPlace } from './newPlaces';
 import {
+  deletePlaceItem,
   type Ground,
-  GroundChanged,
+  groundWriteFailure,
   onGround,
   readClubItem,
   readGround,
@@ -88,15 +89,6 @@ function checkPropertyEdit(
   }
 }
 
-/** A failed property transaction: the ground changed (item 0), else the property is gone. */
-function propertyFailure(e: unknown): never {
-  if (e instanceof TransactionFailed) {
-    if (e.failed.has(0)) throw new GroundChanged();
-    throw notFound();
-  }
-  throw e;
-}
-
 export async function listProperties(ctx: Ctx, actor: Actor, clubId: string): Promise<Property[]> {
   await authorizeClub(ctx, actor, clubId, 'readPlaces');
   if (!(await readClubItem(ctx, clubId))) return [];
@@ -135,7 +127,7 @@ export async function createProperty(
             condition: NOT_EXISTS,
           },
         ],
-        propertyFailure,
+        groundWriteFailure,
       );
       return propertyOf(meshId);
     });
@@ -173,7 +165,7 @@ export async function updateProperty(
         },
       ]);
     } catch (e) {
-      propertyFailure(e);
+      groundWriteFailure(e);
     }
     const item = await get(ctx, keys.inClub(clubId, 'property', id));
     if (!item) throw notFound();
@@ -199,17 +191,7 @@ export async function deleteProperty(
   clubId: string,
   id: string,
 ): Promise<void> {
-  await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
-  await onGround(ctx, clubId, async (ground) => {
-    try {
-      await transact(ctx, [
-        sameGround(clubId, ground.version),
-        { delete: keys.inClub(clubId, 'property', id), condition: EXISTS },
-      ]);
-    } catch (e) {
-      propertyFailure(e);
-    }
-  });
+  await deletePlaceItem(ctx, actor, clubId, 'property', id);
   const packs = (await queryClubCollection(ctx, clubId, 'mapPack')).filter(
     (p) => p.propertyId === id,
   );

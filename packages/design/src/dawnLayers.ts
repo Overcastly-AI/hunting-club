@@ -14,13 +14,12 @@ import {
   GROUND_Y,
   grove,
   MID_Y,
-  n,
-  random,
   ridge,
   SKY_CLIP,
   SUN,
   window_,
 } from './dawnShapes';
+import { n, random } from './svgDrawing';
 
 type Trees = [x: number, height: number, girth: number][];
 

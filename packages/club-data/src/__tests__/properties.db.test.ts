@@ -1,7 +1,7 @@
 // A club's properties (docs/SPEC.md "Properties", Milestone 15): who reads and writes them, the
 // shared rule among the club's ground, the cap, acreage, and the lazy move of a club's line from
 // before properties into its first property.
-import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   ONE_OUTLINE,
   type Polygon,
@@ -209,6 +209,16 @@ describe('the move of a club’s line from before properties', () => {
     // Idempotent: more reads change nothing.
     await w.data.getClub(olive, clubId);
     expect(await w.data.listProperties(olive, clubId)).toEqual(properties);
+  });
+
+  it('a first read that another read beat to the move reads the club as moved', async () => {
+    // Deterministic, unlike the race above: the other read moves the line just before this
+    // read's transaction, which is then refused, so this read reads the moved club.
+    const clubId = await oldClub({ boundary: POLYGON, acreage: 80 });
+    const olive = w.as('olive');
+    w.interceptBefore(TransactWriteCommand, () => w.data.getClub(olive, clubId));
+    expect(await w.data.getClub(olive, clubId)).toMatchObject({ acreage: 80, boundary: POLYGON });
+    expect(await w.data.listProperties(olive, clubId)).toHaveLength(1);
   });
 
   it('gives a property the line’s acres when the club had none typed', async () => {

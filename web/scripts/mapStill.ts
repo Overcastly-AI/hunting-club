@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { MapStyle } from '@huntclub/shared';
 import type { Rollup } from 'vite';
+import { listenLocal } from '../../scripts/localServer';
 
 export const WEB = process.cwd();
 
@@ -103,10 +104,7 @@ async function serveStillFiles(dist: string, protocol: string) {
     }
     res.writeHead(200, { 'content-type': file[1] }).end(readFileSync(join(dist, file[0])));
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  const origin = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
-  return { server, origin };
+  return listenLocal(server);
 }
 
 /**

@@ -6,6 +6,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join } from 'node:path';
 import { contentSecurityPolicy } from '../../infra/src/security-headers';
+import { listenLocal } from '../../scripts/localServer';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html',
@@ -38,11 +39,5 @@ export function serveSite(dist: string, port = 0): Promise<{ server: Server; ori
     });
     createReadStream(file).pipe(res);
   });
-  return new Promise((done) =>
-    server.listen(port, '127.0.0.1', () => {
-      const address = server.address();
-      const bound = typeof address === 'object' && address ? address.port : port;
-      done({ server, origin: `http://127.0.0.1:${bound}` });
-    }),
-  );
+  return listenLocal(server, port);
 }
