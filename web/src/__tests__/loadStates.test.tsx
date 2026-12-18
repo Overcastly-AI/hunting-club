@@ -7,6 +7,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { EXPORT_CSV, EXPORT_UNAVAILABLE, REFRESH } from '../pages/harvestsCopy';
 import { ACTIVE_INVITES } from '../pages/rosterCopy';
 import { NO_SUN_YET } from '../club/myClubCopy';
+import { groundFocusRing } from '../map/classes';
 import { slot } from '../map/slots';
 import { afterKeptReads, go, renderSignedIn } from '../testing/app';
 import { fakeClubClient, offline, sampleData } from '../testing/fakeClubApi';
@@ -134,9 +135,7 @@ describe('keyboard', () => {
     await renderSignedIn(sampleData(), '#/club');
     const ground = map();
     expect(ground.getAttribute('tabindex')).toBe('0');
-    expect(ground.className).toMatch(
-      /focus-visible:after:shadow-\[inset_0_0_0_2px_var\(--color-ring\)\]/,
-    );
+    for (const part of groundFocusRing.split(' ')) expect(ground.classList).toContain(part);
     const marks = [
       ...document.querySelectorAll(slot('stand')),
       ...document.querySelectorAll(slot('zoneButton')),
