@@ -48,6 +48,7 @@ function createMap(container: HTMLElement, style: MapStyle, camera: GroundCamera
   // (onPackUnreadable) and the map says so and draws without the pack, so it is not logged
   // again here. Any other error is logged, as MapLibre logs it with no listener.
   map.on('error', (event: { error: unknown; sourceId?: string }) => {
+    // eslint-disable-next-line no-console -- MapLibre's own log, kept; web has no error reporter
     if (!event.sourceId || !isClubPackSource(event.sourceId)) console.error(event.error);
   });
   // Every tile of the view loaded (MAP_SLOTS.basemap's `data-idle`), for the browser checks.

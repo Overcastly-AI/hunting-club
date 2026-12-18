@@ -121,11 +121,6 @@ export class FakeRadio implements Transport, RadioControls {
     this.state.localPosition = position;
   }
 
-  /** The TX queue's fill, for a test that lets it drain silently (no QueueStatus). */
-  private set txInFlight(count: number) {
-    this.state.txInFlight = count;
-  }
-
   /** Region set, transmit on and a PRIMARY channel: stock firmware sends nothing otherwise. */
   get canTransmit(): boolean {
     return this.state.canTransmit;
@@ -292,5 +287,10 @@ export class FakeRadio implements Transport, RadioControls {
   /** Lets queued phone sends leave the TX queue (when drainTxQueue is false). */
   drainQueue(): void {
     this.parts.phone.drain();
+  }
+
+  /** Empties the TX queue without telling the phone (no QueueStatus), as a radio may. */
+  drainSilently(): void {
+    this.parts.phone.drainSilently();
   }
 }

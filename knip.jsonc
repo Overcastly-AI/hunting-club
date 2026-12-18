@@ -58,8 +58,9 @@
       "ignoreDependencies": ["axe-core"],
     },
     "site": {
-      // The page scripts (named as strings in site/src/buildEntries.ts) and the prerender.
-      "entry": ["scripts/*.{ts,mjs}", "src/*/main.ts", "src/prerender.tsx"],
+      // The page scripts (named as strings in site/src/buildEntries.ts). The prerender is found
+      // through vite.config.ts (its ssr entry), so it is not listed.
+      "entry": ["scripts/*.{ts,mjs}", "src/*/main.ts"],
       // site/scripts/shoot.mjs uses the machine's Playwright by design (never installs a browser).
       "ignoreDependencies": ["playwright"],
     },

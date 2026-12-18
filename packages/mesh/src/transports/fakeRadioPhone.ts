@@ -90,7 +90,7 @@ export class PhonePackets {
   /** Lets queued phone sends leave the TX queue (when drainTxQueue is false). */
   drain(): void {
     const state = this.deps.state;
-    state.txInFlight = 0;
+    this.drainSilently();
     this.deps.link.deliverRaw(
       encodeFromRadio({
         payloadVariant: {
@@ -99,6 +99,11 @@ export class PhonePackets {
         },
       }),
     );
+  }
+
+  /** Empties the TX queue without a QueueStatus to the phone. */
+  drainSilently(): void {
+    this.deps.state.txInFlight = 0;
   }
 
   /** Router::send's checks and the TX queue; false when the packet goes no further. */
