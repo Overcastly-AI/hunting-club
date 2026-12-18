@@ -22,8 +22,10 @@ import {
   LOCATION_SHARING_TITLE,
   SHOW_EXACT_LOCATION,
 } from './locationPrivacy';
+import { PRODUCT_EVENT_RETENTION_DAYS } from './productEvents';
 import { CLUB_GROUND } from './properties';
 import { SHARE_REFS } from './shareLinks';
+import { CONTACT_MESSAGE_RETENTION_DAYS } from './siteForms';
 import { SITE_ANALYTICS_RETENTION_DAYS } from './siteAnalytics';
 
 /** Where club data is stored (the one cloud environment so far). */
@@ -111,6 +113,10 @@ const account: readonly LegalSection[] = [
       `For each club member we store: your email address and the user ID Amazon Cognito gives your account, to sign you in; the name and initials you show your club; your role and, for a guest, when the guest pass ends; which version of the app you have; the harvests you share with the club; and the number of your radio if an admin adds it. For an account that creates clubs, we also store how many it has created and which club used its free trial.`,
       `A club can have ${CLUB_GROUND}.`,
       `Club data (the club, its members, properties, zones, stands, ${LOCATION_SHARING_TITLE.toLowerCase()} setting, invites, subscription, the club radio's encryption secret and shared harvests) is stored with ${AWS_HOSTED}. The club service checks your club role on every request.`,
+      // Usage counts (Legal, 2026-12-17): club-data productEvents.ts and accountEvents.ts. Each
+      // event is deleted by TTL PRODUCT_EVENT_RETENTION_DAYS after it happened, and Delete account
+      // deletes every event under the account's userHash.
+      `For signed-in club members, the club service records basic usage and lifecycle counts, such as which days club members use the app and main club actions. These counts identify you only by the club ID and a keyed hash of your user ID, never your email address, name, location or messages. They are kept for ${PRODUCT_EVENT_RETENTION_DAYS} days, and deleted immediately when you delete your account.`,
       'The app works in the field without the internet; the club service is never needed there.',
     ],
   },
@@ -152,7 +158,7 @@ const providers: LegalSection = {
 const websiteForms: LegalSection = {
   heading: WEBSITE_FORMS_HEADING,
   paragraphs: [
-    `The beta list form on our website stores your email address, the answers you choose (whether you hunt or run a club, whether you own a Meshtastic radio, and your state) and that you asked for launch and beta emails. The contact form stores your name, email address and message. Both are kept with ${AWS_HOSTED}, only so we can email you about the launch and beta and answer your message; we never sell them or use them for ads. To limit abuse, each send keeps ${RATE_LIMIT_IP_WORDS}. To come off the list, or to have what you sent deleted, email ${SUPPORT_EMAIL} or send us a message on the contact page. Using the app needs neither form, and free hunters still have no account.`,
+    `The beta list form on our website stores your email address, the answers you choose (whether you hunt or run a club, whether you own a Meshtastic radio, and your state) and that you asked for launch and beta emails. The contact form stores your name, email address and message. Both are kept with ${AWS_HOSTED}, only so we can email you about the launch and beta and answer your message; we never sell them or use them for ads. To limit abuse, each send keeps ${RATE_LIMIT_IP_WORDS}. Contact form messages are kept for up to ${CONTACT_MESSAGE_RETENTION_DAYS} days so we can answer and follow up. Beta list entries are kept until launch or until you ask to be removed. To come off the list, or to have what you sent deleted, email ${SUPPORT_EMAIL} or send us a message on the contact page. Using the app needs neither form, and free hunters still have no account.`,
   ],
 };
 
@@ -175,8 +181,8 @@ const yourRights: readonly LegalSection[] = [
   {
     heading: 'How long we keep data',
     paragraphs: [
-      // Owner decision 4, word for word.
-      'We keep your account data, club data and shared harvests until you delete them or your account. When you delete your account, we remove your personal data within 30 days. Server logs are kept for 90 days and backups for 35 days, after which deleted data is gone from them too.',
+      // Owner decision 4, with Legal's log and backup wording (2026-12-17).
+      'We keep your account data, club data and shared harvests until you delete them or your account. When you delete your account, we remove your personal data within 30 days. Server logs are kept for up to 90 days, and if database backups are enabled they are kept for up to 35 days, after which deleted data is gone from them too.',
       `To delete your account, use ${ACCOUNT_DELETION.action} in the app (${DELETE_ACCOUNT_APP_PATH}) or in the account menu of the club admin web page, while you have signal. You can also email ${SUPPORT_EMAIL}.`,
     ],
   },

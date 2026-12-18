@@ -13,9 +13,13 @@ import { CHECKOUT_SOURCE_PATTERN } from './checkoutSource';
 import { billingIntervalSchema, STRIPE_CANCEL_REASONS } from './club';
 import { InviteRoleSchema } from './enumSchemas';
 import { idSchema, timestampSchema } from './fields';
-import { SITE_ANALYTICS_RETENTION_MS } from './siteAnalytics';
+import { SITE_ANALYTICS_RETENTION_DAYS, SITE_ANALYTICS_RETENTION_MS } from './siteAnalytics';
 
-/** How long an event is kept: the site's visit-count retention (one analytics retention). */
+/**
+ * How long an event is kept: the site's visit-count retention (one analytics retention). The
+ * Privacy Policy says the days.
+ */
+export const PRODUCT_EVENT_RETENTION_DAYS = SITE_ANALYTICS_RETENTION_DAYS;
 export const PRODUCT_EVENT_RETENTION_MS = SITE_ANALYTICS_RETENTION_MS;
 
 /** A userHash: HMAC-SHA256 of the account's Cognito sub, lower-case hex. */
