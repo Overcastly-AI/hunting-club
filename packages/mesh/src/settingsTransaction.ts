@@ -24,6 +24,8 @@ export class SettingsTransaction {
   private rebootPending = false;
   private rebootTimer?: TimerHandle;
   private settleWaiters: (() => void)[] = [];
+  /** The client closed: no radio is coming back, so nobody waits for it any more. */
+  private closed = false;
 
   constructor(deps: SettingsTransactionDeps) {
     this.deps = deps;
@@ -42,7 +44,7 @@ export class SettingsTransaction {
   /**
    * Resolves once the radio has taken the last settings commit: it rebooted and the link came
    * back with a fresh config dump (or no reboot came within REBOOT_SETTLE_MS), and the client is
-   * ready. Immediately when no commit is pending.
+   * ready. Immediately when no commit is pending, or once the client has closed.
    */
   settled(): Promise<void> {
     if (this.isSettled) return Promise.resolve();
@@ -88,14 +90,16 @@ export class SettingsTransaction {
     this.checkSettled();
   }
 
-  /** The client is closing: settings changes waiting for the radio give up. */
+  /** The client is closing: settings changes waiting for the radio, now or later, give up. */
   close(): void {
+    this.closed = true;
+    this.open = undefined;
     this.clearRebootTimer();
-    for (const w of this.settleWaiters.splice(0)) w();
+    this.checkSettled();
   }
 
   private get isSettled(): boolean {
-    return this.deps.isReady() && !this.rebootPending;
+    return this.closed || (this.deps.isReady() && !this.rebootPending);
   }
 
   private checkSettled(): void {

@@ -34,6 +34,13 @@ function failCommitWrites(radio: FakeRadio): void {
   };
 }
 
+/** Watches a promise without awaiting it, so a test can assert it settled instead of hanging. */
+function settles<T>(promise: Promise<T>) {
+  const state: { done: boolean; value?: T } = { done: false };
+  void promise.then((value) => Object.assign(state, { done: true, value }));
+  return { isSettled: () => state.done, outcome: () => state.value };
+}
+
 const lonelyChannel = (index: number, name: string) =>
   create(Channel.ChannelSchema, {
     index,
@@ -187,5 +194,37 @@ describe('MeshClient settings: close()', () => {
     const before = radio.adminLog.length;
     await expect(client.provision(() => undefined)).resolves.toEqual({ written: 0 });
     expect(radio.adminLog.length).toBe(before);
+  });
+});
+
+describe('MeshClient settings: close() before a change is sent', () => {
+  it('settles a queued change, and the one behind it, that close() cuts off before sending', async () => {
+    const { radio, client } = await connectedClient();
+    // The radio's TX queue is full: the change's messages wait in our send queue.
+    radio.injectFromRadio({
+      payloadVariant: { case: 'queueStatus', value: { res: 0, free: 0, maxlen: 16 } },
+    });
+    const before = radio.adminLog.length;
+    const queued = settles(client.setOwner(OWNER));
+    const behind = settles(client.setOwner({ longName: 'Creek Bottom', shortName: 'CB' }));
+    await tick();
+    expect(client.pendingCount).toBe(3);
+    await client.close();
+    await tick();
+    expect(queued.outcome()).toEqual({ written: 3, failed: { status: 'cancelled' } });
+    expect(behind.outcome()).toEqual({ written: 0, failed: { status: 'cancelled' } });
+    expect(radio.adminLog.length).toBe(before);
+  });
+
+  it('settles settled() and new changes after close(), even with a reboot under way', async () => {
+    const { client } = await connectedClient({ rebootMs: 60_000 });
+    client.sendAdminMessages(ownerTransaction());
+    await tick(2_000);
+    await client.close();
+    const settledAfter = settles(client.settled());
+    const changeAfter = settles(client.setOwner(OWNER));
+    await tick();
+    expect(settledAfter.isSettled()).toBe(true);
+    expect(changeAfter.outcome()).toEqual({ written: 0, failed: { status: 'cancelled' } });
   });
 });
