@@ -1,6 +1,6 @@
 import { ACCOUNT_DELETION, ADMIN_PATH, type SignedInUser, PAGE_NOT_FOUND } from '@huntclub/shared';
-import { Suspense, useEffect, useMemo, useState } from 'react';
-import { bundleBuildId, newerBuildIsLive } from './buildVersion';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { watchForNewerBuild } from './buildVersion';
 import { invalidating } from './api/invalidating';
 import type { ClubApi } from './api/types';
 import type { WebClubServices } from './cloud';
@@ -54,16 +54,25 @@ function titleParts(auth: Auth | null, page: { label: string } | undefined): str
 
 /**
  * The route asked for (deep link or reload), following the hash. Sign-in never changes it, so
- * the admin lands on that page once signed in.
+ * the admin lands on that page once signed in. Once a newer build is live (watchForNewerBuild),
+ * the next page opened reloads into it, so an old tab never shows an old page.
  */
 function useHashPath() {
   const pathState = useState<PagePath | null>(currentPath);
   const setPath = pathState[1];
+  const newerBuild = useRef(false);
+  useEffect(
+    () =>
+      watchForNewerBuild(() => {
+        newerBuild.current = true;
+      }),
+    [],
+  );
   useEffect(() => {
     const onHash = () => {
       setPath(currentPath());
-      // Reload into the new build (same hash route) so an old tab never shows an old page.
-      void newerBuildIsLive(bundleBuildId()).then((stale) => stale && window.location.reload());
+      // Into the new build at the same hash route.
+      if (newerBuild.current) window.location.reload();
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);

@@ -49,6 +49,9 @@ export interface ApplyOptions {
   sharingLocation?: boolean | (() => boolean);
 }
 
+/** The radio is not linked (or the client closed): the hunter connects it again. */
+const notConnected = () => new ChannelApplyError('radio-not-connected', 'Connect your radio first');
+
 /** Tries a profile this many times before giving up (the second after the radio came back). */
 const ATTEMPTS = 2;
 
@@ -61,9 +64,7 @@ export async function applyChannelSet(
   channelSet: ChannelSet | null,
   opts: ApplyOptions = {},
 ): Promise<void> {
-  if (!client.isReady) {
-    throw new ChannelApplyError('radio-not-connected', 'Connect your radio first');
-  }
+  if (!client.isReady) throw notConnected();
   // Built again for every write and check: what is wanted then (desired state), never a plan
   // from before the hunter checked out or said they're OK.
   const plan = () => planFor(client, channelSet, opts);
@@ -79,6 +80,8 @@ export async function applyChannelSet(
       }
       throw error;
     }
+    // The client closed (the hunter disconnected): nothing more can be written, so no retry.
+    if (failed === 'cancelled') throw notConnected();
     if (client.isReady && radioProfileWrite(client, channelSet, opts) === 'none') return;
     if (attempt >= ATTEMPTS) {
       throw new ChannelApplyError(

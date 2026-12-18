@@ -110,7 +110,7 @@ export const SHOTS = {
   ),
   featureRoster: shot(
     'feature-roster',
-    'The club roster in the club admin: each member with their role (admin, member, or a guest until a set date), their paired radio and the day they joined, with an Invite members button.',
+    'The club’s members in the club admin: each member with their role (admin, member, or a guest until a set date), their paired radio and the day they joined, with an Invite members button.',
   ),
   featureMapPack: shot(
     'feature-map-pack',

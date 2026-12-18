@@ -13,6 +13,8 @@ export interface FieldA11y {
 
 export function LabelledField(props: {
   label: string;
+  /** The label for screen readers only, where a heading just above already names the field. */
+  labelHidden?: boolean;
   hint?: ReactNode;
   error?: string | null | undefined;
   className?: string;
@@ -26,7 +28,9 @@ export function LabelledField(props: {
     .join(' ');
   return (
     <Field data-invalid={props.error ? true : undefined} className={props.className}>
-      <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
+      <FieldLabel htmlFor={id} className={props.labelHidden ? 'sr-only' : undefined}>
+        {props.label}
+      </FieldLabel>
       {props.children({
         id,
         ...(props.error ? { 'aria-invalid': true } : {}),

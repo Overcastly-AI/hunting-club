@@ -14,7 +14,7 @@ import { refusalWords } from './standDraft';
 export const CLUB_FULL = 'The club has no room for another member on its plan.';
 
 /** What a member action changes, as the shared refusal words name it. */
-const ROSTER = 'roster';
+const MEMBER_LIST = 'member list';
 
 /** A role in a sentence: "an admin", "a member", "a guest". */
 const ROLE_IN_A_SENTENCE: Record<MemberRole, string> = {
@@ -35,7 +35,7 @@ export const MEMBER_ACTIONS = {
   roleLabel: 'Role',
   roles: MEMBER_ROLE_LABELS,
   roleHints: {
-    admin: 'Runs the club: roster, invites, map, settings and billing.',
+    admin: 'Runs the club: members, invites, map, settings and billing.',
     member: 'Hunts with the club: its map, stands, chat and check-in.',
     guest: 'Hunts with the club until their guest pass ends.',
   } satisfies Record<MemberRole, string>,
@@ -119,11 +119,11 @@ export function memberActionProblem(error: unknown): string {
       return CLUB_FULL;
     case 'club_inactive':
     case 'conflict':
-      return refusalWords(error, ROSTER);
+      return refusalWords(error, MEMBER_LIST);
     case 'changed':
     case 'not_found':
       // The member gone or the roster changed: either way it changed meanwhile (rosterOutOfDate).
-      return refusalWords({ code: 'changed' }, ROSTER);
+      return refusalWords({ code: 'changed' }, MEMBER_LIST);
   }
   return MEMBER_ACTIONS.failed;
 }

@@ -1,7 +1,9 @@
 // Rendering the admin in tests: signed in already (a kept session restores), on a given page.
 import { ClubSession, memoryTokenStore, type ClubApiClient } from '@huntclub/shared';
 import { render, screen, waitFor } from '@testing-library/react';
+import { BUILD_VERSION_URL } from '@huntclub/shared/app';
 import { adminApi } from '../api/admin';
+import { forgetClubReads } from '../api/clubReads';
 import { App } from '../App';
 import type { WebClubServices } from '../cloud';
 import { fakeClubClient, fakeCognitoAuth, fakeTokens, sampleData } from './fakeClubApi';
@@ -22,6 +24,16 @@ export function go(hash: string) {
 export function openAt(hash: string) {
   history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
 }
+
+/**
+ * Time passes past CLUB_READS_KEPT_MS: what the club service answered is no longer kept, so the
+ * next page asks it again (a test that changes the club's data meanwhile, as another admin would).
+ */
+export const afterKeptReads = forgetClubReads;
+
+/** What the page itself fetched: every URL but the admin's build check on boot (/app/version.json). */
+export const pageFetches = (urls: readonly string[]) =>
+  urls.filter((url) => url !== BUILD_VERSION_URL);
 
 /** What a page marks while it is still loading: its placeholder, or content loading again behind. */
 export const BUSY = '[aria-busy="true"]';
