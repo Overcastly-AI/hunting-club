@@ -108,3 +108,6 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     shot: SHOTS.featureMapPack,
   },
 ];
+
+/** A feature group by its id (/about's lines on safety and the board). */
+export const featureGroup = (id: FeatureGroup['id']) => FEATURE_GROUPS.find((g) => g.id === id)!;

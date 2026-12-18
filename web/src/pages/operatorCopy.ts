@@ -55,6 +55,7 @@ export const OPERATOR_COPY = {
     pricing: 'Pricing',
     download: 'Download',
     radios: 'Radios',
+    about: 'About',
   } satisfies Record<FormSource, string>,
   emptyVisitsTitle: 'No visits counted yet',
   emptyVisits: 'Each view of a page on the public site is counted here, by day.',
