@@ -3,13 +3,7 @@
 // rows, ticks, questions that open in place, and the product captures. Redesign spec 6.7.
 import { Button } from '@huntclub/ui/components/button';
 import { cn } from '@huntclub/ui/lib/utils';
-import {
-  focusRing,
-  tapBox,
-  tapFocusRing,
-  textLink,
-  touchHit,
-} from '@huntclub/ui/lib/styles';
+import { focusRing, tapBox, tapFocusRing, textLink, touchHit } from '@huntclub/ui/lib/styles';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { type Shot, SHOTS } from './images';
