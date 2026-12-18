@@ -42,27 +42,19 @@ const DESKTOP = { width: 1280, height: 800 };
 const HEADER_HEIGHT = 56;
 const CONTENT_MAX = 1152;
 const HERO_HEIGHT = 744;
+// Every page from the site's one route registry (src/routes.ts), so a new page is checked too.
+const { ROUTES, PAGE_PATHS, JOIN_PAGE, NOT_FOUND_PAGE } = await fromRoot('site/src/routes.ts');
+/** The pages screenshotted, by name (the invite page with a fragment, so it shows its error). */
 const SHOTS = {
-  home: '/',
-  features: '/features',
-  clubs: '/clubs',
-  pricing: '/pricing',
-  download: '/download',
-  join: '/join#x',
+  ...Object.fromEntries(
+    ['home', 'features', 'clubs', 'pricing', 'download', 'radios'].map((name) => [
+      name,
+      PAGE_PATHS[name],
+    ]),
+  ),
+  join: `${JOIN_PAGE.path}#x`,
 };
-const PAGES = [
-  '/',
-  '/features',
-  '/clubs',
-  '/pricing',
-  '/download',
-  '/faq',
-  '/contact',
-  '/privacy',
-  '/terms',
-  '/join',
-  '/404.html',
-];
+const PAGES = [...ROUTES.map((route) => route.path), JOIN_PAGE.path, `/${NOT_FOUND_PAGE.file}`];
 const THEMES = { dark: 'dark', daylight: 'light' };
 const CHECK_WIDTHS = [360, 375, 390, 600, 768, 1023, 1024, 1280, 1440, 1920];
 const { serveSite } = await fromRoot('site/scripts/serveSite.ts');
