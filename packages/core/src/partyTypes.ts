@@ -25,7 +25,7 @@ export type PartyErrorCode =
   | 'club-channels-missing'
   /**
    * In a club, a party on another frequency (one started outside the club): the club member
-   * starts the party and the friend scans theirs (PartyOnRadio.joinRefusal).
+   * starts the party and the friend scans theirs (PartyRadio.joinRefusal).
    */
   | 'outside-club';
 

@@ -28,14 +28,14 @@ export function usePlacedLabels(
       : projection;
   const propertyNames = useMemo(() => propertyNamePlaces(extent.properties), [extent.properties]);
   const placed = placing
-    ? mapLabels(
-        extent.stands,
-        [...extent.zones, ...propertyNames],
-        placing,
-        ground.width,
-        props.hotStandId ?? props.selectedStandId ?? null,
-        props.sheetRects,
-      )
+    ? mapLabels({
+        stands: extent.stands,
+        zones: [...extent.zones, ...propertyNames],
+        projection: placing,
+        mapWidth: ground.width,
+        selected: props.hotStandId ?? props.selectedStandId ?? null,
+        covered: props.sheetRects,
+      })
     : NO_LABELS;
   const labels = props.compact ? { ...NO_LABELS, groups: placed.groups } : placed;
   return { placing, propertyNames, labels };

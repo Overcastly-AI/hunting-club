@@ -49,8 +49,8 @@ async function checkCase(
   // A steady page's club loaded first: where its boxes land, and what it keeps for its
   // placeholder on this device (Billing's shape), as a cold load after a visit has it (on a
   // first visit, nothing).
-  const loaded =
-    club && isSteady(path) ? await loadedStage(open, origin, viewport, theme, path, club) : null;
+  const steadyPage = isSteady(path) ? { open, origin, viewport, theme, path } : null;
+  const loaded = club && steadyPage ? await loadedStage(steadyPage, club) : null;
   const stored = storedFor(firstPaintCase, firstVisit ? {} : loaded?.kept);
   const { context, page } = await coldLoad(
     open,
@@ -66,19 +66,15 @@ async function checkCase(
     );
   } else {
     sampleChecks(sample, firstPaintCase, viewport, label, problems);
-    if (loaded && isSteady(path))
-      await steadyChecks(
-        open,
-        origin,
-        viewport,
-        theme,
+    if (loaded && steadyPage)
+      await steadyChecks({
+        ...steadyPage,
         label,
-        path,
         loaded,
         firstVisit,
-        sample.steady,
+        first: sample.steady,
         problems,
-      );
+      });
     firstPaintReport.push(
       `${label}: first paint at ${sample.paintedAt} ms, sampled at ${sample.at} ms, React drew at ${frames.at(-1)?.at} ms (app styles on: ${frames.at(-1)?.appStyles})`,
     );

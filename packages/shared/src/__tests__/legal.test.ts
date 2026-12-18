@@ -12,8 +12,10 @@ import {
 import { PROPERTIES_PER_CLUB_MAX } from '../limits';
 import { ADD_EXACT_SPOT, LOCATION_POLICY_LABELS, SHOW_EXACT_LOCATION } from '../locationPrivacy';
 import { SHARE_REFS } from '../shareLinks';
+import { PRODUCT_EVENT_RETENTION_DAYS, PRODUCT_EVENT_RETENTION_MS } from '../productEvents';
 import { PAGE_VIEW_RATE_LIMIT, SITE_ANALYTICS_RETENTION_DAYS } from '../siteAnalytics';
-import { HOUR_MS } from '../time';
+import { CONTACT_MESSAGE_RETENTION_DAYS } from '../siteForms';
+import { DAY_MS, HOUR_MS } from '../time';
 
 import { section, text } from '../testing/legalFixtures';
 
@@ -115,7 +117,7 @@ describe('privacy policy', () => {
 
   it('keeps the owner retention, rights and children wording', () => {
     expect(section(privacyPolicy, 'How long we keep data')).toContain(
-      'We keep your account data, club data and shared harvests until you delete them or your account. When you delete your account, we remove your personal data within 30 days. Server logs are kept for 90 days and backups for 35 days, after which deleted data is gone from them too.',
+      'We keep your account data, club data and shared harvests until you delete them or your account. When you delete your account, we remove your personal data within 30 days. Server logs are kept for up to 90 days, and if database backups are enabled they are kept for up to 35 days, after which deleted data is gone from them too.',
     );
     // 5.1.1(v): deletion is in the app and the web admin, not only by email.
     const keep = section(privacyPolicy, 'How long we keep data');
@@ -158,6 +160,10 @@ describe('privacy policy', () => {
     expect(paragraph).toContain(`keeps ${RATE_LIMIT_IP_WORDS}.`);
     expect(paragraph).toContain(`email ${SUPPORT_EMAIL}`);
     expect(paragraph).toMatch(/free hunters still have no account/);
+    // Legal, 2026-12-17: the contact message TTL (club-data siteForms.ts) and the beta list.
+    expect(paragraph).toContain(
+      `Contact form messages are kept for up to ${CONTACT_MESSAGE_RETENTION_DAYS} days so we can answer and follow up. Beta list entries are kept until launch or until you ask to be removed.`,
+    );
   });
 
   it("says what the website's visit counts keep, and that Do Not Track and Global Privacy Control stop them (B2)", () => {
@@ -196,7 +202,17 @@ describe('privacy policy', () => {
 });
 
 describe('privacy policy', () => {
-  it('never names usage counts (club_active_day is not built)', () => {
-    expect(privacy).not.toMatch(/active day|usage count/i);
+  it('discloses club usage counts: who, what is kept, for how long, and deletion (productEvents)', () => {
+    const account = section(privacyPolicy, 'Club accounts');
+    expect(account).toContain(
+      'For signed-in club members, the club service records basic usage and lifecycle counts',
+    );
+    expect(account).toContain(
+      'identify you only by the club ID and a keyed hash of your user ID, never your email address, name, location or messages',
+    );
+    expect(account).toContain(
+      `kept for ${PRODUCT_EVENT_RETENTION_DAYS} days, and deleted immediately when you delete your account`,
+    );
+    expect(PRODUCT_EVENT_RETENTION_DAYS * DAY_MS).toBe(PRODUCT_EVENT_RETENTION_MS);
   });
 });

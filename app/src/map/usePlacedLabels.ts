@@ -66,7 +66,16 @@ export function usePlacedLabels(
   const labels = useMemo(
     () =>
       size && view
-        ? mapLabels(data.openStands, zones, view, size, null, [], data.hunters, labelNow, textScale)
+        ? mapLabels({
+            stands: data.openStands,
+            zones,
+            view,
+            size,
+            selected: null,
+            hunters: data.hunters,
+            now: labelNow,
+            textScale,
+          })
         : null,
     [data.openStands, zones, data.hunters, view, size, labelNow, textScale],
   );

@@ -6,7 +6,7 @@
 // zod/mini, not zod: this module is bundled into a small script on every site page.
 import * as z from 'zod/mini';
 import { errorText } from './errorCopy';
-import { HOUR_MS } from './time';
+import { DAY_MS, HOUR_MS } from './time';
 import { US_STATES } from './usStates';
 
 /** Paths on the site-forms Function URL. */
@@ -24,11 +24,11 @@ export const WAITLIST_ROLES = {
 } as const;
 export type WaitlistRole = keyof typeof WAITLIST_ROLES;
 
-/** "Do you own a Meshtastic radio?" */
+/** "Do you own a Meshtastic radio?", in the form's order (launch order S2: "Not yet" offers help). */
 export const RADIO_ANSWERS = {
   yes: 'Yes',
+  not_yet: 'Not yet — help me pick one',
   no: 'No',
-  not_yet: 'Not yet',
 } as const;
 export type RadioAnswer = keyof typeof RADIO_ANSWERS;
 
@@ -48,6 +48,13 @@ export const SITE_FORM_LIMITS = {
   messageMax: 4000,
   honeypotMax: 500,
 } as const;
+
+/**
+ * How long a contact message is kept (Legal, 2026-12-17): DynamoDB TTL deletes it after this, and
+ * the Privacy Policy says it.
+ */
+export const CONTACT_MESSAGE_RETENTION_DAYS = 180;
+export const CONTACT_MESSAGE_RETENTION_MS = CONTACT_MESSAGE_RETENTION_DAYS * DAY_MS;
 
 /** Largest request body the Lambda reads; anything bigger is refused as invalid. */
 export const SITE_FORM_BODY_MAX_BYTES = 8 * 1024;

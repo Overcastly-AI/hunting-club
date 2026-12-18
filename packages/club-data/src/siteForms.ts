@@ -11,7 +11,12 @@
 import { createHash } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import type { ContactMessage, HONEYPOT_FIELD, WaitlistSignup } from '@huntclub/shared/siteForms';
+import {
+  CONTACT_MESSAGE_RETENTION_MS,
+  type ContactMessage,
+  type HONEYPOT_FIELD,
+  type WaitlistSignup,
+} from '@huntclub/shared/siteForms';
 import {
   type ClubDataOptions,
   ConditionFailed,
@@ -67,9 +72,10 @@ async function addWaitlistSignup(ctx: Ctx, entry: WaitlistEntry): Promise<'added
   }
 }
 
-/** A contact message, under a new id. */
+/** A contact message, under a new id, deleted by TTL CONTACT_MESSAGE_RETENTION_MS after it came. */
 async function addContactMessage(ctx: Ctx, entry: ContactEntry): Promise<void> {
-  const createdAt = ctx.nowIso();
+  const now = ctx.now();
+  const createdAt = now.toISOString();
   const id = ctx.newId();
   await put(
     ctx,
@@ -78,6 +84,7 @@ async function addContactMessage(ctx: Ctx, entry: ContactEntry): Promise<void> {
       ...gsi1Keys.siteFormEntry('contact', createdAt, id),
       ...entry,
       createdAt,
+      [TTL_ATTRIBUTE]: epochSeconds(new Date(now.getTime() + CONTACT_MESSAGE_RETENTION_MS)),
     },
     { condition: NOT_EXISTS },
   );

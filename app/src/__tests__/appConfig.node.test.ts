@@ -146,20 +146,25 @@ describe('app.config.ts in plain Node', () => {
   }, 60_000);
 });
 
+/** The iOS privacy manifest as Expo reads app.config.ts. */
+interface PrivacyManifest {
+  NSPrivacyTracking: boolean;
+  NSPrivacyAccessedAPITypes: {
+    NSPrivacyAccessedAPIType: string;
+    NSPrivacyAccessedAPITypeReasons: string[];
+  }[];
+  NSPrivacyCollectedDataTypes: {
+    NSPrivacyCollectedDataType: string;
+    NSPrivacyCollectedDataTypeLinked: boolean;
+    NSPrivacyCollectedDataTypeTracking: boolean;
+    NSPrivacyCollectedDataTypePurposes: string[];
+  }[];
+}
+const privacyManifest = () => inPlainNode('m.default.ios.privacyManifests') as PrivacyManifest;
+
 describe('app.config.ts in plain Node', () => {
-  it('declares the iOS privacy manifest: no tracking, true API reasons, the label data types', () => {
-    const manifest = inPlainNode('m.default.ios.privacyManifests') as {
-      NSPrivacyTracking: boolean;
-      NSPrivacyAccessedAPITypes: {
-        NSPrivacyAccessedAPIType: string;
-        NSPrivacyAccessedAPITypeReasons: string[];
-      }[];
-      NSPrivacyCollectedDataTypes: {
-        NSPrivacyCollectedDataType: string;
-        NSPrivacyCollectedDataTypeLinked: boolean;
-        NSPrivacyCollectedDataTypeTracking: boolean;
-      }[];
-    };
+  it('declares the iOS privacy manifest: no tracking, true API reasons', () => {
+    const manifest = privacyManifest();
     expect(manifest.NSPrivacyTracking).toBe(false);
     expect(
       Object.fromEntries(
@@ -174,26 +179,35 @@ describe('app.config.ts in plain Node', () => {
       SystemBootTime: ['35F9.1'],
       DiskSpace: ['E174.1'],
     });
-    // docs/APP_PRIVACY_LABEL.md: everything linked to the account but crash data; none tracks.
+  }, 60_000);
+
+  it('declares the label data types, linked and with their purpose, none tracking', () => {
+    const types = privacyManifest().NSPrivacyCollectedDataTypes;
+    // docs/APP_PRIVACY_LABEL.md: linked to the account (all but crash data), and the purpose:
+    // usage counts are analytics, everything else is for the app to work.
     expect(
       Object.fromEntries(
-        manifest.NSPrivacyCollectedDataTypes.map((t) => [
+        types.map((t) => [
           t.NSPrivacyCollectedDataType.replace('NSPrivacyCollectedDataType', ''),
-          t.NSPrivacyCollectedDataTypeLinked,
+          [
+            t.NSPrivacyCollectedDataTypeLinked,
+            ...t.NSPrivacyCollectedDataTypePurposes.map((p) =>
+              p.replace('NSPrivacyCollectedDataTypePurpose', ''),
+            ),
+          ],
         ]),
       ),
     ).toEqual({
-      EmailAddress: true,
-      Name: true,
-      UserID: true,
-      PreciseLocation: true,
-      OtherUserContent: true,
-      PurchaseHistory: true,
-      CrashData: false,
+      EmailAddress: [true, 'AppFunctionality'],
+      Name: [true, 'AppFunctionality'],
+      UserID: [true, 'AppFunctionality'],
+      PreciseLocation: [true, 'AppFunctionality'],
+      OtherUserContent: [true, 'AppFunctionality'],
+      PurchaseHistory: [true, 'AppFunctionality'],
+      CrashData: [false, 'AppFunctionality'],
+      ProductInteraction: [true, 'Analytics'],
     });
-    expect(
-      manifest.NSPrivacyCollectedDataTypes.every((t) => !t.NSPrivacyCollectedDataTypeTracking),
-    ).toBe(true);
+    expect(types.every((t) => !t.NSPrivacyCollectedDataTypeTracking)).toBe(true);
   }, 60_000);
 });
 

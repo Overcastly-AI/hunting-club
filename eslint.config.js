@@ -100,6 +100,9 @@ module.exports = defineConfig([
       'no-console': 'warn',
       'max-lines': ['warn', 300],
       'max-lines-per-function': ['warn', 50],
+      // More than 5 positional parameters become one typed options object. A warning with a
+      // ratchet, as the size limits: each workspace's lint budget holds the functions left.
+      'max-params': ['warn', 5],
     },
   },
   {

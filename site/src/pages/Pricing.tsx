@@ -8,24 +8,13 @@ import {
   REFUND_POLICY,
   ASK_FOR_A_HAND,
 } from '@huntclub/shared';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@huntclub/ui/components/table';
-import { Check, Minus } from 'lucide-react';
+import { CompareTable, type PlanValue } from '../compare';
 import { CONDITIONS, WHAT_YOU_NEED, WHAT_YOU_NEED_ROWS } from '../features';
 import { Band, MARGIN, PageHead, type QuestionItem, Questions, Rows, SectionHead } from '../layout';
 import { PricingPlans } from '../plans';
 import { PAGE_PATHS } from '../routes';
 
 const { intervals } = CLUB_PRICING;
-
-/** A cell of the plan table: a tick and "Yes", a dash and "No", or a few words. */
-export type PlanValue = 'yes' | 'no' | (string & {});
 
 export interface ComparisonRow {
   readonly feature: string;
@@ -96,68 +85,8 @@ export const BILLING_FAQ: readonly QuestionItem[] = [
   },
 ];
 
-function Value(props: { value: PlanValue }) {
-  if (props.value === 'yes') {
-    return (
-      <span className="inline-flex items-center gap-2">
-        <Check aria-hidden="true" className="size-4 shrink-0" />
-        Yes
-      </span>
-    );
-  }
-  if (props.value === 'no') {
-    return (
-      <span className="inline-flex items-center gap-2 text-muted-foreground">
-        <Minus aria-hidden="true" className="size-4 shrink-0" />
-        No
-      </span>
-    );
-  }
-  return <>{props.value}</>;
-}
-
-/** Free and Club compared, feature by feature, in its groups. */
-function ComparisonTable() {
-  return (
-    <Table className="mt-6 max-w-table table-fixed lg:mt-0">
-      <caption className="sr-only">Free and Club compared</caption>
-      <colgroup>
-        <col />
-        <col className="w-24 sm:w-36" />
-        <col className="w-24 sm:w-36" />
-      </colgroup>
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead scope="col">Feature</TableHead>
-          <TableHead scope="col">Free</TableHead>
-          <TableHead scope="col">Club</TableHead>
-        </TableRow>
-      </TableHeader>
-      {COMPARISON.map((part) => (
-        <TableBody key={part.group}>
-          <TableRow className="bg-muted hover:bg-muted">
-            <TableHead scope="colgroup" colSpan={3} className="text-section-head">
-              {part.group}
-            </TableHead>
-          </TableRow>
-          {part.rows.map((row) => (
-            <TableRow key={row.feature} className="hover:bg-transparent">
-              <TableHead scope="row" className="py-3 text-body whitespace-normal text-foreground">
-                {row.feature}
-              </TableHead>
-              <TableCell className="py-3 whitespace-normal">
-                <Value value={row.free} />
-              </TableCell>
-              <TableCell className="py-3 whitespace-normal">
-                <Value value={row.club} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      ))}
-    </Table>
-  );
-}
+/** The comparison's heading, which also names its table. */
+export const COMPARED = { id: 'compared', title: 'Free and Club compared' } as const;
 
 /** The id of the plans section (its tabs link to it). */
 export const PLANS_ID = 'plans';
@@ -175,9 +104,22 @@ export function Pricing() {
       </Band>
 
       <Band wrapClassName={MARGIN.grid}>
-        <SectionHead title="Free and Club compared" className={MARGIN.head} />
+        <SectionHead id={COMPARED.id} title={COMPARED.title} className={MARGIN.head} />
         <div className={MARGIN.body}>
-          <ComparisonTable />
+          <CompareTable
+            labelledBy={COMPARED.id}
+            first="Feature"
+            columns={['Free', 'Club']}
+            columnWidth="w-24 sm:w-36"
+            className="mt-6 lg:mt-0"
+            groups={COMPARISON.map((part) => ({
+              group: part.group,
+              rows: part.rows.map((row) => ({
+                feature: row.feature,
+                values: [row.free, row.club],
+              })),
+            }))}
+          />
         </div>
       </Band>
 
