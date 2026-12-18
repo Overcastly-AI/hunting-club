@@ -8,112 +8,84 @@
  * Location sharing with the old party stops either way: 'left' ends our check-in to it, and the
  * channels written then share nothing until we check in again.
  */
-import { decodeJoinUrl, generatePartyChannelSet, type ProvisioningWrite } from '@huntclub/mesh';
-import { PartyOnRadio } from './partyOnRadio';
-import type { StoredParty } from './partyStore';
-import {
-  PartyError,
-  SOLO_CHANNEL_NAME,
-  type ApplyProfileOptions,
-  type PartyLeft,
-} from './partyTypes';
-import { radioHasChannelSet } from './radioChannels';
+import type { MeshClient } from '@huntclub/mesh';
+import type { PartyRadio } from './partyRadio';
+import type { PartyEmit, PartyRoster } from './partyRoster';
+import type { PartyStore, StoredParty } from './partyStore';
+import { PartyError, type ApplyProfileOptions, type PartyLeft } from './partyTypes';
 
-export class PartyLeaving extends PartyOnRadio {
-  /** A create, join, leave or move off a left party is reprogramming the radio. */
-  protected busy = false;
-  /** The party we left whose channels our radio may still hold (saved as `leaving`), or null. */
-  protected leftBehind: StoredParty | null = null;
+/** What leaving runs on. */
+export interface LeftPartyDeps {
+  readonly client: Pick<MeshClient, 'isReady'>;
+  readonly store: Pick<PartyStore, 'save' | 'clear'>;
+  readonly roster: Pick<PartyRoster, 'party' | 'leave'>;
+  readonly radio: Pick<PartyRadio, 'holds' | 'provisionOwn'>;
+  /** PartyService's 'left' and 'change'. */
+  readonly emit: PartyEmit;
+}
+
+/** The party we left whose channels our radio may still hold (saved as `leaving`). */
+export class LeftParty {
+  private left: StoredParty | null = null;
+
+  constructor(private readonly deps: LeftPartyDeps) {}
 
   /** We left a party, and our radio has not moved off its channels yet (it does at connect). */
-  get leavePending(): boolean {
-    return this.leftBehind !== null;
+  get isPending(): boolean {
+    return this.left !== null;
+  }
+
+  /** True when our radio still holds the left party's channels (the next setup reboots it). */
+  get onRadio(): boolean {
+    return this.left !== null && this.deps.radio.holds(this.left);
+  }
+
+  /** The party saved on the phone (restore): left behind when it was saved as `leaving`. */
+  restore(saved: StoredParty | null): void {
+    this.left = saved?.leaving ? saved : null;
+  }
+
+  /** Saving a new party replaces the left one. */
+  replaced(): void {
+    this.left = null;
   }
 
   /**
-   * As PartyOnRadio's, after moving our radio off a party we left whose channels it may still
-   * hold (the radio was not linked, or did not take the change, when we left).
+   * Leaves the party held (PartyService.leave, or a join refused as full: `refused`). Our radio then
+   * moves to a fresh private channel, or, inside a club, keeps just the club's channel; if it
+   * cannot now, the next radio setup does it (isPending).
    */
-  override async applyProfile(opts: ApplyProfileOptions = {}): Promise<void> {
-    // A create, join or leave under way writes the radio itself.
-    if (this.leftBehind && !this.busy) {
-      await this.exclusive(() => this.moveOffLeftParty(opts));
-    }
-    return super.applyProfile(opts);
-  }
-
-  override profileWrite(opts: ApplyProfileOptions = {}): ProvisioningWrite {
-    const left = this.leftBehind;
-    return left && this.radioHolds(left) ? 'reboot' : super.profileWrite(opts);
-  }
-
-  /**
-   * Leaves the party. Our radio then moves to a fresh private channel, or, inside a club, keeps
-   * just the club's channel; if it cannot now, the next radio setup does it (leavePending).
-   */
-  protected async leaveNow({ refused }: Pick<PartyLeft, 'refused'>): Promise<void> {
-    const party = this.party;
+  async leave({ refused }: Pick<PartyLeft, 'refused'>): Promise<void> {
+    const { roster, store, emit } = this.deps;
+    const party = roster.party;
     if (!party) throw new PartyError('not-in-party', 'Not in a party');
-    this.party = null;
-    this.refused = [];
-    this.lastSaved.clear();
-    this.emit('left', { id: party.id, refused });
-    this.leftBehind = { ...party, leaving: true };
-    await this.store.save(this.leftBehind);
-    this.emit('change', null);
+    roster.leave();
+    emit('left', { id: party.id, refused });
+    this.left = { ...party, leaving: true };
+    await store.save(this.left);
+    emit('change', null);
     try {
-      await this.moveOffLeftParty();
+      await this.moveOff();
     } catch {
       // Left on the phone all the same: the radio moves off the party's channels at the next
       // connect (applyProfile), whose radio setup says if it still does not take the change.
     }
   }
 
-  /**
-   * Puts our own channels on the radio in place of a party's: the club's alone in a club, else a
-   * fresh private channel nobody else has, so positions never fall back to a public channel.
-   */
-  protected provisionOwn(opts: ApplyProfileOptions = {}): Promise<void> {
-    return this.provision(
-      this.clubChannelSet ??
-        generatePartyChannelSet({ random: this.ctx.random, name: SOLO_CHANNEL_NAME }),
-      { ...opts, alone: true },
-    );
+  /** Moves our radio off the channels of the party we left, unless it is linked without them. */
+  async moveOff(opts: ApplyProfileOptions = {}): Promise<void> {
+    const left = this.left;
+    if (!left) return;
+    const { client, radio } = this.deps;
+    // Not linked: provision says so, and the left party stays saved for the next connect.
+    if (!client.isReady || radio.holds(left)) await radio.provisionOwn(opts);
+    await this.forget();
   }
 
   /** The left party is off our radio now: it is forgotten here and on the phone. */
-  protected async forgetLeftParty(): Promise<void> {
-    if (!this.leftBehind) return;
-    this.leftBehind = null;
-    await this.store.clear();
-  }
-
-  /** One lifecycle operation at a time (create/join/leave all reprogram the radio). */
-  protected async exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.busy) throw new PartyError('busy', 'A party change is already in progress');
-    this.busy = true;
-    try {
-      return await fn();
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  /** Moves our radio off the channels of the party we left, unless it is linked without them. */
-  private async moveOffLeftParty(opts: ApplyProfileOptions = {}): Promise<void> {
-    const left = this.leftBehind;
-    if (!left) return;
-    // Not linked: provision says so, and the left party stays saved for the next connect.
-    if (!this.ctx.client.isReady || this.radioHolds(left)) await this.provisionOwn(opts);
-    await this.forgetLeftParty();
-  }
-
-  /** Whether our radio still holds `party`'s channel at its slot. */
-  private radioHolds(party: StoredParty): boolean {
-    return radioHasChannelSet(
-      this.ctx.client,
-      decodeJoinUrl(party.joinLink).channelSet,
-      party.channelIndex,
-    );
+  async forget(): Promise<void> {
+    if (!this.left) return;
+    this.left = null;
+    await this.deps.store.clear();
   }
 }

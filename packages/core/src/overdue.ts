@@ -15,26 +15,43 @@
  *
  * Sunset comes from `sun.ts` in this package; tests inject fixed times
  * through `OverdueOptions.sun`.
+ *
+ * It composes collaborators that each own their state: what was raised and alerted
+ * (overdueRecord.ts), the alert on the air (overdueAlerts.ts), our own deadline (selfOverdue.ts)
+ * and others' (othersOverdue.ts), wired in overdueParts.ts.
  */
-import { AppMessageType, type LatLon, type OverdueAlert, type Unsubscribe } from '@huntclub/mesh';
-import { SUN } from '@huntclub/shared';
-import { KEPT_SAFETY_RECORDS, MINUTE_MS } from './config';
-import type { OpenCheckIn } from './openCheckIn';
-import { OverdueAlerts } from './overdueAlerts';
-import { overdueAt, type OverdueState, type SelfPromptEvent } from './overdueRules';
-import { keyOf, sameDeadline, selfKeyOf, type SelfPrompt } from './overdueKeys';
+import { AppMessageType, Emitter, type OverdueAlert, type Unsubscribe } from '@huntclub/mesh';
+import { CORE_CONFIG, KEPT_SAFETY_RECORDS, MINUTE_MS, type CoreConfig } from './config';
+import { resolveContext, type CoreContext, type ResolvedContext } from './context';
+import type { OverdueContext } from './overdueContext';
+import { composeOverdue, type OverdueParts } from './overdueParts';
+import type { OverdueEvents, OverdueOptions, OverdueState, SelfPromptEvent } from './overdueRules';
+import { isSelfKey, keyOf, selfKeyOf, subjectOfKey } from './overdueKeys';
 
-export class OverdueMonitor extends OverdueAlerts {
-  private prompt: SelfPrompt | null = null;
-  /**
-   * Where our current check-in's sunset is read (its first known place, kept for that check-in):
-   * a new fix or the radio linking never nudges our deadline by seconds.
-   */
-  private selfSunPlace: { checkedInAt: number; place: LatLon } | undefined;
-  /** A prompt that was up before a relaunch (restore): it keeps its alert time. */
-  private restoredPrompt: SelfPromptEvent | null = null;
+export class OverdueMonitor extends Emitter<OverdueEvents> {
+  private readonly ctx: ResolvedContext;
+  private readonly opts: OverdueOptions;
+  private config: CoreConfig['overdue'];
+  private readonly record: OverdueParts['record'];
+  private readonly self: OverdueParts['self'];
+  private readonly others: OverdueParts['others'];
   private timer: unknown;
   private offs: Unsubscribe[] = [];
+
+  constructor(ctx: CoreContext, opts: OverdueOptions) {
+    super();
+    this.ctx = resolveContext(ctx);
+    this.opts = opts;
+    this.config = { ...CORE_CONFIG.overdue, ...opts.config };
+    const context: OverdueContext = {
+      ctx: this.ctx,
+      opts,
+      config: () => this.config,
+      emit: (event, payload) => this.emit(event, payload),
+      changed: () => this.changed(),
+    };
+    ({ record: this.record, self: this.self, others: this.others } = composeOverdue(context));
+  }
 
   start(): this {
     this.offs.push(
@@ -42,13 +59,13 @@ export class OverdueMonitor extends OverdueAlerts {
         if (message.type === AppMessageType.OverdueAlert) this.onHeard(message);
       }),
       // Extend or check out answers the prompt right away.
-      this.opts.checkIns.on('change', () => this.checkSelf(this.ctx.now())),
+      this.opts.checkIns.on('change', () => this.self.check(this.ctx.now())),
       // A new radio link knows our node number only now: our check-out, extension or "I'm OK"
       // waiting for it goes first (before an alert from a "Still out?" it answered), then alerts
       // waiting for it, and our own deadline is checked at once.
       this.ctx.client.on('ready', () => {
         this.opts.checkIns.outbox.flush();
-        this.sendUnsent();
+        this.others.sendUnsent();
         this.check();
       }),
     );
@@ -63,23 +80,23 @@ export class OverdueMonitor extends OverdueAlerts {
   stop(): void {
     if (this.timer !== undefined) this.ctx.timers.clearTimeout(this.timer);
     this.timer = undefined;
-    this.clearPrompt();
-    for (const t of this.pending.values()) this.ctx.timers.clearTimeout(t);
-    this.pending.clear();
-    this.unsent.clear();
+    this.self.clear();
+    this.others.stop();
     this.offs.forEach((off) => off());
     this.offs = [];
   }
 
   /** Our "Still out?" prompt while it is up (as last sent in 'selfPrompt'), else null. */
   get selfPrompt(): SelfPromptEvent | null {
-    const prompt = this.prompt;
-    return prompt ? { overdueAt: prompt.overdueAt, alertAt: prompt.alertAt } : null;
+    return this.self.current;
   }
 
   /** What to keep on the phone (see OverdueState). */
   get state(): OverdueState {
-    return { alerted: [...this.alerted].slice(-KEPT_SAFETY_RECORDS), selfPrompt: this.selfPrompt };
+    return {
+      alerted: this.record.alertedKeys.slice(-KEPT_SAFETY_RECORDS),
+      selfPrompt: this.selfPrompt,
+    };
   }
 
   /**
@@ -88,15 +105,15 @@ export class OverdueMonitor extends OverdueAlerts {
    * alert goes at once if that has passed). Everything is checked again now.
    */
   restore(state: OverdueState): void {
-    for (const key of state.alerted) this.alerted.add(key);
-    if (!this.prompt && state.selfPrompt) this.restoredPrompt = state.selfPrompt;
+    for (const key of state.alerted) this.record.markAlerted(key);
+    this.self.restore(state.selfPrompt);
     this.check();
   }
 
   /** Our current deadline (ms), if computable. */
   get selfDeadline(): number | undefined {
     const mine = this.opts.checkIns.current;
-    return mine ? this.deadlineForSelf(mine) : undefined;
+    return mine ? this.self.deadlineFor(mine) : undefined;
   }
 
   /**
@@ -106,7 +123,7 @@ export class OverdueMonitor extends OverdueAlerts {
    */
   get upcomingSelfPrompt(): SelfPromptEvent | null {
     const due = this.selfDeadline;
-    if (this.prompt || due === undefined || due <= this.ctx.now()) return null;
+    if (this.self.isUp || due === undefined || due <= this.ctx.now()) return null;
     return { overdueAt: due, alertAt: due + this.config.selfPromptMinutes * MINUTE_MS };
   }
 
@@ -128,109 +145,25 @@ export class OverdueMonitor extends OverdueAlerts {
   /** Evaluates every open check-in now. Called on the timer; callable directly. */
   check(): void {
     const t = this.ctx.now();
-    this.checkSelf(t);
-    for (const m of this.opts.board.all) this.checkMember(m, t);
-  }
-
-  // ---- Our own check-in: prompt first, alert if no answer ----
-
-  private checkSelf(t: number): void {
-    const mine = this.opts.checkIns.current;
-    if (!mine) {
-      if (this.prompt) this.clearPrompt('checkedOut');
-      return;
-    }
-    const due = this.deadlineForSelf(mine);
-    const key = selfKeyOf(mine);
-    if (this.prompt && !sameDeadline(this.prompt, key, due)) this.clearPrompt('extended');
-    // Unanswered past its alert time, waiting for the radio: the alert goes once it is linked.
-    if (this.prompt) {
-      if (this.prompt.timer === undefined) this.alertSelf();
-      return;
-    }
-    if (due === undefined || t < due || this.selfHandled(key, due)) return;
-    // The prompt that was up before a relaunch keeps its time: no extra minutes unanswered.
-    const kept = this.restoredPrompt;
-    const restored = kept && Math.abs(kept.overdueAt - due) < MINUTE_MS ? kept : null;
-    this.restoredPrompt = null;
-    const alertAt = restored?.alertAt ?? t + this.config.selfPromptMinutes * MINUTE_MS;
-    const prompt: SelfPrompt = { key, overdueAt: due, alertAt, timer: undefined };
-    prompt.timer = this.ctx.timers.setTimeout(
-      () => {
-        prompt.timer = undefined;
-        this.alertSelf();
-      },
-      Math.max(0, alertAt - t),
-    );
-    this.prompt = prompt;
-    this.emit('selfPrompt', { overdueAt: due, alertAt });
-    this.changed();
-  }
-
-  /** Our deadline `key` (at `due`) was prompted, raised or alerted already. */
-  private selfHandled(key: string, due: number): boolean {
-    if (this.raised.has(key) || this.alerted.has(key)) return true;
-    // As kept by an earlier version, by node number and deadline.
-    const me = this.ctx.client.myNodeNum;
-    const old = me ? keyOf(me, due) : undefined;
-    return old !== undefined && (this.raised.has(old) || this.alerted.has(old));
+    this.self.check(t);
+    for (const m of this.opts.board.all) this.others.check(m, t);
   }
 
   /**
-   * Our prompt went unanswered: the OverdueAlert goes, once the radio knows our node number. Until
-   * then the prompt stays up (kept, so a relaunch keeps its alert time) and can still be answered.
+   * Forgets every alert raised, sent or waiting to go about others (with `about`, only about the
+   * hunters it picks): the hunter left the group they are in (a party; core's
+   * SafetyKeeper.leaveGroup). Ours stay: our own check-in decides them (checked out, the prompt
+   * goes; still out, an alert already sent is not sent again).
    */
-  private alertSelf(): void {
-    const p = this.prompt;
+  forgetOthers(about: (node: number) => boolean = () => true): void {
     const me = this.ctx.client.myNodeNum;
-    if (!p || p.timer !== undefined || !me) return;
-    this.prompt = null;
-    const still = this.opts.checkIns.current;
-    if (still && sameDeadline(p, selfKeyOf(still), this.deadlineForSelf(still))) {
-      this.raised.add(p.key);
-      this.alerted.add(p.key);
-      this.raise(me, still.messageId, p.overdueAt, true, 'detected');
-      const place = still.placement.pin ?? this.locate(me, { startedAt: still.checkedInAt });
-      this.sendAlert(me, still.messageId, keyOf(me, p.overdueAt), place);
-    }
-    this.changed();
+    const others = (key: string) => !isSelfKey(key, me) && about(subjectOfKey(key));
+    this.others.forget(others);
+    if (this.record.forget(others)) this.changed();
   }
 
-  private clearPrompt(reason?: 'extended' | 'checkedOut'): void {
-    if (!this.prompt) return;
-    if (this.prompt.timer !== undefined) this.ctx.timers.clearTimeout(this.prompt.timer);
-    this.prompt = null;
-    // Stopping (no reason) is not an answer: what is kept still says the prompt is up.
-    if (!reason) return;
-    this.emit('selfPromptCleared', { reason });
-    this.changed();
-  }
-
-  private deadlineForSelf(mine: OpenCheckIn): number | undefined {
-    const place = this.selfPlaceFor(mine);
-    return place
-      ? overdueAt(
-          mine.checkedInAt,
-          place,
-          this.config.graceMinutes,
-          this.opts.sun ?? SUN,
-          mine.until,
-        )
-      : mine.until;
-  }
-
-  /**
-   * Where to read our sunset: the check-in's pin, else the first place known for this check-in
-   * (the radio's position, else the phone's own fix), kept so the deadline stays put.
-   */
-  private selfPlaceFor(mine: OpenCheckIn): LatLon | undefined {
-    if (mine.placement.pin) return mine.placement.pin;
-    const kept = this.selfSunPlace;
-    if (kept?.checkedInAt === mine.checkedInAt) return kept.place;
-    const me = this.ctx.client.myNodeNum;
-    const place = (me ? this.sunPlace(me) : undefined) ?? this.opts.selfPlace?.();
-    if (place) this.selfSunPlace = { checkedInAt: mine.checkedInAt, place };
-    return place;
+  private changed(): void {
+    this.emit('state', this.state);
   }
 
   private onHeard(a: OverdueAlert): void {
@@ -249,26 +182,21 @@ export class OverdueMonitor extends OverdueAlerts {
     const due =
       a.subject === me
         ? mine
-          ? this.deadlineForSelf(mine)
+          ? this.self.deadlineFor(mine)
           : undefined
         : member
-          ? this.deadlineForMember(member)
+          ? this.others.deadlineFor(member)
           : undefined;
     const key =
       due !== undefined ? keyOf(a.subject, due) : `${a.subject >>> 0}:id${a.checkInId ?? 0}`;
-    this.alerted.add(key);
+    this.record.markAlerted(key);
     this.changed();
-    const pending = this.pending.get(key);
-    if (pending !== undefined) {
-      this.ctx.timers.clearTimeout(pending);
-      this.pending.delete(key);
-    }
-    this.unsent.delete(key);
+    this.others.cancel(key);
     if (a.subject === me) {
       // Our own alert, sent by us before a relaunch or by another phone: no prompt for it now.
-      if (mine) this.alerted.add(selfKeyOf(mine));
+      if (mine) this.record.markAlerted(selfKeyOf(mine));
       return;
     }
-    this.raise(a.subject, a.checkInId ?? 0, due ?? this.ctx.now(), false, 'heard', key);
+    this.record.raise(a.subject, a.checkInId ?? 0, due ?? this.ctx.now(), false, 'heard', key);
   }
 }
