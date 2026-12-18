@@ -21,7 +21,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useColorScheme, useWindowDimensions } from 'react-native';
+import { Appearance, useColorScheme, useWindowDimensions } from 'react-native';
 
 import {
   loadTextSize,
@@ -30,6 +30,7 @@ import {
   saveThemePreference,
 } from '../db/appState';
 import type { SqlDatabase } from '../db/types';
+import { systemSchemeOf } from './statusBar';
 
 /** How text draws at the hunter's Text size choice (`textScaleFor` in @huntclub/design). */
 export type TextScale = ReturnType<typeof textScaleFor>;
@@ -178,8 +179,22 @@ export function ThemeProvider({ db, children }: { db: SqlDatabase; children: Rea
       setTextSize,
     };
   }, [ready, preference, textSize, systemScheme, fontScale, setPreference, setTextSize]);
+  useSystemScheme(value?.name);
   if (!value) return null;
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/**
+ * Tells the phone which appearance to draw its own parts in for theme `name` (systemSchemeOf):
+ * the one place the app sets it. Red light asks for dark, so the keyboard and the phone's menus
+ * give off no white light; any other theme hands the phone back its own setting, which System
+ * follows (useColorScheme then reports the phone's setting again).
+ */
+function useSystemScheme(name: ThemeName | undefined) {
+  const scheme = name ? systemSchemeOf(name) : undefined;
+  useEffect(() => {
+    if (scheme) Appearance.setColorScheme(scheme);
+  }, [scheme]);
 }
 
 /**
