@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DatabaseNewerThanAppError } from '../db/migrate';
+import { useHideSplashOnceDrawn } from '../startup/splash';
 import { makeUiStyles, spacing as space, uiText } from '../theme';
 import { Button, Empty } from '../ui';
 import { crashCopy } from './copy';
@@ -29,6 +30,8 @@ export function ErrorFallback({
   onRetry: () => void;
 }) {
   const styles = useStyles();
+  // It may stand in for the app before its first screen: the splash must not hide it.
+  useHideSplashOnceDrawn();
   const copy = crashCopy.fallback[scope];
   const code = useMemo(() => errorCodeOf(error), [error]);
   return (
@@ -94,6 +97,8 @@ export class ScreensErrorBoundary extends Component<{ children: ReactNode }, { e
  */
 function UpdateAppFallback() {
   const styles = useStyles();
+  // The app never draws its screens behind it: the splash must not hide it.
+  useHideSplashOnceDrawn();
   return (
     <SafeAreaView style={styles.page} testID="update-app">
       <Empty icon={Download} title={crashCopy.fallback.update.title}>

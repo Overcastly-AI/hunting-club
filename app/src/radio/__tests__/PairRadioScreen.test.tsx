@@ -6,6 +6,7 @@ import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
 import { BLUETOOTH_PERMISSION_COPY } from '../../permissions/bluetooth';
 import { isLocationEnabled } from '../../../modules/phone-settings';
 import { PERMISSION_FIXES } from '../../permissions/reasons';
+import { expectTapTarget } from '../../test-utils/a11yAudit';
 import { answerAlerts } from '../../test-utils/alerts';
 import { asPhone, asPhoneGranted } from '../../test-utils/platform';
 import { fakeBle } from '../../test-utils/fakeBleManager';
@@ -116,6 +117,11 @@ describe('PairRadioScreen', () => {
 });
 
 describe('PairRadioScreen: Open Bluetooth settings', () => {
+  it('reaches the tap-target floor', async () => {
+    await renderPairRadioScreen();
+    expectTapTarget(screen.getByRole('button', { name: radioCopy.repair.openSettings }));
+  });
+
   it('Android opens the Bluetooth page, and the app page if that will not open', async () => {
     asPhone('android');
     const sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue();

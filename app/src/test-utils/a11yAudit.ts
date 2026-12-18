@@ -116,23 +116,44 @@ export function hitHeight(node: TestInstance): number {
   return Math.max(Number(style.minHeight ?? 0), Number(style.height ?? 0)) + slopOf(node).down;
 }
 
-/** The hit area (drawn box plus hitSlop) must be 48 x 48; the box itself may be drawn smaller. */
-function tappableProblems(node: TestInstance): string[] {
+/**
+ * A control's effective tap target: its drawn box plus its hitSlop, each way. `width` is undefined
+ * when its width is not set in its style (a row sized by its label: Jest has no layout).
+ */
+export function tapTargetOf(node: TestInstance): { height: number; width: number | undefined } {
   const style = styleOf(node);
-  const slop = slopOf(node);
+  const width = style.width ?? style.minWidth;
+  return {
+    height: hitHeight(node),
+    width: typeof width === 'number' ? width + slopOf(node).across : undefined,
+  };
+}
+
+/** Where a control's tap target falls under `sizes.minTapTarget`; empty when it does not. */
+function tapTargetProblems(node: TestInstance): string[] {
+  const { height, width } = tapTargetOf(node);
   const problems: string[] = [];
-  if (!node.props.accessibilityLabel) problems.push(`${describeNode(node)} has no spoken label`);
-  const height = hitHeight(node);
   if (height < sizes.minTapTarget) {
     problems.push(`${describeNode(node)} hits ${height} px tall (min ${sizes.minTapTarget})`);
   }
-  const width = style.width ?? style.minWidth;
-  if (typeof width === 'number' && width + slop.across < sizes.minTapTarget) {
-    problems.push(
-      `${describeNode(node)} hits ${width + slop.across} px wide (min ${sizes.minTapTarget})`,
-    );
+  if (width !== undefined && width < sizes.minTapTarget) {
+    problems.push(`${describeNode(node)} hits ${width} px wide (min ${sizes.minTapTarget})`);
   }
   return problems;
+}
+
+/**
+ * Asserts `node`'s effective tap target (height plus vertical hitSlop, and width plus horizontal
+ * hitSlop where its width is set) is at least `sizes.minTapTarget` each way.
+ */
+export function expectTapTarget(node: TestInstance): void {
+  expect(tapTargetProblems(node)).toEqual([]);
+}
+
+/** The hit area (drawn box plus hitSlop) must be 48 x 48; the box itself may be drawn smaller. */
+function tappableProblems(node: TestInstance): string[] {
+  const label = node.props.accessibilityLabel ? [] : [`${describeNode(node)} has no spoken label`];
+  return [...label, ...tapTargetProblems(node)];
 }
 
 /** Everything on the rendered screen that breaks the accessibility rules; empty when it passes. */

@@ -4,7 +4,12 @@ export { Alert, ALERT_VARIANTS } from './alert';
 export { Avatar } from './avatar';
 export { Badge, BADGE_VARIANTS, type BadgeVariant } from './badge';
 export { Button, BUTTON_VARIANTS } from './button';
-export { BUTTON_SIZE_CONTROL, BUTTON_SIZES, type ButtonSize } from './buttonSizes';
+export {
+  APP_BUTTON_SIZES,
+  BUTTON_SIZE_CONTROL,
+  BUTTON_SIZES,
+  type ButtonSize,
+} from './buttonSizes';
 export { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from './card';
 export { Checkbox } from './checkbox';
 export { DialogHost } from './dialog';
