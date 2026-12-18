@@ -242,8 +242,7 @@ async function removeGoneSlots(
 export async function syncClubMapPacks(
   db: SqlDatabase,
   api: ClubApiClient,
-  files: MapPackFiles,
-  env: keyof typeof WEB_DOMAINS,
+  { files, env }: MapPackSync,
   clubId: string,
   now: number,
 ): Promise<{ downloaded: string[]; failed: { packId: string; error: unknown }[] }> {

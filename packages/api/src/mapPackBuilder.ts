@@ -35,7 +35,6 @@ import {
   tileRanges,
   tileUrl,
   tilesInBounds,
-  type Bounds,
   type HostedArchive,
   type MapPackReady,
   type TileService,
@@ -145,14 +144,10 @@ export async function buildMapPack(
       if (bytes !== null) extracts[PACK_EXTRACTS[id].bytesField] = bytes;
     }
     const builtAt = (deps.now?.() ?? new Date()).toISOString();
-    const ready = { sizeBytes, builtAt, ...extracts };
-    return await deps.data.finishMapPack(
-      SERVICE,
-      build.clubId,
-      build.packId,
-      ready,
-      build.requestedBy,
-    );
+    return await deps.data.finishMapPack(SERVICE, build.clubId, build.packId, {
+      ready: { sizeBytes, builtAt, ...extracts },
+      requestedBy: build.requestedBy,
+    });
   } catch (error) {
     if (isClubDataError(error, 'not_found')) return gone();
     const reason = error instanceof MapPackBuildError ? error.message : UNEXPECTED;
@@ -243,9 +238,7 @@ export const PACK_EXTRACT_IDS = Object.keys(PACK_EXTRACTS) as PackExtractId[];
 export async function extractArchive(
   read: RangeReader,
   service: Pick<TileService, 'minTileZoom' | 'maxTileZoom' | 'tileSize'>,
-  bounds: Readonly<Bounds>,
-  minZoom: number,
-  maxZoom: number,
+  { bounds, minZoom, maxZoom }: Pick<MapPackBuild, 'bounds' | 'minZoom' | 'maxZoom'>,
   options: { gunzip?: Gunzip } = {},
 ): Promise<Tile[]> {
   const from = Math.max(minZoom, service.minTileZoom);
@@ -276,7 +269,7 @@ async function buildExtract(
   if (!read) return null;
   const { archive, service, vectorLayers } = PACK_EXTRACTS[id];
   try {
-    const tiles = await extractArchive(read, service, build.bounds, build.minZoom, build.maxZoom);
+    const tiles = await extractArchive(read, service, build);
     if (tiles.length === 0) return null;
     const extract = writePmtiles(tiles, {
       tileType: TILE_TYPE.mvt,

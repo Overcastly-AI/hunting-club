@@ -72,7 +72,7 @@ export function memoryMapPackData(sample: MemoryClubData = sampleData()) {
         startBuild(sample, clubId, fields, options.id ?? randomUUID()),
     ),
     finishMapPack: jest.fn(
-      async (_actor: unknown, _clubId: string, id: string, ready: MapPackReady) =>
+      async (_actor: unknown, _clubId: string, id: string, { ready }: { ready: MapPackReady }) =>
         settle(sample, id, { status: 'ready', ...ready }),
     ),
     failMapPack: jest.fn(async (_actor: unknown, _clubId: string, id: string, reason: string) =>

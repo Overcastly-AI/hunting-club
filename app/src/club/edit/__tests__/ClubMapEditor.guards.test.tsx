@@ -65,13 +65,11 @@ describe('who sees it', () => {
       { session: fakeSession(true), api: synced, secrets: memorySecureStorage() },
       () => NOW,
     );
-    await joinClubFromLink(
-      db,
-      memorySecureStorage(),
-      clubJoinUrl(),
-      { displayName: 'Max', initials: 'MX' },
-      NOW,
-    );
+    await joinClubFromLink(db, memorySecureStorage(), {
+      url: clubJoinUrl(),
+      profile: { displayName: 'Max', initials: 'MX' },
+      now: NOW,
+    });
     await syncClub(db, synced, CLUB_ID, NOW);
     await render(wrap(<ClubSection now={() => NOW} />));
     expect(await screen.findByText('Oak Ridge')).toBeTruthy();

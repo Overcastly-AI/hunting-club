@@ -47,7 +47,7 @@ function useClubLocal(
   const join = useCallback(
     async (url: string, profile: MemberJoin) => {
       const userId = await signedInUserId(session);
-      const clubId = await joinClubFromLink(db, secrets, url, profile, now(), userId);
+      const clubId = await joinClubFromLink(db, secrets, { url, profile, now: now(), userId });
       // A new code for a club whose invite was refused: nothing refused about this one yet.
       setInviteRefusals(({ [clubId]: _old, ...others }) => others);
       await reload();

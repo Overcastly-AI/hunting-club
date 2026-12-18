@@ -44,8 +44,8 @@ async function radioOf(p: Awaited<ReturnType<typeof phone>>) {
 describe('two clubs with the same name', () => {
   it('keeps both Club QR links, and the radio hunts with the club joined last', async () => {
     const p = await phone();
-    await joinClubFromLink(p.db, p.secrets, linkA, profile, NOW);
-    await joinClubFromLink(p.db, p.secrets, linkB, profile, NOW + 1);
+    await joinClubFromLink(p.db, p.secrets, { url: linkA, profile, now: NOW });
+    await joinClubFromLink(p.db, p.secrets, { url: linkB, profile, now: NOW + 1 });
 
     expect(await loadClubJoinLinks(p.secrets)).toEqual({ [CLUB_A]: linkA, [CLUB_B]: linkB });
     expect((await loadClubs(p.db)).map((c) => [c.name, c.id])).toEqual([
@@ -61,8 +61,8 @@ describe('two clubs with the same name', () => {
 
   it('follows the club picked by id, with that club’s own channels', async () => {
     const p = await phone();
-    await joinClubFromLink(p.db, p.secrets, linkB, profile, NOW);
-    await joinClubFromLink(p.db, p.secrets, linkA, profile, NOW + 1);
+    await joinClubFromLink(p.db, p.secrets, { url: linkB, profile, now: NOW });
+    await joinClubFromLink(p.db, p.secrets, { url: linkA, profile, now: NOW + 1 });
     await saveRadioClubId(p.db, CLUB_B);
 
     const { club } = await radioOf(p);
@@ -72,8 +72,8 @@ describe('two clubs with the same name', () => {
 
   it('keeps the picked club when a sync renames the other one ahead of it', async () => {
     const p = await phone();
-    await joinClubFromLink(p.db, p.secrets, linkB, profile, NOW);
-    await joinClubFromLink(p.db, p.secrets, linkA, profile, NOW + 1);
+    await joinClubFromLink(p.db, p.secrets, { url: linkB, profile, now: NOW });
+    await joinClubFromLink(p.db, p.secrets, { url: linkA, profile, now: NOW + 1 });
     await p.db.runAsync("UPDATE groups SET name = 'AAA first' WHERE id = ?", CLUB_B);
 
     expect((await loadClubs(p.db))[0]?.id).toBe(CLUB_B);
@@ -96,7 +96,7 @@ describe('radioClubOf', () => {
 describe('a Club QR link saved before links were kept per club', () => {
   it('still gives its club the channels', async () => {
     const p = await phone();
-    await joinClubFromLink(p.db, p.secrets, linkA, profile, NOW);
+    await joinClubFromLink(p.db, p.secrets, { url: linkA, profile, now: NOW });
     p.secrets.items.clear();
     await p.secrets.set(SECURE_KEYS.legacyClubJoinLink, linkA);
 
@@ -105,10 +105,10 @@ describe('a Club QR link saved before links were kept per club', () => {
 
   it('moves in with the others when another club is joined, so neither is lost', async () => {
     const p = await phone();
-    await joinClubFromLink(p.db, p.secrets, linkA, profile, NOW);
+    await joinClubFromLink(p.db, p.secrets, { url: linkA, profile, now: NOW });
     p.secrets.items.clear();
     await p.secrets.set(SECURE_KEYS.legacyClubJoinLink, linkA);
-    await joinClubFromLink(p.db, p.secrets, linkB, profile, NOW + 1);
+    await joinClubFromLink(p.db, p.secrets, { url: linkB, profile, now: NOW + 1 });
 
     expect(p.secrets.items.has(SECURE_KEYS.legacyClubJoinLink)).toBe(false);
     expect(await loadClubJoinLinks(p.secrets)).toEqual({ [CLUB_A]: linkA, [CLUB_B]: linkB });
@@ -117,8 +117,8 @@ describe('a Club QR link saved before links were kept per club', () => {
 
 it('gives a hidden club’s channels as never to use, whichever club the radio hunts with', async () => {
   const p = await phone();
-  await joinClubFromLink(p.db, p.secrets, linkA, profile, NOW);
-  await joinClubFromLink(p.db, p.secrets, linkB, profile, NOW + 1);
+  await joinClubFromLink(p.db, p.secrets, { url: linkA, profile, now: NOW });
+  await joinClubFromLink(p.db, p.secrets, { url: linkB, profile, now: NOW + 1 });
   // Only club A is listed for the signed-in account.
   const listed = (await loadClubs(p.db)).filter((c) => c.id === CLUB_A);
 

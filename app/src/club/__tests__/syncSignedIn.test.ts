@@ -28,6 +28,13 @@ import {
 import { joinClubFromLink, syncAllClubs } from '../sync';
 
 const keystore = keystoreEachTest();
+/** This phone's member joins from `url` at `now`, signed in as `userId` (if any). */
+const join = (
+  d: Parameters<typeof joinClubFromLink>[0],
+  url: string,
+  now: number,
+  userId?: string,
+) => joinClubFromLink(d, keystore.secrets, { url, profile: PHONE_PROFILE, now, userId });
 
 const PAID = '2027-02-01T00:00:00.000Z';
 
@@ -96,7 +103,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
 
   it('keeps each member’s radio, when the club knows it, for their signal', async () => {
     const d = await syncDb();
-    await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW);
+    await join(d, clubJoinUrl(), NOW);
     await saveClubMembers(d, CLUB_ID, [
       { ...rosterMember(1, 'Ada Admin', 'AA', 'admin'), nodeId: 0xa1b2c3d4 },
       rosterMember(2, 'Bo Burke', 'BB'),
@@ -150,7 +157,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
     const d = await syncDb();
     await syncAllClubs(d, fakeClubApi({ onRoster: true }), keystore.secrets, NOW, USER_ID);
     await syncAllClubs(d, fakeClubApi(), keystore.secrets, NOW + 1, USER_ID);
-    await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW + 2, USER_ID);
+    await join(d, clubJoinUrl(), NOW + 2, USER_ID);
     expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...PHONE_PROFILE });
     const api = fakeClubApi();
     await syncAllClubs(d, api, keystore.secrets, NOW + 3, USER_ID);
@@ -163,7 +170,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it("scanning the account's own club's code records nothing to redeem for the signed-in account's own club", async () => {
     const d = await syncDb();
     await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), keystore.secrets, NOW);
-    await joinClubFromLink(d, keystore.secrets, clubJoinUrl(), PHONE_PROFILE, NOW + 1, USER_ID);
+    await join(d, clubJoinUrl(), NOW + 1, USER_ID);
     expect(await loadPendingInvite(d, CLUB_ID)).toBeNull();
     expect((await loadClubs(d))[0]).toMatchObject({ role: 'admin', pendingInvite: false });
   });
@@ -171,14 +178,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
   it('scanning a club another account synced here redeems for the signed-in account', async () => {
     const d = await syncDb();
     await syncAllClubs(d, fakeClubApi({ onRoster: true }), keystore.secrets, NOW);
-    await joinClubFromLink(
-      d,
-      keystore.secrets,
-      clubJoinUrl(),
-      PHONE_PROFILE,
-      NOW + 1,
-      'another-account',
-    );
+    await join(d, clubJoinUrl(), NOW + 1, 'another-account');
     expect(await loadPendingInvite(d, CLUB_ID)).toEqual({ token: INVITE_TOKEN, ...PHONE_PROFILE });
   });
 
@@ -218,7 +218,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
         syncAllClubs(d, api, keystore.secrets, at, USER_ID);
       await sync(fakeClubApi({ onRoster: true, admin: true }), NOW);
       await sync(fakeClubApi({ onRoster: true }), NOW + 1);
-      await joinClubFromLink(d, keystore.secrets, newCode(), PHONE_PROFILE, NOW + 2, USER_ID);
+      await join(d, newCode(), NOW + 2, USER_ID);
       expect(await clubChannelSetOn(d)).toEqual(clubChannelSet(CLUB_CHANNEL_KEY)); // held until confirmed
       await sync(fakeClubApi({ onRoster: true }), NOW + 3);
       expect(await clubChannelSetOn(d)).toEqual(clubChannelSet(NEW_KEY));
@@ -232,7 +232,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       const api = fakeClubApi({ onRoster: true, admin: true });
       await syncAllClubs(d, api, keystore.secrets, NOW, USER_ID);
       await api.resetClubKey(CLUB_ID, { channelKey: NEW_KEY });
-      await joinClubFromLink(d, keystore.secrets, newCode(), PHONE_PROFILE, NOW + 1, USER_ID);
+      await join(d, newCode(), NOW + 1, USER_ID);
       expect(await loadAdminClubKeys(keystore.secrets)).toEqual({ [CLUB_ID]: CLUB_CHANNEL_KEY });
       await syncAllClubs(d, api, keystore.secrets, NOW + 2, USER_ID);
       expect((await loadAdminClubKeys(keystore.secrets))[CLUB_ID]).toBe(NEW_KEY);
@@ -263,7 +263,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       });
       const sync = syncAllClubs(d, api, keystore.secrets, NOW + 1, USER_ID);
       await waiting;
-      await joinClubFromLink(d, keystore.secrets, newCode(), PHONE_PROFILE, NOW + 2, USER_ID);
+      await join(d, newCode(), NOW + 2, USER_ID);
       fail();
       await sync;
       expect(await loadAdminClubKeys(keystore.secrets)).toEqual({ [CLUB_ID]: CLUB_CHANNEL_KEY });
@@ -275,13 +275,7 @@ describe('signed in on a phone without the club (e.g. its admin set it up on the
       const d = await syncDb();
       const other = '00000000-0000-4000-8000-0000000000b2';
       await syncAllClubs(d, fakeClubApi({ onRoster: true, admin: true }), keystore.secrets, NOW);
-      await joinClubFromLink(
-        d,
-        keystore.secrets,
-        clubJoinUrl(other, INVITE_TOKEN, undefined, NEW_KEY),
-        PHONE_PROFILE,
-        NOW + 1,
-      );
+      await join(d, clubJoinUrl(other, INVITE_TOKEN, undefined, NEW_KEY), NOW + 1);
       expect(await loadAdminClubKeys(keystore.secrets)).toEqual({ [CLUB_ID]: CLUB_CHANNEL_KEY });
     });
   });

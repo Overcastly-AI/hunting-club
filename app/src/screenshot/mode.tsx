@@ -96,14 +96,8 @@ export async function saveSamplePack(
     remove: () => Promise.resolve(undefined),
     tidy: () => Promise.resolve(undefined),
   };
-  const { failed } = await syncClubMapPacks(
-    db,
-    api,
-    files,
-    ENVIRONMENT_NAME,
-    SAMPLE_CLUB_ID,
-    Date.now(),
-  );
+  const mapPacks = { files, env: ENVIRONMENT_NAME };
+  const { failed } = await syncClubMapPacks(db, api, mapPacks, SAMPLE_CLUB_ID, Date.now());
   if (!archive.exists || failed.length) console.warn('Screenshot mode: no sample map pack saved');
 }
 

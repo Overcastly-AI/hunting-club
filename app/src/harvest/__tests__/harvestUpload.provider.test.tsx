@@ -41,7 +41,11 @@ async function myHarvests({
   });
   mockDb = db;
   const me = { displayName: 'Max', initials: 'MX' };
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, Date.now());
+  await joinClubFromLink(db, memorySecureStorage(), {
+    url: clubJoinUrl(),
+    profile: me,
+    now: Date.now(),
+  });
   await syncClub(db, fakeClubApi({ onRoster: true, ...PAID }), CLUB_ID, Date.now());
   const setup = harvestSetup({ sendStatus });
   await render(

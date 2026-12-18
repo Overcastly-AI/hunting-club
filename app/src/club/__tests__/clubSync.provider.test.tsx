@@ -43,7 +43,7 @@ async function adminPhone(
     () => NOW,
   );
   const me = { displayName: 'Max', initials: 'MX' };
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
+  await joinClubFromLink(db, memorySecureStorage(), { url: clubJoinUrl(), profile: me, now: NOW });
   await syncClub(db, fakeClubApi({ admin: true }), CLUB_ID, NOW);
   let club: ClubState | null = null;
   let packs: readonly LocalClubMapPack[] = [];

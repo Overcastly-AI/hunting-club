@@ -47,7 +47,7 @@ async function phone(admin: boolean) {
     () => NOW,
   );
   const me = { displayName: 'Max', initials: 'MX' };
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), me, NOW);
+  await joinClubFromLink(db, memorySecureStorage(), { url: clubJoinUrl(), profile: me, now: NOW });
   await syncClub(db, synced, CLUB_ID, NOW);
   await render(wrap(<Probe />));
   return offline;

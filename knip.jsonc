@@ -9,8 +9,6 @@
     // docs/design/redesign-spec.md); they use the machine's global Playwright.
     "design/**",
     "docs/**",
-    // Built-asset stand-ins the infra tests deploy as files, never imported.
-    "infra/test/fixtures/**",
   ],
   // The Android SDK's adb, on the runner's PATH (app/scripts/adb.ts drives the emulator).
   "ignoreBinaries": ["adb"],

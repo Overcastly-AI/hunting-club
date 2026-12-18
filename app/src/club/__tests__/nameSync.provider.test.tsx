@@ -36,7 +36,7 @@ async function renameOn(signedIn: boolean) {
     () => NOW,
   );
   await saveProfile(db, MAX);
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), MAX, NOW);
+  await joinClubFromLink(db, memorySecureStorage(), { url: clubJoinUrl(), profile: MAX, now: NOW });
   await syncClub(db, fakeClubApi(), CLUB_ID, NOW);
   await render(wrap(<Probe />));
   await fireEvent.press(await screen.findByText('Max'));

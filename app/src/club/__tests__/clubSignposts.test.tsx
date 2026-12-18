@@ -71,7 +71,11 @@ describe('Club tab rows', () => {
       { session: fakeSession(false), api: fakeClubApi(), secrets: memorySecureStorage() },
       () => NOW,
     );
-    await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), PHONE_PROFILE, NOW);
+    await joinClubFromLink(db, memorySecureStorage(), {
+      url: clubJoinUrl(),
+      profile: PHONE_PROFILE,
+      now: NOW,
+    });
     await render(wrap(<ClubSection now={() => NOW} />));
     expect(await screen.findByText(copy.pending)).toBeTruthy();
     expect(screen.queryByText(copy.members)).toBeNull();
@@ -185,7 +189,11 @@ describe('Clubhouse board row, locked', () => {
       { session: fakeSession(false), api: fakeClubApi(), secrets: memorySecureStorage() },
       () => NOW,
     );
-    await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), PHONE_PROFILE, NOW);
+    await joinClubFromLink(db, memorySecureStorage(), {
+      url: clubJoinUrl(),
+      profile: PHONE_PROFILE,
+      now: NOW,
+    });
     await render(wrap(<ClubSection now={() => NOW} />));
     expect(await screen.findByText(copy.pending)).toBeTruthy();
     expectLocked(boardCopy.lockedClubPlan);
@@ -206,7 +214,7 @@ describe('Join screen', () => {
     expect(
       await screen.findByRole('header', { name: clubCopy.join.titleFor('Oak Ridge Hunt Club') }),
     ).toBeTruthy();
-    await joinClubFromLink(db, memorySecureStorage(), url, PHONE_PROFILE, NOW);
+    await joinClubFromLink(db, memorySecureStorage(), { url, profile: PHONE_PROFILE, now: NOW });
     expect((await loadClubs(db)).map((c) => c.name)).toEqual(['Oak Ridge Hunt Club']);
   });
 

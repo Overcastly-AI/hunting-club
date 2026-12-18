@@ -113,7 +113,7 @@ describe('map pack events', () => {
       source: 'usgs-topo',
     });
     const ready = { sizeBytes: 2048, builtAt: w.clock.inDays(0) };
-    await w.data.finishMapPack(SERVICE, clubId, pack.id, ready, w.user('ada'));
+    await w.data.finishMapPack(SERVICE, clubId, pack.id, { ready, requestedBy: w.user('ada') });
     expect(await eventsOf('ada', 'map_pack_built')).toEqual([
       expect.objectContaining({ clubId, sizeBytes: 2048, internal: true, livemode: false }),
     ]);

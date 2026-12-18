@@ -1,4 +1,11 @@
-import { DRAW_SUBJECTS, PROPERTY_NAME_LABEL, saveError } from '@huntclub/shared';
+import {
+  DRAW_SUBJECTS,
+  type DrawState,
+  type DrawSubject,
+  PROPERTY_NAME_LABEL,
+  saveError,
+} from '@huntclub/shared';
+import { type ComponentProps } from 'react';
 import { type MapFrame } from '../map/mapTypes';
 import { DrawLayer } from '../map/DrawLayer';
 import { DrawControls } from '../map/PropertyLineEditor';
@@ -58,10 +65,22 @@ function StandOverlay({ frame, edit, editor }: OverlayProps<'stand'>) {
   );
 }
 
-/** A property's editor: its line drawn on the map, and its name, deeded acres and Delete. */
-function PropertyOverlay({ frame, edit, editor, places }: OverlayProps<'property'>) {
-  const saved = edit.property;
-  const subject = DRAW_SUBJECTS.property;
+/** What a shape's editor (a property's or a zone's) says beyond the shared shell. */
+interface ShapeDrawProps extends OverlayProps<'property' | 'zone'> {
+  /** What is drawn (DRAW_SUBJECTS): the draw bar's words and rule, and the fields' noun. */
+  subject: DrawSubject;
+  /** The shared rules for this shape as the club API checks them: what to fix, or null. */
+  validate: (draw: DrawState) => string | null;
+  onSave: (draw: DrawState) => Promise<void>;
+  /** A saved shape's Delete (undefined while it is new). */
+  onDelete: (() => Promise<void>) | undefined;
+  /** More fields for this shape (a property's name label and deeded acres). */
+  fields?: Pick<ComponentProps<typeof ZoneFields>, 'nameLabel' | 'acres'>;
+}
+
+/** A shape's editor: the shape drawn on the map, and its name, more fields and Delete. */
+function ShapeDrawOverlay(props: ShapeDrawProps) {
+  const { frame, edit, editor, subject } = props;
   return (
     <>
       <DrawLayer frame={frame} state={edit.draw} dispatch={editor.dispatch} subject={subject} />
@@ -70,52 +89,56 @@ function PropertyOverlay({ frame, edit, editor, places }: OverlayProps<'property
         state={edit.draw}
         dispatch={editor.dispatch}
         subject={subject}
-        validate={(draw) => refusalOf(checkPropertyEdit(edit, draw, places))}
+        validate={props.validate}
         fields={
           <ZoneFields
+            {...props.fields}
             noun={subject.noun}
-            nameLabel={PROPERTY_NAME_LABEL}
             name={edit.name}
             onName={(name) => editor.setEdit({ ...edit, name })}
-            acres={{ text: edit.acres, onChange: (acres) => editor.setEdit({ ...edit, acres }) }}
-            onDelete={saved ? () => editor.saves.deleteProperty(saved.id) : undefined}
+            onDelete={props.onDelete}
             onDeleteError={(e) => editor.setEdit({ ...edit, error: saveError(e, subject.noun) })}
             error={edit.error}
           />
         }
-        onSave={(_line, draw) => editor.saves.property(edit, draw)}
+        onSave={(_line, draw) => props.onSave(draw)}
         onCancel={editor.close}
       />
     </>
   );
 }
 
-/** A zone's editor: its shape drawn on the map, and its name and Delete. */
-function ZoneOverlay({ frame, edit, editor, places }: OverlayProps<'zone'>) {
-  const saved = edit.zone;
-  const subject = DRAW_SUBJECTS.zone;
+/** A property's editor: its line drawn on the map, and its name, deeded acres and Delete. */
+function PropertyOverlay(props: OverlayProps<'property'>) {
+  const { edit, editor, places } = props;
+  const saved = edit.property;
   return (
-    <>
-      <DrawLayer frame={frame} state={edit.draw} dispatch={editor.dispatch} subject={subject} />
-      <DrawControls
-        frame={frame}
-        state={edit.draw}
-        dispatch={editor.dispatch}
-        subject={subject}
-        validate={(draw) => refusalOf(checkZoneEdit(edit, draw, places))}
-        fields={
-          <ZoneFields
-            name={edit.name}
-            onName={(name) => editor.setEdit({ ...edit, name })}
-            onDelete={saved ? () => editor.saves.deleteZone(saved.id) : undefined}
-            onDeleteError={(e) => editor.setEdit({ ...edit, error: saveError(e, 'zone') })}
-            error={edit.error}
-          />
-        }
-        onSave={(_line, draw) => editor.saves.zone(edit, draw)}
-        onCancel={editor.close}
-      />
-    </>
+    <ShapeDrawOverlay
+      {...props}
+      subject={DRAW_SUBJECTS.property}
+      validate={(draw) => refusalOf(checkPropertyEdit(edit, draw, places))}
+      onSave={(draw) => editor.saves.property(edit, draw)}
+      onDelete={saved ? () => editor.saves.deleteProperty(saved.id) : undefined}
+      fields={{
+        nameLabel: PROPERTY_NAME_LABEL,
+        acres: { text: edit.acres, onChange: (acres) => editor.setEdit({ ...edit, acres }) },
+      }}
+    />
+  );
+}
+
+/** A zone's editor: its shape drawn on the map, and its name and Delete. */
+function ZoneOverlay(props: OverlayProps<'zone'>) {
+  const { edit, editor, places } = props;
+  const saved = edit.zone;
+  return (
+    <ShapeDrawOverlay
+      {...props}
+      subject={DRAW_SUBJECTS.zone}
+      validate={(draw) => refusalOf(checkZoneEdit(edit, draw, places))}
+      onSave={(draw) => editor.saves.zone(edit, draw)}
+      onDelete={saved ? () => editor.saves.deleteZone(saved.id) : undefined}
+    />
   );
 }
 

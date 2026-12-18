@@ -44,7 +44,11 @@ export async function joinedClubWrapper(
   now: () => number,
 ) {
   const view = await clubWrapper({ ...services, secrets: memorySecureStorage() }, now);
-  await joinClubFromLink(view.db, memorySecureStorage(), clubJoinUrl(), PHONE_PROFILE, now());
+  await joinClubFromLink(view.db, memorySecureStorage(), {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now: now(),
+  });
   return view;
 }
 
@@ -54,7 +58,11 @@ export async function joinedClubWrapper(
  */
 export async function syncedClubPhone(cloud: ClubApiClient, now: number) {
   const db = await createMigratedTestDatabase();
-  await joinClubFromLink(db, memorySecureStorage(), clubJoinUrl(), PHONE_PROFILE, now);
+  await joinClubFromLink(db, memorySecureStorage(), {
+    url: clubJoinUrl(),
+    profile: PHONE_PROFILE,
+    now,
+  });
   await syncClub(db, cloud, CLUB_ID, now);
   return db;
 }

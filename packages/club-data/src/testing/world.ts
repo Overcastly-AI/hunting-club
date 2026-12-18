@@ -137,8 +137,7 @@ export class World extends WorldTable {
     });
     this.packFiles.storePack(clubId, pack.id);
     return this.data.finishMapPack(SERVICE, clubId, pack.id, {
-      sizeBytes: 1,
-      builtAt: this.clock.inDays(0),
+      ready: { sizeBytes: 1, builtAt: this.clock.inDays(0) },
     });
   }
 

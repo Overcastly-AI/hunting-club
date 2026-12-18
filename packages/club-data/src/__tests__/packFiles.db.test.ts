@@ -51,7 +51,9 @@ async function building() {
 }
 
 const settle = (packId: string) =>
-  w.data.finishMapPack(SERVICE, oak(), packId, { sizeBytes: 1, builtAt: w.clock.inDays(0) });
+  w.data.finishMapPack(SERVICE, oak(), packId, {
+    ready: { sizeBytes: 1, builtAt: w.clock.inDays(0) },
+  });
 
 describe('deleting a property', () => {
   it("removes its packs' files and no other property's, club's or the sample's", async () => {

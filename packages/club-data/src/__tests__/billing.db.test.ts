@@ -26,8 +26,7 @@ const syncOak = (eventId: string, overrides: Partial<StripeEventApply> = {}) =>
 beforeAll(async () => {
   packId = (await w.data.startMapPackBuild(w.as('ada'), oak(), PACK())).id;
   await w.data.finishMapPack(SERVICE, oak(), packId, {
-    sizeBytes: 1024,
-    builtAt: w.clock.inDays(0),
+    ready: { sizeBytes: 1024, builtAt: w.clock.inDays(0) },
   });
   await w.data.putPlan(SERVICE, { id: 'retired_plan', name: 'Old', memberLimit: 5, active: false });
 });
@@ -178,8 +177,7 @@ describe('map packs', () => {
     await expectCode(w.data.startMapPackBuild(w.as('max'), oak(), PACK()), 'forbidden');
     await expectCode(
       w.data.finishMapPack(w.as('ada'), oak(), packId, {
-        sizeBytes: 1,
-        builtAt: w.clock.inDays(0),
+        ready: { sizeBytes: 1, builtAt: w.clock.inDays(0) },
       }),
       'forbidden',
     );

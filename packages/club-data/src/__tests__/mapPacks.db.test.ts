@@ -29,7 +29,7 @@ describe('map pack builds', () => {
     expect(pack).toMatchObject({ status: 'building', s3Key: `packs/${oak()}/${pack.id}.pmtiles` });
     await expectCode(start(), 'conflict');
 
-    const done = await w.data.finishMapPack(SERVICE, oak(), pack.id, ready());
+    const done = await w.data.finishMapPack(SERVICE, oak(), pack.id, { ready: ready() });
     expect(done).toMatchObject({ status: 'ready', sizeBytes: 2048 });
     expect(done).not.toHaveProperty('expiresAt');
     const next = await start();
@@ -46,7 +46,7 @@ describe('map pack builds', () => {
 
   it('settles a build only once', async () => {
     const pack = await start();
-    await w.data.finishMapPack(SERVICE, oak(), pack.id, ready());
+    await w.data.finishMapPack(SERVICE, oak(), pack.id, { ready: ready() });
     await expectCode(w.data.failMapPack(SERVICE, oak(), pack.id, 'late'), 'not_found');
   });
 
@@ -57,7 +57,7 @@ describe('map pack builds', () => {
     const packs = await w.data.listMapPacks(w.as('max'), oak());
     expect(packs.find((p) => p.id === dead.id)).toMatchObject({ status: 'failed' });
     // The dead build finishing late leaves the new build's lock alone.
-    await w.data.finishMapPack(SERVICE, oak(), dead.id, ready()).catch(() => undefined);
+    await w.data.finishMapPack(SERVICE, oak(), dead.id, { ready: ready() }).catch(() => undefined);
     await expectCode(start(), 'conflict');
     expect(await statuses()).toMatchObject({ [next.id]: 'building' });
   });
@@ -72,7 +72,7 @@ describe('map pack builds', () => {
       });
     const pack = await start();
     await expectCode(pine(), 'conflict');
-    await w.data.finishMapPack(SERVICE, oak(), pack.id, ready());
+    await w.data.finishMapPack(SERVICE, oak(), pack.id, { ready: ready() });
     await expect(pine()).resolves.toMatchObject({ status: 'building' });
     await expectCode(start(), 'conflict');
   });

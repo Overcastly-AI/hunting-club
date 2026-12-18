@@ -29,7 +29,8 @@ async function setup(packs: () => MapPack[], options: { offline?: boolean } = {}
   await migrate(db, migrations);
   const api = fakeClubApi({ mapPacks: packs, ...options });
   const phone = fakeMapPackFiles();
-  const sync = (now = NOW) => syncClubMapPacks(db, api, phone.files, 'dev', CLUB_ID, now);
+  const sync = (now = NOW) =>
+    syncClubMapPacks(db, api, { files: phone.files, env: 'dev' }, CLUB_ID, now);
   return { db, api, phone, sync };
 }
 

@@ -48,6 +48,7 @@
     "./useCodeEntry": "./src/react/useCodeEntry.ts",
     "./useLatest": "./src/react/useLatest.ts",
     "./useTileHost": "./src/react/useTileHost.ts",
+    "./usePlaceSearch": "./src/react/usePlaceSearch.ts",
     "./assets/*": "./assets/*"
   },
   "scripts": {

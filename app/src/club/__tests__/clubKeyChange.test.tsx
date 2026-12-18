@@ -52,10 +52,14 @@ beforeEach(() => {
   secrets = memorySecureStorage();
 });
 
+/** Max, signed in, joins from `url` on this phone at `now`. */
+const join = (db: Parameters<typeof joinClubFromLink>[0], url: string, now: number) =>
+  joinClubFromLink(db, secrets, { url, profile, now, userId: USER_ID });
+
 /** A member's phone with Oak Ridge joined from its own code and synced. */
 async function memberPhone() {
   const db = await createMigratedTestDatabase();
-  await joinClubFromLink(db, secrets, clubJoinUrl(), profile, NOW, USER_ID);
+  await join(db, clubJoinUrl(), NOW);
   await syncAllClubs(db, fakeClubApi(), secrets, NOW, USER_ID);
   const radioKey = async () => (await loadClubRadio(db, secrets, await loadClubs(db))).club!;
   return { db, radioKey };
@@ -64,7 +68,7 @@ async function memberPhone() {
 describe('a code with another key for a club already here', () => {
   it('changes nothing on the radio, and holds the code', async () => {
     const { db, radioKey } = await memberPhone();
-    await joinClubFromLink(db, secrets, otherCode(), profile, NOW + 1, USER_ID);
+    await join(db, otherCode(), NOW + 1);
     expect((await radioKey()).channelSet).toEqual(clubChannelSet(CLUB_CHANNEL_KEY));
     expect(await loadClubJoinLinks(secrets)).toEqual({ [CLUB_ID]: clubJoinUrl() });
     expect(await loadClubKeyChanges(secrets)).toEqual({
@@ -74,7 +78,7 @@ describe('a code with another key for a club already here', () => {
 
   it('goes on the radio once the club redeems its invite', async () => {
     const { db, radioKey } = await memberPhone();
-    await joinClubFromLink(db, secrets, otherCode(), profile, NOW + 1, USER_ID);
+    await join(db, otherCode(), NOW + 1);
     const api = fakeClubApi({ onRoster: true });
     await syncAllClubs(db, api, secrets, NOW + 2, USER_ID);
     expect(api.redeemInvite).toHaveBeenCalledWith(
@@ -88,7 +92,7 @@ describe('a code with another key for a club already here', () => {
 describe('a changed code the club does not confirm', () => {
   it('is dropped, and said, when the club refuses its invite', async () => {
     const { db, radioKey } = await memberPhone();
-    await joinClubFromLink(db, secrets, otherCode(), profile, NOW + 1, USER_ID);
+    await join(db, otherCode(), NOW + 1);
     const api = fakeClubApi({ onRoster: true, redeemRefusal: 'invite_not_found' });
     const { refused } = await syncAllClubs(db, api, secrets, NOW + 2, USER_ID);
     expect(refused).toEqual([{ clubId: CLUB_ID, reason: 'invite_not_found' }]);
@@ -98,7 +102,7 @@ describe('a changed code the club does not confirm', () => {
 
   it("never goes on the radio with another club's invite in it", async () => {
     const { db, radioKey } = await memberPhone();
-    await joinClubFromLink(db, secrets, otherCode(), profile, NOW + 1, USER_ID);
+    await join(db, otherCode(), NOW + 1);
     const api = fakeClubApi({ onRoster: true });
     const elsewhere = {
       ...rosterMember(1, 'Max', 'MX'),
@@ -120,7 +124,7 @@ describe('a changed code the club does not confirm', () => {
 
   it('waits offline for the next sync', async () => {
     const { db, radioKey } = await memberPhone();
-    await joinClubFromLink(db, secrets, otherCode(), profile, NOW + 1, USER_ID);
+    await join(db, otherCode(), NOW + 1);
     await syncAllClubs(db, fakeClubApi({ offline: true }), secrets, NOW + 2, USER_ID);
     expect((await radioKey()).channelSet).toEqual(clubChannelSet(CLUB_CHANNEL_KEY));
     expect(Object.keys(await loadClubKeyChanges(secrets))).toEqual([CLUB_ID]);
@@ -160,8 +164,8 @@ describe("a club admin's saved key", () => {
   it('is never deleted by a scan, whatever the code', async () => {
     const db = await createMigratedTestDatabase();
     await syncAllClubs(db, fakeClubApi({ onRoster: true, admin: true }), secrets, NOW, USER_ID);
-    await joinClubFromLink(db, secrets, clubJoinUrl(), profile, NOW + 1, USER_ID);
-    await joinClubFromLink(db, secrets, otherCode(), profile, NOW + 2, USER_ID);
+    await join(db, clubJoinUrl(), NOW + 1);
+    await join(db, otherCode(), NOW + 2);
     expect(await loadAdminClubKeys(secrets)).toEqual({ [CLUB_ID]: CLUB_CHANNEL_KEY });
   });
 });
@@ -179,7 +183,7 @@ describe('checkClubCode', () => {
       savedName: null,
       codeChanged: false,
     });
-    await joinClubFromLink(db, secrets, clubJoinUrl(), profile, NOW, USER_ID);
+    await join(db, clubJoinUrl(), NOW);
     await syncAllClubs(db, fakeClubApi(), secrets, NOW, USER_ID);
     expect(await checkClubCode(db, secrets, clubJoinUrl())).toEqual({
       savedName: 'Oak Ridge',
@@ -207,7 +211,7 @@ describe('the join screen for a changed code', () => {
       { session: fakeSession(false), api: fakeClubApi(), secrets },
       () => NOW,
     );
-    await joinClubFromLink(db, secrets, clubJoinUrl(), profile, NOW, USER_ID);
+    await join(db, clubJoinUrl(), NOW);
     await syncAllClubs(db, fakeClubApi(), secrets, NOW, USER_ID);
     await render(wrap(<JoinClubScreen url={otherCode('Pine Hollow')} onDone={onDone} />));
     return { onDone };
