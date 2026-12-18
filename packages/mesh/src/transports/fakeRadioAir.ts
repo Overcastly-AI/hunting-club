@@ -1,25 +1,52 @@
 /**
  * FakeRadio on the air (FakeTransport.ts): packets heard from other radios (FakeAir), the answers
  * firmware sends by itself (NodeInfo and position requests), and what the radio sends on its own.
+ *
+ * A direct message's destination (firmware 2.5+, src/mesh/Router.cpp) answers on its primary
+ * channel: an ack, PKI_UNKNOWN_PUBKEY when it has no key for the sender (the sender's radio then
+ * sends it its NodeInfo), or NO_CHANNEL when it cannot read it (an old key, or a direct text that
+ * was not public-key encrypted). Keys are pinned: a NodeInfo never replaces a key a radio already
+ * holds. The radio broadcasts its own position (GPS, or the phone's last one) on the first channel
+ * with a non-zero position_precision, and none when every channel has 0.
  */
 import { bytesEqual, encodeUtf8 } from '../runtime';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { Channel, Mesh, Portnums } from '../protobufs';
 import { PORT } from '../codec/ports';
 import { BROADCAST_ADDR, DEFAULT_HOP_LIMIT, encodeFromRadio } from '../codec/radio';
+import type { FakeAir } from './fakeAir';
 import {
   hasKey,
   type AirReply,
   type RxResult,
   type AirResult,
   type AirPacket,
+  type RadioControls,
 } from './fakeRadioTypes';
-import { FakeRadioPhone } from './fakeRadioPhone';
+import type { RadioState } from './fakeRadioState';
+import type { PhoneLink } from './fakeRadioLink';
 
-export abstract class FakeRadioAir extends FakeRadioPhone {
+export interface RadioOnAirDeps {
+  readonly state: RadioState;
+  readonly controls: Pick<RadioControls, 'gps' | 'validTime'>;
+  /** Hands the phone what the radio heard (fakeRadioLink.ts). */
+  readonly link: Pick<PhoneLink, 'deliverPacket' | 'injectData'>;
+  /** Transmits on `air` as this radio. */
+  readonly transmit: (air: FakeAir, p: AirPacket) => AirResult;
+}
+
+export class RadioOnAir {
+  private readonly deps: RadioOnAirDeps;
+  private readonly answeredRequests = new Set<string>();
+
+  constructor(deps: RadioOnAirDeps) {
+    this.deps = deps;
+  }
+
   /** Called by FakeAir when a packet reaches this radio: whether it could decrypt it, and its reply. */
-  receiveFromAir(p: AirPacket, hopLimit: number): RxResult {
-    const forUs = p.to === this.nodeNum;
+  receive(p: AirPacket, hopLimit: number): RxResult {
+    const state = this.deps.state;
+    const forUs = p.to === state.nodeNum;
     // Our answer to a want_ack packet for us; firmware sends errors on the primary channel.
     const answer = (error: Mesh.Routing_Error, channel = this.primaryChannel()): RxResult => ({
       heard: error === Mesh.Routing_Error.NONE,
@@ -27,12 +54,12 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
     });
     if (p.pki) {
       if (!forUs) return { heard: false }; // Only the destination can read it.
-      if (!this.pki) return answer(Mesh.Routing_Error.NO_CHANNEL);
-      const senderKey = this.knownNodes.get(p.from)?.publicKey;
+      if (!state.pki) return answer(Mesh.Routing_Error.NO_CHANNEL);
+      const senderKey = state.knownNodes.get(p.from)?.publicKey;
       if (!hasKey(senderKey)) return answer(Mesh.Routing_Error.PKI_UNKNOWN_PUBKEY);
       if (
         !bytesEqual(senderKey, p.pki.senderKey) ||
-        !bytesEqual(p.pki.recipientKey, this.user.publicKey)
+        !bytesEqual(p.pki.recipientKey, state.user.publicKey)
       ) {
         return answer(Mesh.Routing_Error.NO_CHANNEL); // An old key: it decrypts to nothing.
       }
@@ -40,10 +67,10 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
       this.deliverFromAir(p, hopLimit, 0, { pkiEncrypted: true, publicKey: senderKey });
       return answer(Mesh.Routing_Error.NONE);
     }
-    const idx = this.channelIndexFor(p.channel.name, p.channel.psk);
+    const idx = state.channelIndexFor(p.channel.name, p.channel.psk);
     if (idx < 0) return answer(Mesh.Routing_Error.NO_CHANNEL);
     if (p.to !== BROADCAST_ADDR && !forUs) return { heard: true }; // Heard, not for us.
-    if (forUs && this.pki && Number(p.data.portnum) === PORT.text) {
+    if (forUs && state.pki && Number(p.data.portnum) === PORT.text) {
       // Firmware 2.5+: "Rejecting legacy DM" (a direct text not encrypted to our key).
       return answer(Mesh.Routing_Error.NO_CHANNEL);
     }
@@ -51,22 +78,22 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
     this.deliverFromAir(p, hopLimit, idx);
     this.answerNodeInfoRequest(p, idx);
     this.answerPositionRequest(p, idx);
-    const ch = this.channels[idx]!.settings!;
+    const ch = state.channels[idx]!.settings!;
     return answer(Mesh.Routing_Error.NONE, { name: ch.name, psk: ch.psk });
   }
 
-  protected primaryChannel(): AirReply['channel'] | undefined {
-    const s = this.channels[0]?.settings;
+  private primaryChannel(): AirReply['channel'] | undefined {
+    const s = this.deps.state.channels[0]?.settings;
     return s && { name: s.name, psk: s.psk };
   }
 
-  protected deliverFromAir(
+  private deliverFromAir(
     p: AirPacket,
     hopLimit: number,
     channel: number,
     pki: { pkiEncrypted: true; publicKey: Uint8Array } | Record<string, never> = {},
   ): void {
-    this.deliverPacket(
+    this.deps.link.deliverPacket(
       encodeFromRadio({
         payloadVariant: {
           case: 'packet',
@@ -78,7 +105,7 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
             hopStart: p.hopStart,
             hopLimit,
             wantAck: p.wantAck,
-            rxTime: this.validTime ? 1_764_100_000 : 0,
+            rxTime: this.deps.controls.validTime ? 1_764_100_000 : 0,
             rxSnr: 6.5,
             ...pki,
             payloadVariant: { case: 'decoded', value: p.data },
@@ -89,44 +116,48 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
   }
 
   /** Like firmware's NodeDB::updateUser: keep the node's info, but never replace a known key. */
-  protected learnNodeInfo(p: AirPacket): void {
-    if (p.data.portnum !== Portnums.PortNum.NODEINFO_APP || p.from === this.nodeNum) return;
+  private learnNodeInfo(p: AirPacket): void {
+    const { nodeNum, knownNodes } = this.deps.state;
+    if (p.data.portnum !== Portnums.PortNum.NODEINFO_APP || p.from === nodeNum) return;
     let user: Mesh.User;
     try {
       user = fromBinary(Mesh.UserSchema, p.data.payload);
     } catch {
       return;
     }
-    const known = this.knownNodes.get(p.from)?.publicKey;
+    const known = knownNodes.get(p.from)?.publicKey;
     if (hasKey(known)) user.publicKey = known;
-    this.knownNodes.set(p.from, user);
+    knownNodes.set(p.from, user);
   }
 
   /** Our node info straight to one node (firmware's NodeInfoModule::sendOurNodeInfo). */
-  protected sendOurNodeInfo(to: number, channel: AirReply['channel'], requestId = 0): void {
-    this.air?.transmit(this, {
-      from: this.nodeNum,
+  sendOurNodeInfo(to: number, channel: AirReply['channel'], requestId = 0): void {
+    const state = this.deps.state;
+    if (!state.air) return;
+    this.deps.transmit(state.air, {
+      from: state.nodeNum,
       to,
-      id: this.nextPacketId++,
+      id: state.nextId(),
       hopStart: DEFAULT_HOP_LIMIT,
       wantAck: false,
       channel,
       data: create(Mesh.DataSchema, {
         portnum: Portnums.PortNum.NODEINFO_APP,
-        payload: toBinary(Mesh.UserSchema, this.user),
+        payload: toBinary(Mesh.UserSchema, state.user),
         requestId,
       }),
     });
   }
 
   /** Like firmware's NodeInfo module: a node-info request with want_response gets our node info back. */
-  protected answerNodeInfoRequest(p: AirPacket, channelIndex: number): void {
-    if (p.data.portnum !== Portnums.PortNum.NODEINFO_APP || !p.data.wantResponse || !this.air)
+  private answerNodeInfoRequest(p: AirPacket, channelIndex: number): void {
+    const state = this.deps.state;
+    if (p.data.portnum !== Portnums.PortNum.NODEINFO_APP || !p.data.wantResponse || !state.air)
       return;
     const key = `${p.from}:${p.id}`;
     if (this.answeredRequests.has(key)) return; // relay copies of the same request
     this.answeredRequests.add(key);
-    const ch = this.channels[channelIndex]!.settings!;
+    const ch = state.channels[channelIndex]!.settings!;
     this.sendOurNodeInfo(p.from, { name: ch.name, psk: ch.psk }, p.id);
   }
 
@@ -136,12 +167,13 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
    * non-zero ("Skip location send because precision is set to 0!"): a radio sharing zone only
    * never answers with its position.
    */
-  protected answerPositionRequest(p: AirPacket, channelIndex: number): void {
+  private answerPositionRequest(p: AirPacket, channelIndex: number): void {
     if (Number(p.data.portnum) !== PORT.position || !p.data.wantResponse) return;
     const key = `${p.from}:${p.id}:position`;
     if (this.answeredRequests.has(key)) return; // relay copies of the same request
     this.answeredRequests.add(key);
-    const precision = this.channels[channelIndex]?.settings?.moduleSettings?.positionPrecision ?? 0;
+    const channel = this.deps.state.channels[channelIndex];
+    const precision = channel?.settings?.moduleSettings?.positionPrecision ?? 0;
     const at = this.ownPosition();
     if (precision === 0 || !at) return;
     const payload = toBinary(
@@ -152,14 +184,15 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
   }
 
   /** Our position as firmware shares it: GPS, else the phone's last. */
-  protected ownPosition(): Mesh.Position | undefined {
-    return this.gps
+  private ownPosition(): Mesh.Position | undefined {
+    const { gps } = this.deps.controls;
+    return gps
       ? create(Mesh.PositionSchema, {
-          latitudeI: Math.round(this.gps.lat * 1e7),
-          longitudeI: Math.round(this.gps.lon * 1e7),
+          latitudeI: Math.round(gps.lat * 1e7),
+          longitudeI: Math.round(gps.lon * 1e7),
           locationSource: Mesh.Position_LocSource.LOC_INTERNAL,
         })
-      : this.localPosition;
+      : this.deps.state.localPosition;
   }
 
   // ---- The radio's own UI and modules ----
@@ -174,9 +207,10 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
    * first channel with a non-zero position_precision. Returns whether it sent one.
    */
   broadcastOwnPosition(): boolean {
+    const state = this.deps.state;
     const at = this.ownPosition();
     if (!at) return false;
-    const index = this.channels.findIndex(
+    const index = state.channels.findIndex(
       (c) =>
         c?.settings &&
         c.role !== Channel.Channel_Role.DISABLED &&
@@ -185,14 +219,17 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
     if (index < 0) return false; // "Skip location send because precision is set to 0!"
     const p = create(Mesh.PositionSchema, {
       ...at,
-      time: this.validTime ? Math.floor(Date.now() / 1000) : 0,
-      precisionBits: this.channels[index]!.settings!.moduleSettings!.positionPrecision,
+      time: this.deps.controls.validTime ? Math.floor(Date.now() / 1000) : 0,
+      precisionBits: state.channels[index]!.settings!.moduleSettings!.positionPrecision,
     });
     const payload = toBinary(Mesh.PositionSchema, p);
     const sent = this.transmitOwn(index, Portnums.PortNum.POSITION_APP, payload).sent;
     // sendToMesh(p, RX_SRC_LOCAL, ccToPhone = true): the phone sees its radio's own position.
-    if (sent)
-      this.injectData(this.nodeNum, Portnums.PortNum.POSITION_APP, payload, { channel: index });
+    if (sent) {
+      this.deps.link.injectData(state.nodeNum, Portnums.PortNum.POSITION_APP, payload, {
+        channel: index,
+      });
+    }
     return sent;
   }
 
@@ -203,20 +240,21 @@ export abstract class FakeRadioAir extends FakeRadioPhone {
     to: number = BROADCAST_ADDR,
     requestId = 0,
   ): AirResult & { sent: boolean } {
-    const ch = this.channels[channel];
+    const state = this.deps.state;
+    const ch = state.channels[channel];
     if (
-      !this.air ||
-      !this.canTransmit ||
+      !state.air ||
+      !state.canTransmit ||
       !ch?.settings ||
       ch.role === Channel.Channel_Role.DISABLED
     ) {
       return { heard: [], replies: new Map(), sent: false };
     }
-    const r = this.air.transmit(this, {
-      from: this.nodeNum,
+    const r = this.deps.transmit(state.air, {
+      from: state.nodeNum,
       to,
-      id: this.nextPacketId++,
-      hopStart: this.lora.hopLimit || DEFAULT_HOP_LIMIT,
+      id: state.nextId(),
+      hopStart: state.lora.hopLimit || DEFAULT_HOP_LIMIT,
       wantAck: false,
       channel: { name: ch.settings.name, psk: ch.settings.psk },
       data: create(Mesh.DataSchema, { portnum, payload, requestId }),

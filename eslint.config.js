@@ -23,8 +23,9 @@ const EXTRA_PROJECTS = [
     project: 'packages/mesh/tsconfig.node.json',
   },
   { files: ['packages/design/scripts/**'], project: 'packages/design/tsconfig.scripts.json' },
-  // The site's local server is typed in the e2e program that runs it.
-  { files: ['site/scripts/serveSite.ts'], project: 'e2e/tsconfig.json' },
+  // The site's local server, and the listening both local servers share, are typed in the e2e
+  // program that runs them.
+  { files: ['site/scripts/serveSite.ts', 'scripts/localServer.ts'], project: 'e2e/tsconfig.json' },
 ];
 
 /** Expo's own rules (imports, Expo APIs), for the app only. */
