@@ -1,11 +1,13 @@
 import { useState } from 'react';
 
+import { FirstRunHeader } from '../components/FirstRunHeader';
 import { Screen } from '../components/Screen';
 import type { MyProfile } from '../db/appState';
 import type { DownloadRequest } from '../map/offline';
 import { PartyStep } from '../party/PartyStep';
 import { useRadio } from '../radio/RadioProvider';
 import { PairRadioStep } from '../radio/ui/PairRadioStep';
+import { PairSetupSteps } from '../radio/ui/PairSetupSteps';
 import { onboardingCopy } from './copy';
 import { MapDownloadStep } from './MapDownloadStep';
 import { NameStep } from './NameStep';
@@ -72,8 +74,14 @@ export function OnboardingScreen({
     // "Set up later" skips pairing; the Party tab offers it again.
     return <PairRadioStep onNext={next} onSkip={next} />;
   }
+  // The welcome: the mark and name, then the radio's three setup steps, the first one next.
   return (
-    <Screen title={onboardingCopy.welcome.title} description={onboardingCopy.welcome.body}>
+    <Screen
+      header={<FirstRunHeader />}
+      title={onboardingCopy.welcome.title}
+      description={onboardingCopy.welcome.body}
+    >
+      <PairSetupSteps stage={0} />
       <Button variant="default" size="lg" label={onboardingCopy.welcome.start} onPress={next} />
     </Screen>
   );

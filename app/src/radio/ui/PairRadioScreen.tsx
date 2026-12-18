@@ -1,5 +1,5 @@
 import { Screen } from '../../components/Screen';
-import { Alert, Button } from '../../ui';
+import { Button } from '../../ui';
 import { radioCopy } from '../copy';
 import { isLinked } from '../radioLink';
 import { useRadio } from '../RadioProvider';
@@ -8,9 +8,11 @@ import {
   FindRadiosButton,
   FoundRadioList,
   NoRadiosFound,
+  PairFailed,
   PairHelp,
   PairedRadioCard,
 } from './PairRadioParts';
+import { PairSetupSteps, setupStage } from './PairSetupSteps';
 import { usePairRadio } from './usePairRadio';
 
 type Props = {
@@ -20,7 +22,10 @@ type Props = {
   onSkip?: () => void;
 };
 
-/** Onboarding step 1 and Club tab settings: find, pair and connect a radio. */
+/**
+ * Onboarding step 1 and Club tab settings: find, pair and connect a radio, under the three setup
+ * steps (Power on radio, Tap to pair, Ready on map) showing how far it has got.
+ */
 export function PairRadioScreen({ onDone, onSkip }: Props) {
   const { link, pairedRadio, repairNeeded, pair, forget } = useRadio();
   const { found, scanning, connectingId, failed, readiness, findRadios, connect } =
@@ -29,7 +34,10 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
   const linked = isLinked(link, pairedRadio !== null);
 
   return (
-    <Screen title={radioCopy.pair.title} description={linked ? undefined : radioCopy.pair.intro}>
+    <Screen title={radioCopy.pair.title}>
+      <PairSetupSteps
+        stage={setupStage({ linked, ready: link === 'ready', anyFound: found.length > 0 })}
+      />
       {pairedRadio ? (
         <PairedRadioCard ready={link === 'ready'} onDone={onDone} onForget={() => void forget()} />
       ) : null}
@@ -45,11 +53,7 @@ export function PairRadioScreen({ onDone, onSkip }: Props) {
         />
       ) : null}
 
-      {failed ? (
-        <Alert variant="warning" live>
-          {failed === 'notSaved' ? radioCopy.pair.notSaved : radioCopy.pair.failed}
-        </Alert>
-      ) : null}
+      <PairFailed failed={failed} />
 
       {!linked && found.length > 0 ? (
         <FoundRadioList

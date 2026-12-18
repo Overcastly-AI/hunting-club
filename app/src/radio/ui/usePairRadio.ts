@@ -6,7 +6,7 @@ import type { RadioContextValue } from '../RadioProvider';
 import { scanForRadios, type FoundRadio } from '../scan';
 
 /** Why the last connect failed: the link itself (PIN, range) or saving the radio on the phone. */
-type PairFailure = 'connect' | 'notSaved';
+export type PairFailure = 'connect' | 'notSaved';
 
 /**
  * Pair a radio's state: Bluetooth asked for and ready (or why not), the radios found nearest first

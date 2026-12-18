@@ -95,6 +95,11 @@ export interface LogoMarkOptions {
    * lines and light dots in `currentColor` (the page's text color, light or dark). You stays BLAZE.
    */
   bare?: boolean;
+  /**
+   * Your dot's colour in place of BLAZE: a theme's own `accent` where hunter orange is not
+   * allowed (the app's red light theme draws its bare mark in its reds).
+   */
+  you?: string;
 }
 
 /** A dot as drawn: its centre and radius in the drawing area, and whether it is you. */
@@ -179,7 +184,7 @@ export function logoMarkSvg(options: LogoMarkOptions = {}): string {
   const g = GEOMETRY[variant];
   const placed = fit(g);
   const line = bare ? 'currentColor' : LOGO_COLORS.logoLine;
-  const you = monochrome ? LOGO_COLORS.logoLine : LOGO_COLORS.logoYou;
+  const you = monochrome ? LOGO_COLORS.logoLine : (options.you ?? LOGO_COLORS.logoYou);
   const extent = LOGO_VIEWBOX + 2 * padding;
   // Ids are per master, so two marks of the same master on one page share identical defs.
   const id = `ocl-${variant}${monochrome ? '-mono' : ''}`;
@@ -206,6 +211,36 @@ export function logoMarkSvg(options: LogoMarkOptions = {}): string {
     ...(glyph ? markGlyph(id, g, placed, dots, { line, you }) : []),
     '</svg>',
   ].join('');
+}
+
+/**
+ * The mark's contours alone, as a quiet backdrop (the app's first-run screens draw them along
+ * their top edge): the bare mark's lines with no dots, so the backdrop never adds an orange
+ * thing, in `currentColor`. `stroke` is in viewBox units, so a caller drawing them large keeps a
+ * hairline (its px width times the viewBox's over the drawn width).
+ */
+export function logoContoursSvg({
+  variant = 'master',
+  stroke = GEOMETRY[variant].stroke,
+}: { variant?: LogoVariant; stroke?: number } = {}): string {
+  const g = GEOMETRY[variant];
+  const placed = fit(g);
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${markViewBox(placed, true, 0)}">`,
+    `<g fill="none" stroke="currentColor" stroke-width="${fmt(stroke)}" stroke-linecap="round">`,
+    ...Array.from(
+      { length: g.rings },
+      (_, ring) => `<path d="${contourPath(g, ring, placed.cx, placed.cy)}"/>`,
+    ),
+    '</g>',
+    '</svg>',
+  ].join('');
+}
+
+/** The bare mark's viewBox size in viewBox units: [width, height] (the contours' own box). */
+export function logoBareSize(variant: LogoVariant = 'master'): readonly [number, number] {
+  const { box } = fit(GEOMETRY[variant]);
+  return [box.maxX - box.minX, box.maxY - box.minY];
 }
 
 /** The master for an icon `size` pixels across (Design: the small master at 87 px and below). */

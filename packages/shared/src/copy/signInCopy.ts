@@ -43,9 +43,17 @@ export function emailCodeRules(kind: CodeChallenge['kind']): EmailCodeRules {
 const minutesSeconds = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
+/** Who signs in: said first on the web's and the app's sign-in. */
+const FOR_CLUB = 'For club admins and members.';
+
 export const signInCopy = {
   title: 'Sign in to your club',
-  intro: 'For club admins and members. We email you a code, no password.',
+  intro: `${FOR_CLUB} We email you a code, no password.`,
+  /**
+   * The app's sign-in, under the title (Design, 2026-12-17): who it is for, and that hunting over
+   * the radio is free with no account, so a hunter never thinks the app needs one.
+   */
+  reassurance: `${FOR_CLUB} Hunting free over radio needs no account.`,
   /** The code step's title. */
   checkEmail: 'Check your email',
   email: 'Email',

@@ -7,6 +7,8 @@ import { SAMPLE_CLUB_ID } from '@huntclub/shared/sample';
 import { CHAT_ROUTE } from '../chat/routes';
 import { CHECK_IN_ROUTE } from '../checkin/routes';
 import { BOARD_ROUTE, CLUB_MAP_ROUTE, CLUB_TAB_ROUTE, SIGN_IN_ROUTE } from '../club/routes';
+import { ONBOARDING_ROUTE } from '../onboarding/routes';
+import { PAIR_RADIO_ROUTE } from '../radio/routes';
 import { advancedRadioCopy } from '../settings/advancedRadioCopy';
 import { ADVANCED_RADIO_ROUTE } from '../settings/routes';
 import { SCREENSHOT_CHECK_IN_STAND } from './sample';
@@ -75,7 +77,18 @@ export const SCREENSHOT_SHOTS = [
     caption:
       'Club tab, signed in as the admin: the club header (name, role, features), then grouped rows',
   },
-  { name: 'sign-in', path: SIGN_IN_ROUTE, caption: 'Club sign-in: Field, Input and Button' },
+  {
+    name: 'sign-in',
+    path: SIGN_IN_ROUTE,
+    caption: 'Club sign-in: the mark over its contours, the reassurance and Send code',
+  },
+  // The first run (Design, 2026-12-17): the welcome and Pair your radio, each with the three setup steps.
+  {
+    name: 'onboarding',
+    path: ONBOARDING_ROUTE,
+    caption: 'Welcome: the mark and the radio setup steps',
+  },
+  { name: 'pair-radio', path: PAIR_RADIO_ROUTE, caption: 'Pair your radio: the setup steps' },
   editorShot('editor'),
   editorShot('editor-line'),
   editorShot('editor-stand'),
