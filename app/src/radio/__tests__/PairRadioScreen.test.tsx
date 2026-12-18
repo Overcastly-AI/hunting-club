@@ -26,11 +26,12 @@ jest.mock(
 pairRadioHooks();
 
 describe('PairRadioScreen', () => {
-  it('shows the pairing PIN helper and Forget and re-pair help before any scan', async () => {
+  it('shows one help card, the pairing PIN then Forget and re-pair, before any scan', async () => {
     await renderPairRadioScreen();
-    expect(screen.getByText(radioCopy.pin.title)).toBeTruthy();
+    expect(screen.getByRole('header', { name: radioCopy.pairHelp.title })).toBeTruthy();
     expect(screen.getByText(MESHTASTIC_BLE.defaultFixedPin)).toBeTruthy();
-    expect(screen.getByText(radioCopy.repair.title)).toBeTruthy();
+    expect(screen.getByText(radioCopy.repair.body)).toBeTruthy();
+    expect(screen.getByRole('button', { name: radioCopy.repair.openSettings })).toBeTruthy();
   });
 
   it('finds radios by name and signal, connects with one tap and remembers the radio', async () => {
