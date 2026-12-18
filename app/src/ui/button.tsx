@@ -92,7 +92,9 @@ export function Button(props: ButtonProps) {
       accessibilityState={stateOf(props)}
       disabled={!!disabled || !!loading}
       onPress={props.onPress}
-      hitSlop={hitSlop(height, iconOnly ? height : undefined)}
+      // An icon-only or stacked button may be drawn only `height` wide (shapeOf), so it is grown
+      // sideways too; a row's label and padding make it wider than the floor.
+      hitSlop={hitSlop(height, iconOnly || stacked ? height : undefined)}
       style={({ pressed }) => [
         styles.base,
         shapeOf({ iconOnly, stacked, link, height, box }),
