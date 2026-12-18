@@ -1,5 +1,6 @@
 // Security audit 2026-12-09: one free trial per club and per creating account, and a cap on the
 // clubs one account creates (CLUBS_PER_USER_MAX).
+import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { CLUBS_PER_USER_MAX } from '@huntclub/shared';
 import { SERVICE } from '../index';
 import { World, expectCode, profile } from '../testing/world';
@@ -97,6 +98,19 @@ describe('free trial: once per club and per creating account', () => {
   it("two Checkouts at once for one creator's two clubs: one trial", async () => {
     const results = await Promise.all([claim('tom', 'Twin A'), claim('tom', 'Twin B')]);
     expect(results.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("a Checkout whose trial the creator's other club took meanwhile starts without one", async () => {
+    // Deterministic, unlike the race above: Late B's claim lands after Late A read the trial
+    // as offered and before its transaction, so Late A's transaction is refused.
+    await w.provisionClub('Late A', 'lou');
+    await w.provisionClub('Late B', 'lou');
+    w.interceptBefore(TransactWriteCommand, () => claim('lou', 'Late B'));
+    expect(await claim('lou', 'Late A')).toBe(false);
+    expect([await trialFor('lou', 'Late A'), await trialFor('lou', 'Late B')]).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it('only admins ask or take it', async () => {

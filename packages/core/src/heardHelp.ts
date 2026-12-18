@@ -1,6 +1,6 @@
 /**
  * Another hunter's Ask for a Hand as HelpInbox keeps it (helpInbox.ts), what the inbox keeps on
- * the phone (a kept request and one heard again are merged in helpInbox.ts). Never log it: a note
+ * the phone (a kept request and one heard again are merged in helpBook.ts). Never log it: a note
  * is something the sender typed.
  */
 import type { LatLon } from '@huntclub/mesh';

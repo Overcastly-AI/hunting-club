@@ -19,10 +19,12 @@ const FOOTER_LINK = cn(
 );
 
 /**
- * Pages without the footer's form: the download and clubs pages have the whole form (clubs ends
- * with it), and the /join invite page loads only its own script (its URL holds an invite).
+ * Pages without the footer's form: the home, download and clubs pages have the whole form (home
+ * and clubs end with it), and the /join invite page loads only its own script (its URL holds an
+ * invite).
  */
 export const NO_FOOTER_FORM: readonly string[] = [
+  PAGE_PATHS.home,
   PAGE_PATHS.download,
   PAGE_PATHS.clubs,
   JOIN_PAGE.path,

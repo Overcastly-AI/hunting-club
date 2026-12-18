@@ -9,8 +9,6 @@ import {
   effectiveLine,
   RADIO_IS_FREE,
 } from '@huntclub/shared';
-import { SHOTS } from '../images';
-import { TILES } from '../pages/Home';
 import { PERIODS } from '../plans';
 import { domOf } from './fixtures';
 import { PAGE_PATHS } from '../routes';
@@ -40,10 +38,10 @@ describe('page content', () => {
     for (const path of ['/', PAGE_PATHS.clubs, PAGE_PATHS.pricing]) {
       expect(bodyText(page(path))).toContain(CLUB_BILLING.notOpen);
     }
-    const tile = TILES.find((t) => t.shot === SHOTS.admin)!;
-    expect(tile.text).toBe(
-      `Properties, zones, stands, the roster and invites. ${CLUB_BILLING.notOpen}`,
-    );
+    // Once on each Club card, not once per billing period (launch order S2).
+    for (const path of ['/', PAGE_PATHS.pricing]) {
+      expect(bodyText(page(path)).split(CLUB_BILLING.notOpen), path).toHaveLength(2);
+    }
   });
 
   it('says what a lapse keeps and freezes in the one shared words, on Clubs and Pricing', () => {

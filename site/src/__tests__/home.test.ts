@@ -1,37 +1,46 @@
 // @vitest-environment jsdom
-// The home page: the hero over the aerial, the app's map in a phone, the captures and the steps.
+// The home page's hero (launch order S2): the pitch over the USGS aerial, its two ways in, the
+// line under them, and the app's map in a phone. Below the hero: homeSections.test.ts.
 
+import { WHICH_RADIO } from '../faq';
 import { HERO_AERIAL, SHOTS } from '../images';
-
-import { HERO_PROOF } from '../pages/Home';
-
-import { CTAS } from '../links';
-
+import { CTAS, SEE_CLUBS } from '../links';
+import { HERO } from '../pages/homeCopy';
+import { HOME_SECTIONS, PAGE_PATHS } from '../routes';
 import { homeDoc as doc } from './pages';
 
 const hero = doc.querySelector('main > section')!;
 
 describe('home page', () => {
-  it('opens on the hero: the pitch over the USGS aerial, its buttons and the three facts', () => {
+  it('opens on the hero: the headline, the lede, its two ways in and the radio line', () => {
     expect(hero.querySelector('h1')!.textContent).toBe(
-      'See where everyone is hunting, with no cell service',
+      'The hunting club app that works with no cell service',
     );
+    expect(hero.querySelector('h1 + p')!.textContent).toBe(HERO.lede);
+    expect(HERO.lede).toMatch(/^Your whole club on one live map: who is in which stand/);
     const aerial = hero.querySelector(`img[src="${HERO_AERIAL.webp}"]`)!;
     expect(aerial.getAttribute('alt')).toBe('');
     expect(hero.querySelector(`source[type="image/avif"]`)!.getAttribute('srcset')).toBe(
       HERO_AERIAL.avif,
     );
-    const buttons = [...hero.querySelectorAll('a')];
-    expect(buttons.map((a) => [a.textContent, a.getAttribute('data-variant')])).toEqual([
-      [CTAS.beta.label, 'default'],
-      ['Set up your club', 'outline'],
+    const links = [...hero.querySelectorAll('a')];
+    expect(
+      links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('data-variant')]),
+    ).toEqual([
+      ['Join the iPhone beta', '/download#beta', 'default'],
+      ['See how clubs use it', PAGE_PATHS.clubs, 'outline'],
+      ['Which radio?', '/faq#which-radio', null],
     ]);
-    expect([...hero.querySelectorAll('li')].map((li) => li.textContent)).toEqual(
-      HERO_PROOF.map((p) => p.text),
+    expect([CTAS.beta.label, SEE_CLUBS.label, WHICH_RADIO.label]).toEqual(
+      links.map((a) => a.textContent),
     );
-    // The page's only orange button outside the header.
+    expect(links[2]!.parentElement!.textContent).toBe(
+      'iPhone beta. Each hunter needs a Meshtastic radio with GPS. Which radio?',
+    );
+    // Orange once per view: the hero's call to action, and the beta list's button at the end.
     const main = doc.querySelector('main')!;
-    expect(main.querySelectorAll('[data-variant="default"]')).toHaveLength(1);
+    const orange = [...main.querySelectorAll('[data-variant="default"]')];
+    expect(orange.map((el) => el.closest('main > section')!.id)).toEqual(['', HOME_SECTIONS.beta]);
   });
 
   it("frames the real app's map at peek in a phone, loaded first, in the device's theme", () => {

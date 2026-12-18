@@ -31,6 +31,9 @@ export const NAV_LINKS: readonly SiteLink[] = [
   { label: 'FAQ', href: PAGE_PATHS.faq },
 ];
 
+/** The home page's way to the clubs page (its hero and its club section; job A01 starts here). */
+export const SEE_CLUBS: SiteLink = { label: 'See how clubs use it', href: PAGE_PATHS.clubs };
+
 export const SIGN_IN: SiteLink = { label: 'Sign in', href: ADMIN_PATH };
 
 /** "Contact us": where a visitor with a question goes (the FAQ's end, a broken invite on /join). */

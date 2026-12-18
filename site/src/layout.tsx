@@ -6,7 +6,7 @@ import { cn } from '@huntclub/ui/lib/utils';
 import { focusRing, textLink, touchHit } from '@huntclub/ui/lib/styles';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import type { Shot } from './images';
+import { type Shot, SHOTS } from './images';
 import { CTAS, type CtaKind, type SiteLink } from './links';
 
 /** The content column: at most 1152 wide, 24 px gutters (16 on a phone). */
@@ -40,10 +40,18 @@ export function Band({
 }
 
 /** A section's heading (h2) with its one muted line. */
-export function SectionHead(props: { title: ReactNode; lede?: ReactNode; className?: string }) {
+export function SectionHead(props: {
+  title: ReactNode;
+  lede?: ReactNode;
+  className?: string;
+  /** The heading's id, when something is named by it (a table, a section). */
+  id?: string;
+}) {
   return (
     <div className={cn('grid max-w-section gap-2', props.className)}>
-      <h2 className="text-headline text-balance">{props.title}</h2>
+      <h2 id={props.id} className="text-headline text-balance">
+        {props.title}
+      </h2>
       {props.lede ? <p className="text-muted-foreground">{props.lede}</p> : null}
     </div>
   );
@@ -248,3 +256,24 @@ export function Picture(props: { shot: Shot; className?: string; priority?: bool
 
 /** The frame a capture sits in on a page: a hairline, radius xl, no shadow. */
 export const SHOT_FRAME = 'overflow-hidden rounded-xl border border-border bg-card';
+
+/**
+ * The clubhouse board in a wall tablet's bezel (/clubs leads with it; the home page's club
+ * section shows it too). `priority` when it is the first picture on the page.
+ */
+export function WallTablet(props: { priority?: boolean; className?: string }) {
+  return (
+    <figure
+      className={cn(
+        'max-w-wide rounded-board border border-hud-border bg-card p-2.5 shadow-lg sm:rounded-[calc(var(--radius-board)+var(--spacing)*2)] sm:p-4',
+        props.className,
+      )}
+    >
+      <Picture
+        shot={SHOTS.featureBoard}
+        priority={props.priority}
+        className="h-auto w-full rounded-[calc(var(--radius-board)-var(--spacing)*2)]"
+      />
+    </figure>
+  );
+}
