@@ -106,28 +106,34 @@ const isBot = (body: Record<string, unknown>) => {
 
 /**
  * The body checked with the form's shared schema: the problems by field, or how to store it
- * (without the honeypot field or the page it came from) and the page to count it for. A sign-up
- * for an address already listed stores nothing.
+ * (without the honeypot field or the page it came from) and the page to count it for. `save`
+ * resolves to whether anything new was stored: a sign-up for an address already listed stores
+ * nothing (the store answers `exists`), so its page is not counted again.
  */
 function validated(
   store: SiteFormStore,
   kind: SiteFormKind,
   body: Record<string, unknown>,
-): { problems: Record<string, string> } | { save: () => Promise<unknown>; source?: FormSource } {
+): { problems: Record<string, string> } | { save: () => Promise<boolean>; source?: FormSource } {
   if (kind === 'waitlist') {
     const parsed = WaitlistSignupSchema.safeParse(body);
     if (!parsed.success) return { problems: fieldProblems(parsed.error) };
     const { [HONEYPOT_FIELD]: _trap, [FORM_SOURCE_FIELD]: source, ...entry } = parsed.data;
-    return { save: () => store.addWaitlistSignup(entry), source };
+    return { save: async () => (await store.addWaitlistSignup(entry)) === 'added', source };
   }
   const parsed = ContactMessageSchema.safeParse(body);
   if (!parsed.success) return { problems: fieldProblems(parsed.error) };
   const { [HONEYPOT_FIELD]: _trap, ...entry } = parsed.data;
-  return { save: () => store.addContactMessage(entry) };
+  return {
+    save: async () => {
+      await store.addContactMessage(entry);
+      return true;
+    },
+  };
 }
 
 /**
- * Counts a stored form for the page it came from, unless the browser refuses tracking. A count
+ * Counts a newly stored form for the page it came from, unless the browser refuses tracking. A count
  * that fails is logged (its error's name only) and never fails the send: the sign-up is stored.
  */
 async function countSource(
@@ -144,7 +150,7 @@ async function countSource(
   }
 }
 
-/** One form's send: checked, rate limited per caller, stored, then its page counted. */
+/** One form's send: checked, rate limited per caller, stored, then its page counted if new. */
 async function handle(
   deps: SiteFormsDeps,
   now: () => Date,
@@ -168,8 +174,8 @@ async function handle(
     return siteFormFailure('rate_limited', 'too many sends; try again later');
   }
   await deps.store.recordSend(caller, new Date(at + windowMs));
-  await checked.save();
-  if ('source' in checked) await countSource(deps, now(), event, checked.source);
+  const isNew = await checked.save();
+  if (isNew && 'source' in checked) await countSource(deps, now(), event, checked.source);
   return jsonResponse(200, OK);
 }
 

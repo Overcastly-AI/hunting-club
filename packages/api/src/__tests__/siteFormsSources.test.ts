@@ -9,25 +9,32 @@ import { captureLogs, EMAIL, logs, memoryStore, setUp, signUp } from '../testing
 
 captureLogs();
 
-const fromPage = (
-  source: unknown,
-  headers: Record<string, string> = {},
-  ip?: string,
-): FunctionUrlEvent => {
-  const event = signUp({ role: 'hunter', [FORM_SOURCE_FIELD]: source }, ip);
+const fromPage = (source: unknown, headers: Record<string, string> = {}): FunctionUrlEvent => {
+  const event = signUp({ role: 'hunter', [FORM_SOURCE_FIELD]: source });
   return { ...event, headers: { ...event.headers, ...headers } };
 };
 
 describe('site forms: the page a beta list form came from', () => {
   it('counts the page and the UTC day only, and stores the sign-up without it', async () => {
     const { send, waitlist, formSends, views } = setUp();
-    // One visitor per page: more pages than one address may send in an hour (SITE_FORM_RATE_LIMIT).
+    // One person per page, each from their own address: more pages than one caller may send in
+    // an hour (SITE_FORM_RATE_LIMIT), and a listed address is counted only once.
     for (const [i, source] of FORM_SOURCES.entries()) {
-      expect((await send(fromPage(source, {}, `203.0.113.${i + 1}`))).status).toBe(200);
+      const email = `p${i}@example.com`;
+      const event = signUp({ email, [FORM_SOURCE_FIELD]: source }, `203.0.113.${i + 1}`);
+      expect((await send(event)).status).toBe(200);
     }
     expect(formSends).toEqual(FORM_SOURCES.map((source) => ({ day: '2026-12-11', source })));
     expect(views).toEqual([]);
-    expect(waitlist.get(EMAIL)).toEqual({ email: EMAIL, role: 'hunter', consent: true });
+    expect(waitlist.get('p0@example.com')).toEqual({ email: 'p0@example.com', consent: true });
+  });
+
+  it('counts a page once per person: a resend of a listed address counts nothing', async () => {
+    const { send, waitlist, formSends } = setUp();
+    expect((await send(fromPage('pricing'))).status).toBe(200);
+    expect((await send(fromPage('pricing'))).status).toBe(200);
+    expect(waitlist.size).toBe(1);
+    expect(formSends).toEqual([{ day: '2026-12-11', source: 'pricing' }]);
   });
 
   it('counts nothing for a form with no page (the footer on other pages)', async () => {
