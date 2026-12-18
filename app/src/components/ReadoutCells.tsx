@@ -10,8 +10,8 @@ const UNIT = /^(.*\S)\s?(AM|PM|am|pm|mph|°F|min)$/;
 
 /** Splits a readout into its number and its unit ("NW 6 mph" → "NW 6" and "mph"). */
 export function splitUnit(short: string): { value: string; unit: string | null } {
-  const match = UNIT.exec(short);
-  return match ? { value: match[1]!, unit: match[2]!.toLowerCase() } : { value: short, unit: null };
+  const [, value, unit] = UNIT.exec(short) ?? [];
+  return value && unit ? { value, unit: unit.toLowerCase() } : { value: short, unit: null };
 }
 
 /** Above this text size the cells take two rows, so no readout is ever cut. */
