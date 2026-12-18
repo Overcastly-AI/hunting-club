@@ -8,7 +8,6 @@ import type { ReactNode } from 'react';
 import { SIGN_UP_FORMS } from '../clubs';
 import { CLUB_FAQ } from '../faq';
 import { WaitlistForm } from '../forms/WaitlistForm';
-import { SHOTS } from '../images';
 import {
   Actions,
   Band,
@@ -20,9 +19,11 @@ import {
   SectionHead,
   SHOT_FRAME,
   Steps,
+  WallTablet,
 } from '../layout';
 import {
   BEFORE_AFTER,
+  BOARD_CAPTION,
   EARLY_ACCESS,
   FEATURES,
   H1,
@@ -33,19 +34,6 @@ import {
   SHOWCASE,
   STEPS,
 } from './clubsCopy';
-
-/** The clubhouse board in a wall tablet's bezel: the page's one memorable picture. */
-function WallTablet() {
-  return (
-    <figure className="mt-10 max-w-wide rounded-board border border-hud-border bg-card p-2.5 shadow-lg sm:mt-12 sm:rounded-[calc(var(--radius-board)+var(--spacing)*2)] sm:p-4">
-      <Picture
-        shot={SHOTS.featureBoard}
-        priority
-        className="h-auto w-full rounded-[calc(var(--radius-board)-var(--spacing)*2)]"
-      />
-    </figure>
-  );
-}
 
 /**
  * The early access form for clubs, "Club admin or president" already chosen, under a heading that
@@ -72,12 +60,8 @@ function ClubsHero() {
           <LinkButton link={SEE_PRICING} variant="outline" />
         </Actions>
       </div>
-      <WallTablet />
-      <p className="mt-4 max-w-measure text-muted-foreground">
-        The clubhouse board on a tablet on the clubhouse wall: who is out now and where, since when,
-        the open stands, sunrise and sunset. Members check in on their phones, and the board updates
-        as they do.
-      </p>
+      <WallTablet priority className="mt-10 sm:mt-12" />
+      <p className="mt-4 max-w-measure text-muted-foreground">{BOARD_CAPTION}</p>
     </Band>
   );
 }

@@ -58,6 +58,23 @@ export const hunterLabelDetail = (hunter: Pick<HunterOnMap, 'heardAt'>, now: num
   describeFreshness(hunter.heardAt, now).short;
 
 /**
+ * A map to name things on: its `stands` and `zones`, its camera (`view`) and `size`, the stand
+ * tapped (`selected`), what the sheet takes of it (`covered`), the `hunters` heard as of `now`,
+ * and the system text size (`textScale`); see `mapLabels`.
+ */
+interface MapLabelsOptions {
+  stands: readonly OpenStandOnMap[];
+  zones: readonly LabelledZone[];
+  view: CameraView;
+  size: MapSize;
+  selected: string | null;
+  covered?: readonly Rect[];
+  hunters?: readonly Pick<HunterOnMap, 'id' | 'position' | 'displayName' | 'heardAt'>[];
+  now?: number;
+  textScale?: number;
+}
+
+/**
  * Which names show on a map `size` points big at `view` (docs/DESIGN.md "Map chrome" 8), with
  * the same shared rule as the web (`placeMapLabels`): stands by `visibleLabels` (none below `labels.minZoom`
  * but the one tapped, none that would overlap another label or stand), on the side `plateSide`
@@ -70,17 +87,17 @@ export const hunterLabelDetail = (hunter: Pick<HunterOnMap, 'heardAt'>, now: num
  * system text size the map's text follows (`mapTextScale`): at large text a name wraps, and its
  * box is as tall as its lines.
  */
-export function mapLabels(
-  stands: readonly OpenStandOnMap[],
-  zones: readonly LabelledZone[],
-  view: CameraView,
-  size: MapSize,
-  selected: string | null,
-  covered: readonly Rect[] = [],
-  hunters: readonly Pick<HunterOnMap, 'id' | 'position' | 'displayName' | 'heardAt'>[] = [],
+export function mapLabels({
+  stands,
+  zones,
+  view,
+  size,
+  selected,
+  covered = [],
+  hunters = [],
   now = 0,
   textScale = 1,
-): MapLabels {
+}: MapLabelsOptions): MapLabels {
   const at = (p: { lat: number; lon: number }) => screenPoint(p, view, size);
   const zonePoints = zones.flatMap((zone) => {
     const point = ringsLabelPoint(polygonRings(zone.boundary));
@@ -88,21 +105,21 @@ export function mapLabels(
     const position = { lon: point[0], lat: point[1] };
     return [{ id: zone.id, name: zone.name, position, ...at(position) }];
   });
-  const placed = placeMapLabels(
-    stands.map((stand) => ({ id: stand.id, name: stand.name, ...at(stand.position) })),
-    zonePoints,
-    size.width,
-    view.zoom,
+  const placed = placeMapLabels({
+    stands: stands.map((stand) => ({ id: stand.id, name: stand.name, ...at(stand.position) })),
+    zones: zonePoints,
+    mapWidth: size.width,
+    zoom: view.zoom,
     selected,
     covered,
-    hunters.map((h) => ({
+    hunters: hunters.map((h) => ({
       id: h.id,
       name: h.displayName,
       detail: hunterLabelDetail(h, now),
       ...at(h.position),
     })),
     textScale,
-  );
+  });
   const sides = new Map<string, StandLabelSide>(
     [...placed.stands].map(([id, layout]) => [id, layout.side]),
   );

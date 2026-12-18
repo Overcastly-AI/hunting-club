@@ -30,7 +30,10 @@ describe('stands close together share a picker', () => {
   it('comes with the names (placeMapLabels), at every zoom', () => {
     const stands = [at('oak', 300, 200), at('blind', 320, 222)];
     for (const zoom of [12, mapChrome.labels.minZoom + 1]) {
-      expect(placeMapLabels(stands, [], 852, zoom).groups.get('oak')).toEqual(['oak', 'blind']);
+      expect(placeMapLabels({ stands, zones: [], mapWidth: 852, zoom }).groups.get('oak')).toEqual([
+        'oak',
+        'blind',
+      ]);
     }
   });
 });

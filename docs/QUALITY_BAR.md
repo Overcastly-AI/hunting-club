@@ -20,6 +20,7 @@ A PR that breaks a MUST rule is not done. SHOULD rules need a one-line reason in
 
 ## 3. Size limits (MUST for new code, ratchet for old)
 - Files: <= 300 lines of production code (tests <= 500). Over that, split by responsibility.
+- Parameters: <= 5 per function; past that, one typed options object (`{ stands, zones, view, size }`). ESLint `max-params` (warn, 5) under the same warning budgets.
 - Functions/components: <= 50 lines. A React component that needs > ~5 useState or > ~3 useEffect gets a custom hook or reducer.
 - Exceptions need a reason: declarative tables (route maps, style specs), generated files, CDK stack constructors may reach ~120 lines.
 - Enforced with ESLint max-lines / max-lines-per-function as warnings, with a ratchet: the count may only go down. Every workspace has a warning budget: its `npm run lint` fails past it (`--max-warnings` in its package.json), and CI's Lint step (`npm run lint` at the root) runs every workspace's. Lower a workspace's budget whenever its count drops.

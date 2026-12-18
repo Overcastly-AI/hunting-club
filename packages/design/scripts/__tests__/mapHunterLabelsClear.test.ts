@@ -1,7 +1,7 @@
 // Hunters' names clear of each other (RK over On the move). Their side, and stands' and zones' names
 // off them: mapHunterLabels.test.ts.
 import { placeHunterLabels, placeMapLabels, rectsOverlap } from '../../src/mapChrome';
-import { deep } from './helpers/mapChrome';
+import { deepMap } from './helpers/mapChrome';
 import { circle, drawn } from './helpers/hunterLabels';
 
 describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
@@ -13,7 +13,7 @@ describe("hunters' names (placeHunterLabels, placeMapLabels)", () => {
       x: 200 + i * 12,
       y: 100 + i * 6,
     }));
-    const { hunters: shown } = placeMapLabels([], [], 1000, deep, null, [], hunters);
+    const { hunters: shown } = placeMapLabels({ ...deepMap, hunters });
     const rects = placeHunterLabels(hunters, 1000, hunters.map(drawn));
     expect(shown.size).toBe(rects.size);
     const list = [...rects.values()].map((r) => r.rect);

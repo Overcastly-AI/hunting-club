@@ -1,13 +1,13 @@
 import { APP_NAME } from '@huntclub/shared';
 import { BETA_ANCHOR } from '@huntclub/shared/app';
 import { WHAT_YOU_NEED_ROWS } from '../features';
-import { WaitlistForm } from '../forms/WaitlistForm';
+import { BETA_LIST_LEDE, WAITLIST_FORM_LABEL, WaitlistForm } from '../forms/WaitlistForm';
 import { Band, PageHead, Rows, SectionHead, TextLink } from '../layout';
-import { CTAS, SUPPORT_EMAIL_LINK } from '../links';
+import { SUPPORT_EMAIL_LINK } from '../links';
 
 /**
- * The platform line, then the link to the beta list (launch lead, 2026-12-12): iPhone only for
- * now, and no promise about other phones.
+ * The platform line (launch lead, 2026-12-12): iPhone only for now, and no promise about other
+ * phones. Plain text, not a link: the beta list is the next thing on the page.
  */
 export const IPHONE_ONLY_LINE = `${APP_NAME} is iPhone-only for now.`;
 
@@ -33,19 +33,13 @@ const JOINING = [
 export function Download() {
   return (
     <>
-      <PageHead
-        title={`Join the ${APP_NAME} iPhone beta`}
-        lede={
-          <>
-            {IPHONE_ONLY_LINE} <TextLink href={CTAS.beta.href}>{CTAS.beta.label}</TextLink>.
-          </>
-        }
-      />
+      {/* Plain text: the beta list's own heading and form are right under it (launch order S2). */}
+      <PageHead title={`Join the ${APP_NAME} iPhone beta`} lede={IPHONE_ONLY_LINE} />
 
       <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
         <SectionHead
-          title="Join the beta list"
-          lede="Leave your email and we'll tell you when the beta opens and when the app is in the App Store. When it is, this page will link to it."
+          title={WAITLIST_FORM_LABEL}
+          lede={`${BETA_LIST_LEDE} When it is, this page will link to it.`}
         />
         {/* Every "Join the iPhone beta" lands in this form's email field (#beta). */}
         <WaitlistForm variant="full" anchor={BETA_ANCHOR} />

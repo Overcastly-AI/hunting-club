@@ -1,5 +1,5 @@
 import { APP_NAME } from '@huntclub/shared';
-import { FAQ } from '../faq';
+import { FAQ, faqAnchor } from '../faq';
 import { Band, PageHead, TextLink } from '../layout';
 import { CONTACT_US } from '../links';
 
@@ -15,7 +15,11 @@ export function Faq() {
             question is a heading (a dt may not hold one), its answer the paragraph under it. */}
         <div className="grid max-w-table border-t border-border">
           {FAQ.map((item) => (
-            <section key={item.q} className="grid gap-1 border-b border-border py-4">
+            <section
+              key={item.q}
+              id={faqAnchor(item.q)}
+              className="grid scroll-mt-24 gap-1 border-b border-border py-4"
+            >
               <h2 className="text-title">{item.q}</h2>
               <p className="text-muted-foreground">{item.a}</p>
             </section>

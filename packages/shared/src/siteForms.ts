@@ -24,11 +24,11 @@ export const WAITLIST_ROLES = {
 } as const;
 export type WaitlistRole = keyof typeof WAITLIST_ROLES;
 
-/** "Do you own a Meshtastic radio?" */
+/** "Do you own a Meshtastic radio?", in the form's order (launch order S2: "Not yet" offers help). */
 export const RADIO_ANSWERS = {
   yes: 'Yes',
+  not_yet: 'Not yet — help me pick one',
   no: 'No',
-  not_yet: 'Not yet',
 } as const;
 export type RadioAnswer = keyof typeof RADIO_ANSWERS;
 
