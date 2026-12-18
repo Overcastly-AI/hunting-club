@@ -1,7 +1,7 @@
 // Needs you: people (guest passes, invites, first hunters), live invites and ordering.
 
-import type { Invite } from '../club';
-import { CLUB_QR_SCAN_PATH } from '../appWords';
+import type { Invite } from '../club/club';
+import { CLUB_QR_SCAN_PATH } from '../copy/appWords';
 import { inDays, isLiveInvite, needsYou, type NeedsYouInput } from '../needsYou';
 import { DAY_MS, HOUR_MS } from '../time';
 

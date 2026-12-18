@@ -5,7 +5,7 @@
 // goes onto its radios unchanged. Shown to club admins only: members see a radio's region only
 // on the app's Advanced radio screen.
 
-import { pointsBounds, polygonRings } from './maps';
+import { pointsBounds, polygonRings } from './tiles/maps';
 
 /** A region's box on the map: west, south, east, north (degrees). */
 type Box = readonly [west: number, south: number, east: number, north: number];

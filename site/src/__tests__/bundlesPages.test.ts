@@ -17,7 +17,7 @@ describe('client scripts', () => {
     const outside = forms.moduleIds.filter(
       (id) =>
         !/\/site\/src\/forms\//.test(id) &&
-        !/\/packages\/shared\/src\/(app|siteForms|usStates|time|schemaRuntime|errorCopy)\.ts$/.test(
+        !/\/packages\/shared\/src\/(app|site\/siteForms|usStates|time|schemaRuntime|copy\/errorCopy)\.ts$/.test(
           id,
         ) &&
         !/\/node_modules\/zod\/v4\/(core|mini)\//.test(id),

@@ -1,6 +1,6 @@
 // Set-up shared by the club API client tests. Not for production code.
 
-import { createClubApiClient } from '../apiClient';
+import { createClubApiClient } from '../api/apiClient';
 import { scriptedFetch } from '../__tests__/fakeFetch';
 
 export const CLUB = '00000000-0000-4000-8000-000000000001';

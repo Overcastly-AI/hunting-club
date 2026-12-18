@@ -1,5 +1,5 @@
-import { ClubDetailsSchema, ClubSchema } from '../club';
-import { checkClubDetails, CLUB_DETAILS_PROBLEMS } from '../clubSettings';
+import { ClubDetailsSchema, ClubSchema } from '../club/club';
+import { checkClubDetails, CLUB_DETAILS_PROBLEMS } from '../club/clubSettings';
 import {
   LORA_REGION_CODES,
   LORA_REGIONS,

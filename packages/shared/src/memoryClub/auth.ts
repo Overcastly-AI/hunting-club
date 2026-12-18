@@ -6,8 +6,8 @@ import {
   type CognitoAuth,
   CognitoAuthError,
   type SignedInUser,
-} from '../cognito';
-import { emailCodeRules } from '../signInCopy';
+} from '../api/cognito';
+import { emailCodeRules } from '../copy/signInCopy';
 import { sampleUserId } from './sampleClub';
 
 /** An unsigned JWT carrying `sub` and `email`, as Cognito's ID token does. */

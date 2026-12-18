@@ -23,7 +23,7 @@ import {
   MemberProfileUpdateSchema,
   MemberSchema,
   parseMemberProfile,
-} from '../club';
+} from '../club/club';
 
 describe('utf8Length and fitUtf8', () => {
   it('counts bytes the way the radio does', () => {

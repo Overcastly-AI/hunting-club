@@ -1,10 +1,10 @@
 // The in-memory club service's harvests, map packs and address search.
 import { clubPlanState } from '../entitlement';
-import { MAP_PACK_CLUB_INACTIVE, MAP_PACK_PROPERTY, MapPackRequestSchema } from '../api';
-import { ClubApiRequestError } from '../apiClient';
-import { type Harvest, harvestCreateSchemaAt, harvestUpdateSchemaAt } from '../club';
-import { GeocodeQuerySchema } from '../geocode';
-import { BASEMAPS, estimateClubPack } from '../maps';
+import { MAP_PACK_CLUB_INACTIVE, MAP_PACK_PROPERTY, MapPackRequestSchema } from '../api/api';
+import { ClubApiRequestError } from '../api/apiClient';
+import { type Harvest, harvestCreateSchemaAt, harvestUpdateSchemaAt } from '../club/club';
+import { GeocodeQuerySchema } from '../map/geocode';
+import { BASEMAPS, estimateClubPack } from '../tiles/maps';
 import { type AnsweredCalls, type ClubContext, clubOrThrow, stamp } from './context';
 import { createdOnce, found, patched, recordId } from './data';
 import { packFields } from './sampleClub';

@@ -1,10 +1,10 @@
 // The in-memory club service's calls about the signed-in account rather than one club: its
 // clubs, Create club (held to the club limit), invites redeemed, account deletion, operators.
-import { ClubApiRequestError } from '../apiClient';
-import { type ClubCreateRequest, ClubCreateRequestSchema } from '../api';
+import { ClubApiRequestError } from '../api/apiClient';
+import { type ClubCreateRequest, ClubCreateRequestSchema } from '../api/api';
 import { clubHoldsAdmin } from '../accountDeletion';
-import { atClubLimit } from '../clubChoice';
-import { planKeepsClub } from '../clubLeaving';
+import { atClubLimit } from '../club/clubChoice';
+import { planKeepsClub } from '../club/clubLeaving';
 import { CLUBS_PER_USER_MAX } from '../limits';
 import { isCompPlan, isEntitledStatus } from '../enums';
 import {

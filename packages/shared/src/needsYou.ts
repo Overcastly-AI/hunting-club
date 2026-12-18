@@ -6,9 +6,9 @@
  * is still loading never shows a false to-do.
  */
 import { entitlementFor } from './entitlement';
-import { CLUB_QR_SCAN_PATH } from './appWords';
+import { CLUB_QR_SCAN_PATH } from './copy/appWords';
 import { SUBSCRIPTION_STATUS_LABELS } from './enums';
-import type { Club, Invite, MapPack, Member, Subscription } from './club';
+import type { Club, Invite, MapPack, Member, Subscription } from './club/club';
 import { pluralize } from './freshness';
 import { DAY_MS } from './time';
 

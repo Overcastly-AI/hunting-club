@@ -140,7 +140,7 @@ describe('radio words in the app’s copy', () => {
   });
 
   it('never names them in the shared copy the app shows, outside the admin-only allowlist', () => {
-    expect(SHARED_FILES).toContain(join(SHARED_SRC, 'legal.ts'));
+    expect(SHARED_FILES).toContain(join(SHARED_SRC, 'copy', 'legal.ts'));
     expect(
       sharedRadioWords()
         .filter(({ at }) => !(at in SHARED_ALLOWED))

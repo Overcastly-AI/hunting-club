@@ -1,6 +1,6 @@
 # Contours pipeline (2026-12-06)
 
-MapLibre phase 1 put Hunt Hybrid, Hunt Topo and Night Scout in one style catalog (`packages/shared/src/mapStyle.ts`). Contours are not drawn by the styles yet. The catalog has a slot for them, and this note is the plan for the tiles that fill it.
+MapLibre phase 1 put Hunt Hybrid, Hunt Topo and Night Scout in one style catalog (`packages/shared/src/map/mapStyle.ts`). Contours are not drawn by the styles yet. The catalog has a slot for them, and this note is the plan for the tiles that fill it.
 
 **Status:** proposal. Nothing here is installed. Every tool below is a new dependency and needs approval (CLAUDE.md, "Ask before adding a dependency"). Where to host the tiles depends on owner decision D4 (a CloudFront mirror of our own).
 
@@ -14,7 +14,7 @@ MapLibre phase 1 put Hunt Hybrid, Hunt Topo and Night Scout in one style catalog
 - Zooms:
   - Minor lines from z12, index lines from z12, labels from z13 (on index lines only).
   - The tiles stop at z14, and MapLibre overzooms past that, as it does for the OpenFreeMap vectors.
-- The test is in `packages/shared/src/__tests__/mapStyle.test.ts`: "leave contours out until the pre-built tiles ship".
+- The test is in `packages/shared/src/map/__tests__/mapStyle.test.ts`: "leave contours out until the pre-built tiles ship".
 
 ## Why pre-built tiles, not contours computed on the device
 - `maplibre-contour` (BSD-3, onthegomap) computes contours in the browser from the same Terrarium DEM the hillshade already reads. It relies on GL JS `addProtocol`, which runs JavaScript in the map's worker.
