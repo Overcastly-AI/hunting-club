@@ -36,7 +36,7 @@ describe('beta list sign-up schema', () => {
     });
     expect(parsed).toMatchObject({ role: 'club_admin', radio: 'not_yet', state: 'GA' });
     expect(Object.keys(WAITLIST_ROLES)).toEqual(['hunter', 'club_admin', 'both']);
-    expect(Object.values(RADIO_ANSWERS)).toEqual(['Yes', 'No', 'Not yet']);
+    expect(Object.values(RADIO_ANSWERS)).toEqual(['Yes', 'Not yet — help me pick one', 'No']);
     expect(WAITLIST_STATES).toBe(US_STATES);
   });
 });

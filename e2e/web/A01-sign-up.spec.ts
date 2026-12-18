@@ -5,7 +5,7 @@
 // another email and Send a new code leave the code field unchecked (neither submits the form).
 import { RESEND_CODE_COOLDOWN_SECONDS, SECOND_MS, signInCopy } from '@huntclub/shared';
 import { testCode } from '@huntclub/shared/memoryClub';
-import { SIGN_IN } from '../../site/src/links';
+import { SEE_CLUBS, SIGN_IN } from '../../site/src/links';
 import { expect, jobTest, test } from '../fixtures';
 
 test.use({ entry: 'site', scenario: 'signUp' });
@@ -18,7 +18,7 @@ const WRONG_CODE = [...CODE].reverse().join('');
 jobTest('A01', async (journey, page) => {
   // A fake clock that runs on its own, so the resend cooldown can be run on (below).
   await page.clock.install();
-  await journey.click(page.getByRole('link', { name: 'Set up your club' }));
+  await journey.click(page.getByRole('link', { name: SEE_CLUBS.label }).first());
   // The header's Sign in on a desktop; on a phone the header has only the menu, so the footer's.
   await journey.click(page.getByRole('link', { name: SIGN_IN.label, exact: true }).first());
   const email = page.getByRole('textbox', { name: signInCopy.email });
