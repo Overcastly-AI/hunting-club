@@ -28,9 +28,13 @@ beforeEach(() => {
   placePhone(null);
 });
 
-/** Mounts the hook as the Map tab does and lets the permission check settle. */
+/**
+ * Mounts the hook as the Map tab does, with the app on screen unless `away` says otherwise (Jest's
+ * AppState has no state, which reads as away), and lets the permission check settle.
+ */
 async function mountMap(options: Parameters<typeof useYourLocation>[0] = { watchIfAllowed: true }) {
-  const hook = await renderHook(() => useYourLocation(options));
+  const onScreen = { away: fakeAway(), ...options };
+  const hook = await renderHook(() => useYourLocation(onScreen));
   await act(async () => undefined);
   return hook;
 }
@@ -118,6 +122,21 @@ describe.each(['ios', 'android'] as const)(
       expect(locationListenerCount()).toBe(1);
 
       await act(async () => away.set(true));
+      expect(locationListenerCount()).toBe(0);
+      await act(async () => fixArrives(THERE));
+      expect(result.current.position).toBeNull();
+
+      await act(async () => away.set(false));
+      expect(locationListenerCount()).toBe(1);
+      await act(async () => fixArrives(THERE));
+      expect(result.current.position).toEqual(THERE);
+    });
+
+    it('mounted while away (iOS inactive, then background): starts nothing until back', async () => {
+      // Already away as it mounts, and still away when the app goes on to the background, so no
+      // change comes: the listener must not start until the app is on screen again.
+      const away = fakeAway(true);
+      const { result } = await mountMap({ watchIfAllowed: true, away });
       expect(locationListenerCount()).toBe(0);
       await act(async () => fixArrives(THERE));
       expect(result.current.position).toBeNull();
