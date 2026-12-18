@@ -69,7 +69,11 @@ export const SCREENSHOT_SHOTS = [
   { name: 'chat', path: CHAT_ROUTE, caption: 'Chat' },
   chatShot('chat-share-menu'),
   chatShot('chat-shape'),
-  { name: 'check-in', path: CHECK_IN_ROUTE, caption: 'Check In' },
+  {
+    name: 'check-in',
+    path: CHECK_IN_ROUTE,
+    caption: 'Check In: 54 tall mode tiles and slide, the slide on its plate',
+  },
   // The Club tab as a settings list (app/src/ui ListGroup and ListRow), signed in as the admin.
   {
     name: 'club',

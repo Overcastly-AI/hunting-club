@@ -2,7 +2,7 @@
 // line (sunset plus grace) and the slider.
 import { UI_BORDER_WIDTH, UI_RING, uiThemes } from '@huntclub/design';
 import { CheckInMode } from '@huntclub/mesh';
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import {
@@ -165,19 +165,34 @@ const flat = (node: { props: { style?: unknown } }) =>
   StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
 
 describe('Check In fits a phone (UI review 2026-12-03)', () => {
-  it('draws the mode tiles 48 tall, icon beside the word', async () => {
+  it('draws the mode tiles 54 tall for a gloved thumb, icon beside the word', async () => {
     await showCheckIn(checkInRadio('club'));
     for (const tile of screen.getAllByRole('radio').slice(0, 4)) {
       expect([flat(tile).minHeight, flat(tile).flexDirection]).toEqual([sizes.modeButton, 'row']);
     }
-    expect(sizes.modeButton).toBe(sizes.minTapTarget);
+    expect(sizes.modeButton).toBe(54);
   });
 
-  it('draws the slide track 48 tall, the tap floor', async () => {
+  it('draws the slide track 54 tall for a gloved thumb, above the tap floor', async () => {
     await showCheckIn(checkInRadio('club'));
     const track = screen.getByRole('button', { name: /^Slide to check in/ });
-    expect(flat(track).minHeight).toBe(sizes.minTapTarget);
-    expect(sizes.slideTrack).toBe(sizes.minTapTarget);
+    expect(flat(track).minHeight).toBe(sizes.slideTrack);
+    expect(sizes.slideTrack).toBe(54);
+    expect(sizes.slideTrack).toBeGreaterThan(sizes.minTapTarget);
+  });
+
+  it('sits the slide on a tactile plate: the card surface, radius 16, a 1 px hairline edge', async () => {
+    await showCheckIn(checkInRadio('club'));
+    const plate = screen.getByTestId('check-in-plate');
+    // The tokens behind Design's #121614 and borderSubtle in the field (dark) theme.
+    expect(flat(plate)).toMatchObject({
+      backgroundColor: uiThemes.dark.colors.card,
+      borderRadius: sizes.checkInPlateRadius,
+      borderWidth: UI_BORDER_WIDTH,
+      borderColor: uiThemes.dark.colors.border,
+    });
+    expect(sizes.checkInPlateRadius).toBe(16);
+    expect(within(plate).getByRole('button', { name: /^Slide to check in/ })).toBeTruthy();
   });
 
   it('scrolls, and keeps Slide to check out clear of the bottom inset', async () => {

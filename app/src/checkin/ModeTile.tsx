@@ -16,7 +16,7 @@ type Props = {
 
 /**
  * One check-in mode in the 2 x 2 grid (redesign spec 6.8): a tile with the `--border` edge,
- * radius lg, the icon beside the label, 48 tall (`sizes.modeButton`, the tap floor). Picked: the 2 px `--primary` ring (`UI_RING`), as a selected
+ * radius lg, the icon beside the label, 54 tall for a gloved thumb (`sizes.modeButton`). Picked: the 2 px `--primary` ring (`UI_RING`), as a selected
  * stand and basemap have it; its contents keep their place. A radio in a radiogroup.
  */
 export function ModeTile({ label, detail, icon, selected, onPress }: Props) {
