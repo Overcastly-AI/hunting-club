@@ -1,6 +1,7 @@
 // The web's and the app's ui tokens (ui.ts): the shadcn colour and effect variables of each theme
 // token, radii, font weights and faces, and the type scale.
 import type { ThemeColorToken, ThemeEffects } from './theme';
+import { UI_BRAND_WEIGHT } from './logo';
 import { textScale } from './type';
 import { both, r, type Responsive } from './uiResponsive';
 
@@ -120,6 +121,12 @@ export const UI_FONT_STRETCH = '100%';
 export type UiFontWeight = (typeof uiFontWeight)[keyof typeof uiFontWeight];
 
 /**
+ * A text style's weight: one of the three for words, or the wordmark's (UI_BRAND_WEIGHT, the
+ * `brand` style only).
+ */
+export type UiTextWeight = UiFontWeight | typeof UI_BRAND_WEIGHT;
+
+/**
  * The app's static Archivo cuts, one font family per weight (React Native cannot pick a weight
  * from one family reliably on both platforms). Each is app/assets/fonts/<name>.ttf, made from
  * the variable file at normal width (app/assets/fonts/README.md).
@@ -128,13 +135,14 @@ export const UI_FONT_FACES = {
   400: 'Archivo-Regular',
   500: 'Archivo-Medium',
   600: 'Archivo-SemiBold',
-} as const satisfies Record<UiFontWeight, string>;
+  [UI_BRAND_WEIGHT]: 'Archivo-ExtraBold',
+} as const satisfies Record<UiTextWeight, string>;
 
 /** One style of the type scale: px sizes, weight, tracking in em, tabular figures. */
 export interface UiTextStyle {
   readonly size: Responsive;
   readonly lineHeight: Responsive;
-  readonly weight: UiFontWeight;
+  readonly weight: UiTextWeight;
   /** Letter spacing in em (0 for none). */
   readonly tracking: number;
   /** Tabular figures: anything measured (a time, a distance, a count, a price). */
@@ -176,10 +184,10 @@ export const uiTextScale = {
   /** A card, section or plan title. */
   title: style(16, 24, semibold, -0.01),
   /**
-   * The wordmark beside the logo (sign-in, the site and admin headers): its size and line. The
-   * lockup sets the wordmark's own weight and width (LOGO_LOCKUP, Design's brand spec).
+   * The wordmark beside the logo (sign-in, the site and admin headers): its size, line and the
+   * brand weight. The web's lockup also sets its width (LOGO_LOCKUP, Design's brand spec).
    */
-  brand: style(20, 24, semibold, -0.01),
+  brand: style(20, 24, UI_BRAND_WEIGHT, -0.01),
   /** A readout cell's value. */
   stat: style(20, 28, semibold, -0.01, true),
   /** A typed code (the sign-in code field): the readout's size, its digits spaced apart. */

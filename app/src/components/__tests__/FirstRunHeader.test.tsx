@@ -1,7 +1,14 @@
 // The first-run header (Design, 2026-12-17): the bare topo mark 44 tall from packages/design's
 // logo, the app's name in the brand style, and the mark's own contours along the top edge in the
 // hairline colour, with nothing orange in them. In red light your dot takes the theme's own accent.
-import { LOGO_COLORS, logoBareSize, logoVariantFor, uiThemes } from '@huntclub/design';
+import {
+  LOGO_COLORS,
+  logoBareSize,
+  logoVariantFor,
+  UI_BRAND_WEIGHT,
+  UI_FONT_FACES,
+  uiThemes,
+} from '@huntclub/design';
 import { APP_NAME } from '@huntclub/shared/app';
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
@@ -33,7 +40,7 @@ async function drawn(theme: 'dark' | 'light' | 'red') {
 }
 
 describe('the first-run header', () => {
-  it('draws the bare mark 44 tall, then the app name in the brand style', async () => {
+  it('draws the bare mark 44 tall, then the app name in the brand style, Archivo ExtraBold', async () => {
     const { mark } = await drawn('dark');
     expect(FIRST_RUN_MARK).toBe(44);
     const [w, h] = logoBareSize(logoVariantFor(FIRST_RUN_MARK));
@@ -42,6 +49,9 @@ describe('the first-run header', () => {
     expect(mark.xml).toContain(`fill="${uiThemes.dark.colors.primary}"`);
     const name = screen.getByText(APP_NAME);
     expect(StyleSheet.flatten(name.props.style)).toMatchObject(uiText('brand'));
+    // The web brand's weight (Design and UI Director, review of #556), from the bundled cut.
+    expect(uiText('brand').fontFamily).toBe(UI_FONT_FACES[UI_BRAND_WEIGHT]);
+    expect(UI_FONT_FACES[UI_BRAND_WEIGHT]).toBe('Archivo-ExtraBold');
   });
 
   it('draws the contours in the hairline colour, with no dots and nothing orange', async () => {

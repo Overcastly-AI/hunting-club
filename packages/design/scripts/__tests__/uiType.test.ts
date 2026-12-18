@@ -4,18 +4,27 @@ import { matchesInSources } from './helpers/sources';
 import { PHONE_MEDIA } from '../../src/cssTokens';
 import { fontSize } from '../../src/type';
 import { uiContainer } from '../../src/containers';
+import { LOGO_LOCKUP, UI_BRAND_WEIGHT } from '../../src/logo';
 import { UI_MIN_TEXT, uiFontWeight, uiTextScale, uiThemeCss } from '../../src/ui';
 
 describe('shadcn tokens from theme.ts (redesign spec 1 to 3)', () => {
-  it('sets no text under 13 px, body 16, and weights 400, 500 and 600 only', () => {
-    for (const style of Object.values(uiTextScale)) {
+  it('sets no text under 13 px, body 16, and words at 400, 500 and 600 only', () => {
+    for (const [name, style] of Object.entries(uiTextScale)) {
       expect(style.size.desktop).toBeGreaterThanOrEqual(UI_MIN_TEXT);
       expect(style.size.touch).toBeGreaterThanOrEqual(UI_MIN_TEXT);
-      expect(Object.values(uiFontWeight)).toContain(style.weight);
+      if (name !== 'brand') expect(Object.values(uiFontWeight)).toContain(style.weight);
     }
     expect(UI_MIN_TEXT).toBe(13);
     expect(uiTextScale.body.size).toEqual({ desktop: 16, touch: 16 });
     expect(uiTextScale.field.size.touch).toBe(16);
+  });
+
+  it('sets the wordmark, and only it, at the brand weight the web lockup uses (800)', () => {
+    // Design and UI Director, review of #556: the app's wordmark matches the web brand's weight.
+    expect(uiTextScale.brand.weight).toBe(UI_BRAND_WEIGHT);
+    expect(LOGO_LOCKUP.weight).toBe(UI_BRAND_WEIGHT);
+    expect(UI_BRAND_WEIGHT).toBe(800);
+    expect(uiThemeCss()).toContain('--text-brand--font-weight: 800;');
   });
 
   it('sets the site headline about 30 on a phone, from the one phone step, in theme.css', () => {
