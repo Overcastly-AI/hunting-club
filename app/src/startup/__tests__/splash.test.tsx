@@ -40,30 +40,43 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+/** FirstScreen's text: its theme's name and status bar style. */
+const FIRST_SCREEN = /^\w+:\w+$/;
 /** The theme the first screen is drawn in, and the status bar style that goes with it. */
 function FirstScreen() {
   const ui = useUiTheme();
   return <Text>{`${ui.name}:${statusBarStyleOf(ui)}`}</Text>;
 }
 
+/** A database whose saved theme is red light, and loads only when the returned call is made. */
+async function savedRedThemeLoadingSlowly() {
+  const db = createTestDatabase();
+  await migrate(db, migrations);
+  await appState.saveThemePreference(db, 'red');
+  const load = appState.loadThemePreference;
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => (release = resolve));
+  jest.spyOn(appState, 'loadThemePreference').mockImplementation(async (from) => {
+    await loaded;
+    return load(from);
+  });
+  return { db, release };
+}
+
+/** What FirstScreen showed each time the splash was hidden. */
+function firstScreenAtHide() {
+  const seen: (string | undefined)[] = [];
+  hideAsync.mockImplementation(() => {
+    seen.push(screen.queryByText(FIRST_SCREEN)?.props.children as string | undefined);
+    return Promise.resolve();
+  });
+  return seen;
+}
+
 describe('the launch splash', () => {
   it('stays up until the saved theme loads, so the first frame is already in it', async () => {
-    const db = createTestDatabase();
-    await migrate(db, migrations);
-    await appState.saveThemePreference(db, 'red');
-    const load = appState.loadThemePreference;
-    let release = () => {};
-    const loaded = new Promise<void>((resolve) => (release = resolve));
-    jest.spyOn(appState, 'loadThemePreference').mockImplementation(async (from) => {
-      await loaded;
-      return load(from);
-    });
-    const seenAtHide: (string | undefined)[] = [];
-    hideAsync.mockImplementation(() => {
-      seenAtHide.push(screen.queryByText(/^\w+:\w+$/)?.props.children as string | undefined);
-      return Promise.resolve();
-    });
-
+    const { db, release } = await savedRedThemeLoadingSlowly();
+    const seenAtHide = firstScreenAtHide();
     await renderRouter(
       {
         _layout: () => (
@@ -79,7 +92,7 @@ describe('the launch splash', () => {
       { initialUrl: '/' },
     );
     expect(hideAsync).not.toHaveBeenCalled();
-    expect(screen.queryByText(/^\w+:\w+$/)).toBeNull();
+    expect(screen.queryByText(FIRST_SCREEN)).toBeNull();
 
     release();
     expect(await screen.findByText('red:dark')).toBeTruthy();

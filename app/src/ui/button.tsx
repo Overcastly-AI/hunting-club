@@ -11,8 +11,14 @@ import {
 } from 'react-native';
 
 import { makeUiStyles, opacity, uiText, useUiTheme, type UiTheme } from '../theme';
-import { isIconSize, shapeOf, sizeBox, type AppButtonSize, type ButtonSize } from './buttonSizes';
-import { hitSlop } from './hit';
+import {
+  hitSlopOf,
+  isIconSize,
+  shapeOf,
+  sizeBox,
+  type AppButtonSize,
+  type ButtonSize,
+} from './buttonSizes';
 import { ControlIcon } from './icon';
 
 /**
@@ -92,9 +98,7 @@ export function Button(props: ButtonProps) {
       accessibilityState={stateOf(props)}
       disabled={!!disabled || !!loading}
       onPress={props.onPress}
-      // An icon-only or stacked button may be drawn only `height` wide (shapeOf), so it is grown
-      // sideways too; a row's label and padding make it wider than the floor.
-      hitSlop={hitSlop(height, iconOnly || stacked ? height : undefined)}
+      hitSlop={hitSlopOf({ iconOnly, stacked, height })}
       style={({ pressed }) => [
         styles.base,
         shapeOf({ iconOnly, stacked, link, height, box }),
