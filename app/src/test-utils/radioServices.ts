@@ -75,3 +75,10 @@ export async function testServices(
   for (const p of phones) p.receipts.stop();
   return { s, client: phone.client, radio: phone.radio, air };
 }
+
+/** The radio's link drops and comes back: a new handshake, a new 'ready'. */
+export async function relink(radio: Awaited<ReturnType<typeof testServices>>['radio']) {
+  radio.dropLink();
+  radio.restoreLink();
+  await tick(10_000);
+}

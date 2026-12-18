@@ -13,6 +13,7 @@ import type { LocationPolicy } from '@huntclub/shared';
 import type { ClubProperty, ClubStand, ClubZone } from '../checkin/placement';
 import type { Audience } from '../domain/audience';
 import type { MapNames } from '../map/meshMapData';
+import type { AwayState } from '../notifications/away';
 
 /**
  * The club this phone hunts with, from the club layer (app/src/club): stands and
@@ -81,6 +82,11 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
    * fix). Shared while checked in when the radio has no GPS fix of its own. Default: none.
    */
   phoneFix?: () => Promise<PhonePosition | null>;
+  /**
+   * On screen or away (the app: appAway). `phoneFix` is never called while away: the phone's
+   * location is read only while the app is open and in use (PositionFixes). Default: on screen.
+   */
+  away?: AwayState;
   /** Where the free party is kept (the app: SQLite). Default: in memory. */
   partyStore?: PartyStore;
   /**

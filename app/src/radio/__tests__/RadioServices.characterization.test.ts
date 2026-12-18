@@ -11,6 +11,7 @@ import { propertyLinePolygon } from '@huntclub/shared';
 import {
   clubChannelOf,
   radioServicesHooks,
+  relink,
   testClub,
   testServices,
   trackServices,
@@ -36,13 +37,6 @@ function setupStatuses(s: RadioServices): RadioSetupStatus[] {
     if (seen.at(-1) !== s.radioSetup) seen.push(s.radioSetup);
   });
   return seen;
-}
-
-/** The radio's link drops and comes back: a new handshake, a new 'ready'. */
-async function relink(radio: Awaited<ReturnType<typeof testServices>>['radio']) {
-  radio.dropLink();
-  radio.restoreLink();
-  await tick(10_000);
 }
 
 describe('clubLinkKey: what a club reload cannot change in place', () => {
