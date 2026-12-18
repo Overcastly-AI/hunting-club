@@ -19,6 +19,7 @@ import {
   BUILD_WEB_ORIGIN,
   WEB_PAGE_PATHS,
 } from '@huntclub/shared/app';
+import { NO_LIVE_LOCATION_HISTORY } from './privacy';
 
 /** Where the site is served: the builds' environment's web origin (@huntclub/shared/app). */
 export const SITE_ORIGIN = BUILD_WEB_ORIGIN;
@@ -88,8 +89,7 @@ export const ROUTES = [
   {
     path: PAGE_PATHS.privacy,
     title: siteTitle(LEGAL_DOCS.privacy.title),
-    description:
-      'Free hunters have no account. Your location is shared only with your party or club while you are checked in, and there is no location history.',
+    description: `Free hunters have no account. Your location is shared only with your party or club while you are checked in, and there is ${NO_LIVE_LOCATION_HISTORY}.`,
   },
   {
     path: PAGE_PATHS.terms,
@@ -109,9 +109,21 @@ export const THEME_COLOR = {
   light: themes.light.colors.canvas,
 } as const;
 
-/** Sections of the home page that other pages link to (ids on the page). */
+/**
+ * The home page's sections after the hero, in order (launch order S2), by their ids on the page.
+ * Other pages link to some of them (#pricing).
+ */
 export const HOME_SECTIONS = {
+  problems: 'problems',
+  howItWorks: 'how-it-works',
+  clubs: 'for-clubs',
+  free: 'free',
+  compare: 'why',
+  radios: 'radios',
   pricing: 'pricing',
+  privacy: 'privacy',
+  questions: 'questions',
+  beta: 'join-beta',
 } as const;
 
 /** The canonical URL of a registered page. */

@@ -23,6 +23,10 @@ export const H1 = 'Retire the paper sign-in sheet.';
 export const LEDE =
   'See who is in which stand, who is overdue and where the club hunts, even with no cell service. The radios carry it, so it works where your phones have no bars.';
 
+/** What the clubhouse board shows, under its picture (/clubs and the home page). */
+export const BOARD_CAPTION =
+  'The clubhouse board on a tablet on the clubhouse wall: who is out now and where, since when, the open stands, sunrise and sunset. Members check in on their phones, and the board updates as they do.';
+
 /** The price, said plainly (order S4, word for word), from the one pricing source. */
 export const ONE_PRICE_LINE = `One price for the whole club: ${intervals.year.amount} a year. Members pay nothing.`;
 

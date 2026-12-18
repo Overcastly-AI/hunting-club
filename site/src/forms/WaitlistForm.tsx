@@ -18,6 +18,10 @@ export type WaitlistVariant = 'full' | 'short';
 /** The beta list form's name for a screen reader, unless a page gives one of its own. */
 export const WAITLIST_FORM_LABEL = 'Join the beta list';
 
+/** What the beta list is for, over the whole form (the download and home pages). */
+export const BETA_LIST_LEDE =
+  "Leave your email and we'll tell you when the beta opens and when the app is in the App Store.";
+
 /** The download page's fields: the email, who you are, whether you have a radio, your state. */
 function FullWaitlistFields(props: { form: string; anchor?: string; role?: WaitlistRole }) {
   const { form } = props;

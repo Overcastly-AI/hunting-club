@@ -20,15 +20,35 @@ import { THEMES, type Viewport } from './types';
 type Stage = { club: DemoScenario; boxes: SteadyBoxes; kept: Record<string, string> };
 
 /**
+ * A steady page (`path`) to load in a fresh browser (`open`) from `origin`, at `viewport` in
+ * `theme`.
+ */
+type SteadyPage = {
+  open: OpenFresh;
+  origin: string;
+  viewport: Viewport;
+  theme: keyof typeof THEMES;
+  path: SteadyPath;
+};
+
+/**
+ * A steady page's checks (`steadyChecks`): the case's `label`, the page as `loaded`, whether this
+ * is a `firstVisit`, the `first` paint's boxes, and the `problems` found so far.
+ */
+type SteadyCheck = SteadyPage & {
+  label: string;
+  loaded: Stage;
+  firstVisit: boolean;
+  first: SteadyBoxes;
+  problems: string[];
+};
+
+/**
  * A steady page loaded as demo club `club`: its boxes where they land, and the browser storage it
  * keeps for its placeholder (KEPT_FOR_PLACEHOLDER), which a cold load then reads.
  */
 export async function loadedStage(
-  open: OpenFresh,
-  origin: string,
-  viewport: Viewport,
-  theme: keyof typeof THEMES,
-  path: SteadyPath,
+  { open, origin, viewport, theme, path }: SteadyPage,
   club: DemoScenario,
 ): Promise<Stage> {
   const { context, page } = await open(viewport);
@@ -59,35 +79,16 @@ export async function loadedStage(
  * draws its first-visit shape (a paid club's) at the first two stages, held where the paid demo
  * club (`drawsAs`) lands, and Stands and zones' first visit shape is reported, not held.
  */
-export async function steadyChecks(
-  open: OpenFresh,
-  origin: string,
-  viewport: Viewport,
-  theme: keyof typeof THEMES,
-  label: string,
-  path: SteadyPath,
-  loaded: Stage,
-  firstVisit: boolean,
-  first: SteadyBoxes,
-  problems: string[],
-) {
+export async function steadyChecks(check: SteadyCheck) {
+  const { path, label, loaded, firstVisit, first, problems } = check;
   const { boxes } = STEADY_PAGES[path];
-  const title = await titleStage(
-    open,
-    origin,
-    viewport,
-    theme,
-    path,
-    firstVisit ? {} : loaded.kept,
-  );
+  const title = await titleStage(check, firstVisit ? {} : loaded.kept);
   const mode: SteadyFirstVisit = STEADY_PAGES[path].firstVisit;
   const mayMove = firstVisit && mode === 'mayMove';
   // A first visit's placeholder draws the shape of the club it names (Billing: a paid club's).
   const drawsAs = firstVisit && typeof mode === 'object' ? mode.drawsAs : null;
   const placeholder =
-    drawsAs === null || drawsAs === loaded.club
-      ? loaded
-      : await loadedStage(open, origin, viewport, theme, path, drawsAs);
+    drawsAs === null || drawsAs === loaded.club ? loaded : await loadedStage(check, drawsAs);
   const stages: [string, SteadyBoxes][] = [
     ['first paint', first],
     ['title drawn', title],
@@ -103,11 +104,7 @@ export async function steadyChecks(
 
 /** The steady boxes with the page's own title drawn over its placeholder (the `loading` demo). */
 async function titleStage(
-  open: OpenFresh,
-  origin: string,
-  viewport: Viewport,
-  theme: keyof typeof THEMES,
-  path: SteadyPath,
+  { open, origin, viewport, theme, path }: SteadyPage,
   kept: Record<string, string>,
 ) {
   const { context, page } = await open(viewport);

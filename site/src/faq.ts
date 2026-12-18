@@ -15,6 +15,9 @@ import {
   ZONE_ONLY_CHECK_IN_NOTE,
 } from '@huntclub/shared';
 import { WHAT_YOU_NEED } from './features';
+import type { SiteLink } from './links';
+import { PAGE_PATHS } from './routes';
+import { LOCATION_SHARED, NO_ACCOUNT } from './privacy';
 
 export interface FaqItem {
   readonly q: string;
@@ -63,7 +66,7 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'What data do you collect?',
-    a: 'Free hunters have no account, and nothing about them is stored on our servers. Your location is shared only with your party or club, only while you are checked in, and there is no location history.',
+    a: `${NO_ACCOUNT} ${LOCATION_SHARED}`,
   },
   {
     q: 'Can my club see exactly where I am?',
@@ -92,11 +95,31 @@ export function faqItems(questions: readonly string[]): FaqItem[] {
   });
 }
 
-/** The questions the home page previews. */
+/** A question's anchor on /faq: its words, lower case, joined by hyphens ("which-radio"). */
+export const faqAnchor = (q: string) =>
+  q
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+const WHICH_RADIO_Q = 'Which radio?';
+
+/**
+ * "Which radio?": its answer on /faq, until the radio guide (/radios, launch order S5) ships.
+ * Checked against FAQ, so the anchor always has a question.
+ */
+export const WHICH_RADIO: SiteLink = {
+  label: WHICH_RADIO_Q,
+  href: `${PAGE_PATHS.faq}#${faqAnchor(faqItems([WHICH_RADIO_Q])[0]!.q)}`,
+};
+
+/** The questions the home page previews: the top six (launch order S2). */
 export const FAQ_PREVIEW = faqItems([
   'Do I need cell service?',
   'Do I need a radio?',
+  WHICH_RADIO_Q,
   'Is it free?',
+  'Do members pay?',
   'Is it an emergency service?',
 ]);
 

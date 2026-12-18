@@ -5,7 +5,6 @@ import { APP_NAME } from '@huntclub/shared/app';
 import { BETA_POINTS, IPHONE_ONLY_LINE } from '../pages/Download';
 import { domOf } from './fixtures';
 import { PAGE_PATHS, ROUTES } from '../routes';
-import { CTAS } from '../links';
 import { STRUCTURED_DATA } from '../structuredData';
 import { allPages, page, textOf } from './pages';
 
@@ -30,7 +29,7 @@ describe('page content', () => {
     expect(download).toMatch(/Meshtastic radio with GPS/);
   });
 
-  it('says iPhone only: no Android on any page, in any title, meta or JSON-LD, and links the beta', () => {
+  it('says iPhone only: no Android on any page, in any title, meta or JSON-LD, in plain text', () => {
     // Every built page whole: visible text, hidden states, head, meta, Open Graph and JSON-LD.
     for (const { name, html } of allPages) {
       expect(html.match(/android/i)?.[0], name).toBeUndefined();
@@ -43,8 +42,9 @@ describe('page content', () => {
     const lede = [...download.querySelectorAll('main p')].find((p) =>
       p.textContent.startsWith(IPHONE_ONLY_LINE),
     )!;
-    expect(lede.textContent).toBe(`${IPHONE_ONLY_LINE} ${CTAS.beta.label}.`);
+    // Plain text (launch order S2): no link to #beta one line above the beta list's heading.
+    expect(lede.textContent).toBe(IPHONE_ONLY_LINE);
     expect(IPHONE_ONLY_LINE).toBe(`${APP_NAME} is iPhone-only for now.`);
-    expect(lede.querySelector('a')!.getAttribute('href')).toBe(CTAS.beta.href);
+    expect(lede.querySelector('a')).toBeNull();
   });
 });

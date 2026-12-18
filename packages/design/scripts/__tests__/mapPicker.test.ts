@@ -8,7 +8,7 @@ const hit = sizes.minTapTarget;
 describe('stands close together share a picker', () => {
   it('gives each stand a 48 px target centred on its marker', () => {
     expect(standTarget(100, 50)).toEqual(rect(100 - hit / 2, 50 - hit / 2, hit, hit));
-    expect(standLabelCandidate(at('a', 100, 50), 100, 50, 1000).marker).toEqual(
+    expect(standLabelCandidate({ ...at('a', 100, 50), mapWidth: 1000 }).marker).toEqual(
       standTarget(100, 50),
     );
   });

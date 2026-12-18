@@ -60,24 +60,39 @@ const labelRect = (layout: StandLabelLayout, x: number, y: number): Rect => ({
 });
 
 /**
- * Where a stand's label goes beside a marker at `markerX` (and `markerY`) on a map `mapWidth` px
- * wide: right of the stand, or left of it where the right would run off the map; and where that
- * side lies over `covered` (the sheet, `sheetCovers`) and the other does not, the other. Where
- * that side runs into `avoid` (a hunter's marker or name, another stand's target), the first of
- * the other side, under the marker and over it that is clear of `avoid` and `covered` and inside
- * the map's edges, so a stand with a hunter just beside it is still named (as a hunter's name
- * moves sides, `placeHunterLabels`); with none clear, the first side (`visibleLabels` then drops
- * it). Its text at `scale` times its size (`mapLabelText`).
+ * A stand's label to lay out: its `name`, its marker at (`x`, `y`) on a map `mapWidth` px wide,
+ * what it must stay off (`covered`: the sheet, `sheetCovers`) and keep clear of where it can
+ * (`avoid`), and its text at `scale` times its size (`mapLabelText`).
  */
-export function standLabelLayout(
-  name: string,
-  markerX: number,
-  mapWidth: number,
-  markerY = 0,
-  covered: readonly Rect[] = [],
+interface StandLabelOptions {
+  name: string;
+  x: number;
+  y?: number;
+  mapWidth: number;
+  covered?: readonly Rect[];
+  scale?: number;
+  avoid?: readonly Rect[];
+}
+
+/**
+ * Where a stand's label goes beside a marker at `x` (and `y`) on a map `mapWidth` px wide: right
+ * of the stand, or left of it where the right would run off the map; and where that side lies
+ * over `covered` (the sheet, `sheetCovers`) and the other does not, the other. Where that side
+ * runs into `avoid` (a hunter's marker or name, another stand's target), the first of the other
+ * side, under the marker and over it that is clear of `avoid` and `covered` and inside the map's
+ * edges, so a stand with a hunter just beside it is still named (as a hunter's name moves sides,
+ * `placeHunterLabels`); with none clear, the first side (`visibleLabels` then drops it). Its text
+ * at `scale` times its size (`mapLabelText`).
+ */
+export function standLabelLayout({
+  name,
+  x: markerX,
+  y: markerY = 0,
+  mapWidth,
+  covered = [],
   scale = 1,
-  avoid: readonly Rect[] = [],
-): StandLabelLayout {
+  avoid = [],
+}: StandLabelOptions): StandLabelLayout {
   const { text, width, height } = mapLabelText(name, 0, scale);
   const side = plateSide(markerX, LABEL_FROM_CENTRE, width, mapWidth);
   const at = (s: StandLabelSide) => sideLayout(s, { text, width, height });
@@ -146,21 +161,17 @@ export function standGroups(
 export const STAND_PICKER = { title: 'Which stand?', width: 264 } as const;
 
 /**
- * A stand at (`x`, `y`) on the map as `visibleLabels` and `placeZoneLabels` see it: its 48 px
- * tap target and the label it would show (`standLabelLayout`, on the side clear of `avoid` where
- * one is), with that layout.
+ * A stand `id` at (`x`, `y`) on the map as `visibleLabels` and `placeZoneLabels` see it: its
+ * 48 px tap target and the label it would show (`standLabelLayout`, on the side clear of `avoid`
+ * where one is), with that layout.
  */
-export function standLabelCandidate(
-  stand: { id: string; name: string },
-  x: number,
-  y: number,
-  mapWidth: number,
-  covered: readonly Rect[] = [],
-  scale = 1,
-  avoid: readonly Rect[] = [],
-): LabelCandidate & { layout: StandLabelLayout } {
-  const layout = standLabelLayout(stand.name, x, mapWidth, y, covered, scale, avoid);
-  return { id: stand.id, marker: standTarget(x, y), label: labelRect(layout, x, y), layout };
+export function standLabelCandidate({
+  id,
+  ...options
+}: StandLabelOptions & { id: string; y: number }): LabelCandidate & { layout: StandLabelLayout } {
+  const { x, y } = options;
+  const layout = standLabelLayout(options);
+  return { id, marker: standTarget(x, y), label: labelRect(layout, x, y), layout };
 }
 
 /** A zone's or a property's name as placed: its text, its rows as drawn and its rect. */

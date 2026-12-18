@@ -175,17 +175,15 @@ function usePlacedNames(
 ) {
   const textScale = useTextScale().scale;
   const labels = frame
-    ? mapLabels(
-        plan.stands.map((s) => ({ id: s.id, name: s.name, type: s.type, position: s })),
-        [...zones, ...propertyNamePlaces(properties)],
-        frame.view,
-        frame.size,
-        null,
-        sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop }),
-        [],
-        0,
+    ? mapLabels({
+        stands: plan.stands.map((s) => ({ id: s.id, name: s.name, type: s.type, position: s })),
+        zones: [...zones, ...propertyNamePlaces(properties)],
+        view: frame.view,
+        size: frame.size,
+        selected: null,
+        covered: sheetCovers(sheet, sheetMap, { x: insets.left, y: mapTop }),
         textScale,
-      ).zones
+      }).zones
     : [];
   return splitPropertyNames(labels);
 }
