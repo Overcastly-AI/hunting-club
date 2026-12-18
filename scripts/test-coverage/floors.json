@@ -188,10 +188,10 @@
     }
   },
   "infra": {
-    "lines": 81,
-    "branches": 52,
-    "functions": 78,
-    "statements": 79
+    "lines": 98,
+    "branches": 77,
+    "functions": 95,
+    "statements": 98
   },
   "packages/api": {
     "lines": 91,
@@ -444,10 +444,10 @@
     "statements": 88
   },
   "site": {
-    "lines": 67,
-    "branches": 67,
-    "functions": 84,
-    "statements": 65
+    "lines": 97,
+    "branches": 89,
+    "functions": 96,
+    "statements": 96
   },
   "web": {
     "lines": 80,
