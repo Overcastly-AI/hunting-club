@@ -51,7 +51,7 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'What can a club do?',
-    a: `Map ${CLUB_GROUND}, with their stands. Keep a roster with invites and guest passes, run a clubhouse board, download an offline map pack of each property and get harvest reports.`,
+    a: `Map ${CLUB_GROUND}, with their stands. Keep the club’s members with invites and guest passes, run a clubhouse board, download an offline map pack of each property and get harvest reports.`,
   },
   {
     q: 'Do members pay?',

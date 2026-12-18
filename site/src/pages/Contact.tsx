@@ -21,7 +21,7 @@ export function Contact() {
           <ContactForm />
         </div>
         <div className="grid max-w-measure gap-4 text-muted-foreground">
-          <p>Club members: your club admin can help with invites, stands and the roster.</p>
+          <p>Club members: your club admin can help with invites, stands and members.</p>
           <p>
             Prices and billing questions are on the{' '}
             <TextLink href={PAGE_PATHS.pricing}>pricing page</TextLink>.

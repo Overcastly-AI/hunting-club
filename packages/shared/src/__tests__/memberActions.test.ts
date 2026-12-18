@@ -55,9 +55,9 @@ describe('memberActionProblem', () => {
     const said = (code: ClubApiRequestError['code']) =>
       memberActionProblem(new ClubApiRequestError(code, 409));
     expect(said('club_full')).toBe(CLUB_FULL);
-    expect(said('club_inactive')).toBe(refusalWords({ code: 'club_inactive' }, 'roster'));
-    expect(said('conflict')).toBe(refusalWords({ code: 'conflict' }, 'roster'));
-    expect(said('changed')).toBe('The roster changed meanwhile. Try again.');
+    expect(said('club_inactive')).toBe(refusalWords({ code: 'club_inactive' }, 'member list'));
+    expect(said('conflict')).toBe(refusalWords({ code: 'conflict' }, 'member list'));
+    expect(said('changed')).toBe('The member list changed meanwhile. Try again.');
     // The member is gone (removed in another tab): the roster as it is now loads again.
     expect(said('not_found')).toBe(said('changed'));
     for (const code of ['club_full', 'club_inactive', 'conflict', 'changed', 'not_found'] as const)

@@ -64,7 +64,7 @@ export const COMPARISON: readonly { group: string; rows: readonly ComparisonRow[
         club: 'yes',
       },
       { feature: 'Check in at a club stand or in a club zone', free: 'no', club: 'yes' },
-      { feature: 'Roster, roles, invites and guest passes', free: 'no', club: 'yes' },
+      { feature: 'Members, roles, invites and guest passes', free: 'no', club: 'yes' },
       { feature: 'Clubhouse board on a wall tablet', free: 'no', club: 'yes' },
       { feature: 'High-resolution offline map pack of each property', free: 'no', club: 'yes' },
       { feature: 'Harvest reports and season summaries', free: 'no', club: 'yes' },
