@@ -38,10 +38,12 @@ describe('keepingReads (job X04: each thing asked for once)', () => {
     const { network, client, clubId } = kept();
     const listStands = vi.spyOn(network, 'listStands');
     await client.listStands(clubId);
-    await client.listStands(OTHER_CLUBS[0]!.id);
+    await client.listStands(OTHER_CLUBS[0].id);
     expect(listStands).toHaveBeenCalledTimes(2);
   });
+});
 
+describe('keepingReads: what drops what it kept', () => {
   it('drops everything kept after any change, whether it went through or not', async () => {
     const { network, client, clubId } = kept();
     const listStands = vi.spyOn(network, 'listStands');
