@@ -3,6 +3,7 @@ import { NO_RADIO_PAIRED } from '@huntclub/shared';
 import { PERMISSION_FIXES } from '../permissions/reasons';
 
 const FORGET_RADIO = 'Forget this radio';
+const FIND_RADIOS = 'Find radios';
 
 /**
  * Every word the radio screens show, in one place. Plain language for hunters:
@@ -11,8 +12,7 @@ const FORGET_RADIO = 'Forget this radio';
 export const radioCopy = {
   pair: {
     title: 'Pair your radio',
-    intro: 'Turn your radio on and hold it near your phone.',
-    findRadios: 'Find radios',
+    findRadios: FIND_RADIOS,
     searching: 'Looking for radios…',
     searchAgain: 'Search again',
     noneFoundTitle: 'No radios found',
@@ -27,6 +27,24 @@ export const radioCopy = {
     /** Connected, but the phone could not save the radio (RadioNotSavedError): not the PIN. */
     notSaved: 'Your phone couldn’t save this radio. Try pairing again.',
     tryAgain: 'Try again',
+  },
+  /**
+   * The three setup steps (Design, 2026-12-17) on onboarding and Pair your radio, in order: each
+   * its title and one line. Plain words: no channels, presets or regions.
+   */
+  setupSteps: {
+    title: 'Set up your radio',
+    steps: [
+      { title: 'Power on radio', detail: 'Turn your radio on and hold it near your phone.' },
+      { title: 'Tap to pair', detail: `Tap ${FIND_RADIOS}, then your radio’s name.` },
+      { title: 'Ready on map', detail: 'Your party shows on the map, with no cell service.' },
+    ],
+    /** Beside a step: finished, or the one to do now (status is a word, never colour alone). */
+    done: 'Done',
+    now: 'Now',
+    /** Spoken for each step: "Step 1 of 3: Power on radio. Done." */
+    spoken: (n: number, of: number, title: string, state: string | null) =>
+      `Step ${n} of ${of}: ${title}.${state ? ` ${state}.` : ''}`,
   },
   pin: {
     title: 'Pairing PIN',

@@ -60,14 +60,14 @@ const SOME_SHOT_FILES = [
 ];
 
 describe('the shots', () => {
-  it('are the map states (Log a harvest among them), Chat, Check In, the Club tab, sign-in and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
+  it('are the map states (Log a harvest among them), Chat, Check In, the Club tab, sign-in, the welcome, Pair your radio and the club map editor at 390x844 in dark and daylight, then the map on its side in the dark, opened by deep link', () => {
     expect(dpOf(SCREENSHOT_FRAME.widthPx, SCREENSHOT_FRAME.density)).toBe(390);
     expect(dpOf(SCREENSHOT_FRAME.heightPx, SCREENSHOT_FRAME.density)).toBe(844);
     const files = SCREENSHOT_PASSES.flatMap(({ theme, frame, shots }) =>
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(24 * 2 + 2 + 6 + 2);
+    expect(files).toHaveLength(26 * 2 + 2 + 6 + 2);
     for (const file of SOME_SHOT_FILES) expect(files).toContain(file);
     const editor = `${URL_SCHEME}:///club-map?clubId=${SAMPLE_CLUB_ID}&shot=`;
     expect(SCREENSHOT_PASSES[0]!.shots.map(shotUrl)).toEqual([
@@ -90,6 +90,8 @@ describe('the shots', () => {
       `${URL_SCHEME}:///check-in`,
       `${URL_SCHEME}:///party`,
       `${URL_SCHEME}:///sign-in`,
+      `${URL_SCHEME}:///onboarding`,
+      `${URL_SCHEME}:///pair-radio`,
       `${editor}editor`,
       `${editor}editor-line`,
       `${editor}editor-stand`,
@@ -186,14 +188,13 @@ describe('the shots', () => {
   });
 });
 
+/** Each shot's map coverage check, by name ('none' off the map). */
+const coverageOf = (shots: (typeof SCREENSHOT_PASSES)[number]['shots']) =>
+  Object.fromEntries(shots.map((shot) => [shot.name, 'coverage' in shot ? shot.coverage : 'none']));
+
 describe('the shots', () => {
   it('holds the map at rest, at peek and every editor to the budget, and reports the raised sheet', () => {
-    const coverage = Object.fromEntries(
-      SCREENSHOT_PASSES[0]!.shots.map((shot) => [
-        shot.name,
-        'coverage' in shot ? shot.coverage : 'none',
-      ]),
-    );
+    const coverage = coverageOf(SCREENSHOT_PASSES[0]!.shots);
     expect(coverage).toEqual({
       map: 'budget',
       'checked-in': 'budget',
@@ -214,6 +215,8 @@ describe('the shots', () => {
       'check-in': 'none',
       club: 'none',
       'sign-in': 'none',
+      onboarding: 'none',
+      'pair-radio': 'none',
       editor: 'budget',
       'editor-line': 'budget',
       'editor-stand': 'budget',

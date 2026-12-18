@@ -87,7 +87,9 @@ stops at 200%. The screens are checked at the app's 200% with the phone at 100%,
 
 The drawn box follows density; the **hit area is 48 x 48 on any touch input** (owner rule), added
 invisibly and centred, never by inflating the box (the `hit` utility on the web, `hitSlop` in the
-app). A default Button is 36 tall on a desktop and 40 on touch; Input 36 and 44; Check In 48. Rows
+app). A default Button is 36 tall on a desktop and 40 on touch; Input 36 and 44; Check In 48. On the
+Check In screen the mode tiles and the slide are 54 for a gloved thumb (`sizes.modeButton`,
+`sizes.slideTrack`; Design, 2026-12-17), the slide on a plate (`card`, radius 16, 1 px `border`). Rows
 that touch are 48 tall on touch so neighbouring hit areas never overlap (sidebar items, menu rows,
 list rows in a panel, the tab bar's 56). Edges are 1 px; 2 px only for the focus ring, a selected
 basemap or stand, the freshness ring and the tab bar's mark. The full table is the spec's section 3,

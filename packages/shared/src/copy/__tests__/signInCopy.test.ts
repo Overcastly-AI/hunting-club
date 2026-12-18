@@ -26,6 +26,14 @@ describe('emailed code rules', () => {
     expect(signInCopy.intro).not.toMatch(/\d/);
   });
 
+  it('reassure a hunter on the app that the radio needs no account, for the same people as the intro', () => {
+    expect(signInCopy.reassurance).toBe(
+      'For club admins and members. Hunting free over radio needs no account.',
+    );
+    const who = (line: string) => line.split('. ')[0];
+    expect(who(signInCopy.reassurance)).toBe(who(signInCopy.intro));
+  });
+
   it('wait 30 seconds before a new code, and say how long is left', () => {
     expect(RESEND_CODE_COOLDOWN_SECONDS).toBe(30);
     expect(signInCopy.resendIn(24)).toBe('Send a new code in 0:24');

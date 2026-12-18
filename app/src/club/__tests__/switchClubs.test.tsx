@@ -102,6 +102,15 @@ it.each(PLATFORMS)(
   },
 );
 
+it.each(PLATFORMS)('%s: puts the shown club’s identity header above the switcher', async (os) => {
+  asPhone(os);
+  await clubTab(twoClubs());
+  await header('Oak Ridge');
+  const headers = screen.getAllByRole('header').map((node) => node.props.children as string);
+  expect(headers.indexOf('Oak Ridge')).toBeLessThan(headers.indexOf(CLUB_SWITCHER.clubs));
+  expect(screen.getAllByTestId('club-identity')).toHaveLength(1);
+});
+
 it.each(PLATFORMS)('%s: opens on the club chosen last, and switches with no signal', async (os) => {
   asPhone(os);
   const api = twoClubs();

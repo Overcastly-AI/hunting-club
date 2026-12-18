@@ -8,6 +8,8 @@ import { KEYBOARD_SCROLL_PROPS } from '../ui';
 type Props = {
   title: string;
   description?: string;
+  /** Above the title: a first-run screen's mark and name (FirstRunHeader). */
+  header?: ReactNode;
   /** Scroll the body (default). Turn off for screens that manage their own lists. */
   scroll?: boolean;
   children?: ReactNode;
@@ -17,10 +19,11 @@ type Props = {
  * Standard screen frame: safe area on the page fill (`--background`, so Cards stand off it),
  * page title (20/28/600) and an optional muted description, 16 from the sides.
  */
-export function Screen({ title, description, scroll = true, children }: Props) {
+export function Screen({ title, description, header: top, scroll = true, children }: Props) {
   const styles = useStyles();
   const header = (
     <>
+      {top}
       <Text accessibilityRole="header" style={styles.title}>
         {title}
       </Text>

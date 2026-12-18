@@ -11,9 +11,10 @@ import {
   signInCopy,
 } from '@huntclub/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { APP_NAME } from '@huntclub/shared/app';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 
-import { sizes } from '../../theme';
+import { sizes, uiThemes } from '../../theme';
 import { asPhoneInEachTest, PHONE_OSES } from '../../test-utils/platform';
 import { hitHeight } from '../../test-utils/a11yAudit';
 import { clubWrapper } from '../../test-utils/clubFixture';
@@ -220,7 +221,7 @@ describe.each(PHONE_OSES)('the email step on %s', (os) => {
   it('shows its title, words, field and Send code at once, and says what Send code needs', async () => {
     const { send } = await emailStep();
     expect(screen.getByRole('header', { name: signInCopy.title })).toBeTruthy();
-    expect(screen.getByText(signInCopy.intro)).toBeTruthy();
+    expect(screen.getByText(signInCopy.reassurance)).toBeTruthy();
     expect(screen.getByLabelText(signInCopy.email)).toBeTruthy();
     expect(send()).toBeDisabled();
     expect(screen.getByText(signInCopy.emailNeeded)).toBeTruthy();
@@ -256,5 +257,31 @@ describe.each(PHONE_OSES)('the email step on %s', (os) => {
     await fireEvent.changeText(field, 'dale@example.com');
     await fireEvent(field, 'submitEditing');
     await waitFor(() => expect(session.requestCode).toHaveBeenCalledWith('dale@example.com'));
+  });
+});
+
+// Design, 2026-12-17 (Screen 2): the mark and the app's name centred over the mark's contours
+// along the top edge, who it is for with the radio needing no account (the shared copy), and
+// Send code as the first-run call to action: 52 tall, full width, orange once the email is
+// plausible. The same on iOS and Android.
+describe.each(PHONE_OSES)('the first-run look on %s', (os) => {
+  asPhoneInEachTest(os);
+
+  it('draws the mark, the app name and the contours, with the reassurance from the shared copy', async () => {
+    await emailStep();
+    expect(screen.getByText(APP_NAME)).toBeTruthy();
+    expect(screen.getByTestId('first-run-contours', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText(signInCopy.reassurance)).toBeTruthy();
+    expect(screen.queryByText(signInCopy.intro)).toBeNull();
+  });
+
+  it('draws Send code 52 tall and full width, orange once the email is plausible', async () => {
+    const { field, send } = await emailStep();
+    const style = () => StyleSheet.flatten(send().props.style) as Record<string, unknown>;
+    expect(style()).toMatchObject({ minHeight: sizes.control, alignSelf: 'stretch' });
+    expect(sizes.control).toBe(52);
+    expect(style().backgroundColor).not.toBe(uiThemes.light.colors.primary);
+    await fireEvent.changeText(field, 'dale@example.com');
+    expect(style().backgroundColor).toBe(uiThemes.light.colors.primary);
   });
 });

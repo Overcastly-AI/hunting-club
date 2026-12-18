@@ -18,6 +18,9 @@ export function overdueTime(
   return place ? overdueAt(checkedInAt, place, graceMinutes, SUN, until) : undefined;
 }
 
+/** The overdue rule in words: "sunset plus 30 minutes" (the check-in line, the Club tab's header). */
+export const sunsetPlus = (graceMinutes: number) => `sunset plus ${graceMinutes} minutes`;
+
 /** The overdue line, and the clock time in it (drawn in ink), when the phone knows it. */
 export type OverdueNote = { text: string; time: string | null };
 
@@ -34,10 +37,10 @@ export function overdueNote(
   graceMinutes: number,
   audience: Audience,
 ): OverdueNote {
-  const sunsetPlus = `sunset plus ${graceMinutes} minutes`;
+  const rulePlus = sunsetPlus(graceMinutes);
   if (!place) {
     return {
-      text: `If you haven’t checked out by ${sunsetPlus}, ${OVERDUE_ALERT_TEXT[audience]}.`,
+      text: `If you haven’t checked out by ${rulePlus}, ${OVERDUE_ALERT_TEXT[audience]}.`,
       time: null,
     };
   }
@@ -45,7 +48,7 @@ export function overdueNote(
   const time = formatClockTime(new Date(at));
   const rule =
     basis === 'sunset'
-      ? sunsetPlus
+      ? rulePlus
       : `${NO_SUNSET_OVERDUE_HOURS} hours after you check in: the sun doesn’t set here today`;
   return {
     text: `If you haven’t checked out by ${time}, ${OVERDUE_ALERT_TEXT[audience]}. That is ${rule}.`,

@@ -107,7 +107,7 @@ export const SCREEN_CASES: Record<string, Case> = {
   },
   'sign in, email': {
     ui: async () => (await clubWrapper(signedOut())).wrap(<SignInScreen onDone={jest.fn()} />),
-    ready: clubCopy.signIn.intro,
+    ready: clubCopy.signIn.reassurance,
     buttons: [clubCopy.signIn.sendCode],
     fields: [clubCopy.signIn.email],
   },
@@ -119,7 +119,7 @@ export const SCREEN_CASES: Record<string, Case> = {
         .mockResolvedValue({ kind: 'signIn', email: 'dale@example.com', session: 's' });
       return (await clubWrapper(services)).wrap(<SignInScreen onDone={jest.fn()} />);
     },
-    ready: clubCopy.signIn.intro,
+    ready: clubCopy.signIn.reassurance,
     then: async () => {
       await fireEvent.changeText(screen.getByLabelText(clubCopy.signIn.email), 'dale@example.com');
       await fireEvent.press(screen.getByRole('button', { name: clubCopy.signIn.sendCode }));

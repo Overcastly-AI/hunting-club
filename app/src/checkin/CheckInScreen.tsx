@@ -1,3 +1,4 @@
+import { UI_BORDER_WIDTH } from '@huntclub/design';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -60,14 +61,17 @@ export function CheckInScreen({ onCheckedIn, onClose, onMessage }: Props = {}) {
               {...(s.onShowExact ? { onShowExact: s.onShowExact } : {})}
             />
           ) : null}
-          <CheckInSlide
-            {...s}
-            hasRadio={!!s.radio}
-            changing={changing}
-            offerCheckIn={!s.current || s.offerChange}
-            onCheckedIn={onCheckedIn}
-          />
-          <SendStatusText status={s.status} />
+          {/* The primary bar on its tactile plate, not a flat toolbar (Design, 2026-12-17). */}
+          <View testID="check-in-plate" style={styles.plate}>
+            <CheckInSlide
+              {...s}
+              hasRadio={!!s.radio}
+              changing={changing}
+              offerCheckIn={!s.current || s.offerChange}
+              onCheckedIn={onCheckedIn}
+            />
+            <SendStatusText status={s.status} />
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -86,6 +90,15 @@ const useStyles = makeUiStyles((ui) => ({
     borderTopRightRadius: ui.radius.xl,
     paddingHorizontal: spacing.sm + spacing.xs,
     paddingTop: spacing.md,
+    gap: spacing.sm + spacing.xs,
+  },
+  // The slide's plate: the card surface, radius 16, a 1 px hairline edge, its own inset.
+  plate: {
+    backgroundColor: ui.colors.card,
+    borderRadius: sizes.checkInPlateRadius,
+    borderWidth: UI_BORDER_WIDTH,
+    borderColor: ui.colors.border,
+    padding: spacing.sm + spacing.xs,
     gap: spacing.sm + spacing.xs,
   },
 }));

@@ -107,6 +107,19 @@ export function describeAge(ageMs: number, options: { seconds?: boolean } = {}):
   return { short: `${span.short} ago`, spoken: `${span.spoken} ago` };
 }
 
+/**
+ * When something saved on the phone was last brought up to date: "Updated 3 hr ago", or
+ * "Updated just now" under a minute (the forecast, a club's info).
+ */
+export function describeUpdated(ageMs: number): Wording {
+  const age = describeAge(ageMs);
+  const short = ageMs < MINUTE_MS ? age.spoken : age.short;
+  return { short: `${UPDATED} ${short}`, spoken: `${UPDATED.toLowerCase()} ${age.spoken}` };
+}
+
+/** The word for when saved info was last brought up to date (describeUpdated, a readout's label). */
+export const UPDATED = 'Updated';
+
 /** A position or radio that has never been heard (no time at all). */
 export const NOT_HEARD: Wording = { short: 'Not heard yet', spoken: 'not heard yet' };
 /** A heard time too far in the future to trust (see CLOCK_SKEW_TOLERANCE_MS). */

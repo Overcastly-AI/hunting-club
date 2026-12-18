@@ -1,4 +1,4 @@
-import { mapChrome, type UiControlName } from '@huntclub/design';
+import { mapChrome, sizes, type UiControlName } from '@huntclub/design';
 import type { ViewStyle } from 'react-native';
 
 import { spacing as space, type UiTheme } from '../theme';
@@ -8,12 +8,14 @@ export const BUTTON_SIZES = ['sm', 'default', 'lg', 'icon', 'icon-sm'] as const;
 export type ButtonSize = (typeof BUTTON_SIZES)[number];
 
 /**
- * The app's own two sizes, for the Map tab's sheet only (redesign spec 3; not in the web's kit,
- * so not in BUTTON_SIZES): `action`, Check In or Check Out, 48 tall, at least 128 wide, 16/600;
+ * The app's own sizes (redesign spec 3; not in the web's kit, so not in BUTTON_SIZES): for the
+ * Map tab's sheet, `action`, Check In or Check Out, 48 tall, at least 128 wide, 16/600, and
  * `icon-action`, Ask for a Hand, at least a 48 square: a 22 icon over its short word (13 px, the
- * map controls' word under their icon), the name spoken in full (`spoken`).
+ * map controls' word under their icon), the name spoken in full (`spoken`); and `cta`, a
+ * first-run screen's one full-width call to action (sign-in's Send code, Design 2026-12-17),
+ * 52 tall like the map's controls (`sizes.control`), 16/600.
  */
-export const APP_BUTTON_SIZES = ['action', 'icon-action'] as const;
+export const APP_BUTTON_SIZES = ['action', 'icon-action', 'cta'] as const;
 export type AppButtonSize = (typeof APP_BUTTON_SIZES)[number];
 
 /** Each size's drawn height (the web's `h-control-*` / `size-control-icon*`). */
@@ -46,6 +48,7 @@ export const isIconSize = (size: ButtonSize | AppButtonSize) =>
 
 /** Drawn height, side padding and icon-to-label gap of any size, the app's own two included. */
 export function sizeBox(size: ButtonSize | AppButtonSize, ui: UiTheme) {
+  if (size === 'cta') return { height: sizes.control, padding: space[6], gap: space[2] };
   if (size === 'action' || size === 'icon-action') {
     return {
       height: mapChrome.sheet.actionRow,

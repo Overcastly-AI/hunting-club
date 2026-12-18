@@ -97,6 +97,7 @@ export function Button(props: ButtonProps) {
         styles.base,
         shapeOf({ iconOnly, stacked, link, height, box }),
         size === 'action' && styles.action,
+        size === 'cta' && styles.cta,
         styles[variant],
         pressed && styles[`${variant}Pressed`],
         disabled && (variant === 'ghost' || link ? styles.disabledQuiet : styles.disabled),
@@ -162,7 +163,7 @@ function ButtonLabel({
       <Text
         style={[
           styles.label,
-          size === 'action' && styles.actionLabel,
+          (size === 'action' || size === 'cta') && styles.actionLabel,
           link && styles.linkLabel,
           { color: ink },
         ]}
@@ -187,6 +188,7 @@ const useStyles = makeUiStyles((ui) => ({
   label: { ...uiText('label'), textAlign: 'center' },
   stackedLabel: { ...uiText('badge'), textAlign: 'center' },
   action: { minWidth: mapChrome.sheet.checkIn.minWidth },
+  cta: { alignSelf: 'stretch' },
   actionLabel: uiText('title'),
   detail: { ...uiText('small'), textAlign: 'center' },
   linkLabel: {

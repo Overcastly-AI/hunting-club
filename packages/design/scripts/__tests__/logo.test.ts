@@ -3,8 +3,11 @@
 // knockouts, orange only for you, colors from the tokens, and the bare header mark.
 import {
   darkTheme,
+  redTheme,
   LOGO_COLORS,
   LOGO_VIEWBOX,
+  logoBareSize,
+  logoContoursSvg,
   logoMarkSvg,
   measureLogo,
   type LogoVariant,
@@ -130,8 +133,34 @@ describe('bare header mark', () => {
     expect(bare).toContain(`fill="${LOGO_COLORS.logoYou}"`);
   });
 
+  it('takes a theme’s own accent for you where orange is not allowed (red light)', () => {
+    const red = logoMarkSvg({ variant: 'small', bare: true, you: redTheme.colors.accent });
+    expect(red).toContain(`fill="${redTheme.colors.accent}"`);
+    expect(red).not.toContain(LOGO_COLORS.logoYou);
+  });
+
   it('is cropped to the contours', () => {
     const [, , w, h] = /viewBox="([^"]+)"/.exec(bare)![1]!.split(' ').map(Number);
     expect(Math.max(w!, h!)).toBeCloseTo(measureLogo('small').fill * LOGO_VIEWBOX, 1);
+  });
+});
+
+describe('the contours alone (the first-run screens\u2019 backdrop)', () => {
+  const contours = logoContoursSvg({ stroke: 0.25 });
+  const viewBox = (svg: string) => /viewBox="([^"]+)"/.exec(svg)![1];
+
+  it('draws the bare mark\u2019s contours with no dots, so it adds nothing orange', () => {
+    expect(contours.match(/<path /g)).toHaveLength(measureLogo('master').rings);
+    expect(contours).not.toContain('<circle');
+    expect(contours).not.toContain(LOGO_COLORS.logoYou);
+    expect(contours).toContain('stroke="currentColor"');
+  });
+
+  it('crops to the bare mark and takes the caller\u2019s hairline', () => {
+    expect(viewBox(contours)).toBe(viewBox(logoMarkSvg({ bare: true })));
+    const [, , w, h] = viewBox(contours)!.split(' ').map(Number);
+    expect(logoBareSize()).toEqual([expect.closeTo(w!, 1), expect.closeTo(h!, 1)]);
+    expect(contours).toContain('stroke-width="0.25"');
+    expect(logoContoursSvg()).toContain(`stroke-width="${measureLogo('master').stroke}"`);
   });
 });

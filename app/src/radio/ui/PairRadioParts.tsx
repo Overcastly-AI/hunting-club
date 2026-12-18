@@ -22,6 +22,7 @@ import { radioCopy } from '../copy';
 import type { FoundRadio } from '../scan';
 import { scanSignalLabel } from '../meshSignal';
 import { RadioStatus } from './RadioStatus';
+import type { PairFailure } from './usePairRadio';
 
 const ANDROID_BLUETOOTH_SETTINGS = 'android.settings.BLUETOOTH_SETTINGS';
 
@@ -172,6 +173,16 @@ export function FindRadiosButton({
       disabled={disabled}
       onPress={onPress}
     />
+  );
+}
+
+/** Why the last connect failed, if it did: the link itself (PIN, range) or saving the radio. */
+export function PairFailed({ failed }: { failed: PairFailure | null }) {
+  if (!failed) return null;
+  return (
+    <Alert variant="warning" live>
+      {failed === 'notSaved' ? radioCopy.pair.notSaved : radioCopy.pair.failed}
+    </Alert>
   );
 }
 

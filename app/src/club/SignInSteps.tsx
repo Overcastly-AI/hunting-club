@@ -29,9 +29,10 @@ export function EmailStep({ signIn }: { signIn: SignIn }) {
           if (emailReady && busy === null) void sendCode();
         }}
       />
+      {/* The first-run call to action: 52 tall, full width, orange once the email is plausible. */}
       <Button
         variant="default"
-        size="lg"
+        size="cta"
         icon={Mail}
         label={busy === 'send' ? copy.sending : copy.sendCode}
         loading={busy === 'send'}

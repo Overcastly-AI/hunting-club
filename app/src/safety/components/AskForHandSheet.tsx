@@ -7,6 +7,7 @@ import { CheckInRadioContext, useLocationSharing } from '../../checkin/CheckInRa
 import { useLiveRegion } from '../../components/announce';
 import { SlideToConfirm } from '../../components/SlideToConfirm';
 import { HELP_AUDIENCE_TEXT } from '../../domain/audience';
+import { haptic } from '../../feedback/haptics';
 import { radioCopy } from '../../radio/copy';
 import { NeedsRadio } from '../../radio/ui/NeedsRadio';
 import { makeUiStyles, spacing, uiText } from '../../theme';
@@ -98,6 +99,8 @@ function useAskForHand() {
     try {
       radio.help.ask();
       setNotStarted(false);
+      // A light tap that it went out: never an alarm pattern (help from your party, not 911).
+      haptic('askedForHand');
     } catch {
       // Kept already (the progress shows it), or nothing started: say so and leave the slide.
       setNotStarted(!radio.help.saved);

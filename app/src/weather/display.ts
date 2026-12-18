@@ -1,5 +1,5 @@
 import type { LatLon } from '@huntclub/mesh';
-import { describeAge, positionAge } from '@huntclub/shared';
+import { describeUpdated, positionAge } from '@huntclub/shared';
 
 import { currentHour, isOutdated } from './forecast';
 import type { CachedForecast } from './types';
@@ -35,12 +35,14 @@ export function weatherNow(
 ): WeatherNow {
   const hour = currentHour(forecast, place, now);
   if (!forecast || !hour) return UNKNOWN_WEATHER;
-  const age = isOutdated(forecast, now) ? describeAge(positionAge(forecast.fetchedAt, now)) : null;
+  const age = isOutdated(forecast, now)
+    ? describeUpdated(positionAge(forecast.fetchedAt, now))
+    : null;
   return {
     windMph: hour.windMph,
     windFromDeg: hour.windFromDeg,
     temperatureF: hour.temperatureF,
-    updated: age ? `Updated ${age.short}` : null,
-    updatedSpoken: age ? `forecast updated ${age.spoken}` : null,
+    updated: age ? age.short : null,
+    updatedSpoken: age ? `forecast ${age.spoken}` : null,
   };
 }

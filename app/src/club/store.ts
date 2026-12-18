@@ -73,6 +73,9 @@ export type LocalClub = {
   timeZone?: string;
 };
 
+/** Synced and still on the roster: a club that took this account off keeps only its radio. */
+export const syncedOnRoster = (club: LocalClub) => club.syncedAt !== null && club.role !== null;
+
 /**
  * Until name and roster arrive from the cloud, a club joined offline shows the name its Club QR
  * code carries, or this one.

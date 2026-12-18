@@ -1,5 +1,9 @@
 /** Minimum tap target everywhere (owner rule): also the floor the smallest controls are drawn at. */
 const MIN_TAP_TARGET = 48;
+/** Check In's controls for a gloved thumb (Design, 2026-12-17): above the tap floor. */
+const GLOVED_TAP_TARGET = 54;
+/** The largest corner radius: a sheet's top corners, dialogs, and Check In's plate. */
+const RADIUS_XL = 16;
 
 /** Shape and size tokens in px from the design system. */
 export const sizes = {
@@ -27,11 +31,16 @@ export const sizes = {
   selectedBorder: 2,
   /**
    * A check-in mode tile (At a stand, In an area, Right here, On the move), icon beside its word:
-   * the tap floor, so the Check In sheet fits a phone (UI review 2026-12-03 asked 44 to 48).
+   * 54 for a gloved thumb (Design, 2026-12-17; UI review 2026-12-03 had raised 44 to 48).
    */
-  modeButton: MIN_TAP_TARGET,
-  /** The slide-to-confirm track (check in, check out, Ask for a Hand): the tap floor, as above. */
-  slideTrack: MIN_TAP_TARGET,
+  modeButton: GLOVED_TAP_TARGET,
+  /** The slide-to-confirm track (check in, check out, Ask for a Hand): 54, as above. */
+  slideTrack: GLOVED_TAP_TARGET,
+  /**
+   * The corner of Check In's plate, the tactile card its slide sits on (Design, 2026-12-17: the
+   * card surface, a 1 px hairline edge), rather than a flat toolbar.
+   */
+  checkInPlateRadius: RADIUS_XL,
   /** A row in a sheet list (stands to check in at, map layers). */
   listRow: 56,
   /** The radio mark at the end of a pick-one row. */
@@ -84,7 +93,7 @@ const radius = {
   /** Plates: anything floating on the map, panels, tables. */
   lg: 12,
   /** The top corners of a sheet; dialogs. */
-  xl: 16,
+  xl: RADIUS_XL,
   /** Hunters, avatars, switches: round things only. */
   full: 999,
 } as const;
