@@ -67,7 +67,9 @@ describe('PartyRadio, free', () => {
     await expect(refused).rejects.toBeInstanceOf(PartyError);
     await expect(refused).rejects.toMatchObject({ code: 'radio-rejected' });
   });
+});
 
+describe('PartyRadio, when the client closes', () => {
   it('says the radio is not connected when the client closes mid-write, and tries no more', async () => {
     const { radio, p } = await radioOf();
     const before = p.radio.adminLog.length;
