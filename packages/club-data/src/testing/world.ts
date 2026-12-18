@@ -31,74 +31,13 @@ export {
   TestClock,
 } from './fixtures';
 
-/**
- * A test world: clubs, members, properties and the rest built by name on a WorldTable it owns, whose
- * table, clock, users and raw reads and writes it passes through for the tests.
- */
-export class World {
-  // The table's state and stores, shared with it.
-  readonly tableName: WorldTable['tableName'];
-  readonly clock: WorldTable['clock'];
-  readonly packFiles: WorldTable['packFiles'];
-  readonly raw: WorldTable['raw'];
-  readonly data: WorldTable['data'];
-  readonly operatorSubs: WorldTable['operatorSubs'];
-  readonly internalAccounts: WorldTable['internalAccounts'];
-  readonly profiles: WorldTable['profiles'];
-
-  // The table's users and reads and writes below the schemas, bound to it.
-  readonly user: WorldTable['user'];
-  readonly as: WorldTable['as'];
-  readonly deleteSignIn: WorldTable['deleteSignIn'];
-  readonly signUp: WorldTable['signUp'];
-  readonly userHash: WorldTable['userHash'];
-  readonly eventItemsOf: WorldTable['eventItemsOf'];
-  readonly eventsOn: WorldTable['eventsOn'];
-  readonly billingItem: WorldTable['billingItem'];
-  readonly makeOperator: WorldTable['makeOperator'];
-  readonly siteForms: WorldTable['siteForms'];
-  readonly pageViews: WorldTable['pageViews'];
-  readonly storeClubFields: WorldTable['storeClubFields'];
-  readonly storePropertyFields: WorldTable['storePropertyFields'];
-  readonly storeZoneFields: WorldTable['storeZoneFields'];
-  readonly storeMemberFields: WorldTable['storeMemberFields'];
-  readonly interceptBefore: WorldTable['interceptBefore'];
-  readonly destroy: WorldTable['destroy'];
-
+export class World extends WorldTable {
   private readonly clubs = new Map<string, string>();
   private readonly properties = new Map<string, string>();
 
-  private constructor(table: WorldTable) {
-    this.tableName = table.tableName;
-    this.clock = table.clock;
-    this.packFiles = table.packFiles;
-    this.raw = table.raw;
-    this.data = table.data;
-    this.operatorSubs = table.operatorSubs;
-    this.internalAccounts = table.internalAccounts;
-    this.profiles = table.profiles;
-    this.user = table.user.bind(table);
-    this.as = table.as.bind(table);
-    this.deleteSignIn = table.deleteSignIn.bind(table);
-    this.signUp = table.signUp.bind(table);
-    this.userHash = table.userHash.bind(table);
-    this.eventItemsOf = table.eventItemsOf.bind(table);
-    this.eventsOn = table.eventsOn.bind(table);
-    this.billingItem = table.billingItem.bind(table);
-    this.makeOperator = table.makeOperator.bind(table);
-    this.siteForms = table.siteForms.bind(table);
-    this.pageViews = table.pageViews.bind(table);
-    this.storeClubFields = table.storeClubFields.bind(table);
-    this.storePropertyFields = table.storePropertyFields.bind(table);
-    this.storeZoneFields = table.storeZoneFields.bind(table);
-    this.storeMemberFields = table.storeMemberFields.bind(table);
-    this.interceptBefore = table.interceptBefore.bind(table);
-    this.destroy = table.destroy.bind(table);
-  }
-
   /** A new empty table with the placeholder plans seeded. */
   static async create(): Promise<World> {
-    const world = new World(new WorldTable(`club-data-test-${randomUUID()}`));
+    const world = new World(`club-data-test-${randomUUID()}`);
     await world.raw.send(new CreateTableCommand(createTableInput(world.tableName)));
     await world.data.seedPlans(SERVICE);
     return world;
