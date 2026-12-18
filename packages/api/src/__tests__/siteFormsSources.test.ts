@@ -33,7 +33,7 @@ describe('site forms: the page a beta list form came from', () => {
   });
 
   it('stores the sign-up but counts nothing when the browser asks not to be tracked', async () => {
-    for (const headers of [{ dnt: '1' }, { 'sec-gpc': '1' }]) {
+    for (const headers of [{ dnt: '1' }, { 'sec-gpc': '1' }] as Record<string, string>[]) {
       const { send, waitlist, formSends } = setUp();
       expect((await send(fromPage('home', headers))).status).toBe(200);
       expect(waitlist.size).toBe(1);
