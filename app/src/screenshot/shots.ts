@@ -79,7 +79,7 @@ export const SCREENSHOT_SHOTS = [
     name: 'club',
     path: CLUB_TAB_ROUTE,
     caption:
-      'Club tab, signed in as the admin: the club header (name, role, features), then grouped rows',
+      'Club tab, signed in as the admin: the club identity header (name, role, readouts), then grouped rows',
   },
   {
     name: 'sign-in',

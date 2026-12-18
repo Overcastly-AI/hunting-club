@@ -10,6 +10,8 @@ import { ACCOUNT_DELETION, hasClubFeatures } from '@huntclub/shared';
 import { adminToolsOpen, entitlementOf } from './entitlement';
 import { ClubSwitcher, CreateClubRow } from './ClubSwitcher';
 import { ClubEntry } from './ClubEntry';
+import { ClubIdentityHeader } from './ClubIdentityHeader';
+import { syncedOnRoster, type LocalClub } from './store';
 import { DeleteAccountSheet } from './DeleteAccountSheet';
 import { BoardEntryRow } from '../board/BoardEntryRow';
 import { SIGN_IN_ROUTE } from './routes';
@@ -18,15 +20,16 @@ import { Alert, ListGroup, ListRow, ListRowIcon } from '../ui';
 const copy = clubCopy.section;
 
 /**
- * Club mode on the Club tab: the club switcher (with more than one club), then the club it shows as a header (its name, your role, whether its features are on) over its
- * rows, then the club account's rows (Update club info, Create another club, Sign out
+ * Club mode on the Club tab: the shown club's identity header (its name, your role, whether its
+ * features are on, its readouts) above everything, the club switcher (with more than one club),
+ * then the club's rows, then the club account's rows (Update club info, Create another club, Sign out
  * and Delete account, or Sign in). Rows, never full-width buttons. Sign in shows only while
  * signed out; a free hunter (no account) never sees Delete account.
  */
 export function ClubSection({ now = Date.now }: { now?: () => number }) {
   const styles = useStyles();
   const club = useClub();
-  const { clubs, signedIn, cloudAvailable, inviteRefusals, radioClub, chooseRadioClub } = club;
+  const { clubs, cloudAvailable } = club;
   const mapBehind = useClubMapBehind();
   const { busy, failed, runSync } = useRunSync(club.sync);
   return (
@@ -38,23 +41,12 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
           <BoardEntryRow entry="clubPlan" />
         </ListGroup>
       ) : null}
-      <ClubSwitcher />
-      {/* The club the switcher shows; the others are a tap away there. */}
-      {(club.currentClub ? [club.currentClub] : []).map((shown) => (
-        <ClubEntry
-          key={shown.id}
-          club={shown}
-          featuresOn={hasClubFeatures(entitlementOf(shown), now())}
-          adminTools={adminToolsOpen(shown, now())}
-          signedIn={signedIn}
-          refusal={signedIn ? inviteRefusals[shown.id] : undefined}
-          radio={
-            radioClub?.clubId === shown.id ? (radioClub.channelSet ? 'on' : 'needsCode') : 'off'
-          }
-          // With more than one club, which one the radio hunts with is picked here (by id).
-          {...(clubs.length > 1 ? { onUseOnRadio: () => void chooseRadioClub(shown.id) } : {})}
-        />
-      ))}
+      {/* The club the switcher shows under its header; the others are a tap away there. */}
+      {club.currentClub ? (
+        <ShownClub key={club.currentClub.id} shown={club.currentClub} club={club} now={now} />
+      ) : (
+        <ClubSwitcher />
+      )}
       {mapBehind ? <Alert variant="info">{copy.mapBehind}</Alert> : null}
       {failed ? (
         <Alert variant="warning" live>
@@ -69,6 +61,36 @@ export function ClubSection({ now = Date.now }: { now?: () => number }) {
         <ClubAccount club={club} busy={busy} onSync={() => void runSync()} />
       )}
     </View>
+  );
+}
+
+/**
+ * The club shown: its identity header above the switcher (with more than one club), then its
+ * notices and rows.
+ */
+function ShownClub({ shown, club, now }: { shown: LocalClub; club: ClubState; now: () => number }) {
+  const { clubs, signedIn, inviteRefusals, radioClub, chooseRadioClub } = club;
+  const featuresOn = hasClubFeatures(entitlementOf(shown), now());
+  return (
+    <>
+      <ClubIdentityHeader
+        club={shown}
+        synced={syncedOnRoster(shown)}
+        featuresOn={featuresOn}
+        now={now()}
+      />
+      <ClubSwitcher />
+      <ClubEntry
+        club={shown}
+        featuresOn={featuresOn}
+        adminTools={adminToolsOpen(shown, now())}
+        signedIn={signedIn}
+        refusal={signedIn ? inviteRefusals[shown.id] : undefined}
+        radio={radioClub?.clubId === shown.id ? (radioClub.channelSet ? 'on' : 'needsCode') : 'off'}
+        // With more than one club, which one the radio hunts with is picked here (by id).
+        {...(clubs.length > 1 ? { onUseOnRadio: () => void chooseRadioClub(shown.id) } : {})}
+      />
+    </>
   );
 }
 

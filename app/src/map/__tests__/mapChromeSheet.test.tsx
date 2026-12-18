@@ -26,7 +26,8 @@ import {
   NOT_CHECKED_IN,
   OUT_NOW,
 } from '../components/MapBottomSheet';
-import { ReadoutStrip, splitUnit } from '../components/ReadoutStrip';
+import { splitUnit } from '../../components/ReadoutCells';
+import { ReadoutStrip } from '../components/ReadoutStrip';
 
 const num = (value: unknown) => (typeof value === 'number' ? value : 0);
 

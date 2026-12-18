@@ -3,6 +3,7 @@ import {
   ADMIN_PAGES,
   APP_LABELS,
   CLUB_FULL,
+  CLUB_SETTINGS,
   CLUB_QR_SCAN_PATH,
   LOCATION_POLICY_HINTS,
   LOCATION_POLICY_LABELS,
@@ -12,6 +13,7 @@ import {
   SHOW_EXACT_LOCATION,
   SHOW_EXACT_LOCATION_HINT,
   signInCopy,
+  UPDATED,
   ZONE_ONLY_UPDATE_TO_JOIN,
 } from '@huntclub/shared';
 
@@ -110,6 +112,19 @@ export const clubCopy = {
     settingsHint: 'Leave the club',
     /** Opens the web admin's Billing page from a refusal. */
     openBilling: `Open ${ADMIN_PAGES.billing} on the web`,
+    /**
+     * The Club tab's identity header (Design, 2026-12-17): its readouts, from the club's saved
+     * info. Never its radio region or keys (CLAUDE.md).
+     */
+    identity: {
+      overdue: CLUB_SETTINGS.details.overdue,
+      /** When the club's info was last brought to this phone (a sync); "—" before the first. */
+      updated: UPDATED,
+      notUpdated: 'not updated on this phone yet',
+      /** "Sunset + 30 min": the Edit club field's own words either side of the minutes. */
+      overdueAt: (minutes: number) =>
+        `${CLUB_SETTINGS.details.overdueBefore} ${minutes} ${CLUB_SETTINGS.details.overdueAfter}`,
+    },
   },
   /** Location sharing (Milestone 17): the club's policy and the hunter's own switch. */
   location: {

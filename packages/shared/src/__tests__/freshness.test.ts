@@ -6,6 +6,7 @@ import {
   TIME_UNKNOWN,
   classifyFreshness,
   describeAge,
+  describeUpdated,
   describeFreshness,
   formatDuration,
   isFreshAt,
@@ -106,6 +107,15 @@ describe('describeAge', () => {
       spoken: '12 seconds ago',
     });
     expect(describeAge(3 * MINUTE_MS, { seconds: true }).short).toBe('3 min ago');
+  });
+});
+
+describe('describeUpdated', () => {
+  it.each([
+    [10_000, 'Updated just now', 'updated just now'],
+    [3 * HOUR_MS, 'Updated 3 hr ago', 'updated 3 hours ago'],
+  ])('says when %d ms ago it was brought up to date', (age, short, spoken) => {
+    expect(describeUpdated(age)).toEqual({ short, spoken });
   });
 });
 

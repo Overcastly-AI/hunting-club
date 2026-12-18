@@ -6,17 +6,15 @@ import {
   Map as MapIcon,
   Radio,
   Settings,
-  ShieldCheck,
   UserPlus,
-  UserRound,
   Users,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { BoardEntryRow, boardEntry } from '../board/BoardEntryRow';
-import { makeUiStyles, spacing, uiText } from '../theme';
-import { Alert, Badge, ListGroup, ListRow, ListRowIcon } from '../ui';
+import { makeUiStyles, spacing } from '../theme';
+import { Alert, ListGroup, ListRow, ListRowIcon } from '../ui';
 import { ClubProperties, useMemberCount } from './ClubProperties';
 import { clubCopy } from './copy';
 import { editCopy } from './edit/copy';
@@ -24,7 +22,7 @@ import { LocationSharing } from './LocationSharing';
 import { RefusedEdits } from './RefusedEdits';
 import { ResetClubKeySheet } from './ResetClubKeySheet';
 import { CLUB_DETAILS_ROUTE, CLUB_MAP_ROUTE, MEMBERS_ROUTE } from './routes';
-import { endedHere, type LocalClub } from './store';
+import { endedHere, syncedOnRoster, type LocalClub } from './store';
 import type { InviteRefusal } from './sync';
 import { openWebAdmin } from './webAdmin';
 
@@ -53,7 +51,8 @@ type Props = {
 type ClubStanding = Props & { synced: boolean; admin: boolean };
 
 /**
- * One club: its header (name, role, features), what needs saying, then its rows: with more than
+ * One club under its identity header (ClubIdentityHeader, at the top of the Club tab): what needs
+ * saying, then its rows: with more than
  * one club, whether the radio hunts with it (or a row to make it so); Members for
  * everyone once the club has synced, and for a signed-in admin Invite hunters and Web admin (both open the club admin in
  * the browser: the Club QR code, billing and map packs are made there) and Edit club map; the
@@ -65,14 +64,12 @@ type ClubStanding = Props & { synced: boolean; admin: boolean };
 export function ClubEntry(props: Props) {
   const styles = useStyles();
   const { club, signedIn, radio } = props;
-  // Synced and still on the roster: a club that took this account off keeps only its radio.
-  const synced = club.syncedAt !== null && club.role !== null;
+  const synced = syncedOnRoster(club);
   const admin = signedIn && club.role === 'admin';
   const standing = { ...props, synced, admin };
   const [resetOpen, setResetOpen] = useState(false);
   return (
     <View style={styles.club}>
-      <ClubHeader {...standing} />
       <ClubSettingsGroup {...standing} />
       <ClubNotices {...standing} />
       {synced ? <ClubProperties club={club} onRadio={radio !== 'off'} /> : null}
@@ -86,28 +83,6 @@ export function ClubEntry(props: Props) {
           onClose={() => setResetOpen(false)}
         />
       ) : null}
-    </View>
-  );
-}
-
-/** The club's name, your role, and whether its features are on. */
-function ClubHeader({ club, synced, featuresOn }: ClubStanding) {
-  const styles = useStyles();
-  return (
-    <View style={styles.header}>
-      <View style={styles.nameRow}>
-        <Text accessibilityRole="header" style={styles.name}>
-          {club.name}
-        </Text>
-        {club.role ? (
-          <Badge
-            variant={club.role === 'admin' ? 'info' : 'secondary'}
-            icon={club.role === 'admin' ? ShieldCheck : UserRound}
-            label={copy.role[club.role]}
-          />
-        ) : null}
-      </View>
-      {synced && featuresOn ? <Text style={styles.status}>{copy.featuresOpen}</Text> : null}
     </View>
   );
 }
@@ -288,10 +263,6 @@ function useMembersDetail(club: LocalClub): string | undefined {
   return memberCount ? copy.memberCount(memberCount) : undefined;
 }
 
-const useStyles = makeUiStyles((ui) => ({
+const useStyles = makeUiStyles(() => ({
   club: { gap: spacing[3] },
-  header: { gap: spacing[1] },
-  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing[2] },
-  name: { ...uiText('title'), color: ui.colors.foreground },
-  status: { ...uiText('body'), color: ui.colors['muted-foreground'] },
 }));
