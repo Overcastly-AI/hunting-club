@@ -1,5 +1,6 @@
 import { isNetworkError, loadFailedMessage } from '@huntclub/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { forgetClubReads } from '../api/clubReads';
 import { AdminOnlyError, NoClubAccessError, NoClubError } from '../api/types';
 import { useSignedInUser } from '../signedInUser';
 import {
@@ -132,6 +133,20 @@ const cacheKey = (userId: string | undefined, options: AsyncOptions) =>
   options.cache && userId ? queryKey(userId, options.cache, options.accountWide) : null;
 
 /**
+ * The load's attempt, and `reload()`, which starts the next. A reload asks the club service
+ * afresh (Try again, Check again, a poll, a change elsewhere), never what it answered a moment
+ * ago (clubReads).
+ */
+function useReload(): [attempt: number, reload: () => void] {
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => {
+    forgetClubReads();
+    setAttempt((n) => n + 1);
+  }, []);
+  return [attempt, reload];
+}
+
+/**
  * Loads `load()` once per `deps` change or reload(); ignores results that arrive after unmount.
  * With `cache`, what was last loaded shows at once (from the cache) while it loads again.
  */
@@ -148,8 +163,7 @@ export function useAsync<T>(
     last.current = cached() ?? null;
     return last.current ? ready(last.current, { refreshing: true }) : { status: 'loading' };
   });
-  const [attempt, setAttempt] = useState(0);
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const [attempt, reload] = useReload();
   const change = useCallback(
     (apply: (value: T) => T) => {
       if (last.current) last.current = kept(key, apply(last.current.value));

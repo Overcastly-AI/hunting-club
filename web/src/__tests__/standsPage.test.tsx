@@ -7,6 +7,7 @@ import { continueLoadingRun, Loading, LOADING_LABEL } from '../components/Loadin
 import { STEADY_ATTRIBUTE } from '../components/shapes';
 import { slot } from '../map/slots';
 import {
+  afterKeptReads,
   BUSY,
   findLoaded,
   go,
@@ -94,6 +95,7 @@ it('opens a page on what it last loaded at once, and refreshes it behind (stale-
   const loads = vi
     .spyOn(client, 'listStands')
     .mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  afterKeptReads();
   go('#/stands');
   const shown = await waitFor(standsTable);
   expect(within(shown).getByText('Big Oak Ladder')).toBeTruthy();
@@ -113,6 +115,7 @@ it('offers Try again when a page cannot load, and loads on the retry', async () 
   // My club's summary loads the stands too: fail only the Stands page's first load.
   await screen.findByRole('list', { name: 'Club summary' });
   const list = vi.spyOn(client, 'listStands').mockRejectedValueOnce(offline());
+  afterKeptReads();
   go('#/stands');
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(within(await standsList()).getByText('Big Oak Ladder')).toBeTruthy();

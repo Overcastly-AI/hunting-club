@@ -56,7 +56,9 @@ export const REMOVE = {
 
 /**
  * The member's name over the row: a button stretched across the whole row (a click anywhere on
- * it opens the member's sheet), so the keyboard reaches it too. The menu sits above it.
+ * it opens the member's sheet), so the keyboard reaches it too. The menu sits above it. Its own
+ * box is at least 48 x 48 too (UI review 2026-12-17): 8 more above and below, taken back in
+ * negative margin, so the row is as tall as before.
  */
 export function MemberRowButton(props: {
   member: Member;
@@ -69,7 +71,7 @@ export function MemberRowButton(props: {
       aria-haspopup="dialog"
       onClick={() => props.onOpen({ kind: 'sheet', member: props.member })}
       className={cn(
-        'flex min-w-0 items-center gap-3 rounded-sm text-left text-foreground after:absolute after:inset-0',
+        '-my-2 flex min-w-hit items-center gap-3 rounded-sm py-2 text-left text-foreground after:absolute after:inset-0',
         focusRing,
       )}
     >

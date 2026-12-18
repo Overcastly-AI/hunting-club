@@ -31,7 +31,7 @@ export const FREE_TICKS = [
 
 export const CLUB_TICKS = [
   'Properties, zones and stands on every member’s map',
-  'A roster, invites and guest passes',
+  'Members, invites and guest passes',
   'A clubhouse board that replaces the paper sign-in sheet',
 ] as const;
 

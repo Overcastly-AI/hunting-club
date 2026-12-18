@@ -34,7 +34,7 @@ export const ACCOUNT_DELETION = {
   title: 'Delete your account?',
   /** What happens, one point each. */
   effects: [
-    `Your sign-in, your name on each club's roster and the harvests you shared with clubs are removed from the ${APP_NAME} club service.`,
+    `Your sign-in, your name in each club's members and the harvests you shared with clubs are removed from the ${APP_NAME} club service.`,
     'Invites you made stop working. A club where you are the only member is deleted too; its billing records stay with Stripe.',
     'Your radio, party, chat, check-in and Ask for a Hand keep working on this phone. They never needed an account.',
     'This cannot be undone. To rejoin a club later, sign in again and scan a new Club QR code.',

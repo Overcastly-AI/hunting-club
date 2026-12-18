@@ -9,6 +9,7 @@ import {
 import { keepForClub } from '../components/queryCache';
 import { isOffline } from '../components/useAsync';
 import { ClubChoice } from './clubChoice';
+import { keepingReads } from './clubReads';
 import { readClubChoice } from './clubChoiceStore';
 import { NoClubAccessError, type ClubApi } from './types';
 
@@ -20,10 +21,13 @@ import { NoClubAccessError, type ClubApi } from './types';
  * Cognito sub), so after a sign-out another account never inherits it; forgetUser() drops it on
  * sign-out. A no_club_access refusal, Leave club and Delete club drop the choice and fall back to
  * the account's other clubs (NoClubAccessError when it has none). The club's plan and invites
- * are read only for its admins (AdminOnlyError for anyone else, with no call).
+ * are read only for its admins (AdminOnlyError for anyone else, with no call). What the club
+ * service answers is kept a short while for the next page (keepingReads), dropped by any change,
+ * a club switch and sign-out.
  */
-export function adminApi(client: ClubApiClient, session?: Pick<ClubSession, 'user'>): ClubApi {
-  const choice = new ClubChoice(client, session);
+export function adminApi(network: ClubApiClient, session?: Pick<ClubSession, 'user'>): ClubApi {
+  const { client, forget } = keepingReads(network);
+  const choice = new ClubChoice(client, session, forget);
   return {
     ...clubsCalls(client, choice),
     ...membershipCalls(client, choice),
