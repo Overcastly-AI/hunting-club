@@ -98,10 +98,35 @@ Error log, shared by the tester) works either way. One-time setup:
      in `$string`.
 
 What is sent: the error, its stack and module, device model and OS, app version and build. Not
-sent: user ids, IP, device name, screenshots, view hierarchy, console or network breadcrumbs,
-performance traces, replays or session pings. Hunters can turn it off in Settings → About →
+sent: user ids, install or device IDs, IP, device name, screenshots, view hierarchy, console or
+network breadcrumbs, native automatic breadcrumbs (taps, screens, app and system events),
+performance traces, replays or session pings. Once crash reporting has started, native crash
+reports name one fixed user, `anonymous`, the same on every phone (`CRASH_REPORT_USER` in
+`app/src/crash/sentry.ts`), so the native SDKs don't add their per-install ID; a native crash in
+the first moments of launch, before that, may still carry it (`docs/PLAY_DATA_SAFETY.md` TO
+CONFIRM 2). Hunters can turn it off in Settings → About →
 Send crash reports. Free tier (Developer plan, verify current limits): one user, 5,000 errors a
 month, 30-day retention; past the quota new events are dropped, never billed.
+
+**Manual check before release, and after every `@sentry/react-native` upgrade** (it needs a
+real native crash, so no test covers it; `docs/PLAY_DATA_SAFETY.md` TO CONFIRM 2). On a
+`testflight` build (iOS) and a `preview` build (Android) with crash reports on, make two native
+crashes with a temporary debug-only `Sentry.nativeCrash()` in a test build (never ship it):
+
+1. **After start-up:** open the app, wait for the map, then trigger the crash.
+2. **At launch:** trigger it on the first render, as early as the app can.
+
+Reopen the app each time so the report is sent. In Sentry, open each event's JSON:
+
+- `user` must be exactly `{"id": "anonymous"}` (no other id, no `ip_address`), and no other install
+  or device ID may appear anywhere in it. The launch crash may show a different `user.id` (the
+  per-install ID, the known gap): if it does, record it in TO CONFIRM 2, which then needs its
+  decision (declare Device ID on both labels, or close the gap) before release.
+- Breadcrumbs must hold only the app's own scrubbed ones: none from the native SDKs (categories
+  `ui.lifecycle`, `app.lifecycle`, `device.event`, `device.orientation`, `touch`, `ui.click`).
+
+If the after-start-up crash fails either check, crash reports carry a device ID or native data:
+update the Play and iOS labels (TO CONFIRM 2) and fix it before release.
 
 ## Android
 

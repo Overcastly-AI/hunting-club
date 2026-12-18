@@ -33,7 +33,7 @@
         "lines": 100,
         "branches": 93,
         "functions": 100,
-        "statements": 92
+        "statements": 93
       },
       "src/checkin/occupancy.ts": {
         "lines": 100,
@@ -43,7 +43,7 @@
       },
       "src/checkin/placement.ts": {
         "lines": 100,
-        "branches": 94,
+        "branches": 95,
         "functions": 100,
         "statements": 100
       },
@@ -73,7 +73,7 @@
       },
       "src/radio/RadioServices.ts": {
         "lines": 100,
-        "branches": 96,
+        "branches": 98,
         "functions": 100,
         "statements": 98
       },
@@ -103,7 +103,7 @@
       },
       "src/radio/positionFixes.ts": {
         "lines": 100,
-        "branches": 93,
+        "branches": 100,
         "functions": 100,
         "statements": 100
       },
@@ -195,7 +195,7 @@
         "lines": 100,
         "branches": 94,
         "functions": 100,
-        "statements": 95
+        "statements": 96
       },
       "src/safety/components/HeardHelpSheet.tsx": {
         "lines": 100,

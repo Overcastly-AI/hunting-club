@@ -3,6 +3,7 @@ import { memoryDocuments } from '../../test-utils/memoryDocuments';
 import { loadCrashReportsEnabled } from '../preference';
 import { scrubBreadcrumb, scrubEvent } from '../scrub';
 import {
+  CRASH_REPORT_USER,
   reportCaughtError,
   resetCrashReportingForTests,
   sentryDsn,
@@ -105,5 +106,32 @@ describe('sentryOptions', () => {
     expect(fakeSentry.breadcrumbsIntegration).toHaveBeenCalledWith(
       expect.objectContaining({ console: false, fetch: false, xhr: false }),
     );
+  });
+
+  it('turns off the native automatic breadcrumbs on iOS and Android', () => {
+    expect(sentryOptions(DSN)).toMatchObject({
+      enableNetworkEventBreadcrumbs: false,
+      enableAutoBreadcrumbTracking: false,
+      enableActivityLifecycleBreadcrumbs: false,
+      enableAppLifecycleBreadcrumbs: false,
+      enableSystemEventBreadcrumbs: false,
+      enableAppComponentBreadcrumbs: false,
+      enableUserInteractionBreadcrumbs: false,
+    });
+  });
+});
+
+describe('native crash user', () => {
+  it('is one fixed id, the same on every phone, with nothing else', () => {
+    expect(CRASH_REPORT_USER).toEqual({ id: 'anonymous' });
+    expect(Object.isFrozen(CRASH_REPORT_USER)).toBe(true);
+  });
+
+  it('is handed to the native SDKs once they have started', () => {
+    const { onReady } = sentryOptions(DSN);
+    expect(fakeSentry.setUser).not.toHaveBeenCalled();
+    onReady?.({ didCallNativeInit: true });
+    expect(fakeSentry.setUser).toHaveBeenCalledTimes(1);
+    expect(fakeSentry.setUser).toHaveBeenCalledWith(CRASH_REPORT_USER);
   });
 });
