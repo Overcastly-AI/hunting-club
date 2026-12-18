@@ -284,4 +284,14 @@ describe.each(PHONE_OSES)('the first-run look on %s', (os) => {
     await fireEvent.changeText(field, 'dale@example.com');
     expect(style().backgroundColor).toBe(uiThemes.light.colors.primary);
   });
+
+  it("draws the code step's Sign in the same call to action as Send code: 52 tall, full width", async () => {
+    // Design and UI Director, review of #556: it was the smaller lg button.
+    await signInWith({ kind: 'signIn', email: 'dale@example.com', session: 's' });
+    const signIn = screen.getByRole('button', { name: signInCopy.confirm });
+    expect(StyleSheet.flatten(signIn.props.style)).toMatchObject({
+      minHeight: sizes.control,
+      alignSelf: 'stretch',
+    });
+  });
 });
