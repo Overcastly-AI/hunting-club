@@ -1,7 +1,7 @@
 // Season summaries of the harvests members shared with their club: one rule for the
 // web admin (and the app later). Dates are the hunter's local calendar days in a
 // given time zone, never legal shooting hours.
-import type { Harvest, Member } from './club';
+import type { Harvest, Member } from './club/club';
 import { HARVEST_SEXES, type HarvestSex } from './enums';
 import { DATE_PROBLEMS, SEASON_BOUNDS } from './dateBounds';
 import { DAY_MS } from './time';

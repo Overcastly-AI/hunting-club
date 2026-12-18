@@ -1,6 +1,6 @@
 // Set-up shared by the Needs you tests. Not for production code.
 
-import type { MapPack, Member, Subscription } from '../club';
+import type { MapPack, Member, Subscription } from '../club/club';
 import { needsYou, type NeedsYouInput } from '../needsYou';
 import { DAY_MS } from '../time';
 

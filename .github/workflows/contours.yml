@@ -4,7 +4,7 @@ name: Contours
 # gdal_contour -> tippecanoe -> one vector PMTiles archive on the tile host
 # (contours/<version>/contours.pmtiles). GDAL and tippecanoe come from Ubuntu's apt; nothing
 # runs anywhere but these runners (free minutes, no always-on compute). What it covers and the
-# version: TILE_COVERAGE (packages/shared/src/tileCoverage.ts). The plan and the commands:
+# version: TILE_COVERAGE (packages/shared/src/tiles/tileCoverage.ts). The plan and the commands:
 # infra/src/contours/plan.ts and infra/bin/contours.ts; infra/README.md "Contours".
 #
 # - On a pull request that touches the build: builds one cell (Cheaha, Alabama) and checks the
@@ -18,9 +18,9 @@ on:
       - 'infra/src/contours/**'
       - 'infra/src/tileBuild/**'
       - 'infra/bin/contours.ts'
-      - 'packages/shared/src/contours.ts'
-      - 'packages/shared/src/tileCoverage.ts'
-      - 'packages/shared/src/tileRegions.ts'
+      - 'packages/shared/src/map/contours.ts'
+      - 'packages/shared/src/tiles/tileCoverage.ts'
+      - 'packages/shared/src/tiles/tileRegions.ts'
       - 'packages/pmtiles/src/**'
       - '.github/workflows/contours.yml'
       - '.github/actions/tile-build-setup/**'

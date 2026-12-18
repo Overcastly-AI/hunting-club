@@ -11,7 +11,7 @@ The bar is onX Hunt Premium, judged on a phone screen in sun. The CLAUDE.md rule
 - **Priority:** imagery, ownership and public land matter more than polishing the picker. The picker redesign comes second.
 
 ## What ships today
-- **Basemaps.** Defined in `packages/shared/src/maps.ts`:
+- **Basemaps.** Defined in `packages/shared/src/tiles/maps.ts`:
   - Aerial is `USGSImageryOnly`.
   - Topo is `USGSTopo`.
   - Both come from basemap.nationalmap.gov at tile z0–16.
@@ -88,7 +88,7 @@ V2: slope angle, land cover (NLCD), wind arrows (app only, greyed on web), a vec
 Rejected sources: tile.openstreetmap.org, OpenTopoMap, Esri, Google, Mapbox, onX, Gaia and CalTopo.
 
 ## Layer picker spec (app and web identical, one catalog)
-- **Catalog.** `packages/shared/src/mapLayers.ts` exports `MAP_LAYERS`. Each entry has: id, group, label, source line, info text, vintage, legend stops, tile URL builder, origin, offline (`'pack'` or `'live-only'`), size per 640 acres, default opacity, and plan (`'free'` or `'club'`). The app, web, pack builder, CSP origins and attribution row all read it. No layer exists outside it.
+- **Catalog.** `packages/shared/src/map/mapLayers.ts` exports `MAP_LAYERS`. Each entry has: id, group, label, source line, info text, vintage, legend stops, tile URL builder, origin, offline (`'pack'` or `'live-only'`), size per 640 acres, default opacity, and plan (`'free'` or `'club'`). The app, web, pack builder, CSP origins and attribution row all read it. No layer exists outside it.
 - **Groups, in order:** Basemap, Hunting, Terrain, Weather, Club.
   - Basemap: Aerial, Topo, Hybrid. A radio group with 72x48 real thumbnails; the chosen one keeps the primary ring with a 2px offset.
   - Hunting: Public land, Property lines and owners, Roads and trails, Water.

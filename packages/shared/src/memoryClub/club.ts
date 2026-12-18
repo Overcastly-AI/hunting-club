@@ -1,13 +1,13 @@
 // The in-memory club service's club itself: its settings, radio key, plan and billing.
-import { CheckoutRequestSchema, ClubSecretPutRequestSchema } from '../api';
+import { CheckoutRequestSchema, ClubSecretPutRequestSchema } from '../api/api';
 import { entitlementFor } from '../entitlement';
-import { ClubApiRequestError } from '../apiClient';
+import { ClubApiRequestError } from '../api/apiClient';
 import { isCheckoutOpen } from '../checkoutOpen';
-import { ClubUpdateSchema } from '../club';
+import { ClubUpdateSchema } from '../club/club';
 import type { Polygon } from '../fields';
-import { planKeepsClub } from '../clubLeaving';
-import { zoneOnlyWaitsFor } from '../locationPrivacy';
-import { clubWithProperties, propertiesRenamedWithClub } from '../properties';
+import { planKeepsClub } from '../club/clubLeaving';
+import { zoneOnlyWaitsFor } from '../club/locationPrivacy';
+import { clubWithProperties, propertiesRenamedWithClub } from '../club/properties';
 import { type AnsweredCalls, type ClubContext, clubOrThrow, requireAdmin, stamp } from './context';
 import { patched, randomBytes } from './data';
 import { savedProperty } from './places';

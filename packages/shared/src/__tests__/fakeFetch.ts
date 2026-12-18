@@ -1,4 +1,4 @@
-import type { FetchLike } from '../http';
+import type { FetchLike } from '../api/http';
 
 /** A scripted fetch: each call takes the next response and records the request. */
 export function scriptedFetch(responses: { status: number; body?: unknown }[]) {

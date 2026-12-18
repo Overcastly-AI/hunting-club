@@ -1,7 +1,7 @@
 // One club's calls in the in-memory club service: what each part of it is given.
-import { ClubApiRequestError, type ClubApiClient } from '../apiClient';
-import type { Entitlement } from '../api';
-import type { Member } from '../club';
+import { ClubApiRequestError, type ClubApiClient } from '../api/apiClient';
+import type { Entitlement } from '../api/api';
+import type { Member } from '../club/club';
 import type { MemoryClubData } from './data';
 
 /** A club API call answered at once: its answer, or a ClubApiRequestError thrown. */

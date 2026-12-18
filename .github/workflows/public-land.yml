@@ -5,7 +5,7 @@ name: Public land
 # fields) -> tippecanoe -> one vector PMTiles archive on the tile host
 # (public-land/<version>/public-land.pmtiles). GDAL and tippecanoe come from Ubuntu's apt; nothing
 # runs anywhere but these runners (free minutes, no always-on compute). What it covers and the
-# version: TILE_COVERAGE (packages/shared/src/tileCoverage.ts). The plan and the commands:
+# version: TILE_COVERAGE (packages/shared/src/tiles/tileCoverage.ts). The plan and the commands:
 # infra/src/publicLand/plan.ts and infra/bin/public-land.ts; infra/README.md "Public land".
 #
 # - On a pull request that touches the build: builds Cheaha's corner of Alabama and checks the
@@ -19,9 +19,9 @@ on:
       - 'infra/src/publicLand/**'
       - 'infra/src/tileBuild/**'
       - 'infra/bin/public-land.ts'
-      - 'packages/shared/src/publicLand.ts'
-      - 'packages/shared/src/tileCoverage.ts'
-      - 'packages/shared/src/tileRegions.ts'
+      - 'packages/shared/src/map/publicLand.ts'
+      - 'packages/shared/src/tiles/tileCoverage.ts'
+      - 'packages/shared/src/tiles/tileRegions.ts'
       - '.github/workflows/public-land.yml'
       - '.github/actions/tile-build-setup/**'
   workflow_dispatch:

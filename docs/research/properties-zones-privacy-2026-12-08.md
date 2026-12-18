@@ -25,7 +25,7 @@ the open questions. Nothing here is built yet.
 
 ## How it works today (2026-12-08, origin/main 578dc35)
 
-- `ClubSchema` (`packages/shared/src/club.ts`) has `boundary: polygonSchema.optional()` and
+- `ClubSchema` (`packages/shared/src/club/club.ts`) has `boundary: polygonSchema.optional()` and
   `acreage`; client input goes through `propertyLineSchema` (`propertyLine.ts`:
   `propertyLineProblem` = `shapeProblem` + too small + too big for a map pack).
 - Areas: `AreaSchema` = place identity (id, club id, mesh id) + name, notes, active, `boundary`

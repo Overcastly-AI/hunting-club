@@ -6,7 +6,7 @@ import {
   formatUsd,
   whileClubBillingOpen,
 } from '../pricing';
-import { CheckoutRequestSchema, StripePricesSchema } from '../api';
+import { CheckoutRequestSchema, StripePricesSchema } from '../api/api';
 
 describe('club pricing (owner decision)', () => {
   it('is $10 a month or $100 a year, yearly by default, with a 14-day trial', () => {

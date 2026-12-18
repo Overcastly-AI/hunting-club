@@ -1,10 +1,10 @@
 // The one sample property, shared by the web admin (drawn behind the sign-in form, captioned as a
 // sample, and the tests' and demo's in-memory club) and the app's dev-only screenshot mode. Made
 // up, in central Illinois: about a square mile, L-shaped, with two zones and three stands.
-import type { Zone, Club, MapPack, Property, Stand } from './club';
+import type { Zone, Club, MapPack, Property, Stand } from './club/club';
 import type { StandType } from './enums';
-import { BASEMAPS, mapPackKey, polygonBounds, type BasemapId, type Bounds } from './maps';
-import { clubWithProperties } from './properties';
+import { BASEMAPS, mapPackKey, polygonBounds, type BasemapId, type Bounds } from './tiles/maps';
+import { clubWithProperties } from './club/properties';
 
 /** A closed GeoJSON Polygon from [lon, lat] points (the first point repeated last). */
 const polygon = (...points: [number, number][]) => ({

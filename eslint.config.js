@@ -28,6 +28,14 @@ const EXTRA_PROJECTS = [
   { files: ['site/scripts/serveSite.ts', 'scripts/localServer.ts'], project: 'e2e/tsconfig.json' },
 ];
 
+// @huntclub/shared's React hooks: every public subpath whose module is in its src/react/ folder
+// (read from its package.json exports, so a new hook is covered when it is exported).
+const SHARED_REACT_SUBPATHS = Object.entries(require('./packages/shared/package.json').exports)
+  .filter(([, target]) => target.startsWith('./src/react/'))
+  .map(([subpath]) => `@huntclub/shared${subpath.slice(1)}`);
+const SHARED_REACT_BANNED =
+  'React hooks are for the app and the web; server code never imports them.';
+
 /** Expo's own rules (imports, Expo APIs), for the app only. */
 const appExpoConfig = [expoConfig].flat().map((config) => ({
   ...config,
@@ -167,6 +175,28 @@ module.exports = defineConfig([
             "CallExpression[callee.property.name='withTransactionAsync'] > :function Identifier[name='db']",
           message:
             'Inside a transaction, run statements through its `tx`: `db` waits for this transaction to finish.',
+        },
+      ],
+    },
+  },
+  {
+    // Module boundary (docs/QUALITY_BAR.md section 4): the club API, club data and the Lambdas
+    // run in Node with no React, so they never import @huntclub/shared's React hooks.
+    files: ['packages/api/**', 'packages/club-data/**', 'infra/lambda/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: SHARED_REACT_SUBPATHS.map((name) => ({
+            name,
+            message: SHARED_REACT_BANNED,
+          })),
+          patterns: [
+            {
+              group: ['**/shared/src/react', '**/shared/src/react/**'],
+              message: SHARED_REACT_BANNED,
+            },
+          ],
         },
       ],
     },

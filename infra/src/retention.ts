@@ -3,7 +3,7 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 
 /**
  * Policy ceiling for every log this project keeps (Legal: the Privacy Policy says server and
- * access logs are kept at most 90 days, packages/shared/src/legalPrivacy.ts). Nothing may keep
+ * access logs are kept at most 90 days, packages/shared/src/copy/legalPrivacy.ts). Nothing may keep
  * logs longer; the cost guard (test/guards.ts) fails any log group over it.
  */
 export const LOG_RETENTION_CEILING_DAYS = 90;

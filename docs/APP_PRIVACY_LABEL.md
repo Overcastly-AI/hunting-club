@@ -2,7 +2,7 @@
 
 Legal baseline M3, 2026-12-12. These are the answers to give in App Store Connect (App Privacy). The
 iOS privacy manifest declares the same data types: `IOS_PRIVACY_MANIFEST` in `app/app.config.ts`.
-Keep the two the same, and keep both true to the Privacy Policy (`packages/shared/src/legalPrivacy.ts`).
+Keep the two the same, and keep both true to the Privacy Policy (`packages/shared/src/copy/legalPrivacy.ts`).
 
 Free hunters (no club) have no account, and nothing about them is stored on our servers. Everything
 below is for club members, except crash data and location sent for the weather forecast.

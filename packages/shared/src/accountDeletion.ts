@@ -3,10 +3,10 @@
 // The club service's side is club-data's account.ts (DELETE /me); free hunters have no account,
 // so neither surface offers it to them.
 // No runtime import of the API client: the Privacy Policy (the public site) names the action.
-import type { SoleAdminClub } from './api';
+import type { SoleAdminClub } from './api/api';
 import { APP_NAME, SUPPORT_EMAIL } from './app';
-import { APP_LABELS } from './appWords';
-import { errorText } from './errorCopy';
+import { APP_LABELS } from './copy/appWords';
+import { errorText } from './copy/errorCopy';
 import { typedToConfirm } from './typedConfirm';
 
 /** What is typed to confirm (any case; spaces around it ignored). */
