@@ -12,7 +12,7 @@
  * you) and `favicon16` (1 ring and you) for browser tabs.
  */
 import type { LogoMarkOptions } from './logoMark.ts';
-import { LOGO_SMALL_MAX_PX } from './logoShape.ts';
+import { LOGO_SMALL_MAX_PX, SPLASH_COLORS } from './logoShape.ts';
 export * from './logoShape.ts';
 export * from './logoMark.ts';
 
@@ -32,8 +32,17 @@ export const APP_ICONS = [
     size: 432,
     mark: { background: 'none', padding: 16, monochrome: true },
   },
-  // Splash: the glyph on the splash background color (app.config.ts).
-  { file: 'splash-icon.png', size: 1024, mark: { background: 'none', padding: 4 } },
+  // Splash: the dim glyph (SPLASH_COLORS) on the splash background color (app.config.ts).
+  {
+    file: 'splash-icon.png',
+    size: 1024,
+    mark: {
+      background: 'none',
+      padding: 4,
+      line: SPLASH_COLORS.splashLine,
+      you: SPLASH_COLORS.splashYou,
+    },
+  },
   { file: 'favicon.png', size: 48, mark: { variant: 'small' } },
 ] as const satisfies readonly { file: string; size: number; mark: LogoMarkOptions }[];
 

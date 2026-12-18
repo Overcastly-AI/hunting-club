@@ -100,6 +100,8 @@ export interface LogoMarkOptions {
    * allowed (the app's red light theme draws its bare mark in its reds).
    */
   you?: string;
+  /** The contours' and party dots' colour in place of the light line (the dim splash). */
+  line?: string;
 }
 
 /** A dot as drawn: its centre and radius in the drawing area, and whether it is you. */
@@ -183,7 +185,7 @@ export function logoMarkSvg(options: LogoMarkOptions = {}): string {
   } = options;
   const g = GEOMETRY[variant];
   const placed = fit(g);
-  const line = bare ? 'currentColor' : LOGO_COLORS.logoLine;
+  const line = bare ? 'currentColor' : (options.line ?? LOGO_COLORS.logoLine);
   const you = monochrome ? LOGO_COLORS.logoLine : (options.you ?? LOGO_COLORS.logoYou);
   const extent = LOGO_VIEWBOX + 2 * padding;
   // Ids are per master, so two marks of the same master on one page share identical defs.
