@@ -1,6 +1,11 @@
 import { buildVersion } from '../../build-version';
 import { BUILD_VERSION_FILE, BUILD_VERSION_URL } from '@huntclub/shared/app';
-import { BUILD_ID_GLOBAL, newerBuildIsLive } from '../buildVersion';
+import {
+  BUILD_CHECK_MS,
+  BUILD_ID_GLOBAL,
+  newerBuildIsLive,
+  watchForNewerBuild,
+} from '../buildVersion';
 
 const served = (body: unknown, ok = true) =>
   vi.fn(async () => ({ ok, json: async () => body }) as Response) as unknown as typeof fetch;
@@ -31,6 +36,50 @@ describe('newerBuildIsLive', () => {
     ],
   ])('is false with %s', async (_name, current, fetchFn) => {
     expect(await newerBuildIsLive(current, fetchFn)).toBe(false);
+  });
+});
+
+describe('watchForNewerBuild (job X04: never a check on each page)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const showTab = async (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+  };
+
+  it('checks on boot, every BUILD_CHECK_MS and when the tab comes back into view', async () => {
+    vi.useFakeTimers();
+    const fetchFn = served({ buildId: 'a' });
+    const onNewer = vi.fn();
+    const stop = watchForNewerBuild(onNewer, 'a', fetchFn);
+    await settle();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    await showTab(true);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    await showTab(false);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    stop();
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS);
+    await showTab(false);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    expect(onNewer).not.toHaveBeenCalled();
+  });
+
+  it('says so once a newer build is live, and stops checking', async () => {
+    vi.useFakeTimers();
+    const fetchFn = served({ buildId: 'b' });
+    const onNewer = vi.fn();
+    watchForNewerBuild(onNewer, 'a', fetchFn);
+    await settle();
+    expect(onNewer).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS);
+    await showTab(false);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(onNewer).toHaveBeenCalledTimes(1);
   });
 });
 

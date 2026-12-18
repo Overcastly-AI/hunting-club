@@ -95,7 +95,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   },
   {
     id: 'roster',
-    title: 'Roster, roles and invites',
+    title: 'Members, roles and invites',
     summary: 'Admins, members and guests, invited by link or QR code.',
     club: 'Admins, members and guests. Invite by link or QR code; guest passes expire on their own.',
     shot: SHOTS.featureRoster,

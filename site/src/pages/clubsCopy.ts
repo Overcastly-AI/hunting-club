@@ -92,7 +92,7 @@ export const SHOWCASE: readonly {
   },
   {
     id: 'roster',
-    title: 'The roster, invites and guest passes',
+    title: 'Members, invites and guest passes',
     text: [
       'Admins, members and guests in one list, with each member’s radio. Invite by link or QR code from the club admin or the app.',
       'A guest pass ends on the date you set, so a visiting hunter’s access ends with it and nobody has to remember to remove them.',

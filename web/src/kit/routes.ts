@@ -6,3 +6,8 @@ export const UI_KIT_HASH = '#/_kit/ui';
  * (/app/?demo=<scenario>, src/demo): kit builds only.
  */
 export const DEMO_PARAM = 'demo';
+/**
+ * Where the demo keeps the calls its club service answered, in order, by the client's name for
+ * each (`getSubscription`): `window[DEMO_CALL_LOG]`, for the request budget (job X04).
+ */
+export const DEMO_CALL_LOG = 'demoClubApiCalls';

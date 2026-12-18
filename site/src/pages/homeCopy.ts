@@ -66,7 +66,7 @@ export const FOR_CLUBS = {
   lede: 'Members check in at a stand, in a zone, at a spot or on the move, and the whole club sees it on their phones and on the clubhouse wall. If someone is not back by sunset plus the club’s grace time, the club and the board get an overdue alert.',
   admin: {
     shot: SHOTS.admin,
-    text: 'The admin runs the club from a browser: properties, zones, stands, the roster, invites and guest passes.',
+    text: 'The admin runs the club from a browser: properties, zones, stands, members, invites and guest passes.',
   },
 } as const;
 

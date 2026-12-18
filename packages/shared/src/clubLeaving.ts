@@ -61,7 +61,7 @@ export function clubEndRefusalWords(refusal: ClubEndRefusal, places: SoleAdminPl
     case 'alone':
       return {
         title: 'You are the only one in the club',
-        line: 'Nobody else is on the roster, so there is no club to leave behind. Delete the club instead.',
+        line: 'Nobody else is a member, so there is no club to leave behind. Delete the club instead.',
       };
     case 'planOn':
       return {
@@ -74,11 +74,11 @@ export function clubEndRefusalWords(refusal: ClubEndRefusal, places: SoleAdminPl
 export const LEAVE_CLUB = {
   /** The button or row, and the confirm button. */
   action: 'Leave club',
-  hint: 'Takes you off the roster. Needs signal.',
+  hint: 'Takes you out of the club’s members. Needs signal.',
   title: (club: string) => `Leave ${club}?`,
   /** What happens, one point each. */
   effects: [
-    'You come off the roster and stop getting the club map, stands and zones.',
+    'You are no longer one of the club’s members, and stop getting its map, stands and zones.',
     'Harvests you shared stay in the club’s records.',
     'Your radio, party, chat, check-in and Ask for a Hand keep working on this phone.',
     'To come back, scan a new Club QR code from a club admin.',
@@ -98,8 +98,8 @@ export const DELETE_CLUB = {
   title: (club: string) => `Delete ${club}?`,
   /** What happens, one point each. */
   effects: [
-    `The club’s roster, properties, zones, stands, map packs, shared harvests and invites are removed from the ${APP_NAME} club service.`,
-    'Every member comes off the roster, and invites stop working.',
+    `The club’s members, properties, zones, stands, map packs, shared harvests and invites are removed from the ${APP_NAME} club service.`,
+    'Every member is taken out of the club, and invites stop working.',
     'Radios, parties, chat, check-in and Ask for a Hand keep working on every phone. They never needed the club service.',
     'This cannot be undone.',
   ],

@@ -25,7 +25,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { storedLayerChoices } from '../map/basemap';
 import { LAYERS_STORAGE_KEY } from '../map/storedMapStyle';
 import { slot } from '../map/slots';
-import { renderSignedIn } from '../testing/app';
+import { pageFetches, renderSignedIn } from '../testing/app';
 import { sampleData } from '../testing/fakeClubApi';
 import { ground, stubPointerEvents } from '../testing/mapPointer';
 
@@ -40,7 +40,7 @@ async function openBareClub(answers: PlaceSearchAnswers = {}, addresses: Geocode
   vi.stubGlobal('fetch', vi.fn(services.fetch));
   const data = sampleData();
   await renderSignedIn({ ...data, properties: [], zones: [], stands: [], mapPacks: [], addresses });
-  return services;
+  return { calls: () => pageFetches(services.calls) };
 }
 
 const plate = () => document.querySelector<HTMLElement>(slot('placeSearch'));
@@ -121,7 +121,7 @@ describe('Find your land, put away', () => {
 
 describe('searching for a place', () => {
   it('lists towns and counties from USGS only, and moves the map to the one picked', async () => {
-    const { calls } = await openBareClub({
+    const { calls: fetched } = await openBareClub({
       gnis: [MACON_GA],
       counties: [BIBB_COUNTY],
     });
@@ -133,6 +133,7 @@ describe('searching for a place', () => {
     expect(within(plate()!).getByText(PLACE_SEARCH_WORDS.credit)).toBeTruthy();
     // Public USGS services straight from the browser: never our backend, never the Census
     // geocoder (it sends no CORS headers).
+    const calls = fetched();
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((url) => url.startsWith('https://carto.nationalmap.gov/'))).toBe(true);
     fireEvent.click(rows[0]!);
@@ -161,7 +162,7 @@ describe('searching for a place', () => {
     const row = await within(plate()!).findByRole('button', { name: /^2101 6th St, Tuscaloosa/ });
     expect(row.textContent).toBe('2101 6th St, Tuscaloosa, AL, 35401Street address');
     // The browser asked no public service: the address went to the club API only.
-    expect(calls).toEqual([]);
+    expect(calls()).toEqual([]);
     fireEvent.click(row);
     expect(plate()).toBeNull();
     const address = placeView({ kind: 'address', bounds: null } as PlaceResult);

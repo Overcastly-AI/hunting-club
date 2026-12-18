@@ -26,7 +26,7 @@ import {
   SEASON_AT_A_GLANCE,
   SEASON_DATES,
 } from '../pages/harvestsCopy';
-import { renderSignedIn, servicesFor, settled, signInAt } from '../testing/app';
+import { afterKeptReads, renderSignedIn, servicesFor, settled, signInAt } from '../testing/app';
 import { atTime, SAMPLE_TIME_ZONE } from '../testing/clock';
 import { fakeClubClient, sampleData } from '../testing/fakeClubApi';
 import { statCells } from '../testing/stats';
@@ -112,6 +112,7 @@ describe('exporting the season, and offline', () => {
     await openHarvests(sampleData(), servicesFor(client));
     await expectHarvestCount(5);
     vi.spyOn(client, 'listHarvests').mockRejectedValue(new ClubApiRequestError('network', 0));
+    afterKeptReads();
     // Another season loads at once; offline, the last loaded harvests stay.
     fireEvent.change(screen.getByLabelText('Season'), { target: { value: '2025' } });
     expect((await screen.findByRole('status')).textContent).toMatch(/No connection/);
@@ -249,7 +250,9 @@ it('loads the season picked, and offers Export CSV only once there is data', asy
   expect(document.getElementById(unavailable.getAttribute('aria-describedby')!)!.textContent).toBe(
     EXPORT_UNAVAILABLE.none,
   );
-  expect(loads).toHaveBeenCalledTimes(1);
+  // The club's harvests as they were just read: no request for another season (job X04).
+  expect(loads).not.toHaveBeenCalled();
+  afterKeptReads();
   fireEvent.change(await seasonField(), { target: { value: '2026' } });
   await vi.waitFor(async () =>
     expect((await statCells('Season at a glance'))[0]).toMatch(/^Total5/),
@@ -257,7 +260,7 @@ it('loads the season picked, and offers Export CSV only once there is data', asy
   const available = screen.getByRole<HTMLButtonElement>('button', { name: EXPORT_CSV });
   expect(available.disabled).toBe(false);
   expect(available.hasAttribute('aria-describedby')).toBe(false);
-  expect(loads).toHaveBeenCalledTimes(2);
+  expect(loads).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/September 1, 2026 to/)).toBeNull();
 });
 

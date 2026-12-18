@@ -3,7 +3,7 @@
 // field, radio, tab, switch and menu row, at its drawn size or its larger hit area (the kit's
 // `hit` utility: a 48 px ::after; a field's wrapper; a radio's or checkbox's label). Words linked
 // inside a sentence are left out, as WCAG 2.5.8 leaves them (their size is the text's).
-import type { Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { sizes } from '@huntclub/design';
 
 /** The phone the job is measured on: an iPhone SE upright. */
@@ -71,4 +71,40 @@ function measureSmall({ min, controls }: { min: number; controls: string }): str
     }
   }
   return small;
+}
+
+/**
+ * Holds one control to the tap itself (UI review 2026-12-17, which measured these by their own
+ * box): its box is at least TAP_MIN either way, and a TAP_MIN square at its centre, where a
+ * finger lands, is the control's at every point (nothing drawn over it, no hit area elsewhere).
+ */
+export async function expectTap(target: Locator): Promise<void> {
+  // Mid-screen, clear of the fixed header and tab bar.
+  await target.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+  const name = (await target.getAttribute('aria-label')) ?? (await target.innerText()).trim();
+  const { width, height, missed } = await target.evaluate(measureTap, TAP_MIN);
+  const problems = [
+    ...(width + 0.5 < TAP_MIN || height + 0.5 < TAP_MIN
+      ? [`${Math.round(width)} x ${Math.round(height)}`]
+      : []),
+    ...(missed.length ? [`the tap misses it at ${missed.join(' ')}`] : []),
+  ];
+  expect(problems, name).toEqual([]);
+}
+
+/** Runs in the page: the control's box, and the points of the centred square it does not take. */
+function measureTap(el: Element, min: number) {
+  const box = el.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  // A pixel in from the square's edge, for sub-pixel layout (a fixed bar's edge at 609.4).
+  const reach = min / 2 - 1;
+  const steps = [-reach, -reach / 2, 0, reach / 2, reach];
+  const missed: string[] = [];
+  for (const dx of steps)
+    for (const dy of steps) {
+      const hit = document.elementFromPoint(x + dx, y + dy);
+      if (!hit || !(hit === el || el.contains(hit))) missed.push(`${dx},${dy}`);
+    }
+  return { width: box.width, height: box.height, missed };
 }
