@@ -33,6 +33,49 @@ export function appBuild(): { version: string; build: string } {
   };
 }
 
+/**
+ * The one user every crash report names, the same on every phone: never a person or an install.
+ *
+ * Native crashes (iOS signals and NSExceptions, Android JVM, NDK and ANRs) are built and sent by
+ * the native SDKs, which never run the JavaScript beforeSend below: @sentry/react-native 8.38.0
+ * drops function options before native init (`withoutFunctionValues`, dist/js/wrapper.js:26,
+ * used at :160). Left without a user, the native SDKs fill in their random per-install ID as
+ * user.id: sentry-cocoa when the event has no user at all (the RN wrapper mirrors that rule,
+ * ios/RNSentry.mm:510-515), sentry-android when user.id is empty (DefaultAndroidEventProcessor,
+ * not on disk). A user with a fixed id stops both. Scope users reach native through
+ * Sentry.setUser: the scope patch (dist/js/scopeSync.js:58-61, applied in sdk.js:61-63) calls
+ * NATIVE.setUser (wrapper.js:270-300), which sets the native scope's user on Android
+ * (RNSentryModuleImpl.java:920-955) and iOS (RNSentry.mm:719-724); the native SDKs write that
+ * scope into crash reports. JavaScript events still lose it in scrubEvent.
+ *
+ * Not provable without a real crash: that sentry-android 8.67.0 and sentry-cocoa 9.36.1 keep the
+ * fixed id (their sources are not in node_modules), and a crash before onReady (the first moments
+ * after launch, before the native SDK has the user) still gets the install ID, as can an Android
+ * ANR or iOS watchdog report rebuilt from a scope saved before then. The SDK has no way to hand the
+ * native SDK a user before it starts: neither native start reads `initialScope` or a user from the
+ * options (android/src/main and ios have no reference to either), and initialScope is applied in
+ * JavaScript only. Closing that gap needs a native beforeSend (docs/PLAY_DATA_SAFETY.md, TO
+ * CONFIRM 2). Checked by hand before release: docs/IOS_BUILD.md, "Crash reports (Sentry)".
+ */
+export const CRASH_REPORT_USER = Object.freeze({ id: 'anonymous' });
+
+/**
+ * No native automatic breadcrumbs (taps, screens, app and system events): the native SDKs add them
+ * without the JavaScript beforeBreadcrumb, so they would reach native crashes unscrubbed.
+ * JavaScript breadcrumbs still reach them, scrubbed first: @sentry/core breadcrumbs.js:14 runs
+ * beforeBreadcrumb before the scope patch (scopeSync.js:83) hands them to native. iOS reads
+ * enableAutoBreadcrumbTracking (RNSentryStart.m:78 passes the options to sentry-cocoa); Android
+ * reads the other five (RNSentryStart.java:201-222).
+ */
+const NATIVE_AUTO_BREADCRUMBS_OFF = {
+  enableAutoBreadcrumbTracking: false,
+  enableActivityLifecycleBreadcrumbs: false,
+  enableAppLifecycleBreadcrumbs: false,
+  enableSystemEventBreadcrumbs: false,
+  enableAppComponentBreadcrumbs: false,
+  enableUserInteractionBreadcrumbs: false,
+} satisfies Sentry.ReactNativeOptions;
+
 /** Sentry's options: crash reports only, scrubbed, tagged with this release. */
 export function sentryOptions(dsn: string): Sentry.ReactNativeOptions {
   const { version, build } = appBuild();
@@ -65,6 +108,7 @@ export function sentryOptions(dsn: string): Sentry.ReactNativeOptions {
     // No network breadcrumbs (their URLs carry ids and tokens), native or JavaScript.
     enableNetworkBreadcrumbs: false,
     enableNetworkEventBreadcrumbs: false,
+    ...NATIVE_AUTO_BREADCRUMBS_OFF,
     integrations: (defaults) => [
       ...defaults.filter((integration) => integration.name !== 'Breadcrumbs'),
       Sentry.breadcrumbsIntegration({
@@ -78,6 +122,8 @@ export function sentryOptions(dsn: string): Sentry.ReactNativeOptions {
     ],
     beforeBreadcrumb: scrubBreadcrumb,
     beforeSend: scrubEvent,
+    // After the native SDK has started (client.js:200-225), so the user reaches it.
+    onReady: () => Sentry.setUser(CRASH_REPORT_USER),
   };
 }
 
