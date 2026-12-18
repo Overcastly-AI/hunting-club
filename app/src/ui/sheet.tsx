@@ -9,6 +9,7 @@ import { Button } from './button';
 import { DialogSlot } from './dialog';
 import { KEYBOARD_SCROLL_PROPS, keyboardAvoidingBehavior } from './keyboard';
 import { EDGE_TO_EDGE_MODAL } from './modal';
+import { StatusBarBand } from './statusBarBand';
 
 /** The tallest a sheet gets, of the screen (a steady one is always this tall). */
 const SHEET_MAX_HEIGHT = '88%';
@@ -90,6 +91,7 @@ export function Sheet({
           {footer ? <SheetFooter>{footer}</SheetFooter> : null}
         </View>
       </KeyboardAvoidingView>
+      <StatusBarBand />
       <DialogSlot />
     </Modal>
   );

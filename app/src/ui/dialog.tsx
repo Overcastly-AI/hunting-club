@@ -7,6 +7,7 @@ import { makeUiStyles, spacing, uiText } from '../theme';
 import { Button } from './button';
 import type { ButtonVariant } from './button';
 import { EDGE_TO_EDGE_MODAL } from './modal';
+import { StatusBarBand } from './statusBarBand';
 import { dialogs, dismissButton, type DialogButtonRole, type DialogRequest } from './dialogs';
 
 /** The widest a dialog's card gets (a tablet, the clubhouse board on its side). */
@@ -67,6 +68,7 @@ function DialogModal({ request }: { request: DialogRequest | undefined }) {
       }}
     >
       {request ? <DialogCard request={request} titleRef={title} onEscape={dismiss} /> : null}
+      <StatusBarBand />
     </Modal>
   );
 }

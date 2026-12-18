@@ -19,7 +19,7 @@ import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
 import { keepSplashUp, useHideSplashOnceDrawn } from '../startup/splash';
 import { fontSources, statusBarStyleOf, ThemeProvider, useUiTheme } from '../theme';
-import { DialogHost } from '../ui';
+import { DialogHost, StatusBarBand } from '../ui';
 import { useAppDatabase } from '../db/useAppDatabase';
 
 // Crash reporting first (off without a DSN or when the hunter turned it off), then the on-phone
@@ -78,8 +78,9 @@ export default function RootLayout() {
 
 /**
  * Every screen, on the current theme's background, with status bar icons that read on it (dark in
- * red light, which draws nothing white: theme/statusBar.ts). Its first frame is the app's first in
- * the saved theme, so the launch splash hides then.
+ * red light, which draws nothing white: theme/statusBar.ts), over the theme's band behind the
+ * status bar (ember in red light: StatusBarBand), drawn over every screen, the map's too. Its first
+ * frame is the app's first in the saved theme, so the launch splash hides then.
  */
 export function AppStack() {
   const ui = useUiTheme();
@@ -105,6 +106,7 @@ export function AppStack() {
             button (and Android's back). */}
         <Stack.Screen name="check-in" options={{ gestureEnabled: false }} />
       </Stack>
+      <StatusBarBand />
       {/* Every question and note (confirm, inform), drawn in the app's theme. */}
       <DialogHost />
     </>

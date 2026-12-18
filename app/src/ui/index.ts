@@ -26,6 +26,7 @@ export { RadioGroup, RadioGroupItem } from './radio-group';
 export { Separator } from './separator';
 export { Sheet, SHEET_CLOSE, SheetGrabber } from './sheet';
 export { Skeleton } from './skeleton';
+export { StatusBarBand } from './statusBarBand';
 export { Switch } from './switch';
 export { Tabs, TabsList, TabsTrigger } from './tabs';
 export { TONES } from './tones';

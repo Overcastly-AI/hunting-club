@@ -1,5 +1,6 @@
 // The app's theme objects (ui.ts uiThemes): each theme's colours, effects, radii, type scale and
 // controls, and the type scale at the system text size.
+import { RED } from './redLight';
 import { themes, type Theme, type ThemeColorToken, type ThemeName } from './theme';
 import { uiControl, type UiControlName } from './uiControls';
 import type { Responsive } from './uiResponsive';
@@ -36,6 +37,11 @@ export interface UiTheme {
   };
   readonly control: { readonly [K in UiControlName]: number };
   /**
+   * The strip painted behind the phone's status bar (the top safe-area inset), or null where the
+   * page itself shows through it. See STATUS_BAR_BAND.
+   */
+  readonly statusBarBand: string | null;
+  /**
    * What `text` is scaled by: 1 for the theme as built, the Text size setting's factor for one
    * made by `scaleUiText` (the app scales its stylesheets' type by it too).
    */
@@ -53,6 +59,18 @@ export function uiColors(theme: Theme): Record<string, string> {
   }
   return out;
 }
+
+/**
+ * The band behind the phone's status bar, by theme. Red light paints it ember (RED.ember), so the
+ * dark clock, battery and signal (statusBarStyleOf) sit on a dim red rather than on the near-black
+ * page, and the top of every screen reads as the same strip (Design ruling, 2026-12-18). The other
+ * themes draw no band: their pages run under the bar.
+ */
+const STATUS_BAR_BAND: Readonly<Record<ThemeName, string | null>> = {
+  dark: null,
+  light: null,
+  red: RED.ember,
+};
 
 const mapValues = <T, U>(o: Record<string, T>, f: (v: T) => U) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
@@ -75,6 +93,7 @@ function uiTheme(name: ThemeName): UiTheme {
       lineHeight: s.lineHeight.touch,
     })) as UiTheme['text'],
     control: mapValues(uiControl, (c: Responsive) => c.touch) as UiTheme['control'],
+    statusBarBand: STATUS_BAR_BAND[name],
     textScale: 1,
   };
 }
