@@ -677,6 +677,7 @@ Owner rule (2026-11-26): Grok Bot runs UAT and reviews UI decisions by email. Ev
 
 | Date | Thread / subject | Finding | Decision | PR |
 |---|---|---|---|---|
+| 2026-12-18 | Hunt Club Mesh UI feedback, Design ruling via UI Director 08:55 UTC | Wordmark: keep Archivo 800 at normal width in the app; do not cut an 82%-width static font. Signal level stays Link2/Unlink with Strong / OK / Weak in words. Screen 2 cleared after #561 | Pending owner | #561 |
 | 2026-12-18 | Hunt Club Mesh UI feedback, Overcastly Design ruling 06:50 UTC | Must fix: the app wordmark goes from Archivo 600 to Archivo 800 ExtraBold, bundled in the app, so app and web brand weight match | Pending owner (coordinator accepted; worker on branch screen2-fixes) | - |
 | 2026-12-18 | Hunt Club Mesh UI feedback, Overcastly Design ruling 06:50 UTC | Must fix: "Find radios" uses BluetoothSearching (radiating arcs on Blaze orange), which breaks Legal's Overcast no-waves rule. Use the plain Bluetooth rune or Search, and drop Radio/RadioOff for Link2/Unlink or MapPin/MapPinOff | Pending owner (coordinator accepted; adds an app-wide sweep and a banned-icon lint rule) | - |
 | 2026-12-18 | Hunt Club Mesh UI feedback, Overcastly Design ruling 06:50 UTC | Approved as built in #556: the 168 px contour band, one divided setup card, and lucide icons for now (SF Symbols with a lucide fallback once CLAUDE.md allows) | Pending owner | #556 |
