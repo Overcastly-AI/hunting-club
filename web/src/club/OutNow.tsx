@@ -1,5 +1,6 @@
 import { DOWNLOAD_PATH } from '@huntclub/shared/app';
-import { Button } from '@huntclub/ui/components/button';
+import { buttonVariants } from '@huntclub/ui/components/button';
+import { tapBox, tapFocusRing } from '@huntclub/ui/lib/styles';
 import { cn } from '@huntclub/ui/lib/utils';
 import { panelSection } from '../map/classes';
 import { OUT_NOW_EMPTY } from './myClubCopy';
@@ -13,11 +14,15 @@ export function OutNow() {
   return (
     <section className={cn(panelSection, 'grid gap-1')} aria-labelledby="out-now">
       <SectionHead id="out-now" title="Out now" />
-      <p className="m-0 truncate text-small text-muted-foreground">
+      {/* 4 more above and below, taken back in margin, so the line's clip holds the whole tap. */}
+      <p className="-my-1 truncate py-1 text-small text-muted-foreground">
         {OUT_NOW_EMPTY.line}{' '}
-        <Button asChild variant="link" className="text-small">
-          <a href={DOWNLOAD_PATH}>{OUT_NOW_EMPTY.link}</a>
-        </Button>
+        {/* The 48 x 48 tap (tapBox, UI review 2026-12-18) around the link as drawn before. */}
+        <a href={DOWNLOAD_PATH} className={cn(tapBox, '-my-1 align-middle')}>
+          <span className={cn(buttonVariants({ variant: 'link' }), 'text-small', tapFocusRing)}>
+            {OUT_NOW_EMPTY.link}
+          </span>
+        </a>
       </p>
     </section>
   );

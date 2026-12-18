@@ -99,9 +99,12 @@ describe('beta list sign-up schema', () => {
   });
 });
 
+/** The pages with a beta list form of their own, in order (launch orders S9, S5 and S6). */
+const SOURCE_PAGES = ['home', 'clubs', 'features', 'pricing', 'download', 'radios', 'about'];
+
 describe('the page a beta list form was sent from (launch order S9)', () => {
-  it('is one of five site pages, named once', () => {
-    expect(FORM_SOURCES).toEqual(['home', 'clubs', 'features', 'pricing', 'download']);
+  it('is one of seven site pages, named once', () => {
+    expect(FORM_SOURCES).toEqual(SOURCE_PAGES);
     for (const source of FORM_SOURCES) expect(SITE_PAGE_PATHS).toHaveProperty(source);
   });
 

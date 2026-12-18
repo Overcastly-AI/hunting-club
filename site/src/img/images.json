@@ -9,11 +9,11 @@
   },
   "feature-chat-dark": {
     "width": 780,
-    "height": 976
+    "height": 917
   },
   "feature-chat-daylight": {
     "width": 780,
-    "height": 976
+    "height": 917
   },
   "feature-check-in-dark": {
     "width": 780,
@@ -33,19 +33,19 @@
   },
   "feature-map-dark": {
     "width": 780,
-    "height": 976
+    "height": 917
   },
   "feature-map-daylight": {
     "width": 780,
-    "height": 976
+    "height": 917
   },
   "feature-map-pack-dark": {
     "width": 780,
-    "height": 640
+    "height": 581
   },
   "feature-map-pack-daylight": {
     "width": 780,
-    "height": 640
+    "height": 581
   },
   "feature-roster-dark": {
     "width": 1040,
@@ -69,11 +69,11 @@
   },
   "hero-app-dark": {
     "width": 608,
-    "height": 1316
+    "height": 1270
   },
   "hero-app-daylight": {
     "width": 608,
-    "height": 1316
+    "height": 1270
   },
   "tile-admin-dark": {
     "width": 763,

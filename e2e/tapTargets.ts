@@ -32,16 +32,39 @@ const CONTROLS = [
 
 /** Every control on the page smaller than TAP_MIN either way, as "tag "name" w x h". */
 export function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(measureSmall, { min: TAP_MIN, controls: CONTROLS });
+  return page.evaluate(measureSmall, { min: TAP_MIN, controls: CONTROLS, ownBox: false });
 }
 
-/** Runs in the page (Playwright sends its source): the controls smaller than `min`. */
-function measureSmall({ min, controls }: { min: number; controls: string }): string[] {
+/** What stands on its own to be tapped: links and buttons (fields are held by their labels). */
+const STANDALONE = ['a[href]', 'button', 'summary', '[role="button"]'].join(', ');
+
+/**
+ * Every link and button outside a sentence (any link not drawn inline: one alone in a div, a
+ * kit Button in a line) smaller than TAP_MIN either way by its own box, with no `hit` area
+ * counted (UI review 2026-12-18 measured them so).
+ */
+export function smallStandaloneBoxes(page: Page): Promise<string[]> {
+  return page.evaluate(measureSmall, { min: TAP_MIN, controls: STANDALONE, ownBox: true });
+}
+
+/**
+ * Runs in the page (Playwright sends its source): the controls smaller than `min`, at their drawn
+ * size or larger hit area, or with `ownBox` by their own box alone.
+ */
+function measureSmall({
+  min,
+  controls,
+  ownBox,
+}: {
+  min: number;
+  controls: string;
+  ownBox: boolean;
+}): string[] {
   /** The larger of a box and its absolutely placed ::after (the `hit` utility's square). */
   const reach = (el: Element) => {
     const box = el.getBoundingClientRect();
     const after = getComputedStyle(el, '::after');
-    const hit = after.content !== 'none' && after.position === 'absolute';
+    const hit = !ownBox && after.content !== 'none' && after.position === 'absolute';
     return {
       width: Math.max(box.width, hit ? parseFloat(after.width) || 0 : 0),
       height: Math.max(box.height, hit ? parseFloat(after.height) || 0 : 0),
@@ -53,13 +76,16 @@ function measureSmall({ min, controls }: { min: number; controls: string }): str
     const style = getComputedStyle(el);
     // Not on screen to tap: hidden, unseen, out of reach, or clipped to a pixel (sr-only).
     if (box.width <= 1 || box.height <= 1 || style.visibility === 'hidden') continue;
+    // Clipped to nothing until a key brings it up (sr-only: the skip link, checked on its own).
+    if (style.clipPath === 'inset(50%)' || style.clip === 'rect(0px, 0px, 0px, 0px)') continue;
     if (el.closest('[aria-hidden="true"], [inert]')) continue;
     // A link in a sentence: its size is the words'.
     if (el.tagName === 'A' && style.display === 'inline') continue;
     const areas = [reach(el)];
-    const wrapper = el.closest('[data-slot="field-hit"]');
+    const wrapper = ownBox ? null : el.closest('[data-slot="field-hit"]');
     if (wrapper) areas.push(reach(wrapper));
-    for (const label of (el as HTMLInputElement).labels ?? []) areas.push(reach(label));
+    for (const label of ownBox ? [] : ((el as HTMLInputElement).labels ?? []))
+      areas.push(reach(label));
     const width = Math.max(...areas.map((a) => a.width));
     const height = Math.max(...areas.map((a) => a.height));
     // Half a pixel for sub-pixel layout.

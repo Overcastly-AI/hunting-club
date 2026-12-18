@@ -14,6 +14,10 @@ const freshest = <F extends { at: number }>(a: F | undefined, b: F | undefined):
 /**
  * Where we are, for RadioServices: our radio's own position record and the phone's GPS fix
  * (never asking for permission), with the freshest fix found kept as the last one.
+ *
+ * The phone's location is read only through `phoneFix` here (sharing it over the mesh, the zone
+ * we are in, Ask for a Hand's fresher pin), and only while `mayReadPhone`: on screen and checked
+ * in or asking for a hand; in the background only while our Ask for a Hand is open (safety).
  */
 export class PositionFixes {
   /** The freshest fix the phone found (ours or the phone's), for where a check-in is. */
@@ -21,10 +25,30 @@ export class PositionFixes {
 
   constructor(
     private readonly client: MeshClient,
-    private readonly options: Pick<RadioServicesOptions, 'now' | 'phoneFix'>,
+    private readonly options: Pick<RadioServicesOptions, 'now' | 'phoneFix' | 'away'>,
     /** The services were disposed: nothing found after that is kept. */
     private readonly isDisposed: () => boolean,
+    /** Whether we are checked in, and whether our own Ask for a Hand is open. */
+    private readonly state: { checkedIn: () => boolean; helpOpen: () => boolean },
   ) {}
+
+  /** The app is on screen (`away`, the app's AppState: the same on iOS and Android). */
+  private onScreen(): boolean {
+    return !(this.options.away?.isAway() ?? false);
+  }
+
+  /**
+   * Whether the phone's location may be read now. On screen: while checked in or asking for a
+   * hand. In the background (phone pocketed, screen locked): never, since positions then come
+   * from the radio's own GPS (docs/SPEC.md "Personal radio"), except while our own Ask for a Hand
+   * is open. That is the safety path: SPEC rule 7 has Ask for a Hand share our exact location while
+   * it is open, and under canopy the radio may have no fresh GPS fix of its own. Even then the
+   * phone is read only when the radio has none (LocationShare, and findFix below).
+   */
+  private mayReadPhone(): boolean {
+    const { checkedIn, helpOpen } = this.state;
+    return (this.onScreen() && (checkedIn() || helpOpen())) || helpOpen();
+  }
 
   /**
    * A fix taken at `at` still says where we are: the one freshness rule for positions
@@ -62,10 +86,12 @@ export class PositionFixes {
   }
 
   /**
-   * The phone's current fix, without ever asking for permission (null: not allowed or none). A
-   * fresh one is kept as the last fix, newer than any kept before.
+   * The phone's current fix, without ever asking for permission (null: not allowed, none, or not
+   * `mayReadPhone`, when the phone is not asked at all). A fresh one is kept as the last fix,
+   * newer than any kept before.
    */
   async phoneFix(): Promise<PhonePosition | null> {
+    if (!this.mayReadPhone()) return null;
     const phone = (await this.options.phoneFix?.().catch(() => null)) ?? null;
     if (phone && this.isFresh(phone.time) && !this.isDisposed()) {
       this.last = freshest(this.last, { lat: phone.lat, lon: phone.lon, at: phone.time });
@@ -74,12 +100,13 @@ export class PositionFixes {
   }
 
   /**
-   * Looks for a fresh fix: the radio's own, else the phone's GPS (with `askPhone`, the phone's too,
-   * the fresher of the two). Kept as the last fix.
+   * Looks for a fresh fix: the radio's own, else the phone's GPS (with `askPhone` and on screen,
+   * the phone's too, the fresher of the two). Kept as the last fix.
    */
   async findFix({ askPhone = false } = {}): Promise<Fix | undefined> {
     let fix = this.ownFix();
-    if (!fix || askPhone) {
+    // In the background the phone is asked only when the radio has no fresh fix (mayReadPhone).
+    if (!fix || (askPhone && this.onScreen())) {
       const phone = await this.phoneFix();
       if (phone && this.isFresh(phone.time))
         fix = freshest(fix, { lat: phone.lat, lon: phone.lon, at: phone.time });

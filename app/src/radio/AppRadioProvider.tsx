@@ -69,9 +69,15 @@ export function AppRadioProvider({ children }: { children: ReactNode }) {
     [db],
   );
   // The party, and our check-in, Ask for a Hand and "Still out?" across relaunches and new links;
-  // the phone's fix goes out while checked in when the radio has no GPS fix of its own.
+  // the phone's fix goes out while checked in when the radio has no GPS fix of its own, and is
+  // read only while the app is on screen (away).
   const services = useMemo(
-    () => ({ partyStore: sqlitePartyStore(db), safetyStore: sqliteSafetyStore(db), phoneFix }),
+    () => ({
+      partyStore: sqlitePartyStore(db),
+      safetyStore: sqliteSafetyStore(db),
+      phoneFix,
+      away: appAway,
+    }),
     [db],
   );
   // Club check-in, whole-club chat and the club channel of the signed-in account's club;

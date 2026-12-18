@@ -23,14 +23,16 @@ const FOOTER_LINK = cn(
 );
 
 /**
- * Pages without the footer's form, so no page has more than two: the home, download and clubs
- * pages have the whole form (home and clubs end with it), and the /join invite page loads only its own script (its URL holds an
- * invite).
+ * Pages without the footer's form, so no page has more than two: the home, download, clubs, radios
+ * and about pages have the whole form (home, clubs, radios and about end with it), and the /join
+ * invite page loads only its own script (its URL holds an invite).
  */
 export const NO_FOOTER_FORM: readonly string[] = [
   PAGE_PATHS.home,
   PAGE_PATHS.download,
   PAGE_PATHS.clubs,
+  PAGE_PATHS.radios,
+  PAGE_PATHS.about,
   JOIN_PAGE.path,
 ];
 
