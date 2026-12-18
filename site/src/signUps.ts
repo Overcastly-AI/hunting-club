@@ -35,3 +35,6 @@ export const RADIOS_SIGN_UPS = {
   middle: { ...FEATURES_SIGN_UP, place: 'radios-middle' },
   bottom: { place: 'radios-bottom', label: 'Get beta news before your radio arrives' },
 } as const;
+
+/** /about's one form, the beta list at the end (launch order S6), no "I am a" chosen. */
+export const ABOUT_SIGN_UP = { place: 'about', label: 'Hear when the beta opens' } as const;

@@ -34,6 +34,9 @@ export const NAV_LINKS: readonly SiteLink[] = [
 /** The radio buying guide (launch order S5): the home page's "Which radio?" and the footer. */
 export const RADIO_GUIDE: SiteLink = { label: 'Radio guide', href: PAGE_PATHS.radios };
 
+/** Why Overcastly exists and how it is paid for (launch order S6): the footer's Company group. */
+export const ABOUT: SiteLink = { label: 'About', href: PAGE_PATHS.about };
+
 /** The home page's way to the clubs page (its hero and its club section; job A01 starts here). */
 export const SEE_CLUBS: SiteLink = { label: 'See how clubs use it', href: PAGE_PATHS.clubs };
 
@@ -85,7 +88,7 @@ export const FOOTER_GROUPS: readonly { heading: string; links: readonly SiteLink
   },
   {
     heading: 'Company',
-    links: [{ label: 'Contact', href: PAGE_PATHS.contact }, SUPPORT_EMAIL_LINK],
+    links: [ABOUT, { label: 'Contact', href: PAGE_PATHS.contact }, SUPPORT_EMAIL_LINK],
   },
   {
     heading: 'Legal',

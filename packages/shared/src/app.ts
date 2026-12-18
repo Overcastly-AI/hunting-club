@@ -147,6 +147,7 @@ export const SITE_PAGE_PATHS = {
   download: DOWNLOAD_PATH,
   radios: '/radios',
   faq: '/faq',
+  about: '/about',
   contact: '/contact',
   privacy: LEGAL_PATHS.privacy,
   terms: LEGAL_PATHS.terms,

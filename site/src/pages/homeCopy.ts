@@ -150,15 +150,18 @@ export const RADIOS = {
   more: 'You buy the radio once. There is no monthly radio fee, and the app sets it up for you over Bluetooth, with no channels or settings to learn.',
 } as const;
 
+/** Safety is free whatever a club pays (the home page's privacy rows and /about's funding). */
+export const SAFETY_NOT_PAID = {
+  title: 'Safety is never behind a plan',
+  text: `${RADIO_IS_FREE} ${ASK_FOR_A_HAND} and overdue alerts keep working whatever a club pays.`,
+} as const;
+
 export const PRIVACY = {
   title: 'Privacy',
   rows: [
     { title: 'No account for free hunters', text: NO_ACCOUNT },
     { title: 'Shared only while checked in', text: LOCATION_SHARED },
-    {
-      title: 'Safety is never behind a plan',
-      text: `${RADIO_IS_FREE} ${ASK_FOR_A_HAND} and overdue alerts keep working whatever a club pays.`,
-    },
+    SAFETY_NOT_PAID,
   ],
   shot: {
     shot: SHOTS.checkIn,
