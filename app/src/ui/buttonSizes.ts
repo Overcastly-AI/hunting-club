@@ -12,7 +12,8 @@ export type ButtonSize = (typeof BUTTON_SIZES)[number];
  * Map tab's sheet, `action`, Check In or Check Out, 48 tall, at least 128 wide, 16/600, and
  * `icon-action`, Ask for a Hand, at least a 48 square: a 22 icon over its short word (13 px, the
  * map controls' word under their icon), the name spoken in full (`spoken`); and `cta`, a
- * first-run screen's one full-width call to action (sign-in's Send code, Design 2026-12-17),
+ * first-run screen's one full-width call to action (sign-in's Send code and its code step's
+ * Sign in, Design 2026-12-17),
  * 52 tall like the map's controls (`sizes.control`), 16/600.
  */
 export const APP_BUTTON_SIZES = ['action', 'icon-action', 'cta'] as const;

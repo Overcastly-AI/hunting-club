@@ -1,6 +1,6 @@
 import { MINUTE_MS } from '@huntclub/shared';
 
-import { meshSignalWords, signalBars, tracerouteWords } from '../meshSignal';
+import { meshSignalWords, tracerouteWords } from '../meshSignal';
 
 describe('meshSignalWords', () => {
   it('says the level and that it came direct', () => {
@@ -38,16 +38,6 @@ describe('meshSignalWords', () => {
       spoken: 'Not heard for 12 minutes',
     });
     expect(meshSignalWords({ kind: 'never' }).short).toBe('Not heard yet');
-  });
-});
-
-describe('signalBars', () => {
-  it('draws 3, 2 or 1 bars by level, none when not heard lately', () => {
-    const heard = (level: 'strong' | 'ok' | 'weak') =>
-      signalBars({ kind: 'heard', level, route: { kind: 'direct' } });
-    expect([heard('strong'), heard('ok'), heard('weak')]).toEqual([3, 2, 1]);
-    expect(signalBars({ kind: 'quiet', ageMs: MINUTE_MS * 11 })).toBe(0);
-    expect(signalBars({ kind: 'never' })).toBe(0);
   });
 });
 

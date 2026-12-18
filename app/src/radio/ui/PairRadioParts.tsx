@@ -1,5 +1,5 @@
 import { MESHTASTIC_BLE } from '@huntclub/mesh';
-import { BluetoothSearching, MapPin, Radio, RadioOff, Settings, Unlink } from 'lucide-react-native';
+import { Bluetooth, MapPin, Search, SearchX, Settings, Unlink } from 'lucide-react-native';
 import { Linking, Platform, Text, View } from 'react-native';
 
 import { PERMISSION_BUTTONS } from '../../permissions/askPermission';
@@ -161,7 +161,7 @@ export function FindRadiosButton({
     <Button
       variant="default"
       size="lg"
-      icon={BluetoothSearching}
+      icon={Search}
       label={
         scanning
           ? radioCopy.pair.searching
@@ -189,7 +189,7 @@ export function PairFailed({ failed }: { failed: PairFailure | null }) {
 /** A finished scan that found no radio. */
 export function NoRadiosFound() {
   return (
-    <Empty icon={RadioOff} title={radioCopy.pair.noneFoundTitle}>
+    <Empty icon={SearchX} title={radioCopy.pair.noneFoundTitle}>
       {radioCopy.pair.noneFound}
     </Empty>
   );
@@ -213,7 +213,7 @@ export function FoundRadioList({
         return (
           <ListRow
             key={radio.id}
-            leading={<ListRowIcon icon={Radio} />}
+            leading={<ListRowIcon icon={Bluetooth} />}
             title={radio.name}
             detail={scanSignalLabel(radio.rssi)}
             trailing={

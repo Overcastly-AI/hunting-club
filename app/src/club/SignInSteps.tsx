@@ -67,9 +67,10 @@ export function CodeStep({
         textContentType="oneTimeCode"
         style={styles.code}
       />
+      {/* The code step's call to action, the same size as the email step's Send code. */}
       <Button
         variant="default"
-        size="lg"
+        size="cta"
         icon={LogIn}
         label={busy === 'confirm' ? copy.signingIn : copy.confirm}
         loading={busy === 'confirm'}

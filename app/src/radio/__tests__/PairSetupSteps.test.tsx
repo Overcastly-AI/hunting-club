@@ -3,7 +3,7 @@
 // no radio wave or antenna, and its state as a word. Pair your radio moves through them as a scan
 // hears a radio and the paired radio's link comes up. The same on iOS and Android.
 import { fireEvent, screen } from '@testing-library/react-native';
-import { CircleCheck, Link, MapPinCheck, Power, Radio } from 'lucide-react-native';
+import { CircleCheck, Link, MapPinCheck, Power } from 'lucide-react-native';
 
 import { OnboardingScreen } from '../../onboarding/OnboardingScreen';
 import { findNear, pairRadioHooks, renderPairRadioScreen } from '../../test-utils/pairRadio';
@@ -45,8 +45,9 @@ describe('the setup steps', () => {
   });
 
   it('draw no radio waves or antennas: power, a link and a ticked map pin, a tick once done', () => {
+    // No wave or antenna icon can be imported at all: eslint's banned-icon rule
+    // (scripts/lint/bannedIcons.cjs).
     expect(STEP_ICONS).toEqual([Power, Link, MapPinCheck]);
-    expect(STEP_ICONS).not.toContain(Radio);
     expect(CircleCheck).toBeTruthy();
   });
 

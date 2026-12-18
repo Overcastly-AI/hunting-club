@@ -133,11 +133,18 @@ export const FAVICON_LINKS = [
 /** The attribute that marks the lockup and its mark for the generated CSS (ui.ts). */
 export const LOGO_ATTR = 'data-logo';
 
+/**
+ * The wordmark's weight (Design's brand spec), and only the wordmark's: the app's name in this
+ * lockup on the web and in the app's first-run header (uiTextScale's `brand`, the app's static
+ * Archivo-ExtraBold cut). Words stay at the three uiFontWeight weights.
+ */
+export const UI_BRAND_WEIGHT = 800;
+
 /** Archivo's cap height (OS/2 sCapHeight 686 of 1000 units). */
 export const ARCHIVO_CAP_HEIGHT = 0.686;
 const em = (n: number) => `${Math.round(n * 1000) / 1000}em`;
 export const LOGO_LOCKUP = {
-  weight: 800,
+  weight: UI_BRAND_WEIGHT,
   stretch: '82%',
   markHeight: em(1.4 * ARCHIVO_CAP_HEIGHT),
   gap: em(0.35 * 1.4 * ARCHIVO_CAP_HEIGHT),

@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from '@huntclub/ui/components/alert';
 import { Button } from '@huntclub/ui/components/button';
-import { CircleAlert, WifiOff } from 'lucide-react';
+import { CircleAlert, CloudOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PAGE_COLUMN } from '../shell/layout';
 import { edgeLayout, Loading, type LoadingLayout } from './Loading';
@@ -77,7 +77,7 @@ export function StaleNotice(props: {
   const { problem } = props.state;
   return (
     <Alert variant="warning" {...(problem ? { role: 'alert' } : {})} className={props.className}>
-      {problem ? <CircleAlert aria-hidden /> : <WifiOff aria-hidden />}
+      {problem ? <CircleAlert aria-hidden /> : <CloudOff aria-hidden />}
       <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
         <span>{problem ? `Showing what was last loaded. ${problem}` : STALE_NOTICE}</span>
         {problem ? (

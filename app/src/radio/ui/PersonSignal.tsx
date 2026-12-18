@@ -5,14 +5,7 @@ import {
   type TracerouteResult,
 } from '@huntclub/mesh';
 import { SECOND_MS, describeFreshness } from '@huntclub/shared';
-import {
-  RadioTower,
-  Signal,
-  SignalHigh,
-  SignalLow,
-  SignalMedium,
-  SignalZero,
-} from 'lucide-react-native';
+import { Link2, Unlink, Waypoints } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -21,29 +14,25 @@ import { makeUiStyles, uiText, useUiTheme } from '../../theme';
 import { Alert, Button, ListRow, Sheet } from '../../ui';
 import { ControlIcon } from '../../ui/icon';
 import { radioCopy } from '../copy';
-import { meshSignalWords, signalBars, tracerouteWords } from '../meshSignal';
+import { meshSignalWords, tracerouteWords } from '../meshSignal';
 import { useOptionalRadio, type RadioContextValue } from '../RadioProvider';
 
 const copy = radioCopy.meshSignal;
 
-const BAR_ICONS = [SignalZero, SignalLow, SignalMedium, SignalHigh] as const;
-
 /**
- * Bars for a person's signal, like a phone's: 3 Strong, 2 OK, 1 Weak, none when not heard
- * lately. Decoration only: its row always says the level in words. Never coloured by level, so
- * a weak link reads as a reading, not an alarm.
+ * Whether the radio hears a person lately: a link, or a broken link when not heard lately. Never
+ * bars, waves or an antenna (docs/ART_DIRECTION.md), and never coloured by level, so a weak link
+ * reads as a reading, not an alarm. Decoration only: its row always says the level in words.
  */
 export function SignalIcon({ signal }: { signal: MeshSignal }) {
   const ui = useUiTheme();
-  const bars = signalBars(signal);
-  // Heard, but no SNR yet: the plain icon, no bar count to claim.
-  const icon = signal.kind === 'heard' && signal.level === null ? Signal : BAR_ICONS[bars];
+  const heard = signal.kind === 'heard';
   return (
-    <View style={useStyles().icon} testID={`signal-bars-${bars}`}>
+    <View style={useStyles().icon} testID={heard ? 'signal-heard' : 'signal-not-heard'}>
       <ControlIcon
-        icon={icon}
+        icon={heard ? Link2 : Unlink}
         size={ui.control.icon}
-        color={ui.colors[bars ? 'foreground' : 'muted-foreground']}
+        color={ui.colors[heard ? 'foreground' : 'muted-foreground']}
       />
     </View>
   );
@@ -116,7 +105,7 @@ export function PersonSignalSheet({ node, name, heardAt, now, visible, onClose }
       ) : null}
       <Button
         variant="outline"
-        icon={RadioTower}
+        icon={Waypoints}
         label={checking ? copy.sheet.checking : copy.sheet.check}
         loading={checking}
         disabled={checking || !radio}

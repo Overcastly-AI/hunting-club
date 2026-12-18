@@ -1,5 +1,4 @@
-// The screenshot shot list: files, frames, themes and devices, and the map states each shot
-// opens on.
+// The screenshot shot list: files, frames, themes, devices, and the map state each shot opens on.
 import { IPHONE_15_SCREEN, isShortWindow } from '@huntclub/design';
 import { URL_SCHEME } from '@huntclub/shared/app';
 import { SAMPLE_CLUB_ID, SAMPLE_PROPERTY } from '@huntclub/shared/sample';
@@ -55,6 +54,7 @@ const SOME_SHOT_FILES = [
   'phone-map-852-dark.png',
   'phone-sheet-half-852-dark.png',
   'phone-map-390-red.png',
+  'phone-check-in-390-red.png',
   'phone-club-390-red.png',
   'phone-advanced-390-red.png',
 ];
@@ -67,7 +67,7 @@ describe('the shots', () => {
       shots.map((shot) => shotFile(shot, theme, frame)),
     );
     expect(new Set(files).size).toBe(files.length);
-    expect(files).toHaveLength(26 * 2 + 2 + 6 + 2);
+    expect(files).toHaveLength(26 * 2 + 2 + 7 + 2);
     for (const file of SOME_SHOT_FILES) expect(files).toContain(file);
     const editor = `${URL_SCHEME}:///club-map?clubId=${SAMPLE_CLUB_ID}&shot=`;
     expect(SCREENSHOT_PASSES[0]!.shots.map(shotUrl)).toEqual([
@@ -111,6 +111,7 @@ describe('the shots', () => {
       `${URL_SCHEME}:///?shot=checked-in&appTheme=red`,
       `${URL_SCHEME}:///?shot=ask-for-hand&appTheme=red`,
       `${URL_SCHEME}:///?shot=layers&appTheme=red`,
+      `${URL_SCHEME}:///check-in?appTheme=red`,
       `${URL_SCHEME}:///party?appTheme=red`,
       `${URL_SCHEME}:///advanced?appTheme=red`,
     ]);

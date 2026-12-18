@@ -58,7 +58,8 @@ generated from it.
 ## Archivo
 
 One family at normal width (`font-stretch: 100%`; the width axis is never set), weights 400, 500 and
-600 only. Headings are 600 with negative tracking. Sentence case everywhere; no capitals-only labels.
+600 only for words; the wordmark alone is 800 (`UI_BRAND_WEIGHT`: the web lockup and the app's
+first-run header, Design and UI Director, review of #556). Headings are 600 with negative tracking. Sentence case everywhere; no capitals-only labels.
 `font-variant-numeric: tabular-nums` on every time, distance, bearing, count, acreage, coordinate and
 price. The scale (`uiTextScale` in `packages/design/src/ui.ts`, Tailwind's `text-<style>`) has a
 desktop size (1024 and wider with a fine pointer) and a touch size:
@@ -68,7 +69,7 @@ desktop size (1024 and wider with a fine pointer) and a touch size:
 | `display` | 56/60 | 36/40 | site hero |
 | `page-title` | 24/32 | 20/28 | every page's h1 |
 | `title` | 16/24 | 16/24 | card, section, plan titles |
-| `brand` | 15/20 | 15/20 | the app's name beside the logo |
+| `brand` | 20/24 | 20/24 | the app's name beside the logo, at 800 |
 | `body` | 16/24 | 16/24 | words (14 on the desktop admin only if the owner approves D2) |
 | `label` | 14/20 | 16/20 | buttons, labels, nav items |
 | `field` | 16 | 16 | text typed into an input (iOS zooms into anything smaller) |
@@ -203,7 +204,11 @@ The freshness ring with its label: "Creek Stand / Dale B., 2 min ago". It is the
 
 ## Hard rules, checked
 
-- Archivo only (`packages/design/fonts/Archivo-Latin.woff2`), normal width, 400/500/600.
+- Archivo only (`packages/design/fonts/Archivo-Latin.woff2`), normal width, 400/500/600 (the wordmark 800).
+- No wave, arc, signal bar or antenna icon anywhere (docs/ART_DIRECTION.md, the trademark
+  guardrail): a radio's link is Link2 or Unlink, a scan Search or the bare Bluetooth rune. ESLint
+  rejects importing one from lucide in every React workspace (`scripts/lint/bannedIcons.cjs`, the one
+  list).
 - Theme tokens only: no colour literal in any source (`packages/ui/src/__tests__/tokens-only.test.ts`
   for the kit); Tailwind's own palette, sizes, radii and shadows are cleared in theme.css.
 - Body text 16 px or more; nothing anywhere under 13 px.

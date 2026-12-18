@@ -57,12 +57,6 @@ function heardWords(level: SignalLevel | null, route: SignalRoute): Wording {
     : { short: copy.heard, spoken: copy.heard };
 }
 
-/** Which bars the signal icon shows: 3 Strong, 2 OK, 1 Weak, 0 not heard lately. */
-export function signalBars(signal: MeshSignal): 0 | 1 | 2 | 3 {
-  if (signal.kind !== 'heard') return 0;
-  return signal.level === 'strong' ? 3 : signal.level === 'ok' ? 2 : 1;
-}
-
 /** What a Check signal found, in a sentence (the sheet's result line). */
 export function tracerouteWords(result: TracerouteResult, name: string): string {
   const sheet = copy.sheet;

@@ -169,7 +169,7 @@
       },
       "src/radio/ui/PersonSignal.tsx": {
         "lines": 100,
-        "branches": 71,
+        "branches": 73,
         "functions": 100,
         "statements": 94
       },
@@ -462,7 +462,7 @@
     "statements": 88
   },
   "site": {
-    "lines": 97,
+    "lines": 98,
     "branches": 89,
     "functions": 96,
     "statements": 96

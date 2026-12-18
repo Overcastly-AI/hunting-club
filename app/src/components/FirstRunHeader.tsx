@@ -84,7 +84,7 @@ function ContourBand() {
 /**
  * The first-run screens' header (sign-in and the welcome, Design 2026-12-17): the bare mark over
  * the app's name, centred, over the mark's contours along the top edge. The name is set in the
- * brand style (20 px) at the app's heaviest Archivo cut: the app loads 400, 500 and 600 only.
+ * brand style: 20 px Archivo ExtraBold, the web brand's weight (UI_BRAND_WEIGHT).
  */
 export function FirstRunHeader() {
   const styles = useStyles();

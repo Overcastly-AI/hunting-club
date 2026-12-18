@@ -11,7 +11,7 @@ import {
 } from '@huntclub/shared';
 import { Button } from '@huntclub/ui/components/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@huntclub/ui/components/card';
-import { Radio } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import type { ClubApi } from '../api/types';
 import {
@@ -94,7 +94,7 @@ export function Billing(props: { api: ClubApi }) {
         )}
       </Loadable>
       <p className="mt-6 flex items-center gap-2 text-small text-muted-foreground">
-        <Radio className="size-4 shrink-0" aria-hidden />
+        <MapPin className="size-4 shrink-0" aria-hidden />
         {/* Billing never touches the mesh: said on every state of the page. */}
         {RADIO_IS_FREE}
       </p>

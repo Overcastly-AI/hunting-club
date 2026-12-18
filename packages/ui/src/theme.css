@@ -452,7 +452,7 @@
   --text-title--letter-spacing: -0.01em;
   --text-brand: var(--ui-text-brand);
   --text-brand--line-height: var(--ui-text-brand-lh);
-  --text-brand--font-weight: 600;
+  --text-brand--font-weight: 800;
   --text-brand--letter-spacing: -0.01em;
   --text-stat: var(--ui-text-stat);
   --text-stat--line-height: var(--ui-text-stat-lh);
