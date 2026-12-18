@@ -50,6 +50,13 @@ const chatShot = <N extends ChatShotName>(name: N) =>
     caption: CHAT_SHOTS[name].caption,
   }) as const;
 
+/** Check In, in every upright pass: daylight, dark and red light. */
+const CHECK_IN_SHOT = {
+  name: 'check-in',
+  path: CHECK_IN_ROUTE,
+  caption: 'Check In: 54 tall mode tiles and slide, the slide on its plate',
+} as const;
+
 /** The upright passes' shots. The editor's come last: the screens before them are tabs. */
 export const SCREENSHOT_SHOTS = [
   mapShot('map'),
@@ -69,11 +76,7 @@ export const SCREENSHOT_SHOTS = [
   { name: 'chat', path: CHAT_ROUTE, caption: 'Chat' },
   chatShot('chat-share-menu'),
   chatShot('chat-shape'),
-  {
-    name: 'check-in',
-    path: CHECK_IN_ROUTE,
-    caption: 'Check In: 54 tall mode tiles and slide, the slide on its plate',
-  },
+  CHECK_IN_SHOT,
   // The Club tab as a settings list (app/src/ui ListGroup and ListRow), signed in as the admin.
   {
     name: 'club',
@@ -101,14 +104,17 @@ export const SCREENSHOT_SHOTS = [
 ] as const;
 
 /**
- * Red light (Settings → Theme, WP7): the Map at rest, checked in and with Ask for a Hand open, the
- * Club tab's settings and Advanced radio settings, so the night theme is seen on the map and off it.
+ * Red light (Settings → Theme, WP7): the Map at rest, checked in and with Ask for a Hand open,
+ * Check In, the Club tab's settings and Advanced radio settings, so the night theme is seen on the
+ * map and off it.
  */
 export const RED_LIGHT_SHOTS = [
   mapShot('map'),
   mapShot('checked-in'),
   mapShot('ask-for-hand'),
   mapShot('layers'),
+  // Design and UI Director, review of PR 556: Check In in red light, as the Club tab is.
+  CHECK_IN_SHOT,
   {
     name: 'club',
     path: CLUB_TAB_ROUTE,
