@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAnnounce } from '../../components/announce';
 import { makeUiStyles, spacing, uiText } from '../../theme';
+import { EDGE_TO_EDGE_MODAL } from '../../ui/modal';
 
 type Props = {
   visible: boolean;
@@ -24,7 +25,8 @@ type Props = {
  * Full-screen alert for safety events. Gold, not red, and announced to screen readers once per
  * alert (`announceKey`), not again each time its words change (a distance as either hunter
  * moves). It scrolls: at 200 % text on a small phone every answer stays reachable, and when it
- * fits it sits in the middle of the screen.
+ * fits it sits in the middle of the screen. Edge to edge on Android (EDGE_TO_EDGE_MODAL), kept
+ * clear of the bars by its SafeAreaView.
  */
 export function AlertScreen({ visible, announceKey, title, detail, onEscape, children }: Props) {
   const styles = useStyles();
@@ -34,7 +36,12 @@ export function AlertScreen({ visible, announceKey, title, detail, onEscape, chi
   });
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={() => undefined}>
+    <Modal
+      {...EDGE_TO_EDGE_MODAL}
+      visible={visible}
+      animationType="fade"
+      onRequestClose={() => undefined}
+    >
       <SafeAreaView style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           <View accessibilityViewIsModal onAccessibilityEscape={onEscape} style={styles.card}>

@@ -7,9 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeUiStyles, sizes, spacing as space, uiText } from '../theme';
 import { Button } from './button';
 import { KEYBOARD_SCROLL_PROPS, keyboardAvoidingBehavior } from './keyboard';
+import { EDGE_TO_EDGE_MODAL } from './modal';
 
 /** The tallest a sheet gets, of the screen (a steady one is always this tall). */
 const SHEET_MAX_HEIGHT = '88%';
+
+/** A sheet's Modal: see-through above it, sliding up, edge to edge on Android. */
+const SHEET_MODAL = { ...EDGE_TO_EDGE_MODAL, transparent: true, animationType: 'slide' } as const;
 
 /** The close button's spoken name. */
 export const SHEET_CLOSE = 'Close';
@@ -38,7 +42,8 @@ type Props = {
  * icon-sm close) and the content, 16 from the sides. A modal over the map; the map's own sheet
  * (peek, half, full) keeps its detent logic (map/components/DetentSheet) and shares the grabber.
  * A text field in it (a harvest's notes, a download's name) and the footer stay above the
- * keyboard on iOS as on Android (keyboard.ts).
+ * keyboard on iOS as on Android (keyboard.ts). Edge to edge on Android (EDGE_TO_EDGE_MODAL): the
+ * bottom inset keeps it clear of the navigation bar.
  */
 export function Sheet({
   visible,
@@ -53,7 +58,7 @@ export function Sheet({
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal {...SHEET_MODAL} visible={visible} onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.backdrop} behavior={keyboardAvoidingBehavior()}>
         {/* Tapping above the sheet closes it; screen readers use the Close button instead. */}
         <Pressable
