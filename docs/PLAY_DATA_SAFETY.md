@@ -81,14 +81,18 @@ Diagnostics (optional). The Play form gets the union above.
   access) does not apply. The radio foreground service is `connectedDevice`, not `location`
   (`app/modules/radio-service/android/src/main/AndroidManifest.xml`).
 - PR #549: the phone's location is read only while the app is on screen, except while the hunter's
-  own Ask for a Hand is open, when it may be read in the background, only when the radio has no
-  fresh fix. Shared positions normally come from the radio's GPS over the mesh, not to any server,
-  so this does not change any Data safety answer.
-- **TO CONFIRM 7** (device check, not a form answer): on Android 10+ without background location
-  permission or a `location` foreground service type, the system may give that background read no
-  fresh fix; the #549 commit notes fresh fixes on Android 8/9. If the read is ever made to work by
-  adding `ACCESS_BACKGROUND_LOCATION` or the `location` service type, Play's background location
-  declaration and review video become required, and iOS needs the same behaviour (parity).
+  own Ask for a Hand is open, when the app asks the phone in the background, only when the radio
+  has no fresh fix (`app/src/radio/positionFixes.ts`, `mayReadPhone`). Shared positions normally
+  come from the radio's GPS over the mesh, not to any server, so this does not change any Data
+  safety answer.
+- That background ask is best effort. Without background location permission or a `location`
+  foreground service type, Android 10+ answers it with at best the last known fix, which the app
+  drops when it is not fresh; iOS (When In Use only) is the same. The #549 commit notes fresh fixes
+  on Android 8/9, which have no separate background permission.
+- **TO CONFIRM 7** (owner decision, not a form answer): whether to make that read work. Adding
+  `ACCESS_BACKGROUND_LOCATION` or the `location` service type makes Play's background location
+  declaration and review video required, and iOS needs the same behaviour (parity: Always
+  permission and the `location` background mode).
 
 ## Android and iOS
 
@@ -122,6 +126,6 @@ iCloud backup (`app/src/db/backup.ts`).
 6. **App feature level:** the app reports a feature level (`appLevel`, `app/src/club/sync.ts`) to
    the club service, which the Privacy Policy calls "which version of the app you have". Treated as
    app metadata and not declared, as on iOS; Legal may want Other app performance data on both.
-7. **Background read on Android 10+** during an open Ask for a Hand: see above (device check).
+7. **Background read on Android 10+** during an open Ask for a Hand: see above (owner decision).
 8. **"Optional" for account data:** marked optional because a club account is optional and the app
    works fully without one. Confirm Legal is happy with that reading of Play's definition.

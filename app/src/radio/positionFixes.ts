@@ -17,7 +17,8 @@ const freshest = <F extends { at: number }>(a: F | undefined, b: F | undefined):
  *
  * The phone's location is read only through `phoneFix` here (sharing it over the mesh, the zone
  * we are in, Ask for a Hand's fresher pin), and only while `mayReadPhone`: on screen and checked
- * in or asking for a hand; in the background only while our Ask for a Hand is open (safety).
+ * in or asking for a hand; in the background the phone is asked only while our Ask for a Hand is
+ * open, and there it usually gets no fresh fix (see `mayReadPhone`).
  */
 export class PositionFixes {
   /** The freshest fix the phone found (ours or the phone's), for where a check-in is. */
@@ -44,6 +45,13 @@ export class PositionFixes {
    * is open. That is the safety path: SPEC rule 7 has Ask for a Hand share our exact location while
    * it is open, and under canopy the radio may have no fresh GPS fix of its own. Even then the
    * phone is read only when the radio has none (LocationShare, and findFix below).
+   *
+   * That background read is best effort and usually finds nothing: the app has no background
+   * location permission. iOS has only When In Use (NSLocationWhenInUseUsageDescription, no
+   * `location` background mode), and Android has no ACCESS_BACKGROUND_LOCATION and its foreground
+   * service is `connectedDevice`, not `location`. So on iOS and on Android 10+ the phone answers
+   * at best its last known fix, which `isFresh` drops when it is old. Adding a background
+   * permission is the owner's decision (docs/PLAY_DATA_SAFETY.md, TO CONFIRM 7), on both platforms.
    */
   private mayReadPhone(): boolean {
     const { checkedIn, helpOpen } = this.state;
