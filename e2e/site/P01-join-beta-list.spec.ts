@@ -12,6 +12,6 @@ siteFormTest({
     await form.getByRole('textbox', { name: 'Email' }).fill('hunter@example.com');
     await form.getByRole('radio', { name: 'Club admin or president' }).check();
     await form.getByRole('checkbox', { name: SITE_FORM_COPY.consent }).check();
-    return { email: 'hunter@example.com', role: 'club_admin', consent: true };
+    return { email: 'hunter@example.com', role: 'club_admin', consent: true, source: 'download' };
   },
 });

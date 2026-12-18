@@ -149,24 +149,29 @@ function expectPages(section: HTMLElement, report: SiteVisits) {
   expect(within(section).getByText(sum.toLocaleString('en-US'))).toBeTruthy();
 }
 
-/** The sites that sent visitors, and the shared links. */
+/** A tally table's rows below its header, as text (name and count). */
+const tallyRows = (section: HTMLElement, caption: string) =>
+  within(within(section).getByRole('table', { name: caption }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => r.textContent);
+
+/** The sites that sent visitors, the shared links, and the pages beta list forms came from. */
 function expectSources(section: HTMLElement, report: SiteVisits) {
-  const referrers = within(section).getByRole('table', { name: OPERATOR_COPY.referrersCaption });
-  const referrerRows = within(referrers).getAllByRole('row').slice(1);
-  expect(referrerRows.map((r) => r.textContent)).toEqual(
+  expect(tallyRows(section, OPERATOR_COPY.referrersCaption)).toEqual(
     report.referrers.map((r) => `${r.host}${r.views.toLocaleString('en-US')}`),
   );
   // Shared links (launch order B3): every source tag, said as where it was shared, most first.
-  const shared = within(section).getByRole('table', { name: OPERATOR_COPY.shareLinksCaption });
-  expect(
-    within(shared)
-      .getAllByRole('row')
-      .slice(1)
-      .map((r) => r.textContent),
-  ).toEqual(
+  expect(tallyRows(section, OPERATOR_COPY.shareLinksCaption)).toEqual(
     [...report.shareLinks]
       .sort((a, b) => b.views - a.views)
       .map((r) => `${OPERATOR_COPY.shareSources[r.share]}${r.views}`),
+  );
+  // Beta list sign-ups by page (launch order S9): every page with a form, most first.
+  expect(tallyRows(section, OPERATOR_COPY.formSourcesCaption)).toEqual(
+    [...report.formSources]
+      .sort((a, b) => b.sends - a.sends)
+      .map((r) => `${OPERATOR_COPY.formPages[r.source]}${r.sends}`),
   );
 }
 

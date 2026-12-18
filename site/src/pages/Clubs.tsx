@@ -4,10 +4,9 @@
 // and the one price. Only what the app does today (docs/SPEC.md "Free vs Club").
 import { CLUB_PRICING, whileClubBillingOpen } from '@huntclub/shared';
 import { cn } from '@huntclub/ui/lib/utils';
-import type { ReactNode } from 'react';
-import { SIGN_UP_FORMS } from '../clubs';
+import { SIGN_UP_FORMS } from '../signUps';
 import { CLUB_FAQ } from '../faq';
-import { WaitlistForm } from '../forms/WaitlistForm';
+import { SignUpBand } from '../forms/SignUpBand';
 import {
   Actions,
   Band,
@@ -24,6 +23,7 @@ import {
 import {
   BEFORE_AFTER,
   BOARD_CAPTION,
+  CLUB_LIST_LEDE,
   EARLY_ACCESS,
   FEATURES,
   H1,
@@ -34,19 +34,6 @@ import {
   SHOWCASE,
   STEPS,
 } from './clubsCopy';
-
-/**
- * The early access form for clubs, "Club admin or president" already chosen, under a heading that
- * is the form's own name.
- */
-function ClubSignUp(props: { place: string; label: string; lede: ReactNode }) {
-  return (
-    <Band wrapClassName="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
-      <SectionHead title={props.label} lede={props.lede} />
-      <WaitlistForm variant="full" role="club_admin" place={props.place} label={props.label} />
-    </Band>
-  );
-}
 
 /** The headline and the board on the clubhouse wall, under the two ways in. */
 function ClubsHero() {
@@ -142,7 +129,7 @@ export function Clubs() {
         <ShowcaseBand key={item.id} item={item} flip={false} />
       ))}
 
-      <ClubSignUp {...SIGN_UP_FORMS.middle} lede={EARLY_ACCESS} />
+      <SignUpBand {...SIGN_UP_FORMS.middle} source="clubs" lede={EARLY_ACCESS} />
 
       {SHOWCASE.slice(1).map((item, i) => (
         <ShowcaseBand key={item.id} item={item} flip={i % 2 === 0} />
@@ -162,10 +149,7 @@ export function Clubs() {
 
       <ClubFaq />
 
-      <ClubSignUp
-        {...SIGN_UP_FORMS.bottom}
-        lede="Leave the email of the club’s admin or president. We'll write when the beta opens and when the app is in the App Store."
-      />
+      <SignUpBand {...SIGN_UP_FORMS.bottom} source="clubs" lede={CLUB_LIST_LEDE} />
     </>
   );
 }

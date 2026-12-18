@@ -5,13 +5,14 @@ import '@huntclub/ui/testing/setup';
 import { SITE_FORM_COPY, SITE_FORM_PATHS } from '@huntclub/shared/siteForms';
 import { ENDPOINT } from './fixtures';
 import { formValues, setUpForm } from '../forms/forms';
-import { SIGN_UP_FORMS } from '../clubs';
+import { SIGN_UP_FORMS } from '../signUps';
 import { PAGE_PATHS } from '../routes';
 import { doneOf, fakeFetch, field, fill, form, load, problemOf, tick } from './formPage';
 
 describe("the footer's short beta list form", () => {
   it('is on other pages, with only the email and the box, and the same schema', async () => {
-    load(PAGE_PATHS.features);
+    // A page with no form of its own (/features and /pricing have one halfway down: formsSources).
+    load(PAGE_PATHS.faq);
     const f = form('footer form[data-site-form="waitlist"]');
     expect(document.querySelectorAll('form[data-site-form="waitlist"]')).toHaveLength(1);
     expect(f.querySelector('[name="role"], [name="radio"], [name="state"]')).toBeNull();
@@ -57,7 +58,12 @@ describe("the clubs page's two club forms (launch order S4)", () => {
       expect(sent).toEqual([
         {
           url: `${ENDPOINT}${SITE_FORM_PATHS.waitlist}`,
-          body: { email: 'president@example.com', role: 'club_admin', consent: true },
+          body: {
+            email: 'president@example.com',
+            role: 'club_admin',
+            consent: true,
+            source: 'clubs',
+          },
         },
       ]);
       expect(doneOf(f).hidden).toBe(false);

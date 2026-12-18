@@ -1,6 +1,8 @@
 import {
   ContactMessageSchema,
   fieldProblems,
+  FORM_SOURCE_FIELD,
+  FORM_SOURCES,
   HONEYPOT_FIELD,
   RADIO_ANSWERS,
   SITE_FORM_COPY,
@@ -11,6 +13,7 @@ import {
   WAITLIST_STATES,
   WaitlistSignupSchema,
 } from '../siteForms';
+import { SITE_PAGE_PATHS } from '../app';
 import { US_STATES } from '../usStates';
 
 const problemsOf = (result: ReturnType<typeof WaitlistSignupSchema.safeParse>) =>
@@ -93,6 +96,51 @@ describe('beta list sign-up schema', () => {
         WaitlistSignupSchema.safeParse({ email: 'a@b.co', consent: true, [HONEYPOT_FIELD]: long }),
       ),
     ).toEqual({ [HONEYPOT_FIELD]: SITE_FORM_PROBLEMS.unexpected });
+  });
+});
+
+describe('the page a beta list form was sent from (launch order S9)', () => {
+  it('is one of five site pages, named once', () => {
+    expect(FORM_SOURCES).toEqual(['home', 'clubs', 'features', 'pricing', 'download']);
+    for (const source of FORM_SOURCES) expect(SITE_PAGE_PATHS).toHaveProperty(source);
+  });
+
+  it('is optional, and each page is taken as sent', () => {
+    expect(WaitlistSignupSchema.parse({ email: 'a@b.co', consent: true })).not.toHaveProperty(
+      FORM_SOURCE_FIELD,
+    );
+    for (const source of FORM_SOURCES) {
+      const parsed = WaitlistSignupSchema.parse({
+        email: 'a@b.co',
+        consent: true,
+        [FORM_SOURCE_FIELD]: source,
+      });
+      expect(parsed[FORM_SOURCE_FIELD]).toBe(source);
+    }
+  });
+
+  it('refuses any other page, or a full address, in the choice words', () => {
+    for (const source of ['faq', 'contact', '/features', 'Features', 'https://example.com/', 1]) {
+      expect(
+        problemsOf(
+          WaitlistSignupSchema.safeParse({
+            email: 'a@b.co',
+            consent: true,
+            [FORM_SOURCE_FIELD]: source,
+          }),
+        ),
+      ).toEqual({ [FORM_SOURCE_FIELD]: SITE_FORM_PROBLEMS.choice });
+    }
+  });
+
+  it('is not a contact form field', () => {
+    const parsed = ContactMessageSchema.parse({
+      name: 'Sam',
+      email: 'sam@example.com',
+      message: 'Hi',
+      [FORM_SOURCE_FIELD]: 'home',
+    });
+    expect(parsed).not.toHaveProperty(FORM_SOURCE_FIELD);
   });
 });
 

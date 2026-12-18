@@ -6,7 +6,7 @@
 import { test } from '@playwright/test';
 import { axeViolations } from '../axe';
 import { SITE_FORM_COPY, WAITLIST_ROLES } from '@huntclub/shared/siteForms';
-import { SIGN_UP_FORMS } from '../../site/src/clubs';
+import { SIGN_UP_FORMS } from '../../site/src/signUps';
 import { PAGE_PATHS } from '../../site/src/routes';
 import { jobTitle } from '../fixtures';
 import { expect, siteFormTest } from '../siteForms';
@@ -26,7 +26,7 @@ for (const [which, { label }] of Object.entries(SIGN_UP_FORMS)) {
       await expect(role).toBeChecked();
       await form.getByRole('textbox', { name: 'Email' }).fill('president@example.com');
       await form.getByRole('checkbox', { name: SITE_FORM_COPY.consent }).check();
-      return { email: 'president@example.com', role: 'club_admin', consent: true };
+      return { email: 'president@example.com', role: 'club_admin', consent: true, source: 'clubs' };
     },
   });
 }

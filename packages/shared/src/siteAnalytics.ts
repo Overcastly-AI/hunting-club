@@ -7,6 +7,8 @@
 // link when it is one of SHARE_REFS (./shareLinks: `?ref=share`), and the UTC day. Never the IP
 // address, the user agent, the rest of the query, the fragment, or the time of day. /join (invite
 // links carry a radio secret in their fragment) is a bare count: no referrer or tag is sent or kept.
+// A beta list form that was sent (launch order S9) adds one to its day's counter for the page it
+// was sent from (FORM_SOURCES): only that page name, never the address or any answer.
 // Nothing is sent, or kept, when the browser asks not to be tracked (Do Not Track, or Global
 // Privacy Control). The app never sends any of this: free users never call our backend.
 //
@@ -14,6 +16,7 @@
 // checks a view. The Lambda's check is ./siteAnalyticsSchema.ts (PageViewSchema).
 import { JOIN_PATH, SITE_PAGE_PATHS, WEB_DOMAINS } from './app';
 import { shareRefOf, type ShareRef } from './shareLinks';
+import type { FormSource } from './siteForms';
 import type { PageView } from './siteAnalyticsSchema';
 import { DAY_MS, HOUR_MS } from './time';
 
@@ -90,6 +93,18 @@ export function pageViewRecord(view: PageView, at: Date): PageViewRecord {
     ...(view.share === undefined ? {} : { share: view.share }),
   };
 }
+
+/** What is counted for one beta list form sent: the day and the page it was sent from, nothing else. */
+export interface FormSendRecord {
+  readonly day: string;
+  readonly source: FormSource;
+}
+
+/** The counted fields of a form sent from `source` (never the sign-up's own fields). */
+export const formSendRecord = (source: FormSource, at: Date): FormSendRecord => ({
+  day: utcDay(at),
+  source,
+});
 
 /** The browser's tracking signals, as `navigator` (and old Internet Explorer's `window`) has them. */
 export interface TrackingSignals {

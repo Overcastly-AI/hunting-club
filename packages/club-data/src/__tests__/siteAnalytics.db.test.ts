@@ -9,6 +9,7 @@ import {
   utcDay,
 } from '@huntclub/shared/siteAnalytics';
 import { SHARE_REFS } from '@huntclub/shared/shareLinks';
+import { FORM_SOURCES, type FormSource } from '@huntclub/shared/siteForms';
 import { ANONYMOUS } from '../index';
 import { keys } from '../items';
 import { createHmac } from 'node:crypto';
@@ -189,6 +190,7 @@ describe('getSiteVisits', () => {
         { share: 'party', views: 1 },
         { share: 'invite', views: 0 },
       ],
+      formSources: FORM_SOURCES.map((source) => ({ source, sends: 0 })),
     });
   });
 
@@ -199,6 +201,46 @@ describe('getSiteVisits', () => {
     expect(report.days.every((d) => d.paths.length === 0)).toBe(true);
     expect(report.referrers).toEqual([]);
     expect(report.shareLinks).toEqual(SHARE_REFS.map((share) => ({ share, views: 0 })));
+  });
+});
+
+describe('beta list forms by page (launch order S9)', () => {
+  it("adds to a counter per page a form was sent from, the page only, with the day's TTL", async () => {
+    const store = w.pageViews();
+    const day = today();
+    await store.countFormSend({ day, source: 'pricing' });
+    await store.countFormSend({ day, source: 'pricing' });
+    await store.countFormSend({ day, source: 'features' });
+    const expiresAt = (Date.parse(`${day}T00:00:00.000Z`) + SITE_ANALYTICS_RETENTION_MS) / 1000;
+    const items = await dayItems(day);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        { PK: `PAGEVIEWS#${day}`, SK: 'FORM#pricing', views: 2, [TTL_ATTRIBUTE]: expiresAt },
+        { PK: `PAGEVIEWS#${day}`, SK: 'FORM#features', views: 1, [TTL_ATTRIBUTE]: expiresAt },
+      ]),
+    );
+    expect(items).toHaveLength(2);
+  });
+
+  it('reports the forms sent from each page over the span, every page, zero included', async () => {
+    const store = w.pageViews();
+    const day0 = today();
+    const day1 = utcDay(new Date(w.clock.now().getTime() - DAY_MS));
+    await store.countFormSend({ day: day0, source: 'clubs' });
+    await store.countFormSend({ day: day1, source: 'clubs' });
+    await store.countFormSend({ day: day1, source: 'home' });
+    // Outside a 2-day span: not reported. Page views of the same days stay page views.
+    await store.countFormSend({
+      day: utcDay(new Date(w.clock.now().getTime() - 2 * DAY_MS)),
+      source: 'home',
+    });
+    await store.countPageView({ day: day0, path: '/clubs' });
+    const report = await w.data.getSiteVisits(w.makeOperator('owner'), '2');
+    const sent: Partial<Record<FormSource, number>> = { clubs: 2, home: 1 };
+    expect(report.formSources).toEqual(
+      FORM_SOURCES.map((source) => ({ source, sends: sent[source] ?? 0 })),
+    );
+    expect(report.days.flatMap((d) => d.paths)).toEqual([{ path: '/clubs', views: 1 }]);
   });
 });
 
