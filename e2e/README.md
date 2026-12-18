@@ -26,6 +26,8 @@ npm run test:e2e
 
 In this workspace: `test:e2e` (tests only, against existing builds), `serve:web` and `serve:site` (the servers on their own), `typecheck` and `lint`.
 
+The servers listen on 4317 (web) and 4318 (site), as in CI. To run beside something already on those ports, set `E2E_WEB_PORT` and `E2E_SITE_PORT` (read in `servers.ts`, the one source of the ports and origins): `E2E_WEB_PORT=5417 E2E_SITE_PORT=5418 npm run test:e2e`.
+
 ## Rules
 
 - A job test proves a job in [`docs/JOBS.md`](../docs/JOBS.md); add or change the job there first.
