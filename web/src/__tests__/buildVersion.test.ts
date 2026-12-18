@@ -1,4 +1,5 @@
 import { buildVersion } from '../../build-version';
+import { showTab as showTabNow } from '../testing/tab';
 import { BUILD_VERSION_FILE, BUILD_VERSION_URL } from '@huntclub/shared/app';
 import {
   BUILD_CHECK_MS,
@@ -44,8 +45,7 @@ describe('watchForNewerBuild (job X04: never a check on each page)', () => {
 
   const settle = () => vi.advanceTimersByTimeAsync(0);
   const showTab = async (hidden: boolean) => {
-    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
-    document.dispatchEvent(new Event('visibilitychange'));
+    showTabNow(hidden);
     await settle();
   };
 
