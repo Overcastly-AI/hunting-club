@@ -420,10 +420,10 @@
     "statements": 96
   },
   "packages/mesh": {
-    "lines": 97,
-    "branches": 88,
-    "functions": 95,
-    "statements": 95
+    "lines": 99,
+    "branches": 94,
+    "functions": 96,
+    "statements": 98
   },
   "packages/pmtiles": {
     "lines": 94,

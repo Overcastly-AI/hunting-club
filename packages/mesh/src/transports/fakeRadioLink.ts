@@ -1,18 +1,47 @@
 /**
  * FakeRadio's link to the phone (FakeTransport.ts): the Transport methods, the link dropping and
- * coming back, and the config dump. Everything is delivered on the microtask queue.
+ * coming back, the config dump, and what the radio hands the phone. Everything is delivered on
+ * the microtask queue.
  */
-import { Channel, Config, Mesh, Portnums } from '../protobufs';
-import { DEFAULT_CHANNEL_NAME, channelHash, expandPsk } from '../codec/channelUrl';
-import { bytesEqual } from '../runtime';
+import { Config, Mesh, Portnums } from '../protobufs';
 import { promised } from '@huntclub/shared';
 import { BROADCAST_ADDR, decodeToRadio, encodeFromRadio } from '../codec/radio';
 import type { LinkStatus, Unsubscribe } from '../transport';
-import type { FromRadioInit, InjectedPacketFields, MeshPacketInit } from './fakeRadioTypes';
-import { FakeRadioState } from './fakeRadioState';
+import type {
+  FromRadioInit,
+  InjectedPacketFields,
+  MeshPacketInit,
+  RadioControls,
+} from './fakeRadioTypes';
+import type { RadioState } from './fakeRadioState';
 
-export abstract class FakeRadioLink extends FakeRadioState {
-  protected abstract handlePhonePacket(p: Mesh.MeshPacket): void;
+/** What the link hands the radio's handling of the phone's packets (fakeRadioPhone.ts). */
+export interface PhoneTraffic {
+  /** A want_config_id: firmware's text rate limit starts over (it is per connection). */
+  readonly configRequested: () => void;
+  readonly packet: (p: Mesh.MeshPacket) => void;
+}
+
+export interface PhoneLinkDeps {
+  readonly state: RadioState;
+  readonly controls: Pick<RadioControls, 'firmwareVersion' | 'deviceMetrics'>;
+  readonly traffic: PhoneTraffic;
+}
+
+export class PhoneLink {
+  private readonly deps: PhoneLinkDeps;
+  private connected = false;
+  private configured = false;
+  private readonly statusListeners = new Set<(s: LinkStatus) => void>();
+  private readonly fromRadioListeners = new Set<(b: Uint8Array) => void>();
+  /** Packets received while the phone was away; replayed after the next config dump. */
+  private readonly pendingForPhone: Uint8Array[] = [];
+  private outbox: Uint8Array[] = [];
+  private flushScheduled = false;
+
+  constructor(deps: PhoneLinkDeps) {
+    this.deps = deps;
+  }
 
   // ---- Transport ----
   // Each answers as an async method would (a throw rejects), its work done at once.
@@ -30,15 +59,7 @@ export abstract class FakeRadioLink extends FakeRadioState {
   }
 
   disconnect(): Promise<void> {
-    return promised(() => this.disconnectNow());
-  }
-
-  private disconnectNow(): void {
-    if (!this.connected) return;
-    this.connected = false;
-    this.configured = false;
-    this.outbox = [];
-    this.emitStatus('disconnected');
+    return promised(() => this.drop());
   }
 
   write(bytes: Uint8Array): Promise<void> {
@@ -48,15 +69,15 @@ export abstract class FakeRadioLink extends FakeRadioState {
   private writeNow(bytes: Uint8Array): void {
     if (!this.connected) throw new Error('FakeRadio: not connected');
     const msg = decodeToRadio(bytes);
-    this.writes.push(msg);
+    this.deps.state.writes.push(msg);
     const v = msg.payloadVariant;
     switch (v.case) {
       case 'wantConfigId':
-        this.lastPhoneTextAt = undefined; // the firmware's limit is per connection
+        this.deps.traffic.configRequested();
         this.sendConfigDump(v.value);
         break;
       case 'packet':
-        this.handlePhonePacket(v.value);
+        this.deps.traffic.packet(v.value);
         break;
       default:
         break; // heartbeat, disconnect: nothing to answer.
@@ -74,7 +95,7 @@ export abstract class FakeRadioLink extends FakeRadioState {
   }
 
   /** The BLE link drops (radio out of range, phone Bluetooth off...). */
-  override dropLink(): void {
+  drop(): void {
     if (!this.connected) return;
     this.connected = false;
     this.configured = false;
@@ -83,18 +104,19 @@ export abstract class FakeRadioLink extends FakeRadioState {
   }
 
   /** The transport reconnects by itself (like a BLE auto-reconnect). */
-  override restoreLink(): void {
+  restore(): void {
     if (this.connected) return;
     this.emitStatus('connecting');
     this.connected = true;
     this.emitStatus('connected');
   }
 
-  protected emitStatus(s: LinkStatus): void {
+  private emitStatus(s: LinkStatus): void {
     for (const cb of [...this.statusListeners]) cb(s);
   }
 
-  protected deliverRaw(bytes: Uint8Array): void {
+  /** Sends bytes to the phone now (lost while the link is down). */
+  deliverRaw(bytes: Uint8Array): void {
     if (!this.connected) return;
     this.outbox.push(bytes);
     if (this.flushScheduled) return;
@@ -111,35 +133,36 @@ export abstract class FakeRadioLink extends FakeRadioState {
   }
 
   /** Packets for the phone wait until it has finished the config handshake. */
-  protected deliverPacket(bytes: Uint8Array): void {
+  deliverPacket(bytes: Uint8Array): void {
     if (this.connected && this.configured) this.deliverRaw(bytes);
     else this.pendingForPhone.push(bytes);
   }
 
-  protected sendConfigDump(nonce: number): void {
-    this.handshakes++;
+  private sendConfigDump(nonce: number): void {
+    const { state, controls } = this.deps;
+    state.handshakes++;
     this.configured = false;
     const send = (v: FromRadioInit['payloadVariant']) =>
       this.deliverRaw(encodeFromRadio({ payloadVariant: v }));
     send({
       case: 'myInfo',
-      value: { myNodeNum: this.nodeNum, rebootCount: 1, minAppVersion: 30200 },
+      value: { myNodeNum: state.nodeNum, rebootCount: 1, minAppVersion: 30200 },
     });
     send({
       case: 'nodeInfo',
       value: {
-        num: this.nodeNum,
-        user: this.user,
+        num: state.nodeNum,
+        user: state.user,
         lastHeard: 1_764_100_000,
-        ...(this.deviceMetrics ? { deviceMetrics: this.deviceMetrics } : {}),
+        ...(controls.deviceMetrics ? { deviceMetrics: controls.deviceMetrics } : {}),
       },
     });
     send({
       case: 'metadata',
-      value: { firmwareVersion: this.firmwareVersion, hasBluetooth: true, hasPKC: true },
+      value: { firmwareVersion: controls.firmwareVersion, hasBluetooth: true, hasPKC: true },
     });
-    for (const ch of this.channels) if (ch) send({ case: 'channel', value: ch });
-    for (const [name, value] of Object.entries(this.config)) {
+    for (const ch of state.channels) if (ch) send({ case: 'channel', value: ch });
+    for (const [name, value] of Object.entries(state.config)) {
       send({
         case: 'config',
         value: { payloadVariant: { case: name, value } as Config.Config['payloadVariant'] },
@@ -149,7 +172,7 @@ export abstract class FakeRadioLink extends FakeRadioState {
       case: 'moduleConfig',
       value: { payloadVariant: { case: 'mqtt', value: { enabled: false } } },
     });
-    for (const [num, user] of this.knownNodes) {
+    for (const [num, user] of state.knownNodes) {
       send({ case: 'nodeInfo', value: { num, user, lastHeard: 1_764_099_000, snr: 5 } });
     }
     send({ case: 'configCompleteId', value: nonce });
@@ -174,25 +197,12 @@ export abstract class FakeRadioLink extends FakeRadioState {
     this.injectPacket({
       from,
       to: BROADCAST_ADDR,
-      id: this.nextPacketId++,
+      id: this.deps.state.nextId(),
       ...rest,
       payloadVariant: {
         case: 'decoded',
         value: { portnum: portnum as Portnums.PortNum, payload, requestId: requestId ?? 0 },
       },
     });
-  }
-
-  /** Index of our channel matching the given name + key, or -1. */
-  channelIndexFor(name: string, psk: Uint8Array): number {
-    const wantHash = channelHash({ name, psk });
-    const wantKey = expandPsk(psk);
-    for (const ch of this.channels) {
-      if (!ch?.settings || ch.role === Channel.Channel_Role.DISABLED) continue;
-      if (channelHash(ch.settings) !== wantHash) continue;
-      if ((ch.settings.name || DEFAULT_CHANNEL_NAME) !== (name || DEFAULT_CHANNEL_NAME)) continue;
-      if (bytesEqual(expandPsk(ch.settings.psk), wantKey)) return ch.index;
-    }
-    return -1;
   }
 }
