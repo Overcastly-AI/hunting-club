@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react-native';
-import { Dimensions, Text } from 'react-native';
+import { Appearance, Dimensions, Text } from 'react-native';
 
 import { darkTheme, lightTheme, redTheme, textScaleFor, themes } from '@huntclub/design';
 import {
@@ -134,6 +134,25 @@ describe('red light', () => {
     );
     expect(await screen.findByText(`red:dark:${redTheme.colors.plate}`)).toBeTruthy();
     expect(seen[seen.length - 1]).toBe(uiThemes.red);
+  });
+
+  it('asks the phone to draw its own parts (the keyboard) dark, and hands it back after', async () => {
+    const setScheme = jest.spyOn(Appearance, 'setColorScheme').mockImplementation(() => undefined);
+    const db = await migratedDb();
+    await saveThemePreference(db, 'red');
+    mockSystemScheme = 'light';
+    await render(
+      <ThemeProvider db={db}>
+        <Probe />
+      </ThemeProvider>,
+    );
+    await screen.findByText(`red:dark:${redTheme.colors.plate}`);
+    expect(setScheme.mock.calls).toEqual([['dark']]);
+
+    await act(() => setPreference('system'));
+    expect(screen.getByText(`system:light:${lightTheme.colors.plate}`)).toBeTruthy();
+    expect(setScheme).toHaveBeenLastCalledWith('unspecified');
+    setScheme.mockRestore();
   });
 });
 

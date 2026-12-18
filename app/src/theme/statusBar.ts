@@ -1,4 +1,6 @@
+import type { ThemeName } from '@huntclub/design';
 import type { StatusBarStyle } from 'expo-status-bar';
+import type { Appearance } from 'react-native';
 
 import type { UiTheme } from './ui';
 
@@ -13,4 +15,17 @@ import type { UiTheme } from './ui';
 export function statusBarStyleOf(ui: Pick<UiTheme, 'name' | 'colorScheme'>): StatusBarStyle {
   if (ui.name === 'red') return 'dark';
   return ui.colorScheme === 'dark' ? 'light' : 'dark';
+}
+
+/** What the app tells the phone its appearance is (Appearance.setColorScheme's argument). */
+export type SystemSchemeOverride = Parameters<typeof Appearance.setColorScheme>[0];
+
+/**
+ * The appearance the app asks the phone to draw its own parts in (the keyboard, a text field's
+ * menus, the date picker): dark in red light, which has no light page to follow and must give off
+ * no white or blue light (UI audit, 2026-12-18); otherwise the phone's own setting
+ * ('unspecified'), which the System theme follows.
+ */
+export function systemSchemeOf(name: ThemeName): SystemSchemeOverride {
+  return name === 'red' ? 'dark' : 'unspecified';
 }

@@ -8,7 +8,8 @@ import {
   locationAuthorization,
   requestFullAccuracy,
 } from '../../modules/phone-settings';
-import { askPermission, inform, offerFix, type PermissionCopy } from './askPermission';
+import { inform } from '../ui/dialogs';
+import { askPermission, offerFix, type PermissionCopy } from './askPermission';
 import { locationSwitchOff, openLocationSettings } from './locationSwitch';
 import { PERMISSION_FIXES, PERMISSION_REASONS, PRECISE_LOCATION_PURPOSE_KEY } from './reasons';
 

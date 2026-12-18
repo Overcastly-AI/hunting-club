@@ -179,6 +179,17 @@ module.exports = defineConfig([
             'Inside a transaction, run statements through its `tx`: `db` waits for this transaction to finish.',
         },
       ],
+      // The phone's own alert follows the phone's light or dark setting, not the app's theme (a
+      // white box in red light): every question and note goes through confirm/inform
+      // (app/src/ui/dialogs.ts), drawn in the theme.
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Alert',
+          property: 'alert',
+          message: 'Use confirm or inform from app/src/ui (drawn in the app theme).',
+        },
+      ],
     },
   },
   {

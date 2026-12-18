@@ -1,4 +1,6 @@
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+
+import { confirm, DIALOG_BUTTONS } from '../ui/dialogs';
 
 /**
  * The one flow for every runtime permission (location, Bluetooth, …):
@@ -19,33 +21,10 @@ export type PermissionCopy = {
 /** Button words shared by every permission dialog. */
 export const PERMISSION_BUTTONS = {
   continue: 'Continue',
-  notNow: 'Not now',
+  notNow: DIALOG_BUTTONS.notNow,
   openSettings: 'Open Settings',
-  ok: 'OK',
+  ok: DIALOG_BUTTONS.ok,
 } as const;
-
-/**
- * A question with "Not now" as the way out: resolves true for `ok`. `destructive`: `ok` gives
- * something up (shown as such by the phone).
- */
-export function confirm(
-  title: string,
-  body: string,
-  ok: string,
-  { destructive = false } = {},
-): Promise<boolean> {
-  return new Promise((resolve) =>
-    Alert.alert(title, body, [
-      { text: PERMISSION_BUTTONS.notNow, style: 'cancel', onPress: () => resolve(false) },
-      { text: ok, ...(destructive ? { style: 'destructive' } : {}), onPress: () => resolve(true) },
-    ]),
-  );
-}
-
-/** A note with one OK button, for news that needs no decision (nothing to allow or open). */
-export function inform(title: string, body: string): void {
-  Alert.alert(title, body, [{ text: PERMISSION_BUTTONS.ok }]);
-}
 
 /** What is off and the one place that puts it right: its title, body, button and opener. */
 export type FixOffer = { title: string; body: string; open: string; run: () => unknown };
