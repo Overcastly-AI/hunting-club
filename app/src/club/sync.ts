@@ -159,9 +159,7 @@ export async function syncMapPacks(
   now: number,
 ): Promise<void> {
   for (const clubId of clubIds) {
-    await syncClubMapPacks(db, api, mapPacks.files, mapPacks.env, clubId, now).catch(
-      () => undefined,
-    );
+    await syncClubMapPacks(db, api, mapPacks, clubId, now).catch(() => undefined);
   }
 }
 
