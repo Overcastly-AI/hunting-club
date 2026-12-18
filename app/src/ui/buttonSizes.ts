@@ -1,7 +1,8 @@
 import { mapChrome, sizes, type UiControlName } from '@huntclub/design';
-import type { ViewStyle } from 'react-native';
+import type { Insets, ViewStyle } from 'react-native';
 
 import { spacing as space, type UiTheme } from '../theme';
+import { hitSlop } from './hit';
 
 /** Drawn 36 / 40 / 44 tall (icon 40 and icon-sm 36 square); the hit area is 48 via hitSlop. */
 export const BUTTON_SIZES = ['sm', 'default', 'lg', 'icon', 'icon-sm'] as const;
@@ -87,4 +88,21 @@ export function shapeOf({
       flexDirection: 'column',
     };
   return { minHeight: height, paddingHorizontal: link ? 0 : box.padding, gap: box.gap };
+}
+
+/**
+ * A button's hitSlop to the tap-target floor. An icon-only or stacked button may be drawn only
+ * `height` wide (shapeOf), so it grows sideways too; a row's label and padding make it wider than
+ * the floor.
+ */
+export function hitSlopOf({
+  iconOnly,
+  stacked,
+  height,
+}: {
+  iconOnly: boolean;
+  stacked: boolean;
+  height: number;
+}): Insets {
+  return hitSlop(height, iconOnly || stacked ? height : undefined);
 }

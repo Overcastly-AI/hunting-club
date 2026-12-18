@@ -1,6 +1,5 @@
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
@@ -18,6 +17,7 @@ import { persistLastKnownPlace } from '../map/lastKnownPlace';
 import { ProfileProvider } from '../profile/ProfileProvider';
 import { AppRadioProvider } from '../radio/AppRadioProvider';
 import { screenshotMode } from '../screenshot';
+import { keepSplashUp, useHideSplashOnceDrawn } from '../startup/splash';
 import { fontSources, statusBarStyleOf, ThemeProvider, useUiTheme } from '../theme';
 import { DialogHost } from '../ui';
 import { useAppDatabase } from '../db/useAppDatabase';
@@ -27,7 +27,8 @@ import { useAppDatabase } from '../db/useAppDatabase';
 startCrashReporting();
 installErrorLog();
 
-void SplashScreen.preventAutoHideAsync();
+// The splash stays up until the first screen is drawn in the saved theme (AppStack).
+keepSplashUp();
 
 /** Last resort for an error in the providers themselves (src/crash/ErrorBoundary). */
 export const ErrorBoundary = RootErrorBoundary;
@@ -51,15 +52,10 @@ const setUpDatabase = async (db: SQLiteDatabase): Promise<void> => {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontSources);
-  const ready = fontsLoaded || fontError !== null;
+  const fontsSettled = fontsLoaded || fontError !== null;
 
-  useEffect(() => {
-    if (ready) {
-      void SplashScreen.hideAsync();
-    }
-  }, [ready]);
-
-  if (!ready) {
+  // The splash stays up meanwhile; it hides once AppStack draws (useHideSplashOnceDrawn).
+  if (!fontsSettled) {
     return null;
   }
 
@@ -82,10 +78,12 @@ export default function RootLayout() {
 
 /**
  * Every screen, on the current theme's background, with status bar icons that read on it (dark in
- * red light, which draws nothing white: theme/statusBar.ts).
+ * red light, which draws nothing white: theme/statusBar.ts). Its first frame is the app's first in
+ * the saved theme, so the launch splash hides then.
  */
 export function AppStack() {
   const ui = useUiTheme();
+  useHideSplashOnceDrawn();
   return (
     <>
       <StatusBar style={statusBarStyleOf(ui)} />

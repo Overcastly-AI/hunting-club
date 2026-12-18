@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Hand, Users } from 'lucide-react-native';
 import { AccessibilityInfo, Platform, Text } from 'react-native';
 
+import { expectTapTarget } from '../../test-utils/a11yAudit';
 import { iconsOf } from '../../test-utils/icons';
 import { renderInTheme } from '../../test-utils/themeAudit';
 import { flat } from '../../test-utils/styles';
@@ -11,6 +12,7 @@ import {
   Alert,
   ALERT_VARIANTS,
   Avatar,
+  APP_BUTTON_SIZES,
   Badge,
   BADGE_VARIANTS,
   Button,
@@ -108,6 +110,20 @@ describe('Button', () => {
     expect(flat(button('Add').props.style).minHeight).toBe(dark.control.controlSm);
     expect(button('Add').props.hitSlop).toMatchObject({ top: 6, bottom: 6 });
   });
+
+  it.each([...BUTTON_SIZES, ...APP_BUTTON_SIZES])(
+    'reaches the tap-target floor at size %s, as a link too',
+    async (size) => {
+      await render(
+        <>
+          <Button size={size} icon={Users} label="Solid" onPress={jest.fn()} />
+          <Button size={size} variant="link" label="Link" onPress={jest.fn()} />
+        </>,
+      );
+      expectTapTarget(button('Solid'));
+      expectTapTarget(button('Link'));
+    },
+  );
 });
 
 describe('TextField (Field, Label, Input, FieldDescription, FieldError)', () => {

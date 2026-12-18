@@ -11,8 +11,14 @@ import {
 } from 'react-native';
 
 import { makeUiStyles, opacity, uiText, useUiTheme, type UiTheme } from '../theme';
-import { isIconSize, shapeOf, sizeBox, type AppButtonSize, type ButtonSize } from './buttonSizes';
-import { hitSlop } from './hit';
+import {
+  hitSlopOf,
+  isIconSize,
+  shapeOf,
+  sizeBox,
+  type AppButtonSize,
+  type ButtonSize,
+} from './buttonSizes';
 import { ControlIcon } from './icon';
 
 /**
@@ -92,7 +98,7 @@ export function Button(props: ButtonProps) {
       accessibilityState={stateOf(props)}
       disabled={!!disabled || !!loading}
       onPress={props.onPress}
-      hitSlop={hitSlop(height, iconOnly ? height : undefined)}
+      hitSlop={hitSlopOf({ iconOnly, stacked, height })}
       style={({ pressed }) => [
         styles.base,
         shapeOf({ iconOnly, stacked, link, height, box }),
