@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAnnounce } from '../../components/announce';
 import { makeUiStyles, spacing, uiText } from '../../theme';
+import { DialogSlot } from '../../ui/dialog';
 import { EDGE_TO_EDGE_MODAL } from '../../ui/modal';
 
 type Props = {
@@ -53,6 +54,7 @@ export function AlertScreen({ visible, announceKey, title, detail, onEscape, chi
           </View>
         </ScrollView>
       </SafeAreaView>
+      <DialogSlot />
     </Modal>
   );
 }

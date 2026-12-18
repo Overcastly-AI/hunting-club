@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { makeUiStyles, sizes, spacing as space, uiText } from '../theme';
 import { Button } from './button';
+import { DialogSlot } from './dialog';
 import { KEYBOARD_SCROLL_PROPS, keyboardAvoidingBehavior } from './keyboard';
 import { EDGE_TO_EDGE_MODAL } from './modal';
 
@@ -89,6 +90,7 @@ export function Sheet({
           {footer ? <SheetFooter>{footer}</SheetFooter> : null}
         </View>
       </KeyboardAvoidingView>
+      <DialogSlot />
     </Modal>
   );
 }

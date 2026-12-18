@@ -30,6 +30,9 @@ export type DialogRequest = {
 
 let queue: readonly DialogRequest[] = [];
 let nextId = 1;
+/** The open modals' dialog slots (DialogSlot), in the order they mounted: the last is on top. */
+let slots: readonly number[] = [];
+let nextSlot = 1;
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((listener) => listener());
 
@@ -50,6 +53,24 @@ export const dialogs = {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
+  /** A new dialog slot's id (DialogSlot), not yet open. */
+  newSlot: (): number => nextSlot++,
+  /** Opens slot `id` on top of the others; returns what closes it again. */
+  openSlot: (id: number): (() => void) => {
+    slots = [...slots.filter((slot) => slot !== id), id];
+    changed();
+    return () => {
+      slots = slots.filter((slot) => slot !== id);
+      changed();
+    };
+  },
+  /**
+   * The slot the dialog draws in: the modal opened last (a Sheet, an AlertScreen), else none (the
+   * app's root DialogHost). iOS presents a modal from the screen under it, and a screen that
+   * already presents one (a Sheet) refuses a second, so a dialog over a modal must be drawn from
+   * inside that modal.
+   */
+  topSlot: (): number | undefined => slots[slots.length - 1],
   /** Closes dialog `id`, then runs `button`'s onPress. */
   answer: (id: number, button: DialogButton | undefined): void => {
     queue = queue.filter((request) => request.id !== id);

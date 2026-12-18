@@ -1,5 +1,5 @@
 import { UI_BORDER_WIDTH } from '@huntclub/design';
-import { useRef, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { AccessibilityInfo, Modal, ScrollView, Text, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -22,13 +22,35 @@ const VARIANT: Record<DialogButtonRole, ButtonVariant> = {
 /**
  * Draws the dialog queue (dialogs.ts) in the app's theme: a card on the scrim, its title, its
  * words and its buttons stacked full width, the action first and the way out last (at 200 % text
- * on a small phone every button stays whole, and the card scrolls). Mounted once, under the
- * ThemeProvider (app/_layout.tsx). The card is modal for screen readers and the title takes
- * their focus when it shows; Android's back button and VoiceOver's escape press the way out.
- * Edge to edge on Android (EDGE_TO_EDGE_MODAL), padded by the safe area insets.
+ * on a small phone every button stays whole, and the card scrolls). The card is modal for screen
+ * readers and the title takes their focus when it shows; Android's back button and VoiceOver's
+ * escape press the way out. Edge to edge on Android (EDGE_TO_EDGE_MODAL), padded by the safe area
+ * insets.
+ *
+ * The app's root slot, mounted once under the ThemeProvider (app/_layout.tsx): it draws only while
+ * no modal is open. Over a modal the dialog is drawn by that modal's DialogSlot, as iOS presents a
+ * modal only from the topmost one (dialogs.topSlot); Android draws it the same way.
  */
 export function DialogHost() {
   const request = useSyncExternalStore(dialogs.subscribe, dialogs.current);
+  const top = useSyncExternalStore(dialogs.subscribe, dialogs.topSlot);
+  return <DialogModal request={top === undefined ? request : undefined} />;
+}
+
+/**
+ * A modal's own dialog slot: every Modal in the app (Sheet, AlertScreen) renders one inside it,
+ * and the slot of the modal opened last draws the dialog (DialogHost).
+ */
+export function DialogSlot() {
+  const [slot] = useState(dialogs.newSlot);
+  useEffect(() => dialogs.openSlot(slot), [slot]);
+  const request = useSyncExternalStore(dialogs.subscribe, dialogs.current);
+  const top = useSyncExternalStore(dialogs.subscribe, dialogs.topSlot);
+  return <DialogModal request={top === slot ? request : undefined} />;
+}
+
+/** The dialog's Modal, showing `request` (none: hidden). */
+function DialogModal({ request }: { request: DialogRequest | undefined }) {
   const title = useRef<HostInstance>(null);
   const dismiss = () => {
     if (request) dialogs.answer(request.id, dismissButton(request.buttons));

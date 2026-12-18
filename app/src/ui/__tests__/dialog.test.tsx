@@ -1,9 +1,11 @@
 import { uiThemes } from '@huntclub/design';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { Text } from 'react-native';
 
+import { AlertScreen } from '../../safety/components/AlertScreen';
 import { nodeStyle } from '../../test-utils/styles';
 import { inTheme, offThemeColors } from '../../test-utils/themeAudit';
-import { confirm, DIALOG_BUTTONS, DialogHost, inform } from '..';
+import { confirm, DIALOG_BUTTONS, DialogHost, inform, Sheet } from '..';
 import { dialogs, dismissButton } from '../dialogs';
 
 /** The Modal's Android back button (onRequestClose). */
@@ -132,5 +134,66 @@ describe('DialogHost in red light', () => {
     expect(nodeStyle(screen.getByRole('button', { name: 'Delete' })).backgroundColor).toBe(
       red.colors.destructive,
     );
+  });
+});
+
+/** The Modals on screen with `animationType` (Sheet slides, dialogs and AlertScreen fade). */
+const modals = (animationType: string) =>
+  screen.container.queryAll(
+    (node) =>
+      typeof node.props.onRequestClose === 'function' && node.props.animationType === animationType,
+  );
+const visibleDialogs = () => screen.queryAllByTestId('dialog');
+
+/** The app's root slot and a Sheet over the screen (open or closed). */
+const rootAndSheet = (open: boolean) => (
+  <>
+    <DialogHost />
+    <Sheet visible={open} title="Map layers" onClose={jest.fn()}>
+      <Text>Saved on this phone</Text>
+    </Sheet>
+  </>
+);
+
+describe('over a modal (iOS presents a modal only from the topmost one)', () => {
+  it('draws the dialog inside the open Sheet, and it resolves', async () => {
+    await render(rootAndSheet(true));
+    let result: Promise<boolean> | undefined;
+    await act(async () => {
+      result = confirm('Delete this area?', 'Gone.', 'Delete', { cancel: 'Keep' });
+    });
+    const [sheet] = modals('slide');
+    expect(within(sheet!).getByTestId('dialog')).toBeTruthy();
+    expect(visibleDialogs()).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+    await expect(result).resolves.toBe(true);
+    expect(visibleDialogs()).toHaveLength(0);
+  });
+
+  it('draws it from the root slot with no modal open, as once the Sheet closes', async () => {
+    const view = await render(rootAndSheet(true));
+    await view.rerender(rootAndSheet(false));
+    await act(async () => inform('Credits', 'USGS'));
+    expect(modals('slide')).toHaveLength(0);
+    expect(visibleDialogs()).toHaveLength(1);
+    expect(dialogs.topSlot()).toBeUndefined();
+  });
+
+  it('draws in the modal opened last only, one slot at a time', async () => {
+    await render(
+      <>
+        {rootAndSheet(true)}
+        <AlertScreen visible announceKey="k" title="Still out?" detail="Check in">
+          <Text>Answer</Text>
+        </AlertScreen>
+      </>,
+    );
+    await act(async () => inform('Note', 'Body'));
+    expect(visibleDialogs()).toHaveLength(1);
+    const alertScreen = screen.container.queryAll(
+      (node) => node.props.animationType === 'fade' && node.props.transparent !== true,
+    )[0];
+    expect(within(alertScreen!).getByTestId('dialog')).toBeTruthy();
+    expect(within(modals('slide')[0]!).queryByTestId('dialog')).toBeNull();
   });
 });
