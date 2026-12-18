@@ -189,6 +189,15 @@ describe('MeshClient settings: close()', () => {
     expect(client.state).toBe('disconnected');
   });
 
+  it('writes nothing for a provisioning plan that is gone when its turn comes', async () => {
+    const { radio, client } = await connectedClient();
+    const before = radio.adminLog.length;
+    await expect(client.provision(() => undefined)).resolves.toEqual({ written: 0 });
+    expect(radio.adminLog.length).toBe(before);
+  });
+});
+
+describe('MeshClient settings: close() before a change is sent', () => {
   it('settles a queued change, and the one behind it, that close() cuts off before sending', async () => {
     const { radio, client } = await connectedClient();
     // The radio's TX queue is full: the change's messages wait in our send queue.
@@ -217,12 +226,5 @@ describe('MeshClient settings: close()', () => {
     await tick();
     expect(settledAfter.isSettled()).toBe(true);
     expect(changeAfter.outcome()).toEqual({ written: 0, failed: { status: 'cancelled' } });
-  });
-
-  it('writes nothing for a provisioning plan that is gone when its turn comes', async () => {
-    const { radio, client } = await connectedClient();
-    const before = radio.adminLog.length;
-    await expect(client.provision(() => undefined)).resolves.toEqual({ written: 0 });
-    expect(radio.adminLog.length).toBe(before);
   });
 });
