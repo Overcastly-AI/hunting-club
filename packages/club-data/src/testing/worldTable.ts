@@ -34,7 +34,7 @@ export class WorldTable {
   readonly profiles = new Map<string, UserProfile | null>();
   private readonly users = new Map<string, string>();
 
-  protected constructor(readonly tableName: string) {
+  constructor(readonly tableName: string) {
     const client = new DynamoDBClient({
       endpoint: DYNAMODB_ENDPOINT,
       region: 'us-east-1',
