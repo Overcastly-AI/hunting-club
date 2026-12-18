@@ -11,7 +11,7 @@ import {
 import type { CompareGroup } from '../compare';
 import { CONDITIONS } from '../features';
 import { type Shot, SHOTS } from '../images';
-import { LOCATION_SHARED, NO_ACCOUNT } from '../privacy';
+import { LOCATION_SHARED, NO_ACCOUNT, SHARED_WHILE } from '../privacy';
 import { RADIO_PRICE_LINE } from '../radios';
 
 const { year } = CLUB_PRICING.intervals;
@@ -57,7 +57,7 @@ export const HOW_IT_WORKS = {
     },
     {
       title: 'Check in',
-      text: 'At a stand, right where you are, or on the move. Your location is shared only while you are checked in.',
+      text: `At a stand, right where you are, or on the move. Your location is shared only ${SHARED_WHILE}.`,
     },
   ],
 } as const;
@@ -160,7 +160,7 @@ export const PRIVACY = {
   title: 'Privacy',
   rows: [
     { title: 'No account for free hunters', text: NO_ACCOUNT },
-    { title: 'Shared only while checked in', text: LOCATION_SHARED },
+    { title: `Shared only ${SHARED_WHILE}`, text: LOCATION_SHARED },
     SAFETY_NOT_PAID,
   ],
   shot: {

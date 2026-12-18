@@ -16,14 +16,15 @@ import { recordFix } from './lastKnownPlace';
  * Following the phone's location updates with `listener`, only while the app is on screen: it
  * stops while the app is away (in the background or the phone locked) and starts again when it
  * comes back (`away`, the app's AppState), on iOS and Android alike, so the phone's location is
- * read only while the app is open and in use. A screen mounts on screen. `follow` starts it (now,
- * or on return); unmounting stops it for good.
+ * read only while the app is open and in use. A screen can mount while the app is already away
+ * (iOS 'inactive', then 'background' with no change in between), so it starts from `away` as it
+ * is, never from "on screen". `follow` starts it (now, or on return); unmounting stops it for good.
  */
 function useFollowOnScreen(listener: (p: GeolocationPosition) => void, away: AwayState) {
   // Listening now; whether this screen follows you (on return too); whether the app is on screen.
   const listening = useRef(false);
   const following = useRef(false);
-  const onScreen = useRef(true);
+  const onScreen = useRef(!away.isAway());
   const listen = useCallback(() => {
     if (listening.current || !following.current || !onScreen.current) return;
     LocationManager.addListener(listener);
@@ -34,6 +35,8 @@ function useFollowOnScreen(listener: (p: GeolocationPosition) => void, away: Awa
     listening.current = false;
   }, [listener]);
   useEffect(() => {
+    // Read again as the subscription starts: the app may have gone away since the first render.
+    onScreen.current = !away.isAway();
     const offAway = away.onChange((isAway) => {
       onScreen.current = !isAway;
       if (isAway) stopListening();

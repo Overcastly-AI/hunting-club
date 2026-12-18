@@ -83,8 +83,10 @@ export type RadioServicesOptions = Omit<CoreContext, 'client'> & {
    */
   phoneFix?: () => Promise<PhonePosition | null>;
   /**
-   * On screen or away (the app: appAway). `phoneFix` is never called while away: the phone's
-   * location is read only while the app is open and in use (PositionFixes). Default: on screen.
+   * On screen or away (the app: appAway). While away, `phoneFix` is called only while our own Ask
+   * for a Hand is open and the radio has no fresh fix, and with no background location permission
+   * it then gets at best the phone's last known fix (PositionFixes.mayReadPhone). Default: on
+   * screen.
    */
   away?: AwayState;
   /** Where the free party is kept (the app: SQLite). Default: in memory. */

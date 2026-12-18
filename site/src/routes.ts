@@ -19,7 +19,7 @@ import {
   BUILD_WEB_ORIGIN,
   WEB_PAGE_PATHS,
 } from '@huntclub/shared/app';
-import { NO_LIVE_LOCATION_HISTORY } from './privacy';
+import { NO_LIVE_LOCATION_HISTORY, SHARED_WHILE } from './privacy';
 
 /** Where the site is served: the builds' environment's web origin (@huntclub/shared/app). */
 export const SITE_ORIGIN = BUILD_WEB_ORIGIN;
@@ -102,7 +102,7 @@ export const ROUTES = [
   {
     path: PAGE_PATHS.privacy,
     title: siteTitle(LEGAL_DOCS.privacy.title),
-    description: `Free hunters have no account. Your location is shared only with your party or club while you are checked in, and there is ${NO_LIVE_LOCATION_HISTORY}.`,
+    description: `Free hunters have no account. Your location goes only to your party or club, ${SHARED_WHILE}, with ${NO_LIVE_LOCATION_HISTORY}.`,
   },
   {
     path: PAGE_PATHS.terms,

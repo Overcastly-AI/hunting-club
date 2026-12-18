@@ -56,6 +56,8 @@ describe('the about page (launch order S6)', () => {
     );
     expect(safety.textContent).toContain('Ask for a Hand pings your party or club');
     expect(safety.textContent).toContain(LOCATION_SHARED);
+    // As the Privacy Policy says: an open Ask for a Hand shares location with no check-in.
+    expect(safety.textContent).toContain('Seen only while checked in or asking for a hand');
     const sheet = doc.getElementById(ABOUT_SECTIONS.sheet)!;
     expect(sheet.querySelector('h2')!.textContent).toBe('Retire the paper sign-in sheet.');
     for (const item of BEFORE_AFTER) expect(sheet.textContent).toContain(item.text);
