@@ -48,6 +48,7 @@ export const FORM_SOURCES = [
   'features',
   'pricing',
   'download',
+  'radios',
 ] as const satisfies readonly (keyof typeof SITE_PAGE_PATHS)[];
 export type FormSource = (typeof FORM_SOURCES)[number];
 

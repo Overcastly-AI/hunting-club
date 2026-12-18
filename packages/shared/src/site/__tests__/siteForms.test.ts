@@ -100,8 +100,8 @@ describe('beta list sign-up schema', () => {
 });
 
 describe('the page a beta list form was sent from (launch order S9)', () => {
-  it('is one of five site pages, named once', () => {
-    expect(FORM_SOURCES).toEqual(['home', 'clubs', 'features', 'pricing', 'download']);
+  it('is one of six site pages, named once', () => {
+    expect(FORM_SOURCES).toEqual(['home', 'clubs', 'features', 'pricing', 'download', 'radios']);
     for (const source of FORM_SOURCES) expect(SITE_PAGE_PATHS).toHaveProperty(source);
   });
 

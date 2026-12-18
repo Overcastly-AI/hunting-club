@@ -83,8 +83,8 @@ export const post = (path: string, body: unknown, ip = IP, method = 'POST'): Fun
   requestContext: { http: { method, sourceIp: ip } },
 });
 
-export const signUp = (extra: Record<string, unknown> = {}) =>
-  post(SITE_FORM_PATHS.waitlist, { email: EMAIL, consent: true, ...extra });
+export const signUp = (extra: Record<string, unknown> = {}, ip = IP) =>
+  post(SITE_FORM_PATHS.waitlist, { email: EMAIL, consent: true, ...extra }, ip);
 
 /** The lines the handler logged in the current test (see `captureLogs`). */
 export let logs: string[];

@@ -9,16 +9,21 @@ import { captureLogs, EMAIL, logs, memoryStore, setUp, signUp } from '../testing
 
 captureLogs();
 
-const fromPage = (source: unknown, headers: Record<string, string> = {}): FunctionUrlEvent => {
-  const event = signUp({ role: 'hunter', [FORM_SOURCE_FIELD]: source });
+const fromPage = (
+  source: unknown,
+  headers: Record<string, string> = {},
+  ip?: string,
+): FunctionUrlEvent => {
+  const event = signUp({ role: 'hunter', [FORM_SOURCE_FIELD]: source }, ip);
   return { ...event, headers: { ...event.headers, ...headers } };
 };
 
 describe('site forms: the page a beta list form came from', () => {
   it('counts the page and the UTC day only, and stores the sign-up without it', async () => {
     const { send, waitlist, formSends, views } = setUp();
-    for (const source of FORM_SOURCES) {
-      expect((await send(fromPage(source))).status).toBe(200);
+    // One visitor per page: more pages than one address may send in an hour (SITE_FORM_RATE_LIMIT).
+    for (const [i, source] of FORM_SOURCES.entries()) {
+      expect((await send(fromPage(source, {}, `203.0.113.${i + 1}`))).status).toBe(200);
     }
     expect(formSends).toEqual(FORM_SOURCES.map((source) => ({ day: '2026-12-11', source })));
     expect(views).toEqual([]);
