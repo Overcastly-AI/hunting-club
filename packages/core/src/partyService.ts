@@ -18,45 +18,148 @@
  * - Leaving moves our radio to a fresh private channel nobody else has, so
  *   positions never fall back to a public channel; at the next connect when
  *   the radio cannot take it at once (partyLeaving.ts).
+ *
+ * It composes collaborators that each own their state: the party held and its roster
+ * (partyRoster.ts), its channels on our radio (partyRadio.ts), a party left whose channels our
+ * radio may still hold (partyLeaving.ts), one change at a time (partyChangeLock.ts) and putting the
+ * saved party back (partyRestore.ts), wired in partyParts.ts.
  */
 import {
+  Emitter,
   base64UrlEncode,
   decodeJoinUrl,
   encodeJoinUrl,
   generatePartyChannelSet,
+  type ChannelSet,
   type JoinLinkForm,
+  type ProvisioningWrite,
+  type Unsubscribe,
 } from '@huntclub/mesh';
-import type { CoreContext } from './context';
-import { PartyFullError, canJoinParty, isCurrentMember } from './party';
-import { PartyLeaving } from './partyLeaving';
-import type { StoredParty } from './partyStore';
+import { CORE_CONFIG, type CoreConfig } from './config';
+import { resolveContext, type CoreContext, type ResolvedContext } from './context';
+import { NO_PARTY, type PartyOfPacket } from './heardIn';
+import { PartyFullError, canJoinParty } from './party';
+import { composeParty, partyCap, type PartyParts } from './partyParts';
+import type { PartyStore, StoredParty } from './partyStore';
 import {
   PARTY_ID_BYTES,
   PartyError,
-  PartyRestoreError,
+  type ApplyProfileOptions,
+  type PartyServiceEvents,
   type PartyServiceOptions,
   type PartyView,
 } from './partyTypes';
 
-export class PartyService extends PartyLeaving {
-  private readonly reportError: (error: PartyRestoreError) => void;
-  private settleRestored!: (party: PartyView | null) => void;
-  private failRestored!: (error: PartyRestoreError) => void;
+export class PartyService extends Emitter<PartyServiceEvents> {
+  private readonly ctx: ResolvedContext;
+  private readonly store: PartyStore;
+  private readonly config: CoreConfig['party'];
+  /** null = no cap (parties inside a club). */
+  private readonly maxMembers: number | null;
+  private readonly clubChannelsMissing: boolean;
+  private readonly parts: PartyParts;
+  private readonly offHeard: Unsubscribe;
   /**
    * The saved party, once restore() has put it back (null: none): what was kept for another party
    * can then be told apart and forgotten (heardIn.ts, the app's party chat). Rejects with a
    * PartyRestoreError when it could not be read: which party this phone was in is then not known,
    * so nothing is forgotten on a guess (the safety keeper and party chat keep what they have).
    */
-  readonly restored = new Promise<PartyView | null>((settle, fail) => {
-    this.settleRestored = settle;
-    this.failRestored = fail;
-  });
+  readonly restored: Promise<PartyView | null>;
+
   constructor(ctx: CoreContext, opts: PartyServiceOptions) {
-    super(ctx, opts);
-    this.reportError = opts.reportError ?? (() => undefined);
-    // Handled for whoever never waits on it; those who do still see the rejection.
-    this.restored.catch(() => undefined);
+    super();
+    this.ctx = resolveContext(ctx);
+    this.store = opts.store;
+    this.config = { ...CORE_CONFIG.party, ...opts.config };
+    this.maxMembers = partyCap(opts);
+    this.clubChannelsMissing = !opts.clubChannelSet && (opts.clubChannelsMissing ?? false);
+    this.parts = composeParty(opts, {
+      ctx: this.ctx,
+      config: this.config,
+      emit: (event, payload) => this.emit(event, payload),
+    });
+    this.restored = this.parts.restorer.restored;
+    const { roster } = this.parts;
+    this.offHeard = this.ctx.client.on('heard', (e) => roster.heard(e));
+  }
+
+  /** The current party, or null. */
+  get current(): PartyView | null {
+    return this.parts.roster.current;
+  }
+
+  /** We left a party, and our radio has not moved off its channels yet (it does at connect). */
+  get leavePending(): boolean {
+    return this.parts.left.isPending;
+  }
+
+  /**
+   * The party a packet was heard in: ours when it came on our party's channel, else NO_PARTY (a
+   * club's channel, no party, or a direct message, whose channel says nothing about the group).
+   */
+  readonly partyOf: PartyOfPacket = ({ channel, pkiEncrypted }) => {
+    const { roster, radio } = this.parts;
+    const party = roster.party;
+    return party && !pkiEncrypted && channel === radio.partyChannel ? party.id : NO_PARTY;
+  };
+
+  /**
+   * Brings the radio to the hunt profile for what this service holds, writing only what differs
+   * (nothing when the radio matches): the saved party's channels (after the club's, in a club),
+   * else the club's alone, else the channels the radio has. Run at every connect and at check-in
+   * and check-out (which only switches the hunt channel's position sharing, with no reboot).
+   * Not exclusive: the radio client runs settings changes one at a time. `sharingLocation`
+   * overrides what the check-in says (ApplyProfileOptions). First it moves our radio off a party
+   * we left whose channels it may still hold (the radio was not linked, or did not take the
+   * change, when we left).
+   */
+  async applyProfile(opts: ApplyProfileOptions = {}): Promise<void> {
+    const { left, lock, radio, roster } = this.parts;
+    // A create, join or leave under way writes the radio itself.
+    if (left.isPending && !lock.isBusy) await lock.run(() => left.moveOff(opts));
+    return radio.applyProfile(roster.party, opts);
+  }
+
+  /** True when the radio already carries applyProfile's profile. */
+  radioMatchesProfile(): boolean {
+    return this.profileWrite() === 'none';
+  }
+
+  /**
+   * What applyProfile (with the same options) would write now: nothing, a lone set_channel for
+   * position sharing (no reboot), or a settings transaction (a reboot).
+   */
+  profileWrite(opts: ApplyProfileOptions = {}): ProvisioningWrite {
+    const { left, radio, roster } = this.parts;
+    return left.onRadio ? 'reboot' : radio.profileWrite(roster.party, opts);
+  }
+
+  /**
+   * The club's channels changed (its key was reset): later provisioning writes these. Same
+   * club, same slots, so a club party stays the secondary channel. Only inside a club.
+   */
+  setClubChannelSet(channelSet: ChannelSet): void {
+    this.parts.radio.setClubChannelSet(channelSet);
+  }
+
+  /**
+   * Why this phone can't join the party a scanned code names, said before anything changes on the
+   * radio. In a club, our radio stays on the club's frequency (the party goes next to the club's
+   * channel), so a party on another one (a free party: its own) could never hear us, nor we it.
+   * Null: it may join, or the code is no party's (join says why).
+   */
+  joinRefusal(link: string): PartyError | null {
+    return this.parts.radio.joinRefusal(link);
+  }
+
+  /** True when the radio already holds the saved party's channel at its slot (or there is none). */
+  radioHasParty(): boolean {
+    return this.parts.radio.hasParty(this.parts.roster.party);
+  }
+
+  dispose(): void {
+    this.offHeard();
   }
 
   /**
@@ -65,56 +168,8 @@ export class PartyService extends PartyLeaving {
    * longer has, or before joining one) is moved to this service's slot and saved at once,
    * so it never listens on, or sends to, the old club's slot.
    */
-  async restore(): Promise<PartyView | null> {
-    let restored: PartyView | null = null;
-    let failure: PartyRestoreError | undefined;
-    try {
-      restored = await this.putBack();
-    } catch (error) {
-      // Not read (bad JSON, a SQLite error, a Keystore that will not decrypt), or read but not a
-      // party it can show: no party, as with none saved; the hunter can start or join one.
-      failure = this.reported(new PartyRestoreError('load', error));
-      this.party = null;
-      this.refused = [];
-      this.emit('change', null);
-    } finally {
-      // Settles however the restore ended: the safety keeper waits on it before it puts our
-      // check-in and Ask for a Hand back and keeps saving them.
-      if (failure) this.failRestored(failure);
-      else this.settleRestored(restored);
-    }
-    return restored;
-  }
-
-  /** The saved party, at this service's slot, as the current one (restore). */
-  private async putBack(): Promise<PartyView | null> {
-    const saved = await this.store.load();
-    // A party we left whose channels our radio may still hold: never current again, and our
-    // radio moves off them at the next radio setup (PartyLeaving).
-    this.leftBehind = saved?.leaving ? saved : null;
-    const party = saved?.leaving ? null : saved;
-    if (party && party.channelIndex !== this.partyChannel) {
-      party.channelIndex = this.partyChannel;
-      // Used at its new slot even when not written: the next save writes it (or the next start).
-      await this.store
-        .save(party)
-        .catch((error: unknown) => this.reported(new PartyRestoreError('save', error)));
-    }
-    this.party = party;
-    this.refused = [];
-    const view = this.current;
-    this.emit('change', view);
-    return view;
-  }
-
-  /** Hands a restore failure to the app; a faulty reporter never stops the restore. */
-  private reported(error: PartyRestoreError): PartyRestoreError {
-    try {
-      this.reportError(error);
-    } catch {
-      // The report is a convenience: the restore goes on without it.
-    }
-    return error;
+  restore(): Promise<PartyView | null> {
+    return this.parts.restorer.restore();
   }
 
   /**
@@ -123,26 +178,22 @@ export class PartyService extends PartyLeaving {
    * frequency slot (shareable). Contains the channel key.
    */
   qrLink(form: JoinLinkForm = 'app'): string | null {
-    if (!this.party || !canJoinParty(this.sizeOf(this.party), this.maxMembers)) return null;
-    const { channelSet, target } = decodeJoinUrl(this.party.joinLink);
-    return encodeJoinUrl({ channelSet: this.shareable(channelSet), target }, { form });
+    const { roster, radio } = this.parts;
+    const party = roster.party;
+    if (!party || !canJoinParty(roster.sizeOf(party), this.maxMembers)) return null;
+    const { channelSet, target } = decodeJoinUrl(party.joinLink);
+    return encodeJoinUrl({ channelSet: radio.shareable(channelSet), target }, { form });
   }
 
   /** Starts a new party: a fresh channel with a random 256-bit key, applied to our radio. */
   async create(): Promise<PartyView> {
-    return this.exclusive(async () => {
+    return this.parts.lock.run(async () => {
       this.assertCanEnterParty();
       const channelSet = generatePartyChannelSet({ random: this.ctx.random });
       const id = base64UrlEncode(this.ctx.random(PARTY_ID_BYTES));
-      await this.provision(channelSet);
-      return this.enter({
-        id,
-        joinLink: encodeJoinUrl({ channelSet, target: { kind: 'party', partyId: id } }),
-        role: 'creator',
-        joinedAt: this.ctx.now(),
-        channelIndex: this.partyChannel,
-        members: [],
-      });
+      await this.parts.radio.provision(channelSet);
+      const joinLink = encodeJoinUrl({ channelSet, target: { kind: 'party', partyId: id } });
+      return this.enter(id, joinLink, 'creator');
     });
   }
 
@@ -152,33 +203,27 @@ export class PartyService extends PartyLeaving {
    * our radio off the channel again) if the party already has the maximum.
    */
   async join(link: string): Promise<PartyView> {
-    return this.exclusive(async () => {
+    return this.parts.lock.run(async () => {
       const parsed = decodeJoinUrl(link); // throws mesh's ChannelUrlError on a bad link
       if (parsed.target.kind !== 'party') {
         throw new PartyError('club-link', 'This is a club code: sign in to the club to join');
       }
-      if (this.party?.id === parsed.target.partyId) return this.view(this.party);
+      const held = this.parts.roster.party;
+      if (held?.id === parsed.target.partyId) return this.parts.roster.view(held);
       this.assertCanEnterParty();
       // In a club, a party on another frequency is never joined (the scan says so first).
       const refusal = this.joinRefusal(link);
       if (refusal) throw refusal;
-      await this.provision(parsed.channelSet);
-      const view = await this.enter({
-        id: parsed.target.partyId,
-        joinLink: encodeJoinUrl(parsed),
-        role: 'member',
-        joinedAt: this.ctx.now(),
-        channelIndex: this.partyChannel,
-        members: [],
-      });
+      const { radio, roster } = this.parts;
+      await radio.provision(parsed.channelSet);
+      const view = await this.enter(parsed.target.partyId, encodeJoinUrl(parsed), 'member');
       // Ask everyone on the channel to answer with their node info.
-      this.ctx.client.sendNodeInfo({ channel: this.partyChannel, wantResponse: true });
+      this.ctx.client.sendNodeInfo({ channel: radio.partyChannel, wantResponse: true });
       await this.sleep(this.config.discoveryMs);
-      const party = this.party!;
       // Everyone we heard: once the party looked full to us, the rest were refused.
-      const others = this.sizeOf(party) - 1 + this.refused.length;
+      const others = roster.sizeOf(roster.party!) - 1 + roster.refusedCount;
       if (this.maxMembers !== null && !canJoinParty(others, this.maxMembers)) {
-        await this.leaveNow({ refused: true });
+        await this.parts.left.leave({ refused: true });
         throw new PartyFullError(this.maxMembers);
       }
       return this.current ?? view;
@@ -191,7 +236,7 @@ export class PartyService extends PartyLeaving {
    * next connect (leavePending).
    */
   async leave(): Promise<void> {
-    return this.exclusive(() => this.leaveNow({ refused: false }));
+    return this.parts.lock.run(() => this.parts.left.leave({ refused: false }));
   }
 
   /**
@@ -201,17 +246,7 @@ export class PartyService extends PartyLeaving {
    * once. A removed radio heard again joins again while there is room.
    */
   async remove(node: number): Promise<void> {
-    const party = this.party;
-    if (!party) throw new PartyError('not-in-party', 'Not in a party');
-    const member = party.members.find((m) => m.node === node);
-    if (!member) return;
-    if (isCurrentMember(member.lastHeard, this.ctx.now())) {
-      throw new PartyError('member-still-heard', 'Their radio is still heard in the party');
-    }
-    party.members = party.members.filter((m) => m !== member);
-    this.lastSaved.delete(node);
-    await this.store.save(party);
-    this.emit('change', this.view(party));
+    return this.parts.roster.remove(node);
   }
 
   /**
@@ -220,27 +255,31 @@ export class PartyService extends PartyLeaving {
    * that still holds channels this phone must not use (another account's club).
    */
   async reprovision(): Promise<void> {
-    return this.exclusive(async () => {
-      const party = this.party;
+    return this.parts.lock.run(async () => {
+      const party = this.parts.roster.party;
       if (party) {
         // Its channel index already matches this slot (restore()).
-        await this.provision(decodeJoinUrl(party.joinLink).channelSet);
+        await this.parts.radio.provision(decodeJoinUrl(party.joinLink).channelSet);
         return;
       }
-      await this.provisionOwn();
-      await this.forgetLeftParty();
+      await this.parts.radio.provisionOwn();
+      await this.parts.left.forget();
     });
   }
 
   // ---- Internals ----
 
-  private async enter(party: StoredParty): Promise<PartyView> {
-    this.party = party;
-    this.leftBehind = null; // saving the new party replaces the left one
-    this.refused = [];
+  /** A new party (created or joined), held, saved and said. */
+  private async enter(id: string, joinLink: string, role: StoredParty['role']): Promise<PartyView> {
+    const { roster, left, radio } = this.parts;
+    const joinedAt = this.ctx.now();
+    const channelIndex = radio.partyChannel;
+    const party: StoredParty = { id, joinLink, role, joinedAt, channelIndex, members: [] };
+    roster.hold(party);
+    left.replaced(); // saving the new party replaces the left one
     await this.store.save(party);
     this.emit('change', this.current);
-    return this.view(party);
+    return roster.view(party);
   }
 
   /** Not in a party already, and never on the club's primary channel (clubChannelsMissing). */
@@ -248,7 +287,9 @@ export class PartyService extends PartyLeaving {
     if (this.clubChannelsMissing) {
       throw new PartyError('club-channels-missing', 'Scan the Club QR code before a party');
     }
-    if (this.party) throw new PartyError('already-in-party', 'Leave your current party first');
+    if (this.parts.roster.party) {
+      throw new PartyError('already-in-party', 'Leave your current party first');
+    }
   }
 
   private sleep(ms: number): Promise<void> {

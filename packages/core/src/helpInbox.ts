@@ -24,7 +24,7 @@
  */
 import {
   AppMessageType,
-  appMessageKey,
+  Emitter,
   randomUint32,
   type AppMessage,
   type CheckOut,
@@ -37,38 +37,22 @@ import {
 } from '@huntclub/mesh';
 import { endedByCheckOut } from './memberCheckIn';
 import type { CheckInBoard } from './checkInBoard';
-import { CORE_CONFIG, KEPT_SAFETY_RECORDS } from './config';
-import { jsonCopy, unixSeconds, type CoreContext } from './context';
-import { mergeAnswers, replyTo, responseOf, type HelpRef } from './helpAnswers';
+import { CORE_CONFIG } from './config';
+import { resolveContext, unixSeconds, type CoreContext, type ResolvedContext } from './context';
+import { replyTo, responseOf, type HelpRef } from './helpAnswers';
 import type { HeardFilter, PartyOfPacket } from './heardIn';
 import type { HelpRetrySchedule } from './retry';
-import { helpHeard, type HeardHelp, type HelpInboxState } from './heardHelp';
+import type { HeardHelp, HelpInboxEvents, HelpInboxState } from './heardHelp';
 import { HelpBook } from './helpBook';
+import { HelpReplies } from './helpReplies';
 import { replyRouteOf, type ReplyRoute } from './replyRoute';
 
-/**
- * A request kept on the phone (`saved`) that these services also hold (`live`: heard again or
- * answered before the store answered): as it first arrived (the saved copy), with everyone's latest
- * answer from both (ours from here included), ended if either side heard the asker end it (the
- * first time it was heard), seen if the hunter saw it on either side, and the freshest pin either
- * side heard.
- */
-function merged(saved: HeardHelp, live: HeardHelp): HeardHelp {
-  const responses = mergeAnswers(saved.responses ?? [], live.responses ?? []);
-  const endedAt = saved.endedAt ?? live.endedAt;
-  // The freshest pin either heard.
-  const pinned = live.pin && (live.pinAt ?? 0) > (saved.pinAt ?? 0) ? live : undefined;
-  return {
-    ...live,
-    ...saved,
-    ...(pinned ? { pin: pinned.pin, pinAt: pinned.pinAt } : {}),
-    ...(saved.seen || live.seen ? { seen: true } : {}),
-    ...(responses.length ? { responses } : {}),
-    ...(endedAt !== undefined ? { endedAt } : {}),
-  };
-}
-
-export class HelpInbox extends HelpBook {
+export class HelpInbox extends Emitter<HelpInboxEvents> {
+  private readonly ctx: ResolvedContext;
+  /** Our latest answer to each request, still being sent until the radio acks it. */
+  private readonly replies: HelpReplies;
+  /** The requests heard, open and closed. */
+  private readonly book: HelpBook;
   private readonly off: Unsubscribe;
 
   /**
@@ -82,7 +66,16 @@ export class HelpInbox extends HelpBook {
     schedule: Partial<HelpRetrySchedule> = {},
     partyOf?: PartyOfPacket,
   ) {
-    super(ctx, { ...CORE_CONFIG.help, ...schedule });
+    super();
+    this.ctx = resolveContext(ctx);
+    const changed = () => this.emit('change', this.all);
+    this.replies = new HelpReplies(this.ctx, { ...CORE_CONFIG.help, ...schedule }, changed);
+    this.book = new HelpBook({
+      now: this.ctx.now,
+      myNodeNum: () => this.ctx.client.myNodeNum,
+      replies: this.replies,
+      changed,
+    });
     const { client } = this.ctx;
     const offs = [
       client.on('appMessage', (e) =>
@@ -90,10 +83,25 @@ export class HelpInbox extends HelpBook {
       ),
       // A retry of a request: only its pin, when fresher.
       client.on('appMessageRepeat', ({ message }) => {
-        if (message.type === AppMessageType.HelpRequest) this.freshenPin(message);
+        if (message.type === AppMessageType.HelpRequest) this.book.freshenPin(message);
       }),
     ];
     this.off = () => offs.forEach((off) => off());
+  }
+
+  /** Requests not closed yet, oldest first. */
+  get all(): HeardHelp[] {
+    return this.book.all;
+  }
+
+  /** The hunter answered the alert or put it away: it stays open, but is not alerted again. */
+  markSeen(sender: number, id: number): void {
+    this.book.markSeen({ sender, id });
+  }
+
+  /** The hunter closed it: it leaves the list, and is not brought back or alerted again. */
+  dismiss(sender: number, id: number): void {
+    this.book.dismiss({ sender, id });
   }
 
   private hear(message: AppMessage, party: string | undefined, route: ReplyRoute): void {
@@ -112,14 +120,14 @@ export class HelpInbox extends HelpBook {
 
   private hearRequest(message: HelpRequest, party: string | undefined, route: ReplyRoute): void {
     // Heard again on a new radio link (its de-duplication starts afresh): only a fresher pin.
-    if (this.freshenPin(message)) return;
+    if (this.book.freshenPin(message)) return;
     const checkIn = this.board.get(message.sender);
-    this.add({
+    this.book.add({
       id: message.id,
       sender: message.sender,
       heardAt: this.ctx.now(),
       ...(message.time !== undefined ? { sentAt: message.time } : {}),
-      ...this.pinOf(message),
+      ...this.book.pinOf(message),
       ...(message.note ? { note: message.note } : {}),
       ...(checkIn ? { checkIn: { ...checkIn } } : {}),
       ...(party !== undefined ? { party } : {}),
@@ -130,21 +138,13 @@ export class HelpInbox extends HelpBook {
   private hearReply(message: HelpReply): void {
     // Our own request's answers are the HelpRequester's.
     if (message.subject === this.ctx.client.myNodeNum) return;
-    const help = this.open.get(appMessageKey({ sender: message.subject, id: message.ackedId }));
+    const help = this.book.get({ sender: message.subject, id: message.ackedId });
     const reply = help && replyTo(message, help);
-    if (help && reply) this.answered(help, responseOf(reply, this.ctx.now()));
+    if (help && reply) this.book.answered(help, responseOf(reply, this.ctx.now()));
   }
 
   private hearEnded(message: HelpEnded): void {
-    const ref = { sender: message.sender, id: message.ackedId };
-    const help = this.open.get(appMessageKey(ref));
-    if (!help) {
-      // Not heard (or closed already): a late copy of the request stays closed. Kept on the
-      // phone and not back yet, it comes back ended (`restore`).
-      if (this.close(ref)) this.endedEarlyAt(ref, this.ctx.now());
-      return;
-    }
-    if (this.end(help)) this.emit('change', this.all);
+    this.book.endedByAsker({ sender: message.sender, id: message.ackedId });
   }
 
   private hearCheckOut(message: CheckOut): void {
@@ -156,21 +156,17 @@ export class HelpInbox extends HelpBook {
       ...(message.time !== undefined ? { sentAt: message.time } : {}),
     };
     let ended = false;
-    for (const help of this.open.values()) {
+    for (const help of this.book.openRequests()) {
       if (help.sender !== message.sender) continue;
       if (!endedByCheckOut(out, help.checkIn?.checkInId, help.sentAt)) continue;
-      if (this.end(help)) ended = true;
+      if (this.book.end(help)) ended = true;
     }
     if (ended) this.emit('change', this.all);
   }
 
   /** What to keep on the phone (see HelpInboxState). */
   get state(): HelpInboxState {
-    return {
-      open: this.all.slice(-KEPT_SAFETY_RECORDS),
-      closed: [...this.closed.values()].slice(-KEPT_SAFETY_RECORDS).map((r) => ({ ...r })),
-      replying: this.replies.pending,
-    };
+    return this.book.state;
   }
 
   /**
@@ -181,7 +177,7 @@ export class HelpInbox extends HelpBook {
    * acks it (see above). Returns the first send, or null for a request not open here.
    */
   answer(sender: number, id: number, answer: HelpAnswer): SendHandle | null {
-    const help = this.open.get(appMessageKey({ sender, id }));
+    const help = this.book.get({ sender, id });
     const { client, random, now } = this.ctx;
     if (!help || !client.myNodeNum) return null;
     const reply: HelpReply = {
@@ -195,7 +191,7 @@ export class HelpInbox extends HelpBook {
     };
     const handle = this.replies.send(help, reply, help.replyRoute);
     help.seen = true;
-    this.answered(help, responseOf(reply, now()));
+    this.book.answered(help, responseOf(reply, now()));
     this.emit('answered', { sender, id });
     return handle;
   }
@@ -208,45 +204,7 @@ export class HelpInbox extends HelpBook {
    * Oldest first, by when each was first heard. Returns the requests taken back.
    */
   restore(state: HelpInboxState): HelpRef[] {
-    const me = this.ctx.client.myNodeNum;
-    const taken: HelpRef[] = [];
-    for (const ref of state.closed) {
-      // Closed by the hunter: it stays closed, even if the asker ended it here meanwhile.
-      this.endedEarly.delete(appMessageKey(ref));
-      if (this.close(ref)) taken.push({ sender: ref.sender, id: ref.id });
-    }
-    for (const help of state.open) {
-      const key = appMessageKey(help);
-      if (help.sender === me) continue;
-      const endedEarly = this.endedEarly.get(key);
-      if (this.closed.has(key)) {
-        if (endedEarly === undefined) continue;
-        // Ended here before it came back: back as ended (as if heard after), for the hunter to close.
-        this.closed.delete(key);
-      }
-      const live = this.open.get(key);
-      const back = live ? merged(jsonCopy(help), live) : jsonCopy(help);
-      if (endedEarly !== undefined && back.endedAt === undefined) {
-        Object.assign(back, { endedAt: endedEarly, seen: true });
-      }
-      // Ended (on either side): our answer no longer matters.
-      if (back.endedAt !== undefined) this.replies.stop(back);
-      this.open.set(key, back);
-      taken.push({ sender: help.sender, id: help.id });
-    }
-    this.endedEarly.clear();
-    this.sortOpen();
-    let resumed = false;
-    for (const kept of state.replying ?? []) {
-      const key = appMessageKey({ sender: kept.reply.subject, id: kept.reply.ackedId });
-      const help = this.open.get(key);
-      // Only to a request still asking, and not when we answered it again here already (newer).
-      if (!help || help.endedAt !== undefined || this.replies.has(key)) continue;
-      this.replies.resume(key, kept);
-      resumed = true;
-    }
-    if (taken.length || resumed) this.emit('change', this.all);
-    return taken;
+    return this.book.restore(state);
   }
 
   /**
@@ -255,18 +213,7 @@ export class HelpInbox extends HelpBook {
    * open requests it picks, and our answers to them (closed ones stay closed).
    */
   clear(which?: HeardFilter): void {
-    const gone = [...this.open].filter(([, help]) => !which || which(helpHeard(help)));
-    const had = gone.length > 0 || (!which && (this.closed.size > 0 || this.replies.size > 0));
-    for (const [key] of gone) {
-      this.open.delete(key);
-      this.replies.stopKey(key);
-    }
-    if (!which) {
-      this.replies.stopAll();
-      this.closed.clear();
-      this.endedEarly.clear();
-    }
-    if (had) this.emit('change', this.all);
+    this.book.clear(which);
   }
 
   dispose(): void {

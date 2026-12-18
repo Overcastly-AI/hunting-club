@@ -1,7 +1,7 @@
 // A club's zones (docs/SPEC.md "Properties, zones and location privacy", Milestone 16): the shared
 // zone rule refused in its own words, areas from before zones given their property (kept and
 // flagged when they break the rule, never deleted), and writes on the club's ground as read.
-import { DeleteCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   ONE_OUTLINE,
   shapeAcres,
@@ -159,6 +159,18 @@ describe('areas from before zones', () => {
       boundary: box(-90.001, 39.999, 0.012),
     });
     expect((await w.data.listZones(SERVICE, oak()))[0]).toMatchObject({ propertyId: lease.id });
+  });
+});
+
+describe('areas from before zones, a read beaten to the move', () => {
+  it('a read that another read beat to the move gets what that one wrote', async () => {
+    // Deterministic, unlike the race above: the other read moves the area just before this
+    // read's transaction, which is then refused, so this read reads the area back.
+    const zone = await north40();
+    await storeAsArea(zone);
+    w.interceptBefore(TransactWriteCommand, () => w.data.listZones(SERVICE, oak()));
+    const zones = await w.data.listZones(w.as('max'), oak());
+    expect(zones.find((z) => z.id === zone.id)?.propertyId).toBe(w.property('Home Farm'));
   });
 });
 
