@@ -145,9 +145,7 @@ export async function updatePlace<K extends PlainPlace>(
   ctx: Ctx,
   actor: Actor,
   clubId: string,
-  kind: K,
-  id: string,
-  patch: PlaceInputs[K]['update'],
+  { kind, id, patch }: { kind: K; id: string; patch: PlaceInputs[K]['update'] },
 ): Promise<Place<K>> {
   await authorizeOpenClub(ctx, actor, clubId, 'writePlaces');
   const { areaId: _oldApp, ...fields } = validate(PLACES[kind].update, patch);
@@ -219,7 +217,7 @@ export function placeOperations<K extends PlainPlace>(kind: K) {
       createPlace(ctx, actor, clubId, kind, input),
     list: (ctx: Ctx, actor: Actor, clubId: string) => listPlaces(ctx, actor, clubId, kind),
     update: (ctx: Ctx, actor: Actor, clubId: string, id: string, patch: PlaceInputs[K]['update']) =>
-      updatePlace(ctx, actor, clubId, kind, id, patch),
+      updatePlace(ctx, actor, clubId, { kind, id, patch }),
     delete: (ctx: Ctx, actor: Actor, clubId: string, id: string) =>
       deletePlace(ctx, actor, clubId, kind, id),
   };
