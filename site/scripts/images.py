@@ -32,27 +32,32 @@ QUALITY = 78
 # map draws contours over the aerial (the Lighthouse mobile budget, docs/SITE_BRIEF.md).
 HERO_QUALITY = 60
 
+# The phone captures' OS status bar, in capture px: every crop of a phone capture starts at or
+# below it. The captures are Android's, and the site sits beside "Join the iPhone beta", so no OS
+# status bar shows (UI Director, 2026-12-18): platform-neutral until there are iOS captures, and
+# no fake iOS bar.
+STATUS_BAR = 88
+
 # Crops of the app's captures: (name, capture, box in capture px, output width[, quality]).
 APP = [
-    # The hero phone: the map at peek from just under the phone's status bar down. The captures are
-    # Android's, and the hero sits beside "Join the iPhone beta", so no OS status bar shows (UI
-    # Director, 2026-12-18): platform-neutral until there are iOS captures.
-    ("hero-app", "phone-sheet-peek-390", (0, 88, 1170, 2532), 608, HERO_QUALITY),
+    # The hero phone: the map at peek from just under the status bar down.
+    ("hero-app", "phone-sheet-peek-390", (0, STATUS_BAR, 1170, 2532), 608, HERO_QUALITY),
     ("tile-party", "phone-checked-in-390", (0, 1230, 1170, 1600), 1170),
     ("tile-check-in", "phone-sheet-peek-390", (0, 1642, 1170, 2364), 780),
     # Layers from its title down: the basemaps, Aerial marked Offline (the club's map pack).
     ("tile-offline", "phone-layers-390", (0, 360, 1170, 1080), 780),
-    ("feature-map", "phone-checked-in-390", (0, 0, 1170, 1464), 780),
+    ("feature-map", "phone-checked-in-390", (0, STATUS_BAR, 1170, 1464), 780),
     ("feature-check-in", "phone-check-in-390", (0, 540, 1170, 2004), 780),
     ("feature-safety", "phone-ask-for-hand-390", (0, 1068, 1170, 2532), 780),
-    ("feature-chat", "phone-chat-390", (0, 0, 1170, 1464), 780),
+    ("feature-chat", "phone-chat-390", (0, STATUS_BAR, 1170, 1464), 780),
     # Log a harvest (the "log-harvest" shot, app/src/screenshot/shots.ts): the whole sheet, from a
     # strip of map above its top edge (y 627) to the bottom, so a tall phone crop, not 4:5.
     ("feature-harvests", "phone-log-harvest-390", (0, 564, 1170, 2532), 780),
     # The club map pack (the "map-pack" shot): Saved on this phone, its sheet open over the map, from
-    # the top to just under Download. The sheet's empty lower half is left out: on /features it read
-    # as a blank white card (Overcastly Design audit, P0), and the X02 job test fails on one.
-    ("feature-map-pack", "phone-map-pack-390", (0, 0, 1170, 960), 780),
+    # under the status bar to just under Download. The sheet's empty lower half is left out: on
+    # /features it read as a blank white card (Overcastly Design audit, P0), and the X02 job test
+    # fails on one.
+    ("feature-map-pack", "phone-map-pack-390", (0, STATUS_BAR, 1170, 960), 780),
     # The clubhouse board on the wall tablet: the whole screen below the status bar.
     ("feature-board", "tablet-board-1280", (0, 48, 1920, 1200), 1280),
 ]
